@@ -146,8 +146,12 @@ public:
     /// the language-pack entry point: a pack submits one map and the IDE
     /// applies it to labels, buttons, group boxes, menus, menu items, tab
     /// labels, combo entries and table headers. Unknown keys are ignored.
-    virtual void setWidgetTexts(const QMap<QString, QString>& translations)
+    /// The map is remembered under `pluginName` and undone when that plugin
+    /// calls removePluginUi().
+    virtual void setWidgetTexts(const QString& pluginName,
+                                const QMap<QString, QString>& translations)
     {
+        (void)pluginName;
         (void)translations;
     }
     virtual bool setActionVisible(const QString& id, bool visible)
@@ -293,11 +297,52 @@ public:
         return false;
     }
     /// Remove every menu, menu entry, toolbar button, side page, status
-    /// widget, output channel and context-menu entry the plugin created.
-    /// A plugin that unloads at run time (Lua) must call this.
+    /// widget and context-menu entry the plugin created; clear and retitle
+    /// its output channels. A plugin that unloads at run time (Lua) must
+    /// call this.
     virtual void removePluginUi(const QString& pluginName)
     {
         (void)pluginName;
+    }
+
+    // --- panels / layout ---------------------------------------------------
+    /// Every addressable panel: the activity bar itself, the explorer, the
+    /// output area, the editor area and each side page (see panelIds()).
+    [[nodiscard]] virtual QStringList panelIds() const { return {}; }
+    [[nodiscard]] virtual bool panelVisible(const QString& id) const
+    {
+        (void)id;
+        return false;
+    }
+    /// Show or hide a panel. Hiding the activity bar also hides whatever it
+    /// currently shows. Returns false for an unknown id.
+    virtual bool setPanelVisible(const QString& id, bool visible)
+    {
+        (void)id;
+        (void)visible;
+        return false;
+    }
+    /// Bring a panel to the front: a side page becomes the active activity
+    /// tab, the output area switches to it, and an editor tab is focused.
+    virtual bool showPanel(const QString& id)
+    {
+        (void)id;
+        return false;
+    }
+    /// The panel's current width/height in pixels (0 when it has none).
+    [[nodiscard]] virtual int panelSize(const QString& id) const
+    {
+        (void)id;
+        return 0;
+    }
+    /// Resize a panel inside its splitter. Values are clamped by the
+    /// splitter's own minimum sizes. Returns false when the panel is not in
+    /// a splitter.
+    virtual bool setPanelSize(const QString& id, int size)
+    {
+        (void)id;
+        (void)size;
+        return false;
     }
 
     // --- editor depth ------------------------------------------------------
@@ -385,7 +430,8 @@ public:
     virtual bool startDebugging() { return false; }
     virtual bool stopDebugging() { return false; }
     virtual bool toggleBreakpoint() { return false; }
-    [[nodiscard]] virtual QString buildConfiguration() const { return {}; }
+    /// The active build configuration's display name (empty when none).
+    [[nodiscard]] virtual QString currentBuildConfiguration() const { return {}; }
     [[nodiscard]] virtual QStringList buildConfigurations() const { return {}; }
     virtual bool setBuildConfiguration(const QString& name)
     {
@@ -412,6 +458,40 @@ public:
     {
         (void)key;
         (void)value;
+        return false;
+    }
+
+    // --- dialogs / start page ---------------------------------------------
+    /// Show a small informational dialog. The host owns the wording of the
+    /// OK button; `title` and `text` are shown verbatim.
+    virtual void showMessageDialog(const QString& title, const QString& text)
+    {
+        (void)title;
+        (void)text;
+    }
+    /// Open (or focus) the start page tab. Returns false when the host has
+    /// no start page.
+    virtual bool showStartupPage() { return false; }
+    [[nodiscard]] virtual bool startupPageVisible() const { return false; }
+    /// A line of text shown on the start page above the recent list. An
+    /// empty string clears it. The text survives closing and reopening the
+    /// page; removePluginUi(pluginName) clears what the plugin set.
+    virtual void setStartupMessage(const QString& pluginName,
+                                   const QString& text)
+    {
+        (void)pluginName;
+        (void)text;
+    }
+    /// Add a button to the start page's plugin row. It is applied to the
+    /// current page immediately and to every page opened later.
+    virtual bool addStartupAction(const QString& pluginName, const QString& id,
+                                  const QString& label,
+                                  std::function<void()> callback)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)label;
+        (void)callback;
         return false;
     }
 

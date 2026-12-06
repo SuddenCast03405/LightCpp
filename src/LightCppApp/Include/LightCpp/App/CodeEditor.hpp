@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QSet>
@@ -19,6 +20,8 @@ class LineNumberArea;
 class QPainter;
 class QPaintEvent;
 class QTimer;
+class QAction;
+class QContextMenuEvent;
 namespace LightCpp::App { class CompletionPopup; }
 
 /// QPlainTextEdit subclass with a left-side line-number gutter and
@@ -42,6 +45,11 @@ class CodeEditor : public QPlainTextEdit {
 public:
     explicit CodeEditor(QWidget* parent = nullptr);
     ~CodeEditor() override;
+
+    /// Add a plugin command to this editor's context menu. The action is
+    /// owned by the caller; the editor only keeps a weak pointer.
+    void addContextMenuAction(QAction* action);
+    void removeContextMenuAction(QAction* action);
 
     /// Apply the editor font from the settings: the widget font, the tab
     /// width (four monospace cells of the new font) and the gutter metrics.
@@ -222,6 +230,7 @@ protected:
     /// completion popup is visible, so the popup follows the window instead
     /// of being left behind at its stale screen position.
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void contextMenuEvent(QContextMenuEvent* event) override;
 
 private slots:
     void updateLineNumberAreaWidth(int newBlockCount);
@@ -387,6 +396,10 @@ private:
     QString selectionText_;
     std::string selectionTextBytes_;
     std::vector<int> selectionCharToByte_;
+
+    /// Plugin commands appended to the standard context menu. Weak pointers:
+    /// the plugin owns the actions and may delete them on unload.
+    QList<QPointer<QAction>> contextMenuActions_;
 
     friend class LineNumberArea;
 };

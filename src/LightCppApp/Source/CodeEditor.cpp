@@ -6,10 +6,13 @@
 #include "LightCpp/Core/WordOccurrences.hpp"
 
 #include <QApplication>
+#include <QAction>
+#include <QContextMenuEvent>
 #include <QFontMetrics>
 #include <QHash>
 #include <QHelpEvent>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPaintEvent>
@@ -165,6 +168,51 @@ CodeEditor::CodeEditor(QWidget* parent)
 }
 
 CodeEditor::~CodeEditor() = default;
+
+void CodeEditor::addContextMenuAction(QAction* action)
+{
+    if (action == nullptr) {
+        return;
+    }
+    for (const QPointer<QAction>& existing : contextMenuActions_) {
+        if (existing == action) {
+            return;
+        }
+    }
+    contextMenuActions_.append(action);
+}
+
+void CodeEditor::removeContextMenuAction(QAction* action)
+{
+    for (int i = contextMenuActions_.size() - 1; i >= 0; --i) {
+        if (contextMenuActions_.at(i).isNull()
+            || contextMenuActions_.at(i) == action) {
+            contextMenuActions_.removeAt(i);
+        }
+    }
+}
+
+void CodeEditor::contextMenuEvent(QContextMenuEvent* event)
+{
+    QMenu* menu = createStandardContextMenu();
+    if (menu == nullptr) {
+        return;
+    }
+    bool addedSeparator = false;
+    for (const QPointer<QAction>& action : contextMenuActions_) {
+        if (action.isNull()) {
+            continue;
+        }
+        if (!addedSeparator) {
+            menu->addSeparator();
+            addedSeparator = true;
+        }
+        menu->addAction(action);
+    }
+    menu->exec(event->globalPos());
+    delete menu;
+    event->accept();
+}
 
 void CodeEditor::setEditorFont(const QFont& font)
 {

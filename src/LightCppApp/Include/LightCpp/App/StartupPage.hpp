@@ -4,8 +4,11 @@
 #include <QString>
 #include <QWidget>
 
+#include <functional>
+
 class QLabel;
 class QListWidget;
+class QHBoxLayout;
 
 /// The start page: shown in place of the auto-opened "Untitled" editor tab
 /// at launch, listing the recently opened files and projects plus the four
@@ -31,6 +34,14 @@ public:
     /// no longer exist on disk are filtered out of the view.
     explicit StartupPage(const QStringList& recentFiles,
                          QWidget* parent = nullptr);
+
+    /// A plugin-supplied line shown above the recent list. Empty hides it.
+    void setPluginMessage(const QString& text);
+    /// Append a plugin button to the start page's action row.
+    void addPluginAction(const QString& label,
+                         const std::function<void()>& callback);
+    /// Drop every plugin button (a plugin unloaded while the page is open).
+    void clearPluginActions();
 
     /// Queue the environment checks (toolchains + kits). One item runs per
     /// event-loop turn, so the page keeps repainting and the progress line
@@ -62,6 +73,10 @@ private:
     QListWidget* recentList_;
     QLabel* checkStatus_;
     QListWidget* checkList_;
+    /// Plugin contributions: one message line and a row of buttons. Both are
+    /// empty/hidden until a plugin fills them.
+    QLabel* pluginMessage_ = nullptr;
+    QHBoxLayout* pluginActions_ = nullptr;
     QList<StartupCheckItem> pendingChecks_;
     int totalChecks_ = 0;
     int failedChecks_ = 0;

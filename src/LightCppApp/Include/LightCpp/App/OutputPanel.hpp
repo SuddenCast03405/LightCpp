@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QPlainTextEdit>
 #include <QString>
@@ -96,6 +97,20 @@ public:
     /// cleared, the channel brought to front and the input row enabled.
     /// Returns the channel index.
     int openTerminalChannel(const QString& title, bool resetBuffer = true);
+
+    // --- plugin channels ---------------------------------------------------
+    /// Add a channel owned by a plugin and return its id (or empty on
+    /// failure). Re-adding an existing id retitles and re-focuses it.
+    QString addPluginChannel(const QString& pluginName, const QString& id,
+                             const QString& title);
+    bool appendPluginChannelOutput(const QString& channelId,
+                                   const QString& text);
+    bool showPluginChannel(const QString& channelId);
+    /// Clear and retitle every channel owned by `pluginName`. The page is
+    /// kept (disabled in effect) because removing a page shifts the enum
+    /// indices the rest of the window caches; a later add with the same id
+    /// reuses it.
+    void removePluginChannels(const QString& pluginName);
     /// Append raw terminal output (already byte-decoded) at the cursor,
     /// without appendPlainText's per-line paragraph logic: an unfinished
     /// line — a prompt such as "D:\>" that never ends with a newline —
@@ -195,4 +210,8 @@ private:
     QWidget* terminalInputRow_ = nullptr;
     int terminalChannel_ = -1;  // stack/combo index once opened
     QTreeWidget* compilerProblems_;
+    /// Plugin-owned channels, keyed by their full id
+    /// ("pluginChannel.<plugin>.<id>"). The pages are kept after removal so
+    /// cached channel indices elsewhere stay valid.
+    QHash<QString, QPlainTextEdit*> pluginChannelLogs_;
 };

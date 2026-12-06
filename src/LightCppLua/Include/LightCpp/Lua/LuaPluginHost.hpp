@@ -18,11 +18,42 @@
 //   ide.editor.setText(text)         replace the buffer (marks it modified)
 //   ide.editor.insert(text)          insert at the caret
 //   ide.editor.gotoLine(line)        jump (0-based line)
+//   ide.editor.selection()/cursorLine()/cursorColumn()
+//   ide.editor.setCursor(line, column)/replaceSelection(text)
+//   ide.editor.lineCount()/lineText(line)/setLineText(line, text)
+//   ide.editor.openFile(path)/save()/close()/openPaths()
+//   ide.editor.activeTab()/setActiveTab(index)
+//   ide.editor.setFont(family, points)/setTheme{...}
+//   ide.editor.setSyntaxHighlighting(enabled)
 //   ide.ui.actionText(id) / ide.ui.setActionText(id, text)
 //   ide.ui.menuTitle(id) / ide.ui.setMenuTitle(id, title)
+//   ide.ui.widgetText(id) / setWidgetText(id, text) / widgetIds()
+//   ide.ui.setWidgetTexts{english = translated, ...}
+//   ide.ui.setActionVisible/Enabled/Shortcut, setMenuVisible
+//   ide.ui.showStatusMessage(text, timeoutMs)
+//   ide.ui.addMenu(parentId, title) -> id; addMenuItem(menuId, id, label,
+//       shortcut, fn); addToolBarAction(id, label, icon, fn)
+//   ide.ui.addTextPanel(id, title, text) -> panelId; setTextPanelText
+//   ide.ui.addEditorContextAction(id, label, fn)
+//   ide.ui.showMessageDialog(title, text)
+//   ide.ui.showStartupPage()/startupPageVisible()
+//   ide.ui.setStartupMessage(text)/addStartupAction(id, label, fn)
+//   ide.output.addChannel(id, title) -> channelId; append/show
+//   ide.panels.ids()/visible(id)/setVisible(id, on)/show(id)/size/setSize
+//   ide.project.path()/root()/name()/open(path)/close()
+//   ide.project.build()/run()/buildActiveFile()/runActiveFile()/stop()
+//   ide.project.debugStart()/debugStop()/toggleBreakpoint()
+//   ide.project.configuration()/configurations()/setConfiguration(name)
+//   ide.settings.keys()/get(key)/set(key, value)
+//   ide.events.names()/on(name, function)
 //   ide.commands.register(id, label, function)        menu entry
 //   ide.commands.registerShortcut(shortcut, id, label, function)
 //   ide.snippets.register(id, body)  a command inserting `body` at the caret
+//
+// List-valued queries (widgetIds, panelIds, settingKeys, eventNames,
+// openPaths, configurations) return their items newline-separated so the
+// value crosses LuaBridge as one string; split with
+// `value:gmatch("[^\n]+")` when a table is more convenient.
 //
 // Script contract: the file defines a `plugin` table (name/version) and
 // optional lifecycle hooks `plugin.onInit()` / `plugin.onShutdown()`; the

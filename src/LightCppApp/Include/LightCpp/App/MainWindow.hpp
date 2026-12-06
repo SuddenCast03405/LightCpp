@@ -40,6 +40,7 @@
 class CodeEditor;
 class FileExplorer;
 class FindBar;
+class QEvent;
 class QFileSystemWatcher;
 class QHBoxLayout;
 class OutputPanel;
@@ -100,7 +101,8 @@ public:
     [[nodiscard]] QStringList widgetIds() const override;
     [[nodiscard]] QString widgetText(const QString& id) const override;
     bool setWidgetText(const QString& id, const QString& text) override;
-    void setWidgetTexts(const QMap<QString, QString>& translations) override;
+    void setWidgetTexts(const QString& pluginName,
+                        const QMap<QString, QString>& translations) override;
     bool setActionVisible(const QString& id, bool visible) override;
     bool setActionEnabled(const QString& id, bool enabled) override;
     bool setActionShortcut(const QString& id, const QString& shortcut) override;
@@ -160,7 +162,7 @@ public:
     bool startDebugging() override;
     bool stopDebugging() override;
     bool toggleBreakpoint() override;
-    [[nodiscard]] QString buildConfiguration() const override;
+    [[nodiscard]] QString currentBuildConfiguration() const override;
     [[nodiscard]] QStringList buildConfigurations() const override;
     bool setBuildConfiguration(const QString& name) override;
     [[nodiscard]] QStringList settingKeys() const override;
@@ -170,9 +172,26 @@ public:
     void addEventListener(const QString& pluginName, const QString& eventName,
                           LightCpp::Plugin::IdeEventCallback callback) override;
     void removePluginEvents(const QString& pluginName) override;
+    [[nodiscard]] QStringList panelIds() const override;
+    [[nodiscard]] bool panelVisible(const QString& id) const override;
+    bool setPanelVisible(const QString& id, bool visible) override;
+    bool showPanel(const QString& id) override;
+    [[nodiscard]] int panelSize(const QString& id) const override;
+    bool setPanelSize(const QString& id, int size) override;
+    void showMessageDialog(const QString& title, const QString& text) override;
+    bool showStartupPage() override;
+    [[nodiscard]] bool startupPageVisible() const override;
+    void setStartupMessage(const QString& pluginName,
+                           const QString& text) override;
+    bool addStartupAction(const QString& pluginName, const QString& id,
+                          const QString& label,
+                          std::function<void()> callback) override;
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    /// Applies a language pack's widget-text map to every dialog (and other
+    /// window) the IDE shows after the map was submitted.
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private slots:
     void onNewFile();
@@ -1210,6 +1229,50 @@ private:
     /// Set when a C++ plugin was enabled that is not running yet — it only
     /// loads at the next start, so the plugin panel offers the restart.
     bool cppReloadPending_ = false;
+    /// One plugin event subscription. Stored here (not in the plugin) so the
+    /// host can drop it when the plugin unloads.
+    struct PluginEventSubscription {
+        int id = 0;
+        QString plugin;
+        QString event;
+        LightCpp::Plugin::IdeEventCallback callback;
+    };
+    QList<PluginEventSubscription> pluginEvents_;
+    int pluginEventCounter_ = 0;
+    /// English-source -> translation map submitted through setWidgetTexts(),
+    /// one per plugin so unloading that plugin can put its texts back.
+    QMap<QString, QMap<QString, QString>> pluginWidgetTextMaps_;
+    /// One translated text property, remembered for undo on unload.
+    struct PluginTextEdit {
+        QPointer<QObject> object;
+        /// 0 = action, 1 = menu, 2 = label, 3 = button, 4 = group box,
+        /// 5 = combo item (index), 6 = tab label (index), 7 = header (index).
+        int kind = 0;
+        int index = -1;
+        QString oldText;
+    };
+    QHash<QString, QList<PluginTextEdit>> pluginWidgetTextUndo_;
+    void setTextProperty(const PluginTextEdit& edit, const QString& text) const;
+    [[nodiscard]] QString textProperty(const PluginTextEdit& edit) const;
+    /// The main toolbar, so a plugin can add its own buttons.
+    QToolBar* mainToolBar_ = nullptr;
+    /// Text pages created by addTextPanel(), keyed by their objectName.
+    QHash<QString, QPlainTextEdit*> pluginTextPanels_;
+    /// Buttons a plugin contributed to the start page. Re-applied whenever
+    /// the page is (re)created.
+    struct PluginStartupAction {
+        QString plugin;
+        QString id;
+        QString label;
+        std::function<void()> callback;
+    };
+    QList<PluginStartupAction> pluginStartupActions_;
+    QString pluginStartupMessage_;
+    QString pluginStartupMessageOwner_;
+    /// The last plugin-editor theme, re-applied to new tabs.
+    QMap<QString, QString> pluginEditorTheme_;
+    /// Monotonic suffix for ids the host generates for plugin-created UI.
+    int pluginUiCounter_ = 0;
     /// Route a language-server / completion-backend log line to the Output
     /// channel of the backend it belongs to — Clangd Output, ccls Output or
     /// libclang Output — so the three never mix in one view.
@@ -1226,6 +1289,21 @@ private:
     void appendLibClangLog(const QString& text);
     /// Look up an action by its objectName (the id plugins use).
     [[nodiscard]] QAction* findNamedAction(const QString& id) const;
+    /// Look up a named widget, menu or action by objectName.
+    [[nodiscard]] QWidget* findNamedWidget(const QString& id) const;
+    /// Resolve a panel id (see IdeServices::panelIds()) to its widget.
+    [[nodiscard]] QWidget* panelWidget(const QString& id) const;
+    /// Apply every plugin-supplied text map to a widget tree. Dialogs call
+    /// this after construction so a language pack reaches them too.
+    void applyPluginWidgetTexts(QWidget* root);
+    /// Deliver one IDE event to every subscribed plugin. Callbacks run on
+    /// the GUI thread; one throwing plugin cannot stop the rest.
+    void firePluginEvent(const QString& name,
+                         const QVariantMap& data = QVariantMap());
+    /// Add the registered plugin buttons and message to a start page.
+    void applyStartupExtensions(StartupPage* page);
+    /// Re-apply the plugin editor theme/font to a newly created editor.
+    void applyPluginEditorAppearance(CodeEditor* editor);
     /// Discover and load plugins (shared libraries + Lua scripts) and log
     /// what came up. Called once, from the constructor.
     void loadPlugins();

@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QMap>
 #include <QTemporaryDir>
 #include <QTextStream>
 
@@ -34,6 +35,10 @@ public:
     QString editorBuffer = QStringLiteral("int main() {}\n");
     QString menuFileTitle = QStringLiteral("&File");
     QString actionNewText = QStringLiteral("&New");
+    /// The last language-pack submission, so a test can prove the map
+    /// crossed the Lua boundary instead of being dropped.
+    QString widgetTextPlugin;
+    QMap<QString, QString> widgetTexts;
 
     // --- IdeServices -------------------------------------------------------
     void log(const QString& message) override { logs.append(message); }
@@ -80,6 +85,12 @@ public:
     void removePluginCommands(const QString& pluginName) override
     {
         removedCommands.append(pluginName);
+    }
+    void setWidgetTexts(const QString& pluginName,
+                        const QMap<QString, QString>& translations) override
+    {
+        widgetTextPlugin = pluginName;
+        widgetTexts = translations;
     }
 };
 
@@ -399,12 +410,11 @@ TEST(LuaPluginHost, DirectoryScanRegistersEveryScript)
 
 TEST(LuaPluginHost, AMemberThatIsNotThereReadsAsNil)
 {
-    // The language pack probes for capabilities it may not have:
-    // plugins/lua/zh-cn.lua does `if type(ui.setWidgetTexts) ~= "function"
-    // then ... log ... end`. The `ide` namespaces are LuaBridge namespaces,
-    // whose __index is a metamethod, so that probe depends on the metamethod
-    // answering nil instead of raising — a raise would turn every language
-    // pack's capability check into a load failure.
+    // The language pack probes for capabilities it may not have. The `ide`
+    // namespaces are LuaBridge namespaces, whose __index is a metamethod, so
+    // that probe depends on the metamethod answering nil instead of raising —
+    // a raise would turn every language pack's capability check into a load
+    // failure.
     //
     // The "present" half is what keeps this test honest: an empty `ide.ui`
     // would satisfy a missing-member check all by itself.
@@ -415,8 +425,9 @@ TEST(LuaPluginHost, AMemberThatIsNotThereReadsAsNil)
 plugin = { name = "probe" }
 function plugin.onInit()
     local ui = ide.ui
-    ide.log("absent=" .. tostring(ui.setWidgetTexts))
+    ide.log("absent=" .. tostring(ui.noSuchMember))
     ide.log("present=" .. type(ui.setMenuTitle))
+    ide.log("widgetTexts=" .. type(ui.setWidgetTexts))
     ide.log("top=" .. type(ide.noSuchMember))
     ide.log("log=" .. type(ide.log))
 end
@@ -431,6 +442,7 @@ end
     EXPECT_TRUE(services.logs.contains(QStringLiteral("absent=nil")))
         << services.logs.join(QStringLiteral(" | ")).toStdString();
     EXPECT_TRUE(services.logs.contains(QStringLiteral("present=function")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("widgetTexts=function")));
     EXPECT_TRUE(services.logs.contains(QStringLiteral("top=nil")));
     EXPECT_TRUE(services.logs.contains(QStringLiteral("log=function")));
 }
@@ -509,7 +521,8 @@ TEST(LuaPluginHost, TheShippedLanguagePackLoadsAndRenamesTheUi)
     // running an equivalent script. It is the one plugin every user of the
     // Chinese build runs, and it is the only caller of the contract this
     // suite pins (the `local ui = ide.ui` alias, feature-detected
-    // `type(ui.setWidgetTexts) ~= "function"`, menu/action ids by objectName).
+    // `type(ui.setWidgetTexts) ~= "function"` which is now satisfied,
+    // menu/action ids by objectName).
     const QDir pluginDir(QStringLiteral(LIGHTCPP_LUA_PLUGIN_DIR));
     const QString path = pluginDir.filePath(QStringLiteral("zh-cn.lua"));
     ASSERT_TRUE(QFileInfo::exists(path))
@@ -535,9 +548,13 @@ TEST(LuaPluginHost, TheShippedLanguagePackLoadsAndRenamesTheUi)
                     .contains(QStringLiteral("简体中文语言包已加载")))
         << services.logs.join(QLatin1Char('\n')).toStdString();
 
-    // The settings-dialog table must be skipped, not fatal: this build has no
-    // `ide.ui.setWidgetTexts`, which is exactly what the pack feature-detects.
+    // The settings-dialog table is now part of the contract: the pack
+    // submits it through ide.ui.setWidgetTexts and the host receives the
+    // whole map under the script's owner name.
+    EXPECT_EQ(services.widgetTextPlugin, QStringLiteral("zh-cn"));
+    EXPECT_FALSE(services.widgetTexts.isEmpty());
+    EXPECT_TRUE(services.widgetTexts.contains(QStringLiteral("Settings")));
     EXPECT_TRUE(services.logs.join(QLatin1Char('\n'))
-                    .contains(QStringLiteral("setWidgetTexts")))
+                    .contains(QStringLiteral("已提交")))
         << services.logs.join(QLatin1Char('\n')).toStdString();
 }

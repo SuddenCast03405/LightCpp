@@ -55,6 +55,17 @@ StartupPage::StartupPage(const QStringList& recentFiles, QWidget* parent)
     connect(openFolderButton, &QPushButton::clicked, this,
             &StartupPage::openFolderRequested);
 
+    // Plugin contributions: a message line plus a row of buttons, filled by
+    // applyStartupExtensions() on the host side. Hidden until something is
+    // contributed, so the stock page is unchanged when no plugin asks.
+    pluginMessage_ = new QLabel(this);
+    pluginMessage_->setWordWrap(true);
+    pluginMessage_->hide();
+    layout->addWidget(pluginMessage_);
+    pluginActions_ = new QHBoxLayout();
+    pluginActions_->setSpacing(8);
+    layout->addLayout(pluginActions_);
+
     auto* recentHeader = new QLabel(tr("Recent"), this);
     QFont headerFont = recentHeader->font();
     headerFont.setBold(true);
@@ -111,6 +122,48 @@ StartupPage::StartupPage(const QStringList& recentFiles, QWidget* parent)
     checkList_->setSelectionMode(QAbstractItemView::NoSelection);
     checkList_->setFrameShape(QFrame::StyledPanel);
     layout->addWidget(checkList_, /*stretch*/ 1);
+}
+
+void StartupPage::setPluginMessage(const QString& text)
+{
+    if (pluginMessage_ == nullptr) {
+        return;
+    }
+    pluginMessage_->setText(text);
+    pluginMessage_->setVisible(!text.isEmpty());
+}
+
+void StartupPage::addPluginAction(const QString& label,
+                                  const std::function<void()>& callback)
+{
+    if (pluginActions_ == nullptr || label.isEmpty() || !callback) {
+        return;
+    }
+    auto* button = new QPushButton(label, this);
+    connect(button, &QPushButton::clicked, this,
+            [callback] {
+                if (callback) {
+                    callback();
+                }
+            });
+    pluginActions_->addWidget(button);
+}
+
+void StartupPage::clearPluginActions()
+{
+    if (pluginActions_ == nullptr) {
+        return;
+    }
+    while (pluginActions_->count() > 0) {
+        QLayoutItem* item = pluginActions_->takeAt(0);
+        if (item == nullptr) {
+            break;
+        }
+        if (QWidget* widget = item->widget()) {
+            widget->deleteLater();
+        }
+        delete item;
+    }
 }
 
 void StartupPage::runChecks(const QList<StartupCheckItem>& items)

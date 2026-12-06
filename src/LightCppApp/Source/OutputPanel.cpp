@@ -5,6 +5,7 @@
 #include <QColor>
 #include <QComboBox>
 #include <QFileInfo>
+#include <QSignalBlocker>
 #include <QFont>
 #include <QHBoxLayout>
 #include <QHash>
@@ -260,6 +261,73 @@ void OutputPanel::appendPluginOutput(const QString& text)
     pluginLog_->appendPlainText(text);
 }
 
+QString OutputPanel::addPluginChannel(const QString& pluginName,
+                                      const QString& id,
+                                      const QString& title)
+{
+    if (pluginName.isEmpty() || id.isEmpty()) {
+        return {};
+    }
+    const QString channelId = QStringLiteral("pluginChannel.%1.%2")
+                                  .arg(pluginName, id);
+    auto* existing = pluginChannelLogs_.value(channelId, nullptr);
+    if (existing == nullptr) {
+        existing = makeLogView(this);
+        existing->setObjectName(channelId);
+        stack_->addWidget(existing);
+        channelCombo_->addItem(title, channelId);
+        pluginChannelLogs_.insert(channelId, existing);
+    } else {
+        const int index = channelCombo_->findData(channelId);
+        if (index >= 0) {
+            QSignalBlocker blocker(channelCombo_);
+            channelCombo_->setItemText(index, title);
+        }
+    }
+    return channelId;
+}
+
+bool OutputPanel::appendPluginChannelOutput(const QString& channelId,
+                                            const QString& text)
+{
+    QPlainTextEdit* log = pluginChannelLogs_.value(channelId, nullptr);
+    if (log == nullptr) {
+        return false;
+    }
+    log->appendPlainText(text);
+    return true;
+}
+
+bool OutputPanel::showPluginChannel(const QString& channelId)
+{
+    const int index = channelCombo_->findData(channelId);
+    if (index < 0) {
+        return false;
+    }
+    channelCombo_->setCurrentIndex(index);
+    return true;
+}
+
+void OutputPanel::removePluginChannels(const QString& pluginName)
+{
+    const QString prefix =
+        QStringLiteral("pluginChannel.%1.").arg(pluginName);
+    for (auto it = pluginChannelLogs_.cbegin();
+         it != pluginChannelLogs_.cend(); ++it) {
+        if (!it.key().startsWith(prefix)) {
+            continue;
+        }
+        it.value()->clear();
+        const int index = channelCombo_->findData(it.key());
+        if (index >= 0) {
+            QSignalBlocker blocker(channelCombo_);
+            const QString title = channelCombo_->itemText(index);
+            channelCombo_->setItemText(
+                index, tr("%1 (plugin removed)").arg(title));
+        }
+    }
+}
+
 int OutputPanel::openTerminalChannel(const QString& title, bool resetBuffer)
 {
     if (terminalLog_ == nullptr) {
@@ -391,6 +459,9 @@ void OutputPanel::setOutputFont(const QFont& font)
     if (terminalLog_ != nullptr) {
         terminalLog_->setFont(font);
     }
+    for (QPlainTextEdit* log : pluginChannelLogs_) {
+        log->setFont(font);
+    }
     problems_->setFont(font);
     compilerProblems_->setFont(font);
 }
@@ -417,8 +488,12 @@ void OutputPanel::clearOutput()
     case ChannelProblems:        setProblems({}); break;
     case ChannelProblemsCompiler: setCompilerProblems({}); break;
     default:
-        if (stack_->currentIndex() == terminalChannel_) {
+        if (terminalLog_ != nullptr
+            && stack_->currentIndex() == terminalChannel_) {
             terminalLog_->clear();
+        } else if (auto* log =
+                       qobject_cast<QPlainTextEdit*>(stack_->currentWidget())) {
+            log->clear();
         } else {
             setProblems({});
         }

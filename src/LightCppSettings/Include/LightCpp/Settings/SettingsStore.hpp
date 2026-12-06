@@ -126,6 +126,12 @@ public:
     [[nodiscard]] QList<Toolchain> toolchains() const;
     [[nodiscard]] std::optional<Toolchain> toolchain(const QString& id) const;
     [[nodiscard]] Preferences preferences() const;
+    /// The merged preferences document, for generic dotted-key access.
+    /// Read-only: writes go through writeDocument() + reload().
+    [[nodiscard]] QJsonObject preferencesJson() const
+    {
+        return mergedPreferences_;
+    }
 
     /// Kits in document order (base first, then overlays), enabled or not.
     /// A kit with inheritToolchain=true has its empty tool fields filled
