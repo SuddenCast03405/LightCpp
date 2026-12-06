@@ -12,6 +12,7 @@
 #include <QMap>
 #include <QPointer>
 #include <QSet>
+#include <QSplitter>
 #include <QString>
 #include <QStringList>
 #include <QByteArray>
