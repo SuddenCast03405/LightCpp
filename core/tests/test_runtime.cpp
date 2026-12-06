@@ -250,8 +250,9 @@ LIGHTC_TEST(test_core_parses_failure_location) {
 // ---------------------------------------------------------------------------
 
 LIGHTC_TEST(cli_json_output_is_parseable) {
-    // validate --json 必须能被自家 JSON 解析器吃下去，否则集成方无法消费
-    const std::string path = fs::join("/tmp", "lightcpp-validate.json");
+    // validate --json 必须能被自家 JSON 解析器吃下去，否则集成方无法消费。
+    // 用相对路径：/tmp 在 Windows 的 cmd.exe 里不是合法重定向目标。
+    const std::string path = "lightcpp-validate.json";
     const std::string command =
         std::string(LIGHTC_CLI) + " validate --json --root \"" + LIGHTC_ROOT + "\" > \"" + path + "\"";
     CHECK_EQ(0, std::system(command.c_str()));
@@ -264,9 +265,10 @@ LIGHTC_TEST(cli_json_output_is_parseable) {
 }
 
 LIGHTC_TEST(cli_version_flag) {
-    const std::string command = std::string(LIGHTC_CLI) + " --version > /tmp/lightcpp-version.txt";
+    // 同上：相对路径在 cmd.exe 与 POSIX shell 里都能重定向。
+    const std::string command = std::string(LIGHTC_CLI) + " --version > lightcpp-version.txt";
     CHECK_EQ(0, std::system(command.c_str()));
     std::string text;
-    CHECK_TRUE(fs::readFile("/tmp/lightcpp-version.txt", &text));
+    CHECK_TRUE(fs::readFile("lightcpp-version.txt", &text));
     CHECK_TRUE(text.find("lightcpp-pm ") == 0);
 }

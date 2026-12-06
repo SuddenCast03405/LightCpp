@@ -764,11 +764,13 @@ class _Api(ctypes.Structure):
 
 
 def _library_name(pid: str) -> str:
-    """与 C++ Host::libraryName 一致：`cpp-base` -> `libcpp_base.so`。"""
+    """与 C++ Host::libraryName 一致：`cpp-base` -> `libcpp_base.so`。
+
+    插件是 MODULE 动态库，macOS 上 CMake 的 CMAKE_SHARED_MODULE_SUFFIX 也是
+    .so，所以这里不能按共享库后缀写成 .dylib。
+    """
     if sys.platform == "win32":
         return pid.replace("-", "_") + ".dll"
-    if sys.platform == "darwin":
-        return "lib" + pid.replace("-", "_") + ".dylib"
     return "lib" + pid.replace("-", "_") + ".so"
 
 

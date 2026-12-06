@@ -179,7 +179,16 @@ bool upToDate(const Repository& repo, const std::string& outDir, std::string* di
             }
             return false;
         }
-        if (disk != target.content) {
+        // Windows 上 git 可能按 autocrlf 把文档检出成 CRLF，而生成内容始终是 LF。
+        // 比较前统一去掉 \r，否则 docs --check 在 Windows 上会误报过期。
+        std::string normalized;
+        normalized.reserve(disk.size());
+        for (char c : disk) {
+            if (c != '\r') {
+                normalized.push_back(c);
+            }
+        }
+        if (normalized != target.content) {
             if (diffHint != nullptr) {
                 *diffHint = fs::filename(target.path) + " 与清单不一致，请运行 `lightcpp-pm docs`";
             }
