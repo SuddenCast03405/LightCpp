@@ -2,6 +2,7 @@
 
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QIcon>
 #include <QMainWindow>
 #include <QFont>
 #include <QElapsedTimer>
@@ -104,6 +105,9 @@ public:
     [[nodiscard]] QStringList menuIds() const override;
     [[nodiscard]] QString menuTitle(const QString& id) const override;
     void setMenuTitle(const QString& id, const QString& title) override;
+    void setActionIcon(const QString& id, const QString& iconFile) override;
+    void restoreActionIcon(const QString& id) override;
+    void setActionVisible(const QString& id, bool visible) override;
     void registerCommand(const QString& pluginName, const QString& id,
                          const QString& label, const QString& shortcut,
                          std::function<void()> callback) override;
@@ -1112,6 +1116,11 @@ private:
     /// QProcess members survive a project switch.
     TestExplorerPanel* testPanel_ = nullptr;
     AnalysisPanel* analysisPanel_ = nullptr;
+    /// Icons as they were before a plugin replaced them, keyed by action
+    /// objectName. A QIcon cannot round-trip through a path string, so the
+    /// only way to undo setActionIcon() is to have kept the original here.
+    /// An entry is added on the first rewrite and dropped on restore.
+    QHash<QString, QIcon> pluginIconSnapshot_;
     /// Breakpoints as "normalizedPath:line" keys — survives tab switches and
     /// is replayed into every new debug session.
     QSet<QString> breakpointKeys_;

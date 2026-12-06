@@ -20,6 +20,10 @@
 //   ide.editor.gotoLine(line)        jump (0-based line)
 //   ide.ui.actionText(id) / ide.ui.setActionText(id, text)
 //   ide.ui.menuTitle(id) / ide.ui.setMenuTitle(id, title)
+//   ide.ui.actionIds()               array of the action ids the IDE exposes
+//   ide.ui.menuIds()                 array of the menu ids
+//   ide.ui.setActionIcon(id, file)   file relative to the script's directory
+//   ide.ui.setActionVisible(id, bool)
 //   ide.commands.register(id, label, function)        menu entry
 //   ide.commands.registerShortcut(shortcut, id, label, function)
 //   ide.snippets.register(id, body)  a command inserting `body` at the caret

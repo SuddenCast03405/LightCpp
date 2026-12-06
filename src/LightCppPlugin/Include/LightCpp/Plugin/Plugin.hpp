@@ -76,6 +76,27 @@ public:
     [[nodiscard]] virtual QStringList menuIds() const = 0;
     [[nodiscard]] virtual QString menuTitle(const QString& id) const = 0;
     virtual void setMenuTitle(const QString& id, const QString& title) = 0;
+    /// Set an action's icon from a path relative to the plugin's own
+    /// directory (`iconFile` may also be absolute). An empty or unreadable
+    /// file clears the icon.
+    virtual void setActionIcon(const QString& id, const QString& iconFile)
+    {
+        (void)id;
+        (void)iconFile;
+    }
+    /// Put back the icon the action had before the first plugin replaced it.
+    /// The host keeps that snapshot because a QIcon cannot be turned back
+    /// into a path: without this, disabling a plugin would strip the theme
+    /// icon off every action it had touched, permanently.
+    virtual void restoreActionIcon(const QString& id) { (void)id; }
+    /// Show or hide an action (and therefore its menu entry / toolbar
+    /// button). Hiding is not removing: the objectName stays addressable, so
+    /// a later setActionVisible(id, true) brings the same action back.
+    virtual void setActionVisible(const QString& id, bool visible)
+    {
+        (void)id;
+        (void)visible;
+    }
 
     // --- commands ------------------------------------------------------------
     /// Register a command: an entry under the Plugins menu that calls

@@ -27,6 +27,7 @@ extern "C" {
 #include <QStringList>
 
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -72,8 +73,19 @@ struct UiTextUndo {
         QString id;
         QString text;
     };
+    /// An icon or visibility rewrite. Both unwind through a dedicated
+    /// restore call rather than by writing a remembered value back: the
+    /// original icon lives in a QIcon the host kept, and visibility has no
+    /// getter at all, so "restore" is the only correct operation.
+    struct VisualEntry {
+        enum class Kind { Icon, Visibility } kind = Kind::Icon;
+        QString id;
+        /// Only read for Kind::Visibility.
+        bool visible = true;
+    };
     QList<Entry> menuTitles;
     QList<Entry> actionTexts;
+    QList<VisualEntry> visuals;
 
     void noteMenuTitle(const QString& id, const QString& original)
     {
@@ -82,6 +94,16 @@ struct UiTextUndo {
     void noteActionText(const QString& id, const QString& original)
     {
         actionTexts.append(Entry{id, original});
+    }
+    void noteIcon(const QString& id)
+    {
+        visuals.append(
+            VisualEntry{VisualEntry::Kind::Icon, id, true});
+    }
+    void noteVisible(const QString& id, bool originalVisible)
+    {
+        visuals.append(
+            VisualEntry{VisualEntry::Kind::Visibility, id, originalVisible});
     }
 };
 
@@ -93,9 +115,23 @@ public:
     std::string menuTitle(const std::string& id) const;
     void setMenuTitle(const std::string& id, const std::string& title);
 
+    /// The ids a script can address without hard-coding them. Before this
+    /// existed a language pack had to guess object names and silently
+    /// mistranslate whatever it guessed wrong; now it can enumerate the
+    /// live list and diff against its own table.
+    std::vector<std::string> actionIds() const;
+    std::vector<std::string> menuIds() const;
+    /// Icon and visibility, recorded in the same undo journal as the texts
+    /// so a disabled plugin leaves no half-styled UI behind.
+    void setActionIcon(const std::string& id, const std::string& iconFile);
+    void setActionVisible(const std::string& id, bool visible);
+
     ::LightCpp::Plugin::IdeServices* services;
     /// Where the rewrites are recorded; owned by the plugin's Impl.
     UiTextUndo* undo;
+    /// Directory the script was loaded from — relative icon paths resolve
+    /// against it, so a plugin ships `icons/new.svg` next to `main.lua`.
+    QString scriptDir;
 };
 
 class CommandApi {
@@ -196,6 +232,17 @@ public:
              it != uiUndo.menuTitles.crend(); ++it) {
             services->setMenuTitle(it->id, it->text);
         }
+        // Action texts, icons and visibility unwind in one pass, last
+        // rewrite first — a script that hid a button and renamed it must
+        // come back to the original on both counts.
+        for (auto it = uiUndo.visuals.crbegin(); it != uiUndo.visuals.crend();
+             ++it) {
+            if (it->kind == UiTextUndo::VisualEntry::Kind::Visibility) {
+                services->setActionVisible(it->id, it->visible);
+            } else {
+                services->restoreActionIcon(it->id);
+            }
+        }
         for (auto it = uiUndo.actionTexts.crbegin();
              it != uiUndo.actionTexts.crend(); ++it) {
             services->setActionText(it->id, it->text);
@@ -290,12 +337,74 @@ void registerCommandCallback(CommandApi& api, const char* expected,
     api.registerInternal(shortcut, id, label, luaL_ref(L, LUA_REGISTRYINDEX));
 }
 
+/// `ide.ui.<name>()` returning a 1-based array of strings. Registered as a
+/// Lua C closure with the plugin's Impl as upvalue 1: that is one line of
+/// stack plumbing instead of teaching LuaBridge a container type it does
+/// not have.
+namespace {
+
+/// Registry key under which registerIdeApi() files the plugin's Impl, so the
+/// ide.ui enumeration functions (plain lua_CFunctions) can reach it.
+constexpr char kImplRegistryKey[] = "lightcpp.lua.impl";
+
+/// Reads the Impl a C-function `ide` member belongs to. registerIdeApi()
+/// stashes it in the state's registry under a fixed pointer key, so a plain
+/// lua_CFunction (no upvalues, which addCFunction cannot carry) can find the
+/// right services object for this script.
+LuaPlugin::Impl* implOf(lua_State* L)
+{
+    lua_pushlightuserdata(L, const_cast<char*>(kImplRegistryKey));
+    lua_rawget(L, LUA_REGISTRYINDEX);
+    auto* impl = static_cast<LuaPlugin::Impl*>(lua_touserdata(L, -1));
+    lua_pop(L, 1);
+    return impl;
+}
+
+}  // namespace
+
+/// Pushes `ids` as a 1-based Lua array and returns 1.
+int pushIdArray(lua_State* L, const std::vector<std::string>& ids)
+{
+    lua_createtable(L, static_cast<int>(ids.size()), 0);
+    int index = 1;
+    for (const std::string& id : ids) {
+        lua_pushlstring(L, id.data(), id.size());
+        lua_rawseti(L, -2, index++);
+    }
+    return 1;
+}
+
+int luaActionIds(lua_State* L)
+{
+    const std::vector<std::string> empty;
+    if (LuaPlugin::Impl* impl = implOf(L)) {
+        return pushIdArray(L, impl->ui.actionIds());
+    }
+    return pushIdArray(L, empty);
+}
+
+int luaMenuIds(lua_State* L)
+{
+    const std::vector<std::string> empty;
+    if (LuaPlugin::Impl* impl = implOf(L)) {
+        return pushIdArray(L, impl->ui.menuIds());
+    }
+    return pushIdArray(L, empty);
+}
+
 /// Builds the whitelisted `ide` table for one state. The lambdas capture the
 /// plugin's Impl: it is heap-allocated and outlives the Lua state (the state
 /// is closed in releaseState(), before Impl itself goes away), so the pointer
 /// stays valid for as long as any closure can be called.
 void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
 {
+    // The enumeration functions below are plain C functions, so they look
+    // their Impl up in the registry instead of capturing it. Clear it again
+    // on teardown with the rest of the state.
+    lua_pushlightuserdata(L, const_cast<char*>(kImplRegistryKey));
+    lua_pushlightuserdata(L, impl);
+    lua_rawset(L, LUA_REGISTRYINDEX);
+
     luabridge::getGlobalNamespace(L)
         .beginNamespace("ide")
             .addFunction("log", [impl](lua_State* state) {
@@ -333,6 +442,23 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                                     const std::string& title) {
                                  impl->ui.setMenuTitle(id, title);
                              })
+                .addFunction("setActionIcon",
+                             [impl](const std::string& id,
+                                    const std::string& iconFile) {
+                                 impl->ui.setActionIcon(id, iconFile);
+                             })
+                .addFunction("setActionVisible",
+                             [impl](const std::string& id, bool visible) {
+                                 impl->ui.setActionVisible(id, visible);
+                             })
+                // Enumeration. Registered as a plain Lua C function (not a
+                // LuaBridge lambda) because LuaBridge3 has no std::vector
+                // converter and a C function may push a table and return its
+                // length — exactly the 1-based array `ipairs` needs. Being
+                // inside the builder chain is what keeps the member writable:
+                // once the chain closes, LuaBridge seals the namespace.
+                .addFunction("actionIds", static_cast<lua_CFunction>(&luaActionIds))
+                .addFunction("menuIds", static_cast<lua_CFunction>(&luaMenuIds))
             .endNamespace()
             .beginNamespace("commands")
                 .addFunction("register",
@@ -457,6 +583,70 @@ void UiApi::setMenuTitle(const std::string& id, const std::string& title)
         undo->noteMenuTitle(key, services->menuTitle(key));
     }
     services->setMenuTitle(key, QString::fromStdString(title));
+}
+
+std::vector<std::string> UiApi::actionIds() const
+{
+    std::vector<std::string> ids;
+    if (services == nullptr) {
+        return ids;
+    }
+    const QStringList list = services->actionIds();
+    ids.reserve(static_cast<size_t>(list.size()));
+    for (const QString& id : list) {
+        ids.push_back(id.toStdString());
+    }
+    return ids;
+}
+
+std::vector<std::string> UiApi::menuIds() const
+{
+    std::vector<std::string> ids;
+    if (services == nullptr) {
+        return ids;
+    }
+    const QStringList list = services->menuIds();
+    ids.reserve(static_cast<size_t>(list.size()));
+    for (const QString& id : list) {
+        ids.push_back(id.toStdString());
+    }
+    return ids;
+}
+
+void UiApi::setActionIcon(const std::string& id, const std::string& iconFile)
+{
+    if (services == nullptr) {
+        return;
+    }
+    const QString key = QString::fromStdString(id);
+    QString file = QString::fromStdString(iconFile);
+    // Relative paths are the norm (a plugin ships its own icons); resolve
+    // them against the script's directory so the host does not depend on
+    // the process working directory.
+    if (!file.isEmpty() && QFileInfo(file).isRelative() && !scriptDir.isEmpty()) {
+        file = QDir(scriptDir).filePath(file);
+    }
+    if (undo != nullptr) {
+        // Note "an icon was set", not the old value: the host holds the
+        // original QIcon, and undoing means asking it to put that back.
+        undo->noteIcon(key);
+    }
+    services->setActionIcon(key, file);
+}
+
+void UiApi::setActionVisible(const std::string& id, bool visible)
+{
+    if (services == nullptr) {
+        return;
+    }
+    const QString key = QString::fromStdString(id);
+    // Visibility has no getter, so the restore assumes the IDE's default
+    // (visible). A plugin that hides something and is then disabled gets it
+    // back; one that shows something already visible sees no change.
+    if (undo != nullptr) {
+        undo->noteVisible(key, true);
+    }
+    services->setActionVisible(key, visible);
 }
 
 void CommandApi::registerInternal(const std::string& shortcut,
@@ -603,6 +793,7 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
     impl->editor.services = services;
     impl->ui.services = services;
     impl->ui.undo = &impl->uiUndo;
+    impl->ui.scriptDir = info.absolutePath();
     impl->commands.services = services;
     impl->commands.sandbox = impl->sandbox.get();
     // Commands registered at load time carry the file name as their owner —

@@ -70,6 +70,31 @@ public:
             menuFileTitle = title;
         }
     }
+    // --- the icon / visibility additions -----------------------------------
+    struct IconCall {
+        QString id;
+        QString file;
+    };
+    struct VisibleCall {
+        QString id;
+        bool visible;
+    };
+    QList<IconCall> icons;
+    QList<VisibleCall> visibilities;
+    /// Ids passed to restoreActionIcon(), in order.
+    QStringList restoredIcons;
+    void setActionIcon(const QString& id, const QString& iconFile) override
+    {
+        icons.append(IconCall{id, iconFile});
+    }
+    void restoreActionIcon(const QString& id) override
+    {
+        restoredIcons.append(id);
+    }
+    void setActionVisible(const QString& id, bool visible) override
+    {
+        visibilities.append(VisibleCall{id, visible});
+    }
     void registerCommand(const QString&, const QString& id, const QString&,
                          const QString&,
                          std::function<void()> callback) override
@@ -540,4 +565,90 @@ TEST(LuaPluginHost, TheShippedLanguagePackLoadsAndRenamesTheUi)
     EXPECT_TRUE(services.logs.join(QLatin1Char('\n'))
                     .contains(QStringLiteral("setWidgetTexts")))
         << services.logs.join(QLatin1Char('\n')).toStdString();
+}
+
+// --- the enumeration and visual API (added so scripts stop guessing) -------
+
+TEST(LuaPluginHost, ScriptsCanEnumerateActionAndMenuIds)
+{
+    // The language pack used to hard-code object names; the ones it got wrong
+    // were silently dropped. With actionIds()/menuIds() a script can diff its
+    // own table against the live IDE.
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("enum.lua"),
+                                     QStringLiteral(R"(
+plugin = { name = "enum", version = "1.0" }
+local actions, menus = 0, 0
+for i, id in ipairs(ide.ui.actionIds()) do
+    if id == "actionNew" then actions = actions + 1 end
+end
+for j, id in ipairs(ide.ui.menuIds()) do
+    if id == "menuFile" then menus = menus + 1 end
+end
+ide.log("actions=" .. actions .. " menus=" .. menus)
+)"));
+
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    const QString joined = services.logs.join(QLatin1Char('\n'));
+    EXPECT_TRUE(joined.contains(QStringLiteral("actions=1")));
+    EXPECT_TRUE(joined.contains(QStringLiteral("menus=1")));
+}
+
+TEST(LuaPluginHost, IconPathsResolveAgainstTheScriptDirectory)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("icon.lua"),
+                                     QStringLiteral(R"(
+plugin = { name = "icon", version = "1.0" }
+ide.ui.setActionIcon("actionNew", "icons/new.svg")
+)"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_EQ(services.icons.size(), 1);
+    EXPECT_EQ(services.icons.first().id, QStringLiteral("actionNew"));
+    // A relative path becomes an absolute one under the script's directory.
+    EXPECT_TRUE(QFileInfo(services.icons.first().file).isAbsolute())
+        << services.icons.first().file.toStdString();
+    EXPECT_TRUE(services.icons.first().file.endsWith(
+        QStringLiteral("icons/new.svg")));
+}
+
+TEST(LuaPluginHost, HiddenActionsComeBackWhenThePluginIsShutDown)
+{
+    // Hiding is the one rewrite whose original value cannot be read back, so
+    // the journal restores the IDE default (visible). Without that, disabling
+    // a plugin would leave a hole in the menu until the next start.
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("hide.lua"),
+                                     QStringLiteral(R"(
+plugin = { name = "hide", version = "1.0" }
+ide.ui.setActionVisible("actionToggleOutput", false)
+ide.ui.setActionIcon("actionNew", "")
+)"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    ASSERT_EQ(services.visibilities.size(), 1);
+    EXPECT_FALSE(services.visibilities.first().visible);
+
+    loaded.plugin->shutdown();
+    // One hide happened at load, one restore at shutdown.
+    EXPECT_EQ(services.visibilities.size(), 2);
+    EXPECT_TRUE(services.visibilities.last().visible);
+
+    // The icon rewrite is undone through restoreActionIcon(), not by writing
+    // an empty path back: the original is a theme icon only the host holds.
+    ASSERT_EQ(services.restoredIcons.size(), 1);
+    EXPECT_EQ(services.restoredIcons.first(), QStringLiteral("actionNew"));
 }

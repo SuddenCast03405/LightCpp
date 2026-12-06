@@ -2197,6 +2197,58 @@ void MainWindow::setMenuTitle(const QString& id, const QString& title)
     log(tr("Plugin: no menu named %1").arg(id));
 }
 
+void MainWindow::setActionIcon(const QString& id, const QString& iconFile)
+{
+    QAction* action = findNamedAction(id);
+    if (action == nullptr) {
+        log(tr("Plugin: no action named %1").arg(id));
+        return;
+    }
+    // Snapshot the current icon before the first rewrite. Built-in actions
+    // carry QIcon::fromTheme() icons, which cannot be rebuilt from a path —
+    // without this snapshot restoreActionIcon() would have nothing to put
+    // back and a disabled plugin would leave the toolbar blank.
+    if (!pluginIconSnapshot_.contains(id)) {
+        pluginIconSnapshot_.insert(id, action->icon());
+    }
+    if (iconFile.isEmpty()) {
+        action->setIcon(QIcon());
+        return;
+    }
+    // Plugins pass a path relative to their own directory; the Lua host
+    // resolves it before calling, but a C++ plugin may pass it raw. Either
+    // way a missing file yields a null icon, which QAction renders as "no
+    // icon", never as a crash.
+    const QIcon icon(iconFile);
+    if (icon.isNull()) {
+        log(tr("Plugin: cannot read icon %1 for action %2")
+                .arg(iconFile, id));
+        return;
+    }
+    action->setIcon(icon);
+}
+
+void MainWindow::restoreActionIcon(const QString& id)
+{
+    const auto it = pluginIconSnapshot_.constFind(id);
+    if (it == pluginIconSnapshot_.constEnd()) {
+        return;  // no plugin ever changed this action's icon
+    }
+    if (QAction* action = findNamedAction(id)) {
+        action->setIcon(it.value());
+    }
+    pluginIconSnapshot_.remove(id);
+}
+
+void MainWindow::setActionVisible(const QString& id, bool visible)
+{
+    if (QAction* action = findNamedAction(id)) {
+        action->setVisible(visible);
+    } else {
+        log(tr("Plugin: no action named %1").arg(id));
+    }
+}
+
 void MainWindow::registerCommand(const QString& pluginName, const QString& id,
                                  const QString& label, const QString& shortcut,
                                  std::function<void()> callback)
@@ -2233,6 +2285,10 @@ void MainWindow::removePluginCommands(const QString& pluginName)
     const QList<QAction*> actions = pluginsMenu_->actions();
     for (QAction* action : actions) {
         if (action->objectName().startsWith(prefix, Qt::CaseInsensitive)) {
+            // The action is about to be destroyed: an icon snapshot keyed by
+            // its id would never be restored (restoreActionIcon() looks the
+            // action up first), so drop it here rather than leak the entry.
+            pluginIconSnapshot_.remove(action->objectName());
             pluginsMenu_->removeAction(action);
             action->deleteLater();
         }
