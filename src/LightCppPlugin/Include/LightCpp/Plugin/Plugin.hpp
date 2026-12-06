@@ -138,6 +138,24 @@ public:
         (void)foreground;
     }
 
+    // --- panels -------------------------------------------------------------
+    /// The panel ids a plugin may address. Survivable across versions: an id
+    /// added later simply shows up in this list, and one a plugin does not
+    /// recognise is ignored by the setters rather than fatal.
+    [[nodiscard]] virtual QStringList panelIds() const { return {}; }
+    /// Current visibility, and the setter for it. A hidden panel keeps its
+    /// widget and its state — this is show/hide, not "remove".
+    [[nodiscard]] virtual bool panelVisible(const QString& id) const
+    {
+        (void)id;
+        return false;
+    }
+    virtual void setPanelVisible(const QString& id, bool visible)
+    {
+        (void)id;
+        (void)visible;
+    }
+
     // --- commands ------------------------------------------------------------
     /// Register a command: an entry under the Plugins menu that calls
     /// `callback` when triggered. An empty `shortcut` registers it without a

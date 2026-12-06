@@ -111,6 +111,11 @@ struct UiTextUndo {
     QColor backgroundBefore;
     QColor foregroundBefore;
     bool haveColorSnapshot = false;
+    /// Panels a script hid, with the visibility they had. Idempotent per id:
+    /// hiding the same panel twice journals it once, or the unwind would
+    /// toggle it back and forth and end on the wrong state.
+    QList<Entry> hiddenPanels;
+    QSet<QString> hiddenPanelIds;
 
     void noteMenuTitle(const QString& id, const QString& original)
     {
@@ -154,6 +159,11 @@ public:
     /// are offered; a script may pass more and they are ignored.
     QHash<QString, QColor> syntaxColors() const;
     void setSyntaxColors(const QHash<QString, QColor>& colors);
+    /// The panel ids, and the show/hide pair. Visibility is journaled like
+    /// every other UI rewrite so a disabled plugin reopens what it closed.
+    std::vector<std::string> panelIds() const;
+    bool panelVisible(const std::string& id) const;
+    void setPanelVisible(const std::string& id, bool visible);
 
     ::LightCpp::Plugin::IdeServices* services;
     /// Where the rewrites are recorded; owned by the plugin's Impl.
@@ -288,6 +298,12 @@ public:
         if (uiUndo.haveColorSnapshot) {
             services->setEditorColors(uiUndo.backgroundBefore,
                                       uiUndo.foregroundBefore);
+        }
+        // A panel the script hid comes back — but only one that was visible
+        // when it started, which is what "restore" means for something the
+        // user may have closed themselves.
+        for (const UiTextUndo::Entry& panel : uiUndo.hiddenPanels) {
+            services->setPanelVisible(panel.id, true);
         }
         uiUndo = UiTextUndo();
     }
@@ -472,6 +488,15 @@ int luaSetSyntaxColors(lua_State* L)
     return 0;
 }
 
+int luaPanelIds(lua_State* L)
+{
+    const std::vector<std::string> empty;
+    if (LuaPlugin::Impl* impl = implOf(L)) {
+        return pushIdArray(L, impl->ui.panelIds());
+    }
+    return pushIdArray(L, empty);
+}
+
 int luaMenuIds(lua_State* L)
 {
     const std::vector<std::string> empty;
@@ -573,6 +598,15 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                 .addFunction("setSyntaxColors",
                              static_cast<lua_CFunction>(&luaSetSyntaxColors))
                 .addFunction("menuIds", static_cast<lua_CFunction>(&luaMenuIds))
+                .addFunction("panelIds", static_cast<lua_CFunction>(&luaPanelIds))
+                .addFunction("panelVisible",
+                             [impl](const std::string& id) {
+                                 return impl->ui.panelVisible(id);
+                             })
+                .addFunction("setPanelVisible",
+                             [impl](const std::string& id, bool visible) {
+                                 impl->ui.setPanelVisible(id, visible);
+                             })
             .endNamespace()
             .beginNamespace("commands")
                 .addFunction("register",
@@ -823,6 +857,40 @@ void UiApi::setSyntaxColors(const QHash<QString, QColor>& colors)
         undo->haveSyntaxSnapshot = true;
     }
     services->setSyntaxColors(colors);
+}
+
+std::vector<std::string> UiApi::panelIds() const
+{
+    std::vector<std::string> ids;
+    if (services == nullptr) {
+        return ids;
+    }
+    const QStringList list = services->panelIds();
+    ids.reserve(static_cast<size_t>(list.size()));
+    for (const QString& id : list) {
+        ids.push_back(id.toStdString());
+    }
+    return ids;
+}
+
+bool UiApi::panelVisible(const std::string& id) const
+{
+    return services != nullptr
+               ? services->panelVisible(QString::fromStdString(id))
+               : false;
+}
+
+void UiApi::setPanelVisible(const std::string& id, bool visible)
+{
+    if (services == nullptr) {
+        return;
+    }
+    const QString key = QString::fromStdString(id);
+    if (undo != nullptr && !visible && !undo->hiddenPanelIds.contains(key)) {
+        undo->hiddenPanelIds.insert(key);
+        undo->hiddenPanels.append(UiTextUndo::Entry{key, QString()});
+    }
+    services->setPanelVisible(key, visible);
 }
 
 void UiApi::setActionVisible(const std::string& id, bool visible)

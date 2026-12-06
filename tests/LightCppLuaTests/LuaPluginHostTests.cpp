@@ -126,6 +126,24 @@ public:
             editorFg = foreground;
         }
     }
+    QStringList panels = {QStringLiteral("side.explorer"),
+                          QStringLiteral("output")};
+    QHash<QString, bool> panelVisibility = {
+        {QStringLiteral("side.explorer"), true},
+        {QStringLiteral("output"), true},
+    };
+    [[nodiscard]] QStringList panelIds() const override { return panels; }
+    [[nodiscard]] bool panelVisible(const QString& id) const override
+    {
+        return panelVisibility.value(id, false);
+    }
+    void setPanelVisible(const QString& id, bool visible) override
+    {
+        // Like the real host: an id it does not know is ignored, not added.
+        if (panelVisibility.contains(id)) {
+            panelVisibility.insert(id, visible);
+        }
+    }
     [[nodiscard]] QString editorFontFamily() const override { return fontFamily; }
     [[nodiscard]] double editorFontPointSize() const override { return fontSize; }
     void setEditorFont(const QString& family, double pointSize) override
@@ -807,4 +825,59 @@ ide.editor.setColors("#1e1e1e", "#d4d4d4")
     loaded.plugin->shutdown();
     EXPECT_EQ(services.editorBg, QColor(0xFF, 0xFF, 0xFF));
     EXPECT_EQ(services.editorFg, QColor(0x00, 0x00, 0x00));
+}
+
+TEST(LuaPluginHost, PanelsCanBeListedHiddenAndRestored)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("panels.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "panels", version = "1.0" }
+local ids = ide.ui.panelIds()
+ide.log("panels=" .. #ids)
+ide.ui.setPanelVisible("output", false)
+ide.log("output=" .. tostring(ide.ui.panelVisible("output")))
+ide.ui.setPanelVisible("no.such.panel", false)
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    const QString joined = services.logs.join(QLatin1Char('\n'));
+    EXPECT_TRUE(joined.contains(QStringLiteral("panels=2"))) << joined.toStdString();
+    EXPECT_TRUE(joined.contains(QStringLiteral("output=false"))) << joined.toStdString();
+    // An id the host does not know is a no-op, not a crash.
+    EXPECT_FALSE(services.panelVisibility.contains(
+        QStringLiteral("no.such.panel")));
+
+    loaded.plugin->shutdown();
+    // The panel the script hid comes back.
+    EXPECT_TRUE(services.panelVisibility.value(QStringLiteral("output")));
+}
+
+TEST(LuaPluginHost, HidingTheSamePanelTwiceStillRestoresIt)
+{
+    // The journal records each id once: hiding twice must not leave two
+    // restore steps that end up toggling the panel back to hidden.
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("twice.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "twice", version = "1.0" }
+ide.ui.setPanelVisible("output", false)
+ide.ui.setPanelVisible("output", false)
+ide.ui.setPanelVisible("side.explorer", false)
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+    loaded.plugin->shutdown();
+
+    EXPECT_TRUE(services.panelVisibility.value(QStringLiteral("output")));
+    EXPECT_TRUE(services.panelVisibility.value(QStringLiteral("side.explorer")));
 }

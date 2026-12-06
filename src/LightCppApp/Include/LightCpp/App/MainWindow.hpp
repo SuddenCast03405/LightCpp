@@ -118,6 +118,9 @@ public:
     [[nodiscard]] QColor editorForeground() const override;
     void setEditorColors(const QColor& background,
                          const QColor& foreground) override;
+    [[nodiscard]] QStringList panelIds() const override;
+    [[nodiscard]] bool panelVisible(const QString& id) const override;
+    void setPanelVisible(const QString& id, bool visible) override;
     void registerCommand(const QString& pluginName, const QString& id,
                          const QString& label, const QString& shortcut,
                          std::function<void()> callback) override;

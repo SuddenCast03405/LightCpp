@@ -286,10 +286,17 @@ MainWindow::MainWindow(QWidget* parent)
     sideTabs_->setObjectName(QStringLiteral("sideTabs"));
     sideTabs_->setTabPosition(QTabWidget::West);
     sideTabs_->setDocumentMode(true);
+    // Every page gets a stable objectName: plugins address panels by
+    // `side.<objectName>` (see IdeServices::setPanelVisible), and a page
+    // without one could never be addressed at all.
     sideTabs_->addTab(fileExplorer_, tr("Explorer"));
-    sideTabs_->addTab(createGitPlaceholder(), tr("Git"));
+    sideTabs_->widget(sideTabs_->count() - 1)
+        ->setObjectName(QStringLiteral("explorer"));
+    sideTabs_->addTab(createGitPlaceholder(), tr("Git"));  // names itself
     sideTabs_->addTab(createOutlinePanel(), tr("Outline"));
-    sideTabs_->addTab(createPluginPanel(), tr("Plugins"));
+    sideTabs_->widget(sideTabs_->count() - 1)
+        ->setObjectName(QStringLiteral("outline"));
+    sideTabs_->addTab(createPluginPanel(), tr("Plugins"));  // names itself
 
     auto* mainSplitter = new QSplitter(Qt::Horizontal, this);
     mainSplitter->setChildrenCollapsible(false);  // panels can't be dragged shut
@@ -713,6 +720,8 @@ MainWindow::MainWindow(QWidget* parent)
     debugPanel_ = new DebugViewsPanel(debugger_, debugViews_, &breakpoints_, this);
     // The activity bar keeps its order: Explorer, Git, Outline, Plugins, Debug.
     sideTabs_->addTab(debugPanel_, tr("Debug"));
+    sideTabs_->widget(sideTabs_->count() - 1)
+        ->setObjectName(QStringLiteral("debug"));
     connect(debugger_, &LightCpp::App::DebuggerController::rawLine,
             debugViews_, &LightCpp::App::Debug::DebugViewsModel::observeLine);
     connect(debugPanel_, &DebugViewsPanel::locationActivated,
@@ -753,6 +762,8 @@ MainWindow::MainWindow(QWidget* parent)
     // the panel owns the QProcess, the library owns every parser.
     testPanel_ = new TestExplorerPanel(this);
     sideTabs_->addTab(testPanel_, tr("Tests"));
+    sideTabs_->widget(sideTabs_->count() - 1)
+        ->setObjectName(QStringLiteral("tests"));
     connect(testPanel_, &TestExplorerPanel::failureActivated,
             this, [this](const QString& file, int line) {
         jumpToLocation(file, line, 0);
@@ -764,6 +775,8 @@ MainWindow::MainWindow(QWidget* parent)
     // --- static analysis (§七) ---
     analysisPanel_ = new AnalysisPanel(this);
     sideTabs_->addTab(analysisPanel_, tr("Analysis"));
+    sideTabs_->widget(sideTabs_->count() - 1)
+        ->setObjectName(QStringLiteral("analysis"));
     connect(analysisPanel_, &AnalysisPanel::findingActivated,
             this, [this](const QString& file, int line) {
         jumpToLocation(file, line, 0);
@@ -2363,6 +2376,93 @@ void MainWindow::setEditorColors(const QColor& background,
             ed->setEditorColors(background, foreground);
         }
     }
+}
+
+// Panel ids. "side.<page>" addresses one page of the activity bar (the bar
+// itself may stay open while a single page is hidden, which is what a plugin
+// usually wants); a page whose widget is not built yet reports hidden and
+// ignores writes, so a script that runs before the debug panel exists — the
+// debugger only creates its page on first use — does not crash or wedge.
+namespace {
+constexpr char kPanelSidePrefix[] = "side.";
+}
+
+QStringList MainWindow::panelIds() const
+{
+    QStringList ids;
+    if (sideTabs_ != nullptr) {
+        for (int i = 0; i < sideTabs_->count(); ++i) {
+            const QWidget* page = sideTabs_->widget(i);
+            if (page != nullptr && !page->objectName().isEmpty()) {
+                ids.append(QString::fromLatin1(kPanelSidePrefix)
+                           + page->objectName());
+            }
+        }
+    }
+    ids.append(QStringLiteral("output"));
+    if (classBrowserDock_ != nullptr) {
+        ids.append(QStringLiteral("classes"));
+    }
+    return ids;
+}
+
+bool MainWindow::panelVisible(const QString& id) const
+{
+    if (id == QLatin1String("output")) {
+        return outputPanel_ != nullptr && outputPanel_->isVisible();
+    }
+    if (id == QLatin1String("classes")) {
+        return classBrowserDock_ != nullptr && classBrowserDock_->isVisible();
+    }
+    const QString prefix = QString::fromLatin1(kPanelSidePrefix);
+    if (id.startsWith(prefix) && sideTabs_ != nullptr) {
+        const QString name = id.mid(prefix.size());
+        for (int i = 0; i < sideTabs_->count(); ++i) {
+            if (sideTabs_->widget(i) != nullptr
+                && sideTabs_->widget(i)->objectName() == name) {
+                // A page inside a hidden bar is hidden as far as a user can
+                // tell, even though the page's own flag is still set.
+                return sideTabs_->isVisible() && sideTabs_->isTabVisible(i);
+            }
+        }
+        return false;
+    }
+    return false;
+}
+
+void MainWindow::setPanelVisible(const QString& id, bool visible)
+{
+    if (id == QLatin1String("output")) {
+        if (outputPanel_ != nullptr) {
+            outputPanel_->setVisible(visible);
+        }
+        return;
+    }
+    if (id == QLatin1String("classes")) {
+        if (classBrowserDock_ != nullptr) {
+            classBrowserDock_->setVisible(visible);
+        }
+        return;
+    }
+    const QString prefix = QString::fromLatin1(kPanelSidePrefix);
+    if (id.startsWith(prefix) && sideTabs_ != nullptr) {
+        const QString name = id.mid(prefix.size());
+        for (int i = 0; i < sideTabs_->count(); ++i) {
+            if (sideTabs_->widget(i) != nullptr
+                && sideTabs_->widget(i)->objectName() == name) {
+                sideTabs_->setTabVisible(i, visible);
+                // Showing a page inside a closed bar has to reopen the bar,
+                // or the call would report success and change nothing on
+                // screen.
+                if (visible && !sideTabs_->isVisible()) {
+                    sideTabs_->setVisible(true);
+                }
+                return;
+            }
+        }
+        return;
+    }
+    log(tr("Plugin: no panel named %1").arg(id));
 }
 
 void MainWindow::registerCommand(const QString& pluginName, const QString& id,
