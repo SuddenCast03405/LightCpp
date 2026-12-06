@@ -1,6 +1,0 @@
-{
-    "name": "LLDB",
-    "version": "0.1.0",
-    "publisher": "LightCpp",
-    "description": "LLDB as the C/C++ debugger backend: recognised by executable name (including lldb-mi), started with the target as its last argument, and resolved from the kit's own bin directory before PATH."
-}

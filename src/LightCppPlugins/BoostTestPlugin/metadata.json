@@ -1,6 +1,0 @@
-{
-    "name": "Boost.Test",
-    "version": "0.1.0",
-    "publisher": "LightCpp",
-    "description": "Boost.Test adapter: walks the --list_content tree to build suite paths, runs one case with --run_test, and reads the test_suite log level's Entering/Leaving lines plus file(line): error: in 'suite/case' failures."
-}

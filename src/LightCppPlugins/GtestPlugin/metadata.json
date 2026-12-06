@@ -1,6 +1,0 @@
-{
-    "name": "GoogleTest",
-    "version": "0.1.0",
-    "publisher": "LightCpp",
-    "description": "GoogleTest adapter: discovers TEST/TEST_F/parameterized cases through --gtest_list_tests, runs one case through --gtest_filter, and turns [ RUN ]/[ OK ]/[ FAILED ] progress lines plus file:line Failure blocks into a per-case verdict."
-}

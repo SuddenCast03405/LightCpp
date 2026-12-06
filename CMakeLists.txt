@@ -1,146 +1,48 @@
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.16)
 
-project(LightCpp
-    VERSION 0.1.0
-    DESCRIPTION "LightC++ - Lightweight C/C++ IDE"
-    LANGUAGES C CXX)
+# 插件分支的便捷构建入口：把插件实现（core/plugins）编成 MODULE 动态库，
+# 直接链接内核分支的 lightcpp_core。内核不复制一份，避免两处实现漂移。
+#
+# 用法：
+#   cmake -S . -B build -DLIGHTC_KERNEL_DIR=/path/to/LightCpp-kernel
+#   cmake --build build
+#
+# 未显式指定时，自动在同级目录里找 LightCpp-kernel / kernel / LightCpp。
+project(LightCppPlugins LANGUAGES CXX)
 
-# ---------------------------------------------------------------------------
-# Global compile settings (C++20 baseline, strict warnings)
-# ---------------------------------------------------------------------------
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# Warnings are exposed as a linkable INTERFACE target instead of global
-# compile options, so third-party sources fetched by CPM are not affected.
-add_library(LightCppWarnings INTERFACE)
-add_library(LightCpp::Warnings ALIAS LightCppWarnings)
+set(LIGHTC_KERNEL_DIR "" CACHE PATH "内核分支（kernel）的检出目录")
 
-if(WIN32)
-    # windows.h defines min/max macros unless explicitly disabled. Those
-    # macros break std::numeric_limits<T>::max(), Qt's qMin/qMax and other
-    # standard-library calls throughout the project. Make the Windows SDK
-    # contract consistent for every first-party target, regardless of whether
-    # the compiler is MSVC or MinGW.
-    target_compile_definitions(LightCppWarnings INTERFACE NOMINMAX)
+if(NOT LIGHTC_KERNEL_DIR)
+    foreach(_candidate IN ITEMS ../LightCpp-kernel ../kernel ../LightCpp)
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_candidate}/core/CMakeLists.txt")
+            set(LIGHTC_KERNEL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/${_candidate}")
+            break()
+        endif()
+    endforeach()
 endif()
 
-if(MSVC)
-    target_compile_options(LightCppWarnings INTERFACE /W4 /WX /permissive- /utf-8)
-else()
-    target_compile_options(LightCppWarnings INTERFACE -Wall -Wextra -Werror)
-endif()
-
-# ---------------------------------------------------------------------------
-# Dependencies (spec 2: Qt 6.5 Widgets is the UI shell; this module only
-# needs QtCore so far, which the MSYS2 toolchain provides)
-# ---------------------------------------------------------------------------
-find_package(Qt6 6.5 COMPONENTS Core Widgets Xml REQUIRED)
-
-# ---------------------------------------------------------------------------
-# CPM.cmake dependency management (spec 4.2: all third-party deps via CPM)
-# ---------------------------------------------------------------------------
-include(cmake/CPM.cmake)
-
-# ---------------------------------------------------------------------------
-# Coverage (spec 4.4: gcov/lcov, optional target LightCppCoverage)
-# ---------------------------------------------------------------------------
-option(LIGHTCPP_ENABLE_COVERAGE "Enable gcov instrumentation for coverage reports" OFF)
-
-# windeployqt after building `lightcpp`. On by default so a local Windows build
-# still produces a runnable dist/; CI turns it off (no test needs it, and the
-# step is the one part of the build that depends on a writable Qt install).
-option(LIGHTCPP_DEPLOY_QT "Deploy the Qt runtime next to lightcpp (Windows only)" ON)
-
-if(LIGHTCPP_ENABLE_COVERAGE)
-    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        message(FATAL_ERROR "Coverage requires GCC or Clang (gcov-based).")
-    endif()
-    target_compile_options(LightCppWarnings INTERFACE --coverage -O0 -g)
-    target_link_options(LightCppWarnings INTERFACE --coverage)
-    find_program(LCOV_EXECUTABLE lcov)
-    find_program(GENHTML_EXECUTABLE genhtml)
-    if(LCOV_EXECUTABLE AND GENHTML_EXECUTABLE)
-        add_custom_target(LightCppCoverage
-            COMMAND ${LCOV_EXECUTABLE} --directory . --capture --output-file coverage.info
-            COMMAND ${LCOV_EXECUTABLE} --remove coverage.info '/usr/*' '*/_deps/*' --output-file coverage.info
-            COMMAND ${GENHTML_EXECUTABLE} coverage.info --output-directory coverage_html
-            WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-            COMMENT "Generating lcov coverage report in coverage_html/"
-            VERBATIM)
-    else()
-        message(STATUS "lcov/genhtml not found: LightCppCoverage target not registered.")
-    endif()
-endif()
-
-# ---------------------------------------------------------------------------
-# Testing (GTest via CPM, integrated with CTest)
-# ---------------------------------------------------------------------------
-enable_testing()
-include(CTest)
-
-if(BUILD_TESTING)
-    # googletest is managed by CPM. The source tree is vendored under
-    # third_party/ so the build is reproducible offline; set
-    # LIGHTCPP_GTEST_SOURCE to override it, or replace SOURCE_DIR with
-    # GITHUB_REPOSITORY/GIT_TAG to let CPM fetch it at configure time.
-    set(LIGHTCPP_GTEST_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/googletest-1.14.0"
-        CACHE PATH "GoogleTest source tree used by CPM")
-
-    CPMAddPackage(
-        NAME googletest
-        SOURCE_DIR ${LIGHTCPP_GTEST_SOURCE}
-        VERSION 1.14.0
-        FORCE TRUE
-        OPTIONS
-            "INSTALL_GTEST OFF"
-            "BUILD_GMOCK ON"
-            "gtest_force_shared_crt ON"
-    )
-
-    if(NOT TARGET GTest::gtest_main)
-        message(FATAL_ERROR "GTest not available from ${LIGHTCPP_GTEST_SOURCE}")
-    endif()
-endif()
-
-# Select the process-tree backend once at the top level so the app
-# and its logic tests compile the exact same platform implementation.
-if(WIN32)
-    set(LIGHTCPP_PROCESS_TREE_PLATFORM_SOURCE
-        "${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProcessTreeWindows.cpp")
-elseif(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(LIGHTCPP_PROCESS_TREE_PLATFORM_SOURCE
-        "${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProcessTreePosix.cpp")
-else()
+if(NOT EXISTS "${LIGHTC_KERNEL_DIR}/core/CMakeLists.txt")
     message(FATAL_ERROR
-        "LightCpp supports Windows, Linux and macOS process backends; "
-        "unsupported platform: ${CMAKE_SYSTEM_NAME}")
+        "找不到内核分支。请用 -DLIGHTC_KERNEL_DIR=<kernel 检出目录> 指定，"
+        "或把 kernel 分支检出到本仓库同级目录（如 ../LightCpp-kernel）。")
 endif()
 
-# ---------------------------------------------------------------------------
-# Modules
-# ---------------------------------------------------------------------------
-add_subdirectory(src/LightCppCore)
-add_subdirectory(src/LightCppText)
-add_subdirectory(src/LightCppProject)
-add_subdirectory(src/LightCppSettings)
-add_subdirectory(src/LightCppPlugin)
-add_subdirectory(src/LightCppLua)
-add_subdirectory(src/LightCppApp)
-add_subdirectory(apps/LightCppEncodingCli)
-add_subdirectory(src/LightCppPlugins)
+message(STATUS "插件分支：内核来自 ${LIGHTC_KERNEL_DIR}")
 
-if(BUILD_TESTING)
-    add_subdirectory(tests/CppBasePluginTests)
-    add_subdirectory(tests/ClangCorePluginTests)
-    add_subdirectory(tests/CMakePluginTests)
-    add_subdirectory(tests/CclsPluginTests)
-    add_subdirectory(tests/LightCppCoreTests)
-    add_subdirectory(tests/LightCppTextTests)
-    add_subdirectory(tests/LightCppProjectTests)
-    add_subdirectory(tests/LightCppSettingsTests)
-    add_subdirectory(tests/LightCppPluginTests)
-    add_subdirectory(tests/LightCppLuaTests)
-    add_subdirectory(tests/LightCppAppTests)
-endif()
+# 本分支只产插件；内核的测试与内置插件由各自分支负责。
+set(LIGHTC_BUILD_TESTS OFF CACHE BOOL "内核测试（本分支关闭）" FORCE)
+set(LIGHTC_BUILD_PLUGINS OFF CACHE BOOL "内核内置插件（本分支关闭，改用 core/plugins）" FORCE)
+set(LIGHTC_OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin" CACHE PATH "产物目录")
+
+add_subdirectory("${LIGHTC_KERNEL_DIR}/core" "${CMAKE_BINARY_DIR}/lightcpp-core")
+
+# core/plugins 通过 lightcpp_add_plugin() 输出到 ${LIGHTC_OUTPUT_DIR}/plugins，
+# 文件名遵循宿主约定 lib<id 的 - 换成 _>.so。
+add_subdirectory(core/plugins)
+
+message(STATUS "插件产物目录：${LIGHTC_OUTPUT_DIR}/plugins")
