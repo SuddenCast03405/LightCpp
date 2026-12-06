@@ -876,7 +876,8 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                                      return;
                                  }
                                  impl->eventHandlers.append(
-                                     Impl::EventHandler{eventName, ref});
+                                     LuaPlugin::Impl::EventHandler{
+                                         eventName, ref});
                                  impl->services->addEventListener(
                                      impl->commands.pluginName, eventName,
                                      [impl, ref](

@@ -440,20 +440,25 @@ public:
     }
 
     // --- settings ----------------------------------------------------------
-    /// Dotted JSON keys of the merged preferences document, e.g.
-    /// "general.defaultKitId" or "files.newFileEncoding".
+    /// Every addressable leaf in the resolved settings documents:
+    /// preferences keys are bare ("files.encoding.default"), and the other
+    /// documents use a prefix ("defaults.defaultKitId", "kits[0].name",
+    /// "toolchains[0].compilers.g++"). Array positions use [N]; values are
+    /// read from the fully-resolved view, so built-in defaults are included.
     [[nodiscard]] virtual QStringList settingKeys() const { return {}; }
-    /// Read one preference as text. Numbers and booleans are returned in
-    /// their JSON spelling; an absent key yields an empty string.
+    /// Read one setting as text. Numbers, booleans and strings use their JSON
+    /// spelling; lists/objects are returned as compact JSON; an absent key
+    /// yields an empty string.
     [[nodiscard]] virtual QString setting(const QString& key) const
     {
         (void)key;
         return {};
     }
-    /// Write one preference into the base layer and reload the settings.
-    /// `value` is parsed as JSON when it is a number/boolean/null, otherwise
-    /// stored as a string. Returns false when the key is malformed or the
-    /// write fails.
+    /// Write one setting into the base layer and reload the settings.
+    /// `value` is parsed as JSON when it is valid JSON (numbers, booleans,
+    /// null, lists, objects), otherwise stored as a string. The keys and
+    /// array positions follow settingKeys(). Returns false when the path is
+    /// malformed, a container does not exist, or the write fails.
     virtual bool setSetting(const QString& key, const QString& value)
     {
         (void)key;

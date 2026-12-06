@@ -28,6 +28,8 @@
 #include "LightCpp/Plugin/PluginPaths.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
 
+#include "LightCpp/Settings/SettingsJson.hpp"
+
 #include "LightCpp/Text/Converter.hpp"
 #include "LightCpp/Text/Encoding.hpp"
 #include "LightCpp/Text/TextFile.hpp"
@@ -3525,29 +3527,256 @@ bool MainWindow::setBuildConfiguration(const QString& name)
     return true;
 }
 
+namespace {
+
+/// One generic settings address: a document plus the dotted/indexed path
+/// inside it. Array indices are stored as "#N" tokens so a numeric key can
+/// never be confused with an array position.
+struct PluginSettingTarget {
+    QString document;
+    QStringList tokens;
+    bool valid = false;
+};
+
+/// Split "kits[0].buildConfigurations[1].name" into
+/// {"kits", "#0", "buildConfigurations", "#1", "name"}.
+bool splitPluginSettingPath(const QString& key, QStringList* tokens)
+{
+    tokens->clear();
+    if (key.isEmpty() || key.endsWith(QLatin1Char('.'))) {
+        return false;
+    }
+    QString current;
+    for (int i = 0; i < key.size(); ++i) {
+        const QChar character = key.at(i);
+        if (character == QLatin1Char('.')) {
+            if (current.isEmpty()) {
+                return false;
+            }
+            tokens->append(current);
+            current.clear();
+            continue;
+        }
+        if (character == QLatin1Char('[')) {
+            if (!current.isEmpty()) {
+                tokens->append(current);
+                current.clear();
+            }
+            const int close = key.indexOf(QLatin1Char(']'), i + 1);
+            if (close < 0) {
+                return false;
+            }
+            bool ok = false;
+            const int index = key.mid(i + 1, close - i - 1).toInt(&ok);
+            if (!ok || index < 0) {
+                return false;
+            }
+            tokens->append(QStringLiteral("#%1").arg(index));
+            i = close;
+            continue;
+        }
+        if (character == QLatin1Char(']')) {
+            return false;
+        }
+        current.append(character);
+    }
+    if (!current.isEmpty()) {
+        tokens->append(current);
+    }
+    return !tokens->isEmpty();
+}
+
+/// Recognise the "#N" array-index token produced by splitPluginSettingPath.
+bool pluginSettingArrayIndex(const QString& token, int* index)
+{
+    if (!token.startsWith(QLatin1Char('#'))) {
+        return false;
+    }
+    bool ok = false;
+    const int value = token.mid(1).toInt(&ok);
+    if (!ok) {
+        return false;
+    }
+    *index = value;
+    return true;
+}
+
+QJsonValue readPluginSettingPath(const QJsonValue& node,
+                                 const QStringList& tokens, int depth,
+                                 bool* ok)
+{
+    if (depth >= tokens.size()) {
+        *ok = true;
+        return node;
+    }
+    int index = -1;
+    if (pluginSettingArrayIndex(tokens.at(depth), &index)) {
+        if (!node.isArray()) {
+            return {};
+        }
+        const QJsonArray array = node.toArray();
+        if (index < 0 || index >= array.size()) {
+            return {};
+        }
+        return readPluginSettingPath(array.at(index), tokens, depth + 1, ok);
+    }
+    if (!node.isObject()) {
+        return {};
+    }
+    return readPluginSettingPath(node.toObject().value(tokens.at(depth)),
+                                 tokens, depth + 1, ok);
+}
+
+/// Assign `value` at `tokens`. Only existing container levels are followed:
+/// a plugin may change a setting, not conjure a new kit/toolchain entry.
+bool writePluginSettingPath(QJsonValue& node, const QStringList& tokens,
+                            int depth, const QJsonValue& value)
+{
+    if (depth >= tokens.size()) {
+        return false;
+    }
+    int index = -1;
+    if (pluginSettingArrayIndex(tokens.at(depth), &index)) {
+        if (!node.isArray()) {
+            return false;
+        }
+        QJsonArray array = node.toArray();
+        if (index < 0 || index >= array.size()) {
+            return false;
+        }
+        if (depth == tokens.size() - 1) {
+            array.replace(index, value);
+        } else {
+            QJsonValue child = array.at(index);
+            if (!writePluginSettingPath(child, tokens, depth + 1, value)) {
+                return false;
+            }
+            array.replace(index, child);
+        }
+        node = array;
+        return true;
+    }
+    if (!node.isObject()) {
+        return false;
+    }
+    QJsonObject object = node.toObject();
+    if (depth == tokens.size() - 1) {
+        object.insert(tokens.at(depth), value);
+    } else {
+        QJsonValue child = object.value(tokens.at(depth));
+        if (!writePluginSettingPath(child, tokens, depth + 1, value)) {
+            return false;
+        }
+        object.insert(tokens.at(depth), child);
+    }
+    node = object;
+    return true;
+}
+
+/// Enumerate leaf paths. Objects become "a.b"; arrays become "a[0].b".
+void appendPluginSettingKeys(const QJsonValue& node, const QString& prefix,
+                             QStringList* keys)
+{
+    if (node.isObject()) {
+        const QJsonObject object = node.toObject();
+        for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
+            if (it.key() == QStringLiteral("type")) {
+                continue;  // document/envelope metadata, not a setting
+            }
+            const QString key = prefix.isEmpty()
+                                    ? it.key()
+                                    : prefix + QLatin1Char('.') + it.key();
+            appendPluginSettingKeys(it.value(), key, keys);
+        }
+        return;
+    }
+    if (node.isArray()) {
+        const QJsonArray array = node.toArray();
+        for (int i = 0; i < array.size(); ++i) {
+            const QString key =
+                QStringLiteral("%1[%2]").arg(prefix).arg(i);
+            appendPluginSettingKeys(array.at(i), key, keys);
+        }
+        return;
+    }
+    if (!prefix.isEmpty()) {
+        keys->append(prefix);
+    }
+}
+
+/// The fully-resolved view of one settings document. Using the typed views
+/// (not the sparse on-disk JSON) means defaults are addressable even when a
+/// key was never written to disk.
+QJsonValue pluginSettingsDocument(
+    const LightCpp::Settings::SettingsStore* settings, const QString& document)
+{
+    if (settings == nullptr) {
+        return {};
+    }
+    if (document == QStringLiteral("defaults")) {
+        return QJsonValue(LightCpp::Settings::toJson(settings->defaults()));
+    }
+    if (document == QStringLiteral("kits")) {
+        QJsonArray array;
+        for (const LightCpp::Settings::Kit& kit : settings->kits()) {
+            array.append(LightCpp::Settings::toJson(kit));
+        }
+        return QJsonValue(array);
+    }
+    if (document == QStringLiteral("toolchains")) {
+        QJsonArray array;
+        for (const LightCpp::Settings::Toolchain& toolchain :
+             settings->toolchains()) {
+            array.append(LightCpp::Settings::toJson(toolchain));
+        }
+        return QJsonValue(array);
+    }
+    return QJsonValue(LightCpp::Settings::toJson(settings->preferences()));
+}
+
+PluginSettingTarget parsePluginSettingTarget(const QString& key)
+{
+    PluginSettingTarget target;
+    QStringList tokens;
+    if (!splitPluginSettingPath(key, &tokens)) {
+        return target;
+    }
+    const QString head = tokens.first();
+    if (head == QStringLiteral("preferences")
+        || head == QStringLiteral("defaults")
+        || head == QStringLiteral("kits")
+        || head == QStringLiteral("toolchains")) {
+        target.document = head;
+        tokens.removeFirst();
+    } else {
+        target.document = QStringLiteral("preferences");
+    }
+    target.tokens = tokens;
+    target.valid = true;
+    return target;
+}
+
+}  // namespace
+
 QStringList MainWindow::settingKeys() const
 {
     QStringList keys;
     if (settings_ == nullptr) {
         return keys;
     }
-    std::function<void(const QString&, const QJsonObject&)> walk =
-        [&keys, &walk](const QString& prefix, const QJsonObject& object) {
-            for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
-                if (prefix.isEmpty() && it.key() == QStringLiteral("type")) {
-                    continue;
-                }
-                const QString key = prefix.isEmpty()
-                                        ? it.key()
-                                        : prefix + QLatin1Char('.') + it.key();
-                if (it.value().isObject()) {
-                    walk(key, it.value().toObject());
-                } else {
-                    keys.append(key);
-                }
-            }
-        };
-    walk(QString(), settings_->preferencesJson());
+    appendPluginSettingKeys(
+        pluginSettingsDocument(settings_.get(), QStringLiteral("preferences")),
+        QString(), &keys);
+    appendPluginSettingKeys(
+        pluginSettingsDocument(settings_.get(), QStringLiteral("defaults")),
+        QStringLiteral("defaults"), &keys);
+    appendPluginSettingKeys(
+        pluginSettingsDocument(settings_.get(), QStringLiteral("kits")),
+        QStringLiteral("kits"), &keys);
+    appendPluginSettingKeys(
+        pluginSettingsDocument(settings_.get(), QStringLiteral("toolchains")),
+        QStringLiteral("toolchains"), &keys);
+    keys.removeDuplicates();
     return keys;
 }
 
@@ -3556,13 +3785,16 @@ QString MainWindow::setting(const QString& key) const
     if (settings_ == nullptr || key.isEmpty()) {
         return {};
     }
-    QJsonValue value = settings_->preferencesJson();
-    const QStringList parts = key.split(QLatin1Char('.'));
-    for (const QString& part : parts) {
-        if (!value.isObject()) {
-            return {};
-        }
-        value = value.toObject().value(part);
+    const PluginSettingTarget target = parsePluginSettingTarget(key);
+    if (!target.valid) {
+        return {};
+    }
+    bool ok = false;
+    const QJsonValue value = readPluginSettingPath(
+        pluginSettingsDocument(settings_.get(), target.document),
+        target.tokens, 0, &ok);
+    if (!ok) {
+        return {};
     }
     if (value.isString()) {
         return value.toString();
@@ -3587,23 +3819,24 @@ QString MainWindow::setting(const QString& key) const
 
 bool MainWindow::setSetting(const QString& key, const QString& value)
 {
-    if (key.isEmpty() || key.contains(QStringLiteral(".."))
-        || key.startsWith(QLatin1Char('.'))
-        || key.endsWith(QLatin1Char('.'))) {
+    if (settings_ == nullptr) {
         return false;
     }
-    const QStringList parts = key.split(QLatin1Char('.'));
+    const PluginSettingTarget target = parsePluginSettingTarget(key);
+    if (!target.valid || target.tokens.isEmpty()) {
+        return false;
+    }
     const QString directory = LightCpp::Settings::SettingsStore::baseConfigDirectory();
     if (directory.isEmpty()) {
         return false;
     }
     QDir().mkpath(directory);
     const QString path = QDir(directory).filePath(
-        QStringLiteral("preferences.json"));
+        target.document + QStringLiteral(".json"));
 
-    QJsonObject preferences;
-    QJsonArray documents;
-    bool usesArray = false;
+    QJsonValue root;
+    QJsonArray documentArray;
+    bool preferencesInArray = false;
     QFile file(path);
     if (file.exists()) {
         if (!file.open(QIODevice::ReadOnly)) {
@@ -3616,85 +3849,127 @@ bool MainWindow::setSetting(const QString& key, const QString& value)
         if (error.error != QJsonParseError::NoError || document.isNull()) {
             return false;
         }
-        if (document.isArray()) {
-            usesArray = true;
-            documents = document.array();
-            for (const QJsonValue& entry : documents) {
+        if (target.document == QStringLiteral("kits")
+            || target.document == QStringLiteral("toolchains")) {
+            if (!document.isArray()) {
+                return false;  // never turn a kit/toolchain file into an object
+            }
+            documentArray = document.array();
+            root = QJsonValue(documentArray);
+        } else if (target.document == QStringLiteral("defaults")) {
+            if (!document.isObject()) {
+                return false;
+            }
+            root = QJsonValue(document.object());
+            const QString type =
+                document.object().value(QStringLiteral("type")).toString();
+            if (!type.isEmpty() && type != QStringLiteral("defaults")) {
+                return false;
+            }
+        } else if (document.isArray()) {
+            // Wrapped preferences document: edit the object with
+            // type=preferences, keeping any sibling documents intact.
+            documentArray = document.array();
+            preferencesInArray = true;
+            QJsonObject preferences;
+            for (const QJsonValue& entry : documentArray) {
                 if (entry.isObject()
-                    && entry.toObject().value(QStringLiteral("type"))
-                           .toString()
+                    && entry.toObject().value(QStringLiteral("type")).toString()
                            == QStringLiteral("preferences")) {
                     preferences = entry.toObject();
                     break;
                 }
             }
+            root = QJsonValue(preferences);
         } else {
-            preferences = document.object();
             const QString type =
-                preferences.value(QStringLiteral("type")).toString();
+                document.object().value(QStringLiteral("type")).toString();
             if (!type.isEmpty() && type != QStringLiteral("preferences")) {
-                return false;  // never clobber a toolchain/kit document
+                return false;
             }
+            root = QJsonValue(document.object());
+        }
+    } else {
+        if (target.document == QStringLiteral("kits")
+            || target.document == QStringLiteral("toolchains")) {
+            root = QJsonValue(QJsonArray());
+        } else if (target.document == QStringLiteral("defaults")) {
+            QJsonObject defaults;
+            defaults.insert(QStringLiteral("type"), QStringLiteral("defaults"));
+            defaults.insert(QStringLiteral("id"), QStringLiteral("global"));
+            root = QJsonValue(defaults);
+        } else {
+            QJsonObject preferences;
+            preferences.insert(QStringLiteral("type"),
+                               QStringLiteral("preferences"));
+            root = QJsonValue(preferences);
         }
     }
-    preferences.insert(QStringLiteral("type"), QStringLiteral("preferences"));
 
+    // Parse JSON values (numbers, booleans, null, and lists/objects for
+    // list-valued settings such as detectionPriority and flag lists). A
+    // value that is not valid JSON stays a plain string.
     QJsonValue parsedValue(value);
     QJsonParseError valueError{};
     const QJsonDocument probe = QJsonDocument::fromJson(
         QStringLiteral("[%1]").arg(value).toUtf8(), &valueError);
     if (valueError.error == QJsonParseError::NoError && probe.isArray()
         && probe.array().size() == 1) {
-        const QJsonValue scalar = probe.array().at(0);
-        // Only scalars: a plugin preference write must not be able to
-        // replace a whole section (or blow up the document) by accident.
-        if (!scalar.isArray() && !scalar.isObject()) {
-            parsedValue = scalar;
-        }
+        parsedValue = probe.array().at(0);
     }
 
-    std::function<bool(QJsonObject&, int)> assign =
-        [&assign, &parts, &parsedValue](QJsonObject& object, int index) {
-            if (index < 0 || index >= parts.size()) {
-                return false;
-            }
-            if (index == parts.size() - 1) {
-                object.insert(parts.at(index), parsedValue);
-                return true;
-            }
-            QJsonObject child = object.value(parts.at(index)).toObject();
-            if (!assign(child, index + 1)) {
-                return false;
-            }
-            object.insert(parts.at(index), child);
-            return true;
-        };
-    if (!assign(preferences, 0)) {
+    if (!writePluginSettingPath(root, target.tokens, 0, parsedValue)) {
         return false;
     }
 
-    QJsonDocument output;
-    if (usesArray) {
-        bool replaced = false;
-        for (int i = 0; i < documents.size(); ++i) {
-            if (documents.at(i).isObject()
-                && documents.at(i).toObject().value(QStringLiteral("type"))
-                       .toString()
-                       == QStringLiteral("preferences")) {
-                documents[i] = preferences;
-                replaced = true;
-                break;
-            }
+    if (target.document == QStringLiteral("kits")
+        || target.document == QStringLiteral("toolchains")) {
+        if (!root.isArray()) {
+            return false;
         }
-        if (!replaced) {
-            documents.append(preferences);
+        QJsonDocument output(root.toArray());
+        if (!LightCpp::Settings::SettingsStore::writeDocument(path, output)) {
+            return false;
         }
-        output = QJsonDocument(documents);
+    } else if (target.document == QStringLiteral("defaults")) {
+        QJsonObject defaults = root.toObject();
+        defaults.insert(QStringLiteral("type"), QStringLiteral("defaults"));
+        if (!defaults.contains(QStringLiteral("id"))) {
+            defaults.insert(QStringLiteral("id"), QStringLiteral("global"));
+        }
+        QJsonDocument output(defaults);
+        if (!LightCpp::Settings::SettingsStore::writeDocument(path, output)) {
+            return false;
+        }
     } else {
-        output = QJsonDocument(preferences);
-    }
-    if (!LightCpp::Settings::SettingsStore::writeDocument(path, output)) {
-        return false;
+        QJsonObject preferences = root.toObject();
+        preferences.insert(QStringLiteral("type"),
+                           QStringLiteral("preferences"));
+        QJsonDocument output;
+        if (preferencesInArray) {
+            bool replaced = false;
+            for (int i = 0; i < documentArray.size(); ++i) {
+                if (documentArray.at(i).isObject()
+                    && documentArray.at(i)
+                               .toObject()
+                               .value(QStringLiteral("type"))
+                               .toString()
+                           == QStringLiteral("preferences")) {
+                    documentArray[i] = preferences;
+                    replaced = true;
+                    break;
+                }
+            }
+            if (!replaced) {
+                documentArray.append(preferences);
+            }
+            output = QJsonDocument(documentArray);
+        } else {
+            output = QJsonDocument(preferences);
+        }
+        if (!LightCpp::Settings::SettingsStore::writeDocument(path, output)) {
+            return false;
+        }
     }
     onReloadSettings();
     return true;
