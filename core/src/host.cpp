@@ -59,11 +59,10 @@ void closeLibrary(LibraryHandle handle) {
     }
 }
 
-#if defined(__APPLE__)
-const char* libraryExtension() { return ".dylib"; }
-#else
+// 插件统一按 MODULE 动态库构建：macOS 的共享库后缀是 .dylib，但 MODULE 的
+// CMAKE_SHARED_MODULE_SUFFIX 仍是 .so（见 core/cmake/LightCppPlugins.cmake）。
+// 这里若返回 .dylib，宿主在 macOS 上会找不到任何插件。
 const char* libraryExtension() { return ".so"; }
-#endif
 #endif
 
 const char* levelName(int level) {

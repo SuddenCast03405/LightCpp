@@ -148,4 +148,7 @@ get_filename_component(LIGHTCPP_TOOLCHAIN_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
 gtest_discover_tests(LightCppAppTests
     PROPERTIES
         ENVIRONMENT "PATH=${LIGHTCPP_TOOLCHAIN_BIN}\;$ENV{PATH}"
+    # 默认 5 秒在 Windows 的 Debug 构建上不够：冷启动要加载 Qt DLL，CI 机器又慢，
+    # 结果 gtest 发现阶段被判超时（master 的 MSYS2 job 就是这样挂的）。
+    DISCOVERY_TIMEOUT 60
 )

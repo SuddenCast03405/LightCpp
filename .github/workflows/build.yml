@@ -30,6 +30,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # cl 不在 windows-latest 的默认 PATH 上，-DCMAKE_CXX_COMPILER=cl 会直接失败。
+      # 这个 action 把 MSVC 开发者环境（cl.exe、INCLUDE、LIB）注入当前 job。
+      - name: 准备 MSVC 开发者环境
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
       - name: 安装 Ninja
         if: runner.os != 'Windows'
         run: |
@@ -62,8 +68,12 @@ jobs:
       # 两份实现（C++ / Python）必须逐字节同构。只在 POSIX 上跑：
       # Windows 的 .dll 命名与换行翻译会让 diff 失去意义，那边的对等性由
       # 单元测试里的清单断言覆盖。
+      #
+      # 跳过 sanitizer 构建：g++ 矩阵项用 ASan 编译插件，而 Python 实现用
+      # ctypes 把它们加载进未插桩的解释器，会触发 "ASan runtime does not
+      # come first" 并让 host 命令退出码不同。对拍本身由 clang++ 项覆盖。
       - name: C++ 与 Python 输出对拍
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && matrix.extra == ''
         shell: bash
         run: scripts/cli_parity.sh core/build/bin/lightcpp-pm
 
