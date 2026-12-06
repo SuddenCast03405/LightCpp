@@ -114,6 +114,7 @@ public:
     void setActionIcon(const QString& id, const QString& iconFile) override;
     void restoreActionIcon(const QString& id) override;
     void setActionVisible(const QString& id, bool visible) override;
+    [[nodiscard]] bool actionVisible(const QString& id) const override;
     [[nodiscard]] QString actionShortcut(const QString& id) const override;
     void setActionShortcut(const QString& id, const QString& sequence) override;
     [[nodiscard]] QString actionToolTip(const QString& id) const override;
@@ -157,6 +158,41 @@ public:
     void setMenuBarOrder(const QStringList& ids) override;
     [[nodiscard]] QStringList toolBarActionIds() const override;
     void setToolBarActionOrder(const QStringList& ids) override;
+    QString addMenu(const QString& pluginName, const QString& id,
+                    const QString& parentMenuId, const QString& title) override;
+    bool addMenuItem(const QString& pluginName, const QString& menuId,
+                     const QString& id, const QString& label,
+                     const QString& shortcut,
+                     std::function<void()> callback) override;
+    bool addToolBarAction(const QString& pluginName, const QString& id,
+                          const QString& label, const QString& iconFile,
+                          std::function<void()> callback) override;
+    QString addTextPanel(const QString& pluginName, const QString& id,
+                         const QString& title, const QString& text) override;
+    bool setTextPanelText(const QString& panelId, const QString& text) override;
+    bool addDialogText(const QString& pluginName, const QString& dialogId,
+                       const QString& text) override;
+    void removePluginUi(const QString& pluginName) override;
+    [[nodiscard]] QString projectTreeJson() const override;
+    [[nodiscard]] QString outlineJson() const override;
+    [[nodiscard]] QString classBrowserJson() const override;
+    [[nodiscard]] QStringList tabTitles() const override;
+    bool setTabTitle(int index, const QString& title) override;
+    bool moveTab(int from, int to) override;
+    [[nodiscard]] QString completionStateJson() const override;
+    [[nodiscard]] QString debuggerStateJson() const override;
+    [[nodiscard]] bool findBarVisible() const override;
+    [[nodiscard]] QString findQuery() const override;
+    bool setFindQuery(const QString& query) override;
+    [[nodiscard]] QStringList breadcrumbs() const override;
+    [[nodiscard]] QString activeEncoding() const override;
+    bool setActiveEncoding(const QString& encoding) override;
+    [[nodiscard]] QString activeLineEnding() const override;
+    bool setActiveLineEnding(const QString& lineEnding) override;
+    void registerCommandIn(const QString& pluginName, const QString& menuId,
+                           const QString& id, const QString& label,
+                           const QString& shortcut,
+                           std::function<void()> callback) override;
     bool setWidgetTexts(const QString& pluginName,
                         const QHash<QString, QString>& texts) override;
     void removeWidgetTexts(const QString& pluginName) override;
@@ -174,6 +210,10 @@ public:
                            const QString& id) override;
     void closeOutputChannel(const QString& pluginName,
                             const QString& id) override;
+    [[nodiscard]] QString outputChannelContent(const QString& pluginName,
+                                               const QString& id) const override;
+    void setOutputChannelContent(const QString& pluginName, const QString& id,
+                                 const QString& text) override;
     /// The channel key a plugin's id maps to, or an empty string when the
     /// plugin name or id is empty. Keys are "<plugin>.<id>", so two plugins
     /// cannot collide and neither can reach the IDE's own channels.
@@ -1225,6 +1265,20 @@ private:
     /// only way to undo setActionIcon() is to have kept the original here.
     /// An entry is added on the first rewrite and dropped on restore.
     QHash<QString, QIcon> pluginIconSnapshot_;
+    /// Menus, menu entries, tool-bar buttons, side pages and dialog texts a
+    /// plugin created, keyed by plugin name. removePluginUi() walks these and
+    /// deletes exactly what that plugin added.
+    QHash<QString, QStringList> pluginCreatedMenus_;
+    QHash<QString, QStringList> pluginCreatedActions_;
+    QHash<QString, QStringList> pluginCreatedPanels_;
+    struct PluginDialogText {
+        QString dialogId;
+        QString text;
+    };
+    QHash<QString, QList<PluginDialogText>> pluginDialogTexts_;
+    /// The named menu, or nullptr. Menus live on the menu bar or inside
+    /// another menu, so this is a lookup by objectName, not a member list.
+    [[nodiscard]] QMenu* findNamedMenu(const QString& id) const;
     /// Status-bar items a plugin hid, by id. The bar's own bookkeeping rather
     /// than the widget's: removeWidget() does not reparent, so a widget's
     /// parent cannot tell whether it is still in the bar — only this can, and

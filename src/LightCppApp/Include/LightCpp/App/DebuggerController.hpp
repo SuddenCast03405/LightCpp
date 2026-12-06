@@ -74,6 +74,11 @@ public:
     void stop();
 
     [[nodiscard]] bool isRunning() const;
+    /// Whether the target is currently stopped at a breakpoint or after a
+    /// step. False while idle or running.
+    [[nodiscard]] bool isPaused() const { return paused_; }
+    /// The executable this session was started for; empty when idle.
+    [[nodiscard]] QString targetPath() const;
 
     /// Add/remove one breakpoint while the session is live (no-op otherwise).
     /// Removing one breakpoint must never remove another: what the backend

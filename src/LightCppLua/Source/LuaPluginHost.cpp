@@ -124,11 +124,17 @@ struct UiTextUndo {
     QColor backgroundBefore;
     QColor foregroundBefore;
     bool haveColorSnapshot = false;
-    /// Panels a script hid, with the visibility they had. Idempotent per id:
-    /// hiding the same panel twice journals it once, or the unwind would
-    /// toggle it back and forth and end on the wrong state.
-    QList<Entry> hiddenPanels;
-    QSet<QString> hiddenPanelIds;
+    /// Panels the script touched, with the visibility they had before the
+    /// first write. Visibility is journaled even when the script *shows* a
+    /// panel: "restore" means the state from before the script ran, not
+    /// "everything visible". One entry per id — hiding and showing it twice
+    /// must not unwind to a state the user never saw.
+    struct BoolEntry {
+        QString id;
+        bool value = false;
+    };
+    QList<BoolEntry> panelVisibility;
+    QSet<QString> panelVisibilitySeen;
     /// One setting this script wrote, with what the layer said before. Only
     /// the first write per key is journaled: a script that sets the same key
     /// twice must unwind to the value from before the script ran, not to its
@@ -198,6 +204,24 @@ struct UiTextUndo {
     /// unload: unlike a text rewrite there is nothing to put back, and a
     /// channel left behind would keep a dead plugin in the drop-down.
     QStringList openedOutputChannels;
+    /// What a channel contained before this script first wrote to it, keyed
+    /// "<plugin>.<id>". A channel is removed on unload, but its content is
+    /// still restored first: if the user reopens the channel later (or the
+    /// host keeps the widget), it must not contain a dead plugin's lines.
+    struct ChannelEntry {
+        QString key;
+        QString textBefore;
+    };
+    QList<ChannelEntry> outputSnapshots;
+    QSet<QString> outputSnapshotKeys;
+    /// The document as it was before the first editor write. Restored only
+    /// when the buffer still holds exactly what this script left there:
+    /// overwriting an edit the user made in the meantime would be worse than
+    /// leaving the plugin's text in place.
+    QString editorPathBefore;
+    QString editorTextBefore;
+    QString editorTextAfter;
+    bool haveEditorSnapshot = false;
 
     void noteSetting(const QString& key, const QString& jsonBefore,
                      bool existedBefore)
@@ -271,7 +295,21 @@ public:
     /// Icon and visibility, recorded in the same undo journal as the texts
     /// so a disabled plugin leaves no half-styled UI behind.
     void setActionIcon(const std::string& id, const std::string& iconFile);
+    void restoreActionIcon(const std::string& id);
     void setActionVisible(const std::string& id, bool visible);
+    bool actionVisible(const std::string& id) const;
+    /// Structural additions. Every object is namespaced by the script's stem
+    /// and removed by Impl::restoreUiTexts() through removePluginUi().
+    std::string addMenu(const std::string& id, const std::string& parentMenuId,
+                        const std::string& title);
+    std::string addTextPanel(const std::string& id, const std::string& title,
+                             const std::string& text);
+    bool setTextPanelText(const std::string& panelId,
+                          const std::string& text);
+    bool addDialogText(const std::string& dialogId, const std::string& text);
+    /// Withdraw this plugin's dialog text map now (the same call the unload
+    /// path makes).
+    void removeWidgetTexts();
     /// Keybinding and tooltip. Journaled in the same undo journal as the
     /// texts, so a disabled plugin hands the keys back.
     std::string actionShortcut(const std::string& id) const;
@@ -416,6 +454,19 @@ public:    CommandApi() : services(nullptr), sandbox(nullptr), active(true) {}
     /// same boundary the editor and ui objects convert at.
     void registerInternal(const std::string& shortcut, const std::string& id,
                           const std::string& label, int callbackRef);
+    /// Same, but into a specific menu. An unknown menu falls back to the
+    /// Plugins menu (the IdeServices contract).
+    void registerInInternal(const std::string& menuId,
+                            const std::string& shortcut,
+                            const std::string& id, const std::string& label,
+                            int callbackRef);
+    /// Add a toolbar button (a command action of this plugin).
+    void addToolBarInternal(const std::string& id, const std::string& label,
+                            const std::string& iconFile, int callbackRef);
+    /// Add a command entry to one of this plugin's own menus.
+    void addMenuItemInternal(const std::string& menuId, const std::string& id,
+                             const std::string& label,
+                             const std::string& shortcut, int callbackRef);
     /// Run callback `index` inside the sandbox budgets; failures are logged.
     void trigger(size_t index);
 
@@ -424,6 +475,9 @@ public:    CommandApi() : services(nullptr), sandbox(nullptr), active(true) {}
     /// The script file stem — the owner name for command ids until (and
     /// even after) plugin.name is known.
     QString pluginName;
+    /// Directory the script was loaded from; toolbar icon paths resolve
+    /// against it.
+    QString scriptDir;
     /// The registered callbacks, as LUA_REGISTRYINDEX references that keep
     /// the Lua functions alive. Only touched from the GUI thread;
     /// registration happens inside a sandboxed script call.
@@ -506,6 +560,16 @@ public:
         // Channels the script opened go first: a channel left behind would
         // keep a plugin the user just switched off in the drop-down, and
         // there is nothing to "restore" for one — it did not exist before.
+        // Content is restored before the close, so a channel the user reopens
+        // does not still hold a dead plugin's lines.
+        for (auto it = uiUndo.outputSnapshots.crbegin();
+             it != uiUndo.outputSnapshots.crend(); ++it) {
+            const int dot = it->key.indexOf(QLatin1Char('.'));
+            if (dot > 0) {
+                services->setOutputChannelContent(
+                    it->key.left(dot), it->key.mid(dot + 1), it->textBefore);
+            }
+        }
         for (const QString& key : uiUndo.openedOutputChannels) {
             const int dot = key.indexOf(QLatin1Char('.'));
             if (dot > 0) {
@@ -554,11 +618,12 @@ public:
             services->setEditorColors(uiUndo.backgroundBefore,
                                       uiUndo.foregroundBefore);
         }
-        // A panel the script hid comes back — but only one that was visible
-        // when it started, which is what "restore" means for something the
-        // user may have closed themselves.
-        for (const UiTextUndo::Entry& panel : uiUndo.hiddenPanels) {
-            services->setPanelVisible(panel.id, true);
+        // Panels go back to the state they had before the script touched
+        // them — not unconditionally visible. A panel the user had already
+        // closed stays closed, and one the script opened is closed again.
+        for (auto it = uiUndo.panelVisibility.crbegin();
+             it != uiUndo.panelVisibility.crend(); ++it) {
+            services->setPanelVisible(it->id, it->value);
         }
         // Settings last, and in reverse order: a script that wrote the same
         // key twice unwinds to the value from before the script ran. A key
@@ -621,6 +686,21 @@ public:
         if (uiUndo.haveStatusMessage
             && services->statusMessage() == uiUndo.lastStatusMessage) {
             services->clearStatusMessage();
+        }
+        // Editor content: put the document back only when it still holds
+        // exactly what this script left there. If the user (or another
+        // plugin) edited it in the meantime, clobbering that edit would be a
+        // worse outcome than leaving the script's text in place.
+        if (uiUndo.haveEditorSnapshot
+            && services->activeEditorPath() == uiUndo.editorPathBefore
+            && services->editorText() == uiUndo.editorTextAfter) {
+            services->setEditorText(uiUndo.editorTextBefore);
+        }
+        // Everything the script created structurally (menus, toolbar buttons,
+        // side pages, dialog labels) goes last, after the setters that may
+        // still want to address it.
+        if (services != nullptr && !commands.pluginName.isEmpty()) {
+            services->removePluginUi(commands.pluginName);
         }
         uiUndo = UiTextUndo();
     }
@@ -710,6 +790,45 @@ void registerCommandCallback(CommandApi& api, const char* expected,
     }
     callback.push();
     api.registerInternal(shortcut, id, label, luaL_ref(L, LUA_REGISTRYINDEX));
+}
+
+/// The same argument check for the menu/toolbar additions. They live on
+/// CommandApi because that is what owns the callback references.
+int callbackReference(const char* expected,
+                      const luabridge::LuaRef& callback)
+{
+    lua_State* L = callback.state();
+    if (L == nullptr || !callback.isFunction()) {
+        luabridge::raise_lua_error(L, "%s", expected);
+    }
+    callback.push();
+    return luaL_ref(L, LUA_REGISTRYINDEX);
+}
+
+void registerMenuItemCallback(CommandApi& api, const char* expected,
+                              const std::string& menuId,
+                              const std::string& id,
+                              const std::string& label,
+                              const std::string& shortcut,
+                              const luabridge::LuaRef& callback)
+{
+    if (!api.active || api.services == nullptr) {
+        return;
+    }
+    api.addMenuItemInternal(menuId, id, label, shortcut,
+                            callbackReference(expected, callback));
+}
+
+void registerToolBarCallback(CommandApi& api, const char* expected,
+                             const std::string& id, const std::string& label,
+                             const std::string& iconFile,
+                             const luabridge::LuaRef& callback)
+{
+    if (!api.active || api.services == nullptr) {
+        return;
+    }
+    api.addToolBarInternal(id, label, iconFile,
+                           callbackReference(expected, callback));
 }
 
 /// `ide.ui.<name>()` returning a 1-based array of strings. Registered as a
@@ -839,6 +958,32 @@ int luaToolBarActionIds(lua_State* L)
         return pushIdArray(L, impl->ui.toolBarActionIds());
     }
     return pushIdArray(L, empty);
+}
+
+std::vector<std::string> toStdStrings(const QStringList& values)
+{
+    std::vector<std::string> result;
+    result.reserve(static_cast<size_t>(values.size()));
+    for (const QString& value : values) {
+        result.push_back(value.toStdString());
+    }
+    return result;
+}
+
+int luaViewTabTitles(lua_State* L)
+{
+    if (LuaPlugin::Impl* impl = implOf(L)) {
+        return pushIdArray(L, toStdStrings(impl->services->tabTitles()));
+    }
+    return pushIdArray(L, {});
+}
+
+int luaViewBreadcrumbs(lua_State* L)
+{
+    if (LuaPlugin::Impl* impl = implOf(L)) {
+        return pushIdArray(L, toStdStrings(impl->services->breadcrumbs()));
+    }
+    return pushIdArray(L, {});
 }
 
 /// Reads argument 1 as an array of strings. LuaBridge has no std::vector
@@ -1366,10 +1511,69 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                                     const std::string& iconFile) {
                                  impl->ui.setActionIcon(id, iconFile);
                              })
+                .addFunction("restoreActionIcon",
+                             [impl](const std::string& id) {
+                                 impl->ui.restoreActionIcon(id);
+                             })
                 .addFunction("setActionVisible",
                              [impl](const std::string& id, bool visible) {
                                  impl->ui.setActionVisible(id, visible);
                              })
+                .addFunction("actionVisible",
+                             [impl](const std::string& id) {
+                                 return impl->ui.actionVisible(id);
+                             })
+                // Structural additions. A script passes an id it can use
+                // later with the setters above; the host prefixes it with
+                // the plugin name so two plugins cannot collide.
+                .addFunction("addMenu",
+                             [impl](const std::string& id,
+                                    const std::string& parentMenuId,
+                                    const std::string& title) {
+                                 return impl->ui.addMenu(id, parentMenuId,
+                                                         title);
+                             })
+                .addFunction("addMenuItem",
+                             [impl](const std::string& menuId,
+                                    const std::string& id,
+                                    const std::string& label,
+                                    const std::string& shortcut,
+                                    const luabridge::LuaRef& callback) {
+                                 registerMenuItemCallback(
+                                     impl->commands,
+                                     "ide.ui.addMenuItem expects (menuId, id, "
+                                     "label, shortcut, function)",
+                                     menuId, id, label, shortcut, callback);
+                             })
+                .addFunction("addToolBarAction",
+                             [impl](const std::string& id,
+                                    const std::string& label,
+                                    const std::string& iconFile,
+                                    const luabridge::LuaRef& callback) {
+                                 registerToolBarCallback(
+                                     impl->commands,
+                                     "ide.ui.addToolBarAction expects (id, "
+                                     "label, iconFile, function)",
+                                     id, label, iconFile, callback);
+                             })
+                .addFunction("addTextPanel",
+                             [impl](const std::string& id,
+                                    const std::string& title,
+                                    const std::string& text) {
+                                 return impl->ui.addTextPanel(id, title, text);
+                             })
+                .addFunction("setTextPanelText",
+                             [impl](const std::string& panelId,
+                                    const std::string& text) {
+                                 return impl->ui.setTextPanelText(panelId, text);
+                             })
+                .addFunction("addDialogText",
+                             [impl](const std::string& dialogId,
+                                    const std::string& text) {
+                                 return impl->ui.addDialogText(dialogId, text);
+                             })
+                .addFunction("removeWidgetTexts",
+                             [impl] { impl->ui.removeWidgetTexts(); })
                 .addFunction("actionShortcut",
                              [impl](const std::string& id) {
                                  return impl->ui.actionShortcut(id);
@@ -1469,6 +1673,65 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                                  impl->layout.setTabPosition(position);
                              })
             .endNamespace()
+            .beginNamespace("view")
+                // Read-only snapshots of the views a plugin previously had no
+                // way to see. JSON text, like settings: no model pointer
+                // crosses the Lua boundary.
+                .addFunction("projectTree", [impl] {
+                    return impl->services->projectTreeJson().toStdString();
+                })
+                .addFunction("outline", [impl] {
+                    return impl->services->outlineJson().toStdString();
+                })
+                .addFunction("classBrowser", [impl] {
+                    return impl->services->classBrowserJson().toStdString();
+                })
+                .addFunction("tabTitles",
+                             static_cast<lua_CFunction>(&luaViewTabTitles))
+                .addFunction("setTabTitle",
+                             [impl](int index, const std::string& title) {
+                                 return impl->services->setTabTitle(
+                                     index, QString::fromStdString(title));
+                             })
+                .addFunction("moveTab", [impl](int from, int to) {
+                    return impl->services->moveTab(from, to);
+                })
+                .addFunction("completion", [impl] {
+                    return impl->services->completionStateJson().toStdString();
+                })
+                .addFunction("debugger", [impl] {
+                    return impl->services->debuggerStateJson().toStdString();
+                })
+                .addFunction("findBarVisible", [impl] {
+                    return impl->services->findBarVisible();
+                })
+                .addFunction("findQuery", [impl] {
+                    return impl->services->findQuery().toStdString();
+                })
+                .addFunction("setFindQuery",
+                             [impl](const std::string& query) {
+                                 return impl->services->setFindQuery(
+                                     QString::fromStdString(query));
+                             })
+                .addFunction("breadcrumbs",
+                             static_cast<lua_CFunction>(&luaViewBreadcrumbs))
+                .addFunction("encoding", [impl] {
+                    return impl->services->activeEncoding().toStdString();
+                })
+                .addFunction("setEncoding",
+                             [impl](const std::string& encoding) {
+                                 return impl->services->setActiveEncoding(
+                                     QString::fromStdString(encoding));
+                             })
+                .addFunction("lineEnding", [impl] {
+                    return impl->services->activeLineEnding().toStdString();
+                })
+                .addFunction("setLineEnding",
+                             [impl](const std::string& lineEnding) {
+                                 return impl->services->setActiveLineEnding(
+                                     QString::fromStdString(lineEnding));
+                             })
+            .endNamespace()
             .beginNamespace("status")
                 .addFunction("itemIds",
                              static_cast<lua_CFunction>(&luaStatusItemIds))
@@ -1530,6 +1793,24 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                                      "ide.commands.registerShortcut expects "
                                      "(shortcut, id, label, function)",
                                      shortcut, id, label, callback);
+                             })
+                .addFunction("registerIn",
+                             [impl](const std::string& menuId,
+                                    const std::string& id,
+                                    const std::string& label,
+                                    const std::string& shortcut,
+                                    const luabridge::LuaRef& callback) {
+                                 if (!impl->commands.active
+                                     || impl->commands.services == nullptr) {
+                                     return;
+                                 }
+                                 impl->commands.registerInInternal(
+                                     menuId, shortcut, id, label,
+                                     callbackReference(
+                                         "ide.commands.registerIn expects "
+                                         "(menuId, id, label, shortcut, "
+                                         "function)",
+                                         callback));
                              })
             .endNamespace()
             .beginNamespace("snippets")
@@ -1667,15 +1948,36 @@ std::string EditorApi::text() const
 
 void EditorApi::setText(const std::string& value)
 {
-    if (services != nullptr) {
-        services->setEditorText(QString::fromStdString(value));
+    if (services == nullptr) {
+        return;
+    }
+    if (undo != nullptr && !undo->haveEditorSnapshot) {
+        // Snapshot once, before the first write. Restoring is conditional on
+        // the buffer still holding what this script left, so a user edit made
+        // afterwards is never overwritten.
+        undo->editorPathBefore = services->activeEditorPath();
+        undo->editorTextBefore = services->editorText();
+        undo->haveEditorSnapshot = true;
+    }
+    services->setEditorText(QString::fromStdString(value));
+    if (undo != nullptr && undo->haveEditorSnapshot) {
+        undo->editorTextAfter = services->editorText();
     }
 }
 
 void EditorApi::insert(const std::string& value)
 {
-    if (services != nullptr) {
-        services->insertAtCursor(QString::fromStdString(value));
+    if (services == nullptr) {
+        return;
+    }
+    if (undo != nullptr && !undo->haveEditorSnapshot) {
+        undo->editorPathBefore = services->activeEditorPath();
+        undo->editorTextBefore = services->editorText();
+        undo->haveEditorSnapshot = true;
+    }
+    services->insertAtCursor(QString::fromStdString(value));
+    if (undo != nullptr && undo->haveEditorSnapshot) {
+        undo->editorTextAfter = services->editorText();
     }
 }
 
@@ -1773,6 +2075,78 @@ void UiApi::setActionIcon(const std::string& id, const std::string& iconFile)
     services->setActionIcon(key, file);
 }
 
+void UiApi::restoreActionIcon(const std::string& id)
+{
+    if (services == nullptr) {
+        return;
+    }
+    const QString key = QString::fromStdString(id);
+    services->restoreActionIcon(key);
+}
+
+bool UiApi::actionVisible(const std::string& id) const
+{
+    return services != nullptr
+           && services->actionVisible(QString::fromStdString(id));
+}
+
+std::string UiApi::addMenu(const std::string& id,
+                           const std::string& parentMenuId,
+                           const std::string& title)
+{
+    if (services == nullptr) {
+        return {};
+    }
+    return services
+        ->addMenu(pluginName, QString::fromStdString(id),
+                  QString::fromStdString(parentMenuId),
+                  QString::fromStdString(title))
+        .toStdString();
+}
+
+std::string UiApi::addTextPanel(const std::string& id,
+                                const std::string& title,
+                                const std::string& text)
+{
+    if (services == nullptr) {
+        return {};
+    }
+    return services
+        ->addTextPanel(pluginName, QString::fromStdString(id),
+                       QString::fromStdString(title),
+                       QString::fromStdString(text))
+        .toStdString();
+}
+
+bool UiApi::setTextPanelText(const std::string& panelId,
+                             const std::string& text)
+{
+    return services != nullptr
+           && services->setTextPanelText(QString::fromStdString(panelId),
+                                         QString::fromStdString(text));
+}
+
+bool UiApi::addDialogText(const std::string& dialogId,
+                          const std::string& text)
+{
+    return services != nullptr
+           && services->addDialogText(pluginName,
+                                      QString::fromStdString(dialogId),
+                                      QString::fromStdString(text));
+}
+
+void UiApi::removeWidgetTexts()
+{
+    if (services != nullptr) {
+        services->removeWidgetTexts(pluginName);
+    }
+    // The script withdrew the map itself; do not schedule a second withdrawal
+    // at unload.
+    if (undo != nullptr) {
+        undo->widgetTextOwners.removeAll(pluginName);
+    }
+}
+
 QHash<QString, QColor> UiApi::syntaxColors() const
 {
     return services != nullptr ? services->syntaxColors()
@@ -1820,9 +2194,10 @@ void UiApi::setPanelVisible(const std::string& id, bool visible)
         return;
     }
     const QString key = QString::fromStdString(id);
-    if (undo != nullptr && !visible && !undo->hiddenPanelIds.contains(key)) {
-        undo->hiddenPanelIds.insert(key);
-        undo->hiddenPanels.append(UiTextUndo::Entry{key, QString()});
+    if (undo != nullptr && !undo->panelVisibilitySeen.contains(key)) {
+        undo->panelVisibilitySeen.insert(key);
+        undo->panelVisibility.append(
+            UiTextUndo::BoolEntry{key, services->panelVisible(key)});
     }
     services->setPanelVisible(key, visible);
 }
@@ -1960,11 +2335,11 @@ void UiApi::setActionVisible(const std::string& id, bool visible)
         return;
     }
     const QString key = QString::fromStdString(id);
-    // Visibility has no getter, so the restore assumes the IDE's default
-    // (visible). A plugin that hides something and is then disabled gets it
-    // back; one that shows something already visible sees no change.
+    // Ask before writing: visibility has a getter now, so the journal holds
+    // the real prior state rather than assuming "visible". A script that
+    // shows a hidden action is undone by hiding it again.
     if (undo != nullptr) {
-        undo->noteVisible(key, true);
+        undo->noteVisible(key, services->actionVisible(key));
     }
     services->setActionVisible(key, visible);
 }
@@ -2130,8 +2505,18 @@ void OutputApi::append(const std::string& id, const std::string& text)
     if (services == nullptr) {
         return;
     }
-    services->appendOutput(pluginName,
-                           bareId(pluginName, QString::fromStdString(id)),
+    const QString channelId = bareId(pluginName, QString::fromStdString(id));
+    if (undo != nullptr) {
+        const QString key = pluginName + QLatin1Char('.') + channelId;
+        if (!undo->outputSnapshotKeys.contains(key)) {
+            undo->outputSnapshotKeys.insert(key);
+            undo->outputSnapshots.append(
+                UiTextUndo::ChannelEntry{
+                    key,
+                    services->outputChannelContent(pluginName, channelId)});
+        }
+    }
+    services->appendOutput(pluginName, channelId,
                            QString::fromStdString(text));
 }
 
@@ -2140,9 +2525,18 @@ void OutputApi::clearChannel(const std::string& id)
     if (services == nullptr) {
         return;
     }
-    services->clearOutputChannel(pluginName,
-                                 bareId(pluginName,
-                                        QString::fromStdString(id)));
+    const QString channelId = bareId(pluginName, QString::fromStdString(id));
+    if (undo != nullptr) {
+        const QString key = pluginName + QLatin1Char('.') + channelId;
+        if (!undo->outputSnapshotKeys.contains(key)) {
+            undo->outputSnapshotKeys.insert(key);
+            undo->outputSnapshots.append(
+                UiTextUndo::ChannelEntry{
+                    key,
+                    services->outputChannelContent(pluginName, channelId)});
+        }
+    }
+    services->clearOutputChannel(pluginName, channelId);
 }
 
 void OutputApi::showChannel(const std::string& id)
@@ -2323,6 +2717,77 @@ void CommandApi::registerInternal(const std::string& shortcut,
                               [this, index] { trigger(index); });
 }
 
+void CommandApi::registerInInternal(const std::string& menuId,
+                                    const std::string& shortcut,
+                                    const std::string& id,
+                                    const std::string& label, int callbackRef)
+{
+    if (!active || services == nullptr) {
+        return;
+    }
+    callbacks.push_back(callbackRef);
+    const size_t index = callbacks.size() - 1;
+    services->registerCommandIn(pluginName, QString::fromStdString(menuId),
+                                QString::fromStdString(id),
+                                QString::fromStdString(label),
+                                QString::fromStdString(shortcut),
+                                [this, index] { trigger(index); });
+}
+
+void CommandApi::addMenuItemInternal(const std::string& menuId,
+                                     const std::string& id,
+                                     const std::string& label,
+                                     const std::string& shortcut,
+                                     int callbackRef)
+{
+    if (!active || services == nullptr) {
+        return;
+    }
+    callbacks.push_back(callbackRef);
+    const size_t index = callbacks.size() - 1;
+    const bool added = services->addMenuItem(
+        pluginName, QString::fromStdString(menuId),
+        QString::fromStdString(id), QString::fromStdString(label),
+        QString::fromStdString(shortcut), [this, index] { trigger(index); });
+    if (!added) {
+        callbacks.pop_back();
+        if (sandbox != nullptr) {
+            if (lua_State* L = sandbox->state()) {
+                luaL_unref(L, LUA_REGISTRYINDEX, callbackRef);
+            }
+        }
+    }
+}
+
+void CommandApi::addToolBarInternal(const std::string& id,
+                                    const std::string& label,
+                                    const std::string& iconFile,
+                                    int callbackRef)
+{
+    if (!active || services == nullptr) {
+        return;
+    }
+    callbacks.push_back(callbackRef);
+    const size_t index = callbacks.size() - 1;
+    QString file = QString::fromStdString(iconFile);
+    if (!file.isEmpty() && QFileInfo(file).isRelative()
+        && !scriptDir.isEmpty()) {
+        file = QDir(scriptDir).filePath(file);
+    }
+    const bool added = services->addToolBarAction(
+        pluginName, QString::fromStdString(id),
+        QString::fromStdString(label), file,
+        [this, index] { trigger(index); });
+    if (!added) {
+        callbacks.pop_back();
+        if (sandbox != nullptr) {
+            if (lua_State* L = sandbox->state()) {
+                luaL_unref(L, LUA_REGISTRYINDEX, callbackRef);
+            }
+        }
+    }
+}
+
 void CommandApi::trigger(size_t index)
 {
     if (!active || services == nullptr || sandbox == nullptr
@@ -2471,6 +2936,7 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
     // Commands registered at load time carry the file name as their owner —
     // plugin.name is only known after the script has run.
     impl->commands.pluginName = stem;
+    impl->commands.scriptDir = info.absolutePath();
     impl->snippets.services = services;
     impl->snippets.pluginName = stem;
     impl->sandbox->setPrintSink([impl = impl.get()](const QString& line) {

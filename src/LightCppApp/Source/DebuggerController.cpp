@@ -353,6 +353,11 @@ bool DebuggerController::isRunning() const
            && process_->state() != QProcess::NotRunning;
 }
 
+QString DebuggerController::targetPath() const
+{
+    return exePath_;
+}
+
 void DebuggerController::addBreakpoint(const DebugBreakpoint& bp)
 {
     if (!isRunning()) {

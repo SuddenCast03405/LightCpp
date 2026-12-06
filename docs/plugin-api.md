@@ -15,9 +15,11 @@
 
 ## 0. 快照与时效性（**先读这一段**）
 
-撰写本文档时（**2026-12-06 12:22 UTC**），`Plugin.hpp` / `LuaPluginHost.cpp` /
-`MainWindow.cpp` / `LuaPluginHostTests.cpp` **正在被并行修改**（`git status` 显示这 5 个
-文件是 modified，另有 3 个新增的未跟踪文件）。所以下面所有清单和数字都是**快照**。
+撰写本文档时（**2026-12-07 10:30 UTC+8**），`Plugin.hpp` / `LuaPluginHost.cpp` /
+`MainWindow.cpp` / `LuaPluginHostTests.cpp` 的**结构级 UI 与数据视图**刚刚补齐
+（`ide.ui.addMenu` / `addMenuItem` / `addToolBarAction` / `addTextPanel` /
+`addDialogText`、`ide.view.*`，以及 `restoreActionIcon` / `removeWidgetTexts`
+两个 Lua 绑定），所以下面所有清单和数字仍是**快照**。
 
 **唯一权威来源是代码。重新生成清单：**
 
@@ -39,17 +41,16 @@ grep -o 'beginNamespace("[a-z]*")' src/LightCppLua/Source/LuaPluginHost.cpp
 grep -n 'static_cast<lua_CFunction>' src/LightCppLua/Source/LuaPluginHost.cpp
 ```
 
-**快照数字**：`IdeServices` **69 个虚函数**（其中 **13 个纯虚**）、
-`MainWindow.hpp` **71 个 `override`**、`LuaPluginHost.cpp` **68 个 `addFunction`**、
-`LuaPluginHostTests.cpp` **48 个 `TEST`**、`MainWindow.cpp` **12982 行**、
-Lua 命名空间 **9 个**（`ide` / `editor` / `ui` / `output` / `settings` / `layout` /
-`status` / `commands` / `snippets`）。
+**快照数字**：`IdeServices` **98 个虚函数**（其中 **13 个纯虚**）、
+`MainWindow.hpp` **102 个 `override`**、`LuaPluginHost.cpp` **94 个 `addFunction`**、
+`LuaPluginHostTests.cpp` **49 个 `TEST`**、`MainWindow.cpp` **13498 行**、
+Lua 命名空间 **10 个**（`ide` / `editor` / `ui` / `output` / `settings` / `layout` /
+`status` / `view` / `commands` / `snippets`）。
 
-> **2026-12-06 21:20 复核**：上面的数字已按当前代码重新生成，并补齐了本文档初稿
-> （12:22 UTC）之后新增的三组能力 —— `ide.output.*`（输出频道）、`ide.ui.actionShortcut`
-> / `actionToolTip`（快捷键与提示）、`ide.editor.option*`（编辑器显示开关）。初稿写的
-> "57 个虚函数 / 16 个纯虚"是错的：`Plugin.hpp` 里一共 17 处 `= 0;`，其中 4 处属于
-> `Plugin`（`name` / `version` / `initialize` / `shutdown`），`IdeServices` 只有 13 个。
+> **2026-12-07 复核**：上面的数字已按当前代码重新生成，并补入三组新能力 ——
+> 结构级 UI（§2.14）、数据视图（§2.15 / §3.11）、以及更精确的回滚（§4.4）。
+> `setWidgetTexts` 不再是"未提供的特性"：它在 §2.13 已实现，语言包第 216 行
+> 也真实调用了它；旧文档里的"特性检测跳过"只作为旧版本 IDE 的兼容路径保留。
 
 ---
 
@@ -269,12 +270,45 @@ Lua 命名空间 **9 个**（`ide` / `editor` / `ui` / `output` / `settings` / `
 `OutputPanel` 侧按**不透明 id** 寻址，不按索引：关掉一个频道会让它后面所有条目前移，
 调用方手里的索引会悄悄指向另一个频道。widget 是位置的真相来源，id 在索引漂移下仍然有效。
 
+`outputChannelContent(pluginName, id)` / `setOutputChannelContent(pluginName, id, text)`
+是给 Lua 宿主回滚用的：脚本第一次往某个频道写之前记下内容，卸载时先放回原内容再关频道。
+只对**本插件自己的频道**生效，读不到共享的 Plugins 频道。
+
+### 2.14 结构级 UI（菜单 / 工具栏 / 面板 / 对话框）
+
+在 2.3 之前，插件只能改 IDE 已经建好的 action；这一组允许**新增**。所有对象都用
+`pluginMenu.<plugin>.<id>` / `pluginCommand.<plugin>.<id>` / `pluginToolBar.<plugin>.<id>` /
+`pluginPanel.<plugin>.<id>` 命名，所以既能在 `actionIds()` / `menuIds()` / `panelIds()`
+里枚举到，也能被 2.3 的 setter 继续定制。
+
+| 虚函数 | 语义 | 坑 |
+| --- | --- | --- |
+| `QString addMenu(pluginName, id, parentMenuId, title)` | 建菜单；空 parent 是顶层（插在 Help 前），否则是子菜单 | 同 id 幂等；返回完整 id |
+| `bool addMenuItem(pluginName, menuId, id, label, shortcut, callback)` | 往指定菜单加命令 | 菜单不存在 → `false`；回调生命周期由 `CommandApi` 持有 |
+| `bool addToolBarAction(pluginName, id, label, iconFile, callback)` | 往主工具栏加按钮 | 相对路径由 Lua host 按脚本目录解析；坏图标只记日志 |
+| `QString addTextPanel(pluginName, id, title, text)` | 加一个只读文本页到左侧活动栏 | 同 id 幂等（更新文本）；页面会显示 |
+| `bool setTextPanelText(panelId, text)` | 更新文本页 | 接受带 `side.` 前缀的 id |
+| `bool addDialogText(pluginName, dialogId, text)` | 给以后构造的对话框追加标签 | 对话框是栈上临时对象，只能预约；`dialogId` 为空按窗口标题匹配，`"*"` 匹配全部 |
+| `void removePluginUi(pluginName)` | 删除该插件创建的全部菜单/命令/工具栏按钮/面板/对话框标签 | 幂等；Lua 卸载路径调用 |
+
+`registerCommandIn(pluginName, menuId, id, label, shortcut, callback)` 是
+`registerCommand` 的定向版本：未知 / 空 `menuId` 回退到 Plugins 菜单，所以旧宿主
+（默认实现）和旧脚本都还能加载。
+
+### 2.15 数据视图快照
+
+`projectTreeJson()` / `outlineJson()` / `classBrowserJson()` 返回紧凑 JSON 文本；
+`tabTitles()` / `breadcrumbs()` 返回字符串列表；`completionStateJson()` /
+`debuggerStateJson()` 返回状态对象。写操作只有 `setTabTitle` / `moveTab` /
+`setFindQuery` / `setActiveEncoding` / `setActiveLineEnding`，越界或未知值一律返回
+`false` 而不是抛错。视图模型指针**不跨接口暴露**，插件拿到的是值快照。
+
 ---
 
 ## 3. Lua 侧 `ide.*` 函数表
 
 > **本表与 `src/LightCppLua/Source/LuaPluginHost.cpp` 的 `registerIdeApi()` 逐个核对过**
-> （快照：50 个 `addFunction`，8 个命名空间）。重新生成：
+> （快照：94 个 `addFunction`，10 个命名空间）。重新生成：
 > `grep -o '\.addFunction("[a-zA-Z]*"' src/LightCppLua/Source/LuaPluginHost.cpp`
 
 **调用形式：点号。** `ide.ui.setMenuTitle(...)`。**冒号形式（`ide.ui:setMenuTitle(...)`）
@@ -323,7 +357,7 @@ as an argument error"。
 | `option` | `option(name)` | boolean | 未知 name → `false` | |
 | `setOption` | `setOption(name, bool)` | 无 | **每个 name 只快照第一次**（`editorOptionsBefore` 是 `QHash`，已存在就不覆盖）—— 同一个开关翻五次仍然只改了一件事，回放必须回到脚本运行之前。未知 name → host 忽略并写日志 | |
 
-### 3.3 `ide.ui.*`（22 个）
+### 3.3 `ide.ui.*`（31 个）
 
 | 函数 | 签名 | 返回 | 语义 / 坑 | C |
 | --- | --- | --- | --- | :-: |
@@ -331,15 +365,24 @@ as an argument error"。
 | `setActionText` | `setActionText(id, text)` | 无 | **每次改写都记进撤销日志**（不是每个 id 只记第一次），卸载时逆序回放 | |
 | `menuTitle` | `menuTitle(id)` | string | | |
 | `setMenuTitle` | `setMenuTitle(id, title)` | 无 | 同上，每次都记 | |
-| `setActionIcon` | `setActionIcon(id, iconFile)` | 无 | **相对路径相对脚本所在目录解析**（`QDir(scriptDir).filePath(...)`），所以 host 不依赖进程工作目录。撤销日志记的是"这个 id 的图标被设过"，**不是旧值** —— 原图标在 host 手里，撤销靠 `restoreActionIcon(id)` | |
-| `setActionVisible` | `setActionVisible(id, bool)` | 无 | 撤销日志记的是"恢复成可见"。**可见性没有 getter**，所以恢复假定 IDE 默认可见：插件隐藏了某项再被禁用 → 它回来；插件把本来就可见的东西"显示"了一遍 → 无变化 | |
+| `setActionIcon` | `setActionIcon(id, iconFile)` | 无 | **相对路径相对脚本所在目录解析**（`QDir(scriptDir).filePath(...)`），所以 host 不依赖进程工作目录。旧图标快照留在 host 的 `pluginIconSnapshot_` 里；脚本也可主动调 `restoreActionIcon(id)` 立即还原 | |
+| `restoreActionIcon` | `restoreActionIcon(id)` | 无 | **主动还原**到脚本第一次改图标之前的值。没有快照（从未改过）→ 静默无操作。卸载时 host 内部也走同一条路径 | |
+| `setActionVisible` | `setActionVisible(id, bool)` | 无 | 先通过 `actionVisible(id)` 读取**真实旧值**再写，撤销时逆序恢复旧值（不是一律可见）。`id` 也可以是菜单 id（会作用到 `menuAction()`） | |
+| `actionVisible` | `actionVisible(id)` | boolean | 未知 id → `true`。用 `isHidden()`，不受主窗口本身是否显示影响 | |
 | `actionIds` | `actionIds()` | array\<string\> | 运行时枚举，1-based | ✔ |
 | `syntaxColors` | `syntaxColors()` | table: role → `"#rrggbb"` | 永远完整（8 个角色） | ✔ |
 | `setSyntaxColors` | `setSyntaxColors(table)` | 无 | **参数不是 table → `luaL_error`**。table 里**无法解析的颜色被跳过，不致命**（一个坏条目不能把另外七个丢掉）。非字符串 key 被跳过。空表 → 直接返回（不写也不快照）。快照是**整张表一次** | ✔ |
 | `menuIds` | `menuIds()` | array\<string\> | | ✔ |
 | `panelIds` | `panelIds()` | array\<string\> | 动态 | ✔ |
 | `panelVisible` | `panelVisible(id)` | boolean | 未知 id → `false` | |
-| `setPanelVisible` | `setPanelVisible(id, bool)` | 无 | **只有"隐藏"才记撤销日志，且每个 id 只记一次**（`hiddenPanelIds` 去重）—— 否则卸载时来回切换会停在错误状态。撤销时**一律恢复成可见** | |
+| `setPanelVisible` | `setPanelVisible(id, bool)` | 无 | 第一次碰到该 id 时记录**当时的真实可见性**（`panelVisible(id)`），之后每次改写都记；卸载时逆序恢复。所以脚本"显示"一个原本隐藏的面板，卸载后它仍是隐藏的 | |
+| `addMenu` | `addMenu(id, parentMenuId, title)` | string | 创建菜单；`parentMenuId` 为空是顶层菜单（插在 Help 前），否则是子菜单。返回 `pluginMenu.<plugin>.<id>`，可直接喂给 `setMenuTitle` / `setActionVisible`。重复调用同 id 幂等 | |
+| `addMenuItem` | `addMenuItem(menuId, id, label, shortcut, fn)` | 无 | 往菜单加命令；`shortcut` 可为 `""`。回调在沙箱预算里运行。菜单不存在 → 写日志、不注册 | |
+| `addToolBarAction` | `addToolBarAction(id, label, iconFile, fn)` | 无 | 往主工具栏加按钮。`iconFile` 相对路径相对脚本目录；读不到图标只记日志，按钮仍以文字显示 | |
+| `addTextPanel` | `addTextPanel(id, title, text)` | string | 往左侧活动栏加只读文本页，返回 `pluginPanel.<plugin>.<id>`；面板会显示出来。同 id 幂等（更新文本） | |
+| `setTextPanelText` | `setTextPanelText(panelId, text)` | boolean | 接受带或不带 `side.` 前缀的 id；未知 / 非文本页 → `false` | |
+| `addDialogText` | `addDialogText(dialogId, text)` | boolean | 注册一条对话框标签；`dialogId` 是对话框 objectName，空时按窗口标题匹配，`"*"` 匹配所有。对话框下次构造时追加到其布局 | |
+| `removeWidgetTexts` | `removeWidgetTexts()` | 无 | 立即撤回本插件的对话框文本映射（卸载路径内部也调用）；下次新建对话框恢复原文 | |
 | `actionShortcut` | `actionShortcut(id)` | string | 键位文本；无键位 / 未知 id → `""` | |
 | `setActionShortcut` | `setActionShortcut(id, seq)` | 无 | **每次改写都记**（`actionShortcuts`，同 `actionTexts`）—— 两个脚本先后重绑同一个 action，回放要穿过两者。空串 = 解绑。无法 round-trip 的序列被 host 拒绝 | |
 | `actionToolTip` | `actionToolTip(id)` | string | 未知 id → `""` | |
@@ -394,12 +437,13 @@ as an argument error"。
 | `setWidgetTexts` | `setWidgetTexts({ english = translated, ... })` | boolean | 108 条译文一次提交；空表 / 非字符串键或值 / 受保护键 → `false`（`pcall` 可捕获）。见 §2.13 | ✔ |
 | `removeItem` | `removeItem(id)` | 无 | **两种形式都收**：带命名空间的完整 id（`addItem` 的返回值）和裸 id。内部会先剥掉本插件的前缀再交给 host —— 否则 `removeItem(addItem(...))` 这个最自然的往返会去删 `<plugin>.<plugin>.<id>` 并静默失败。同时从撤销日志里删掉对应条目（否则卸载时会再删一次） | |
 
-### 3.7 `ide.commands.*`（2 个）
+### 3.7 `ide.commands.*`（3 个）
 
 | 函数 | 签名 | 返回 | 语义 / 坑 |
 | --- | --- | --- | --- |
 | `register` | `register(id, label, function)` | 无 | 在 Plugins 菜单下加一项。回调以 `LUA_REGISTRYINDEX` 引用保存（保持 Lua 函数存活）。**回调不是函数 → 抛可捕获的 Lua 错误**（报在调用行上，而不是留下一个永远触发不了的命令）。**回调在沙箱预算内执行**（`sandbox->callFunction`），失败会写日志 `[Lua <name>] <error>` |
 | `registerShortcut` | `registerShortcut(shortcut, id, label, function)` | 无 | 同上，带快捷键 |
+| `registerIn` | `registerIn(menuId, id, label, shortcut, function)` | 无 | 注册到指定菜单（`ide.ui.addMenu` 的返回值或任何 `menuIds()` 里的 id）。空 / 未知菜单**回退到 Plugins 菜单**，不丢命令 |
 
 **所有者名是脚本文件名（stem）**，不是 `plugin.name` —— 因为命令可能在加载时注册，那时
 `plugin.name` 还不知道。`LuaPlugin::initialize()` 失败时会用这个 stem 调
@@ -470,6 +514,33 @@ LuaBridge 同样没有转换器，所以 `idListArgument()` 直接读 Lua table�
 剥掉本插件的前缀（`bareId()`），否则会去操作 `<plugin>.<plugin>.<id>` 并静默失败。
 裸 id 不变，旧脚本照跑。
 
+### 3.11 `ide.view.*`（16 个）
+
+数据视图过去没有专门接口，脚本只能改 action 的文字/图标/快捷键。这一组是**只读快照 +
+少量导航写操作**；视图对象（模型指针）不跨 Lua 边界。
+
+| 函数 | 签名 | 返回 | 语义 / 坑 |
+| --- | --- | --- | --- |
+| `projectTree` | `projectTree()` | JSON string | `{"root": "...", "name": "..."}`；未打开文件夹 → `{}` |
+| `outline` | `outline()` | JSON string | 当前文件的大纲数组 `{name, detail, kind, line, endLine, depth}`；没有 LSP 结果 → `[]` |
+| `classBrowser` | `classBrowser()` | JSON string | 类浏览器数组 `{name, detail, kind, line, members:[...]}` |
+| `tabTitles` | `tabTitles()` | array\<string\> | 按页签顺序；1-based |
+| `setTabTitle` | `setTabTitle(index, title)` | boolean | `index` 是 0-based（和 `editor` 的页签接口一致）；越界 → `false`。只改标题，不改文件路径 |
+| `moveTab` | `moveTab(from, to)` | boolean | 0-based；越界 → `false` |
+| `completion` | `completion()` | JSON string | `{"visible": bool, "items": [{label}]}`；关闭时也返回该结构 |
+| `debugger` | `debugger()` | JSON string | `{"running": bool, "paused": bool, "backend": "...", "target": "..."}` |
+| `findBarVisible` | `findBarVisible()` | boolean | 查找栏是否打开 |
+| `findQuery` | `findQuery()` | string | 查找框文本；关闭时为空 |
+| `setFindQuery` | `setFindQuery(query)` | boolean | 打开查找栏并填入文本，**不执行搜索**；没有活动编辑器 → `false` |
+| `breadcrumbs` | `breadcrumbs()` | array\<string\> | 光标所在符号链，最外层在前；面包屑不可见 → 空表 |
+| `encoding` | `encoding()` | string | 当前编辑器编码名（如 `UTF-8`） |
+| `setEncoding` | `setEncoding(name)` | boolean | 名字未知 / 无活动编辑器 → `false`；走状态栏同一路径重载缓冲区 |
+| `lineEnding` | `lineEnding()` | string | `LF` / `CRLF` |
+| `setLineEnding` | `setLineEnding(name)` | boolean | 名字未知 / 无活动编辑器 → `false` |
+
+> `tabTitles` / `breadcrumbs` 和 `ui.actionIds` 一样是 `lua_CFunction`（LuaBridge 没有
+> `QStringList` 转换器），其余是普通 lambda。
+
 ---
 
 ## 4. 撤销 / 回滚机制（**本项目最容易踩坑的地方**）
@@ -494,11 +565,13 @@ IDE 会一直保持半翻译状态直到下次启动。
 | `actionTexts` | `QList<Entry{id,text}>` | action 文本 | 同上 |
 | `actionShortcuts` | `QList<Entry{id,sequence}>` | action 快捷键 | **每次改写都记**。`setActionShortcut()` 在**写入前**调 `services->actionShortcut(id)` 取旧值 —— 快捷键有 getter，所以这里记的是真旧值（与 `visuals` 相反） |
 | `actionToolTips` | `QList<Entry{id,text}>` | action 提示 | **每次改写都记**。注意：记下的旧值可能**本来就是空的**（`QAction::setToolTip("")` 不清空，Qt 会用 action 文字重新生成），回放时照样调 `setActionToolTip` —— 还原到"Qt 自己生成"的状态，而不是留一条过期的提示 |
-| `visuals` | `QList<VisualEntry{kind, id, visible}>` | 图标 / 可见性 | **每次都记**，但**不记旧值**：`Kind::Icon` 靠 `restoreActionIcon(id)`（原 `QIcon` 在 host 手里），`Kind::Visibility` 靠 `setActionVisible(id, visible)`（可见性根本没有 getter）。`visible` 字段只对 `Visibility` 有意义，且**总是写 `true`** |
+| `visuals` | `QList<VisualEntry{kind, id, visible}>` | 图标 / 可见性 | 每次都记。`Kind::Icon` 靠 `restoreActionIcon(id)`（原 `QIcon` 在 host 手里）；`Kind::Visibility` 在写入**前**用 `actionVisible(id)` 取真旧值，回放恢复该值 —— 不再总是 `true` |
 | `syntaxColorsBefore` + `haveSyntaxSnapshot` | `QHash<QString,QColor>` + bool | **整张语法配色表** | **只快照一次**。理由：表要作为整体还原，因为一个改了六个角色、留了两个的插件仍然改了主题 |
 | `fontFamilyBefore` / `fontSizeBefore` + `haveFontSnapshot` | `QString` / `double` + bool | 编辑器字体 | 只快照一次 |
 | `backgroundBefore` / `foregroundBefore` + `haveColorSnapshot` | `QColor` ×2 + bool | 纸墨色 | 只快照一次。**无效 `QColor` = 没碰过** |
-| `hiddenPanels` + `hiddenPanelIds` | `QList<Entry>` + `QSet<QString>` | 被隐藏的面板 | **只有隐藏才记，且每个 id 只记一次**（`hiddenPanelIds` 去重）—— 否则回放会来回切换、停在错误状态 |
+| `panelVisibility` + `panelVisibilitySeen` | `QList<BoolEntry{id,value}>` + `QSet<QString>` | 被改过可见性的面板 | **每个 id 只记第一次**，记的是写入前 `panelVisible(id)` 的真实值（显示也记）。回放逆序恢复该值，不再一律可见 |
+| `editorPathBefore` / `editorTextBefore` / `editorTextAfter` + `haveEditorSnapshot` | QString ×3 + bool | 第一次编辑器写入前的文档 | 只快照一次；每次写后更新 `editorTextAfter`。回放仅当路径未变且当前文本 == `editorTextAfter` 时恢复 |
+| `outputSnapshots` + `outputSnapshotKeys` | `QList<ChannelEntry{key,textBefore}>` + `QSet<QString>` | 频道第一次被写前的内容 | 每个完整键只记一次；回放先 `setOutputChannelContent` 再关频道 |
 | `settings` + `settingKeysSeen` | `QList<SettingEntry{key, jsonBefore, existedBefore}>` + `QSet<QString>` | 写过的设置 | **每个 key 只记第一次**：`noteSetting()` 见到已见过的 key 直接返回。理由：脚本两次写同一个 key，回放必须回到**脚本运行之前**的值，不是脚本自己的第一次尝试。**`existedBefore` 和 `jsonBefore` 必须在写之前问**（写完之后 `isSet` 永远是 true） |
 | `layoutSizesBefore` | `QHash<QString, QList<int>>` | 分割器尺寸 | 每个 id 只快照第一次 |
 | `tabPositionBefore` | `QString` | 侧栏页签位置 | 只在为空时快照 |
@@ -525,16 +598,16 @@ IDE 会一直保持半翻译状态直到下次启动。
 **回放顺序（快照，实测自 `LuaPluginHost.cpp`）**：
 
 ```
- 0. openedOutputChannels → closeOutputChannel(plugin, id)           （**最先**）
+ 0. openedOutputChannels → setOutputChannelContent(原内容) → closeOutputChannel  （**最先**）
  1. menuTitles          逆序 → setMenuTitle
- 2. visuals             逆序 → Visibility: setActionVisible / Icon: restoreActionIcon
+ 2. visuals             逆序 → Visibility: setActionVisible(原值) / Icon: restoreActionIcon
  3. actionTexts         逆序 → setActionText
  4. actionShortcuts     逆序 → setActionShortcut
  5. actionToolTips      逆序 → setActionToolTip
  6. 语法配色快照         → setSyntaxColors(syntaxColorsBefore)          （整表）
  7. 字体快照             → setEditorFont(fontFamilyBefore, fontSizeBefore)
  8. 纸墨快照             → setEditorColors(backgroundBefore, foregroundBefore)
- 9. hiddenPanels        正序 → setPanelVisible(id, true)               （一律恢复可见）
+ 9. panelVisibility     逆序 → setPanelVisible(id, 原可见性)           （不再一律可见）
 10. settings            逆序 → existedBefore ? setSettingValue(jsonBefore)
                                           : clearSettingValue(key)
 11. addedStatusItems    → removeStatusItem(...)                        （先删加的）
@@ -547,14 +620,17 @@ IDE 会一直保持半翻译状态直到下次启动。
 17b. menuBarOrderBefore  → setMenuBarOrder(...)                 （有快照才）
 17c. toolBarOrderBefore  → setToolBarActionOrder(...)            （有快照才）
 17d. widgetTextOwners   → removeWidgetTexts(owner)                 （逐个撤回）
-18. 状态消息             → 仅当 services->statusMessage() == lastStatusMessage 时 clearStatusMessage
-19. uiUndo = UiTextUndo()                                               （整体清空）
+18. editorSnapshot      → 仅当路径未变且 editorText() == editorTextAfter 时 setEditorText(原内容)
+19. removePluginUi(plugin) → 删除该插件新建的菜单/命令/工具栏按钮/面板/对话框标签
+20. 状态消息             → 仅当 services->statusMessage() == lastStatusMessage 时 clearStatusMessage
+21. uiUndo = UiTextUndo()                                               （整体清空）
 ```
 
 **每一处顺序都有理由**（代码注释里写了）：
 
 - **0 最先**：一个留在下拉框里的频道，会让用户看到一个刚被关掉的插件还"活着"。
-  频道没有"原值"可恢复 —— 它加载前根本不存在，所以删掉就是恢复。
+  频道没有"原值"可恢复 —— 它加载前根本不存在，所以删掉就是恢复；但**内容先放回**
+  脚本第一次写之前的值，万一频道对象被复用也不残留死插件的输出。
 - **1–5 逆序**：改写是链式的（两个语言包先后改同一个菜单），从最后一条往回退才落在原值上。
   `visuals` 和 `actionTexts` 之间也是"最后改的先退" —— 一个脚本既隐藏了按钮又改了它的名字，
   两方面都要回到原状。快捷键与提示排在文本之后同理：同一批 action 属性的改写一起逆序退。
@@ -566,6 +642,10 @@ IDE 会一直保持半翻译状态直到下次启动。
 - **18 的条件**：IDE 自己的命令和插件共用状态栏那一行。卸载时如果用户刚触发的消息已经被
   插件的文本覆盖了，清掉它是应该的；如果那一行现在说的是**别的**东西（用户动作设的），
   清掉它比留一条过期的更糟。
+- **18 的编辑器恢复**也是条件式的：只在路径未变、且当前文本仍等于脚本最后一次写入时
+  才还原。用户在脚本之后手动改过，就说明"撤销脚本"不该覆盖用户的新内容。
+- **19 最后**：结构对象（菜单/工具栏按钮/面板）必须等所有按 id 的 setter 回放完再删，
+  否则 `setActionVisible("pluginCommand...")` 会找不到对象。
 
 ### 4.4 哪些可回滚、哪些不能
 
@@ -573,21 +653,26 @@ IDE 会一直保持半翻译状态直到下次启动。
 | --- | :-: | --- |
 | `ide.ui.setActionText` / `setMenuTitle` | ✔ | 逐次记账 + 逆序回放 |
 | `ide.ui.setActionIcon` | ✔ | 靠 host 的 `pluginIconSnapshot_` + `restoreActionIcon()` |
-| `ide.ui.setActionVisible` | ✔（**有损**） | 可见性没有 getter，恢复**假定原本可见**。插件"显示"了一个本来就可见的东西，卸载时无变化；用户自己后来隐藏的东西，卸载时会被**误恢复成可见** |
+| `ide.ui.setActionVisible` | ✔ | 写之前用 `actionVisible(id)` 读真实旧值，逐次记账 + 逆序回放；不再假定"原本可见" |
+| `ide.ui.setPanelVisible` | ✔ | 第一次碰到该 id 时记 `panelVisible(id)` 的真实旧值；脚本显示过的面板卸载后仍隐藏，用户自己关掉的面板不会被"恢复"成可见 |
+| `ide.ui.addMenu` / `addMenuItem` / `addToolBarAction` / `addTextPanel` / `addDialogText` | ✔ | 全部记在 `pluginCreated*` 里，卸载最后一步 `removePluginUi()` 删除 |
+| `ide.editor.setText` / `insert` | ✔（条件式） | 第一次写入前快照路径 + 全文；卸载时仅当路径未变、当前文本 == 脚本最后写入时才还原，绝不覆盖用户后来的编辑 |
+| `ide.output.append` / `clearChannel` | ✔（内容） | 第一次写前快照频道文本；卸载时先 `setOutputChannelContent(原内容)` 再关频道。频道本身是插件新建的，删除即恢复 |
 | `ide.ui.setSyntaxColors` | ✔ | 整表快照 |
 | `ide.ui.setActionShortcut` | ✔ | 每次记账 + 逆序回放；**记的是真旧值**（快捷键有 getter）。注意空串是合法旧值 —— 回放会把它设回去，从而让 Qt 重新生成默认键位 |
-| `ide.ui.setActionToolTip` | ✔（**有损**） | 每次记账 + 逆序回放。但 `setActionToolTip(id, "")` **不是**"清空"—— Qt 会用 action 文字（去掉 `&`、不追加快捷键）重新生成提示。记下的旧值若本来就是 `""`，回放等于把提示交给 Qt 重建，不是恢复某条历史文本 |
+| `ide.ui.setActionToolTip` | ✔ | 每次记账 + 逆序回放。旧值为 `""` 时回放把提示交回 Qt 重建；文本先于提示恢复，所以重建用的是脚本前的 action 文字 |
 | `ide.editor.setFont` | ✔ | 族 + 字号快照 |
 | `ide.editor.setColors` | ✔ | 两个 `QColor` 快照 |
 | `ide.editor.setOption` | ✔ | 每开关首次快照（`editorOptionsBefore`），回放调 `setEditorOption` |
-| `ide.ui.setPanelVisible` | ✔（**有损**） | 只记"隐藏"，卸载时一律恢复可见。**用户自己在插件运行期间关掉的面板也会被恢复**（代码注释承认这点：*"only one that was visible when it started, which is what 'restore' means for something the user may have closed themselves"* —— 但实际实现是无条件 `setPanelVisible(id, true)`，**并没有检查"启动时是否可见"**） |
+| `ide.ui.setPanelVisible` | ✔ | 第一次碰到该 id 时用 `panelVisible(id)` 记录真实旧值；卸载时逆序恢复，不再无条件设为可见 |
 | `ide.settings.set` / `clear` | ✔ | 每 key 首次记账 + `existedBefore` 区分"写回"与"清除" |
 | `ide.layout.setSizes` / `setTabPosition` | ✔ | 每 id 首次快照 |
 | `ide.status.setItemText` / `setItemVisible` / `setBarVisible` / `addItem` / `show` | ✔ | 见上表 |
-| **`ide.output.openChannel` / `append` / `clear` / `show` / `close`** | ⚠（**频道本身 ✔，频道内容 ✘**） | 频道 id 记在 `openedOutputChannels`，卸载时**最先**关掉。但**频道里已经写下的文本不会消失** —— `closeOutputChannel` 只是把页签移出面板。插件输出过的日志在卸载后仍可通过历史恢复出来 |
+| **`ide.output.openChannel` / `append` / `clear` / `show` / `close`** | ✔ | 频道 id 记在 `openedOutputChannels`，卸载时**最先**处理：先把第一次写之前的内容 `setOutputChannelContent` 放回，再 `closeOutputChannel`。频道本身删除即恢复 |
 | `ide.ui.setMenuBarOrder` / `setToolBarActionOrder` | ✔（**有一处已知有损**） | 各快照一次，卸载时整表写回。**有损之处**：菜单栏快照不可能知道 host 之后才创建的菜单（Plugins 菜单），所以卸载时那种菜单会留在它当时的位置 —— 这是刻意的：让 host 恢复一个含已不存在 id 的顺序会被整次拒绝，反而把插件的顺序留在原地 |
 | `ide.ui.setWidgetTexts` | ✔（**有损**） | 按 owner 撤回映射，下一个新建对话框恢复原文。**已打开对话框不还原** —— 模态对话框打开时无法触发卸载 |
-| **`ide.editor.setText` / `insert` / `gotoLine`** | ✘ | **不记撤销日志**。插件卸载后编辑器内容保持被改过的状态 |
+| **`ide.editor.setText` / `insert`** | ✔（条件式） | 第一次写入前快照路径 + 全文；卸载时仅当路径未变且文本仍等于脚本最后写入时还原。`gotoLine` 只移动光标，不记日志也不需要回滚 |
+| **`ide.editor.setText` / `insert`（旧行为）** | — | 旧版本不记日志、卸载后保持修改；该缺陷已由上一条修复 |
 | **`ide.commands.register` / `registerShortcut`** | ✔（**但不在 `restoreUiTexts()` 里**） | 靠 `MainWindow::onPluginDisable()` / `onPluginUninstall()` 在 `unloadRegistered()` 成功后**显式**调 `removePluginCommands(<stem>)`。`PluginManager::unloadRegistered()` 本身**不**调它 —— 这是 host 侧的责任 |
 | **`ide.snippets.register`** | ✔ | 同上（它就是 `registerCommand`）；额外靠 `shared_ptr<bool> active` 让幸存回调变 no-op |
 | **`ide.log`** | n/a | 只写日志 |
@@ -714,23 +799,27 @@ message shifts it by one every time, and the caller's own pops then read the wro
 | 在状态栏显示一条消息 | `ide.status.show(text, ms)` | `showStatusMessage` |
 | 在状态栏加自己的指示器 | `ide.status.addItem(id, text[, permanent])` → 记住返回的完整 id | `addStatusItem` |
 | 往输出面板写东西 | `ide.output.openChannel(id, title)` → `append` / `clear` / `show` / `close` | `openOutputChannel` / `appendOutput` / `clearOutputChannel` / `showOutputChannel` / `closeOutputChannel` |
-| 加一个菜单命令 | `ide.commands.register(id, label, fn)` | `registerCommand` |
+| 加一个菜单命令 | `ide.commands.register(id, label, fn)` / `registerIn(menuId, ...)` | `registerCommand` / `registerCommandIn` |
+| 新建菜单 / 工具栏按钮 / 面板 / 对话框标签 | `ide.ui.addMenu` / `addMenuItem` / `addToolBarAction` / `addTextPanel` / `addDialogText` | 同名 `add*` / `removePluginUi` |
+| 读项目树 / 大纲 / 类浏览器 / 页签 / 补全 / 调试器 / 查找栏 / 面包屑 / 编码 / EOL | `ide.view.*` | `projectTreeJson` / `outlineJson` / `classBrowserJson` / `tabTitles` / `completionStateJson` / `debuggerStateJson` / `findQuery` / `breadcrumbs` / `activeEncoding` / `activeLineEnding` |
+| 主动还原图标 / 对话框译文 | `ide.ui.restoreActionIcon(id)` / `removeWidgetTexts()` | `restoreActionIcon` / `removeWidgetTexts` |
 | 加一个代码片段 | `ide.snippets.register(id, body)` | （`registerCommand` + `insertAtCursor`） |
 
 ---
 
 ## 7. 现成的完整 Lua 插件范例
 
-`src/LightCppPlugins/lua/zh-cn.lua`（306 行）—— 简体中文语言包。它：
+`src/LightCppPlugins/lua/zh-cn.lua` —— 简体中文语言包。它：
 
 - 用 `plugin = { name, version, publisher, description }` 声明元数据；
 - 在 `plugin.onInit()` 里遍历 `ide.ui.menuIds()` / `ide.ui.actionIds()` 能对上的 id，
   调 `setMenuTitle` / `setActionText`；
-- **特性检测**一个尚不存在的能力：`if type(ui.setWidgetTexts) ~= "function" then
-  ide.log("...当前 IDE 未提供 ide.ui.setWidgetTexts(map)，跳过")`；
+- 在 `applySettingsTexts()` 里调用 **已实现** 的 `ui.setWidgetTexts(settingsTexts)`
+  （第 216 行），一次性提交设置对话框的译文；`type(ui.setWidgetTexts) ~= "function"`
+  只是旧构建的兼容分支，当前构建不会走到；
 - 文件头部的注释详细说明了**哪些 `tr()` 原文有意不收**（`"(built-in default)"` 会被
   `fontSpecOf()` 当成真实字体名写进配置；动态文案覆盖不到；工具名按惯例保留原文）。
 
-它也是"设置对话框汉化"这个**现成的未满足需求**的说明书 —— 缺的正是
-`ide.ui.setWidgetTexts(map)`。想练手新增一项能力，这是一个真实目标
-（步骤见 [adding-a-capability.md](adding-a-capability.md)）。
+设置对话框是打开时才在槽函数里栈上构造的，所以映射存在 host 里、等下次构造时套用；
+`removeWidgetTexts(pluginName)` 在卸载时撤回映射，下一个新建对话框恢复原文
+（已打开的模态对话框无法在卸载时重绘）。

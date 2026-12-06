@@ -38,8 +38,17 @@
 //   ide.ui.actionShortcut(id) / ide.ui.setActionShortcut(id, sequence)
 //   ide.ui.actionToolTip(id) / ide.ui.setActionToolTip(id, text)
 //   ide.ui.setActionIcon(id, file)   file relative to the script's directory
-//   ide.ui.setActionVisible(id, bool)
+//   ide.ui.restoreActionIcon(id)     put back the icon from before the script
+//   ide.ui.setActionVisible(id, bool) / ide.ui.actionVisible(id)
 //   ide.ui.panelVisible(id) / ide.ui.setPanelVisible(id, bool)
+//   -- structural UI (new objects, removed on unload) ------------------
+//   ide.ui.addMenu(id, parentMenuId, title)   returns the full menu id
+//   ide.ui.addMenuItem(menuId, id, label, shortcut, fn)
+//   ide.ui.addToolBarAction(id, label, iconFile, fn)
+//   ide.ui.addTextPanel(id, title, text)      returns the full panel id
+//   ide.ui.setTextPanelText(panelId, text)
+//   ide.ui.addDialogText(dialogId, text)      label appended next time
+//   ide.ui.removeWidgetTexts()                withdraw dialog translations now
 //   ide.ui.menuBarIds()              the menus ON THE BAR, in bar order
 //   ide.ui.setMenuBarOrder({...})    named ids first, the rest keep their order
 //   ide.ui.toolBarActionIds()        the main tool bar's named actions, in order
@@ -55,6 +64,15 @@
 //                                    a dialog, and withdrawn on unload.
 //   ide.ui.syntaxColors()            table: role -> "#rrggbb"
 //   ide.ui.setSyntaxColors(table)    recolour roles; unknown ones are ignored
+//
+//   -- data views (read-only snapshots) --------------------------------
+//   ide.view.projectTree() / outline() / classBrowser()   JSON text
+//   ide.view.tabTitles() / setTabTitle(index, title) / moveTab(from, to)
+//   ide.view.completion() / debugger()                    JSON text
+//   ide.view.findBarVisible() / findQuery() / setFindQuery(query)
+//   ide.view.breadcrumbs()           outermost-first symbol chain
+//   ide.view.encoding() / setEncoding(name)
+//   ide.view.lineEnding() / setLineEnding(name)
 //
 //   -- output channels (the plugin's own) -----------------------------
 //   ide.output.channelIds()          array of "<plugin>.<id>" keys

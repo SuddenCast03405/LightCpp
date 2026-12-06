@@ -1022,6 +1022,16 @@ void CodeEditor::dismissPopup()
     popup_->dismiss();
 }
 
+bool CodeEditor::completionPopupVisible() const
+{
+    return popup_ != nullptr && popup_->isVisible();
+}
+
+QStringList CodeEditor::completionLabels() const
+{
+    return popup_ != nullptr ? popup_->labels() : QStringList();
+}
+
 void CodeEditor::showSignatureHelp(const QString& html)
 {
     if (html.isEmpty()) {

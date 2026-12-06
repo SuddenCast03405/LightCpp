@@ -113,6 +113,10 @@ public:
     /// Close the channel and remove its drop-down entry. Returns whether it
     /// existed.
     bool closeLogChannel(const QString& id);
+    /// The text a channel currently holds. Empty for an unknown id.
+    [[nodiscard]] QString logChannelText(const QString& id) const;
+    /// Replace a channel's text without closing it. Unknown ids are ignored.
+    void setLogChannelText(const QString& id, const QString& text);
     /// Open (or reuse) the embedded-terminal channel, titled after the
     /// selected terminal (e.g. "Windows Command Prompt") — the Windows
     /// Terminal style drop-down entry for one shell session. The log is

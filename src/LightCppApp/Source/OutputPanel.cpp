@@ -321,6 +321,20 @@ void OutputPanel::showLogChannel(const QString& id)
     }
 }
 
+QString OutputPanel::logChannelText(const QString& id) const
+{
+    const auto it = logChannels_.constFind(id);
+    return it == logChannels_.constEnd() ? QString() : it.value()->toPlainText();
+}
+
+void OutputPanel::setLogChannelText(const QString& id, const QString& text)
+{
+    const auto it = logChannels_.constFind(id);
+    if (it != logChannels_.constEnd()) {
+        it.value()->setPlainText(text);
+    }
+}
+
 bool OutputPanel::closeLogChannel(const QString& id)
 {
     const auto it = logChannels_.constFind(id);
