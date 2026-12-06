@@ -6,9 +6,9 @@
 
 | 分支 | 内容 | 构建产物 |
 |------|------|----------|
-| `kernel`（本分支） | `core/`（除 `core/plugins/`）、`docs/`、`scripts/`、C++ CI | `lightcpp_core`、`lightcpp_host`、`lightcpp-pm` |
+| `kernel`（本分支） | `core/`（除 `core/plugins/`）、`scripts/`、C++ CI | `lightcpp_core`、`lightcpp_host`、`lightcpp-pm` |
 | `app` | Qt6 Widgets IDE 本体：`src/`（含 `LightCppPlugins`）、`apps/`、`tests/`、`third_party/`、构建预设 | `lightcpp` 可执行文件 |
-| `plugins` | `plugins/`（58 个清单包）、`core/plugins/`（内置 C++ 插件）、`catalog/`、`schemas/`、`tools/lightcpp_pm.py`、清单校验 CI | 插件动态库 + 清单 |
+| `plugins` | `plugins/`（47 个清单包）、`core/plugins/`（内置 C++ 插件）、`catalog/`、`schemas/`、`tools/`、`docs/`、清单校验 CI | 插件动态库 + 清单 |
 
 三个分支都基于 `master` 的同一个提交 `d12bb56`，只是各自删掉了不属于自己的目录，因此可以单独检出一个分支工作，也可以在本地把三者叠加回完整工作区。
 
@@ -19,7 +19,6 @@ core/include/lightcpp/   # 公共头：manifest / validator / resolver / host / 
 core/src/                # 实现与 cli_main.cpp
 core/tests/              # 无第三方框架的测试（有插件树时自动追加插件用例）
 core/cmake/              # lightcpp_add_plugin() 辅助函数（供 plugins 分支使用）
-docs/                    # 架构、功能清单、插件开发指南、规划追溯
 scripts/package.sh       # 交付包打包脚本（缺插件树时自动跳过清单校验）
 ```
 
@@ -32,6 +31,8 @@ ctest --test-dir build --output-on-failure
 ```
 
 构建产物在 `build/bin/`：`lightcpp-pm` 与 `liblightcpp_core.a` / `liblightcpp_host.a`。
+
+`docs/`（架构、功能清单、插件开发指南）跟着插件清单走，在 `plugins` 分支。
 
 命令行用法（`--root` 指向一个含 `plugins/` 与 `catalog/` 的仓库根，这两个目录在 `plugins` 分支）：
 
