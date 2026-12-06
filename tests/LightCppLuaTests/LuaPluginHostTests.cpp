@@ -479,6 +479,57 @@ public:
         statusTexts.remove(key);
         statusVisibility.remove(key);
     }
+    // --- layout -----------------------------------------------------------
+    QStringList layouts = {QStringLiteral("main"), QStringLiteral("outer")};
+    QHash<QString, QList<int>> layoutSizesState = {
+        {QStringLiteral("main"), {260, 1020}},
+        {QStringLiteral("outer"), {600, 190}},
+    };
+    /// How many panes each splitter has, so the stub can refuse a short list
+    /// the way the real host does.
+    QHash<QString, int> layoutPaneCount = {
+        {QStringLiteral("main"), 2},
+        {QStringLiteral("outer"), 2},
+    };
+    QStringList refusedLayouts;
+    QString tabPosition = QStringLiteral("west");
+
+    [[nodiscard]] QStringList layoutIds() const override { return layouts; }
+    [[nodiscard]] QList<int> layoutSizes(const QString& id) const override
+    {
+        return layoutSizesState.value(id);
+    }
+    void setLayoutSizes(const QString& id, const QList<int>& sizes) override
+    {
+        if (!layoutSizesState.contains(id)
+            || sizes.size() != layoutPaneCount.value(id, -1)) {
+            refusedLayouts.append(id);
+            return;
+        }
+        for (const int size : sizes) {
+            if (size < 0) {
+                refusedLayouts.append(id);
+                return;
+            }
+        }
+        layoutSizesState.insert(id, sizes);
+    }
+    [[nodiscard]] QString sidePanelTabPosition() const override
+    {
+        return tabPosition;
+    }
+    void setSidePanelTabPosition(const QString& position) override
+    {
+        static const QStringList known = {QStringLiteral("west"),
+                                          QStringLiteral("north"),
+                                          QStringLiteral("south"),
+                                          QStringLiteral("east")};
+        if (!known.contains(position)) {
+            refusedLayouts.append(position);
+            return;
+        }
+        tabPosition = position;
+    }
     void registerCommand(const QString&, const QString& id, const QString&,
                          const QString&,
                          std::function<void()> callback) override
@@ -1613,4 +1664,137 @@ ide.status.show("from the plugin", 0)
 
     loaded.plugin->shutdown();
     EXPECT_EQ(services.currentMessage, QStringLiteral("from the IDE"));
+}
+
+// ---------------------------------------------------------------------------
+// ide.layout — the two nested splitters
+// ---------------------------------------------------------------------------
+
+TEST(LuaPluginHost, LayoutSplittersAreReadableAndResizable)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("layout.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "layout", version = "1.0" }
+local l = ide.layout
+local ids = l.ids()
+table.sort(ids)
+ide.log("ids=" .. table.concat(ids, "|"))
+local main = l.sizes("main")
+ide.log("mainCount=" .. #main)
+ide.log("mainFirst=" .. tostring(main[1]))
+ide.log("unknown=" .. tostring(#l.sizes("nope")))
+ide.log("tabs=" .. l.tabPosition())
+l.setSizes("main", { 400, 880 })
+local after = l.sizes("main")
+ide.log("afterFirst=" .. tostring(after[1]))
+ide.log("afterSecond=" .. tostring(after[2]))
+l.setTabPosition("north")
+ide.log("tabsAfter=" .. l.tabPosition())
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("ids=main|outer")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("mainCount=2")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("mainFirst=260")));
+    // An unknown id yields an empty list, not an error.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("unknown=0")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("tabs=west")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("afterFirst=400")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("afterSecond=880")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("tabsAfter=north")));
+    EXPECT_TRUE(services.refusedLayouts.isEmpty());
+}
+
+TEST(LuaPluginHost, LayoutRefusesListsQtWouldSilentlyRescale)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("layout_bad.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "layoutBad", version = "1.0" }
+local l = ide.layout
+l.setSizes("main", { 400 })          -- one pane short
+l.setSizes("main", { 400, 880, 1 }) -- one pane too many
+l.setSizes("main", { 400, -1 })     -- negative
+l.setSizes("nope", { 1, 2 })        -- unknown splitter
+l.setTabPosition("up")              -- unknown position
+ide.log("unchanged=" .. tostring(l.sizes("main")[1]))
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    // Every one of those would have been quietly turned into something the
+    // plugin never asked for; the sizes are untouched instead.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("unchanged=260")));
+    EXPECT_EQ(services.refusedLayouts.size(), 5);
+    EXPECT_EQ(services.tabPosition, QStringLiteral("west"));
+}
+
+TEST(LuaPluginHost, LayoutSetSizesRejectsANonTableOrNonNumber)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("layout_types.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "layoutTypes", version = "1.0" }
+local okTable, errTable = pcall(function()
+    ide.layout.setSizes("main", 400)
+end)
+local okNumber, errNumber = pcall(function()
+    ide.layout.setSizes("main", { 400, "wide" })
+end)
+ide.log("tableCaught=" .. tostring(okTable))
+ide.log("numberCaught=" .. tostring(okNumber))
+ide.log("unchanged=" .. tostring(ide.layout.sizes("main")[1]))
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("tableCaught=false")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("numberCaught=false")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("unchanged=260")));
+    EXPECT_TRUE(services.refusedLayouts.isEmpty());
+}
+
+TEST(LuaPluginHost, UnloadingAPluginRestoresTheLayout)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("layout_undo.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "layoutUndo", version = "1.0" }
+local l = ide.layout
+l.setSizes("main", { 400, 880 })
+l.setSizes("main", { 500, 780 })
+l.setSizes("outer", { 700, 90 })
+l.setTabPosition("north")
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+    EXPECT_EQ(services.layoutSizesState.value(QStringLiteral("main")).first(), 500);
+
+    loaded.plugin->shutdown();
+
+    // One snapshot per splitter, so resizing twice still unwinds to the
+    // window as it was before the script ran.
+    EXPECT_EQ(services.layoutSizesState.value(QStringLiteral("main")),
+              (QList<int>{260, 1020}));
+    EXPECT_EQ(services.layoutSizesState.value(QStringLiteral("outer")),
+              (QList<int>{600, 190}));
+    EXPECT_EQ(services.tabPosition, QStringLiteral("west"));
 }

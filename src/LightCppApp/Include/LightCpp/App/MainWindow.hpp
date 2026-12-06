@@ -142,6 +142,13 @@ public:
     bool addStatusItem(const QString& pluginName, const QString& id,
                        const QString& text, bool permanent) override;
     void removeStatusItem(const QString& pluginName, const QString& id) override;
+    [[nodiscard]] QStringList layoutIds() const override;
+    [[nodiscard]] QList<int> layoutSizes(const QString& id) const override;
+    void setLayoutSizes(const QString& id, const QList<int>& sizes) override;
+    [[nodiscard]] QString sidePanelTabPosition() const override;
+    void setSidePanelTabPosition(const QString& position) override;
+    /// The splitter behind a layout id, or nullptr.
+    [[nodiscard]] QSplitter* splitterFor(const QString& id) const;
     /// The widget behind a status-bar item id, or nullptr. Built-in ids and
     /// plugin-added ones ("<plugin>.<id>") both resolve here.
     [[nodiscard]] QWidget* statusItemWidget(const QString& id) const;
@@ -744,6 +751,12 @@ private:
     /// Explorer (the former sidebar), a Git placeholder and the plugin
     /// management panel.
     QTabWidget* sideTabs_ = nullptr;
+    /// The two nested splitters the whole shell is built from: `mainSplitter_`
+    /// splits the side panel from the editor area, `outerSplitter_` splits
+    /// that from the output panel. Members rather than constructor locals
+    /// because plugins address them by id (IdeServices::setLayoutSizes).
+    QSplitter* mainSplitter_ = nullptr;
+    QSplitter* outerSplitter_ = nullptr;
     /// Outline page: the active document's symbol tree (documentSymbol).
     QTreeWidget* outlineTree_ = nullptr;
     /// Class browser dock: types on the left, the selected type's members on

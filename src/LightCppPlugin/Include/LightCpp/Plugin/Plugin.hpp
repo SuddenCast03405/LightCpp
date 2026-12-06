@@ -156,6 +156,44 @@ public:
         (void)visible;
     }
 
+    // --- layout -------------------------------------------------------------
+    //
+    // The shell is two nested splitters, so "rearrange the workspace" is a
+    // matter of setting their sizes rather than moving widgets around.
+
+    /// The splitters a plugin may address: "main" (side panel | editor) and
+    /// "outer" (main | output panel). Unknown ids are ignored by the setters.
+    [[nodiscard]] virtual QStringList layoutIds() const { return {}; }
+    /// The splitter's pane sizes in pixels, in widget order — the same list
+    /// QSplitter reports. Empty for an unknown id.
+    [[nodiscard]] virtual QList<int> layoutSizes(const QString& id) const
+    {
+        (void)id;
+        return {};
+    }
+    /// Set the pane sizes. Refused unless the list has exactly one entry per
+    /// pane and none is negative: a short list would be silently rescaled by
+    /// Qt into something the plugin did not ask for.
+    ///
+    /// The request is a *ratio*, not a pixel count. QSplitter rescales the
+    /// list to the splitter's real width, so {400, 880} on a 1258-pixel-wide
+    /// splitter comes back as roughly {392, 862} — read layoutSizes() if the
+    /// exact result matters. The user dragging a handle afterwards overrides
+    /// it, so a plugin that wants a durable layout should keep the sizes in
+    /// its own settings and re-apply them.
+    virtual void setLayoutSizes(const QString& id, const QList<int>& sizes)
+    {
+        (void)id;
+        (void)sizes;
+    }
+    /// Where the side panel's tabs sit: "west" (the default, VSCode style),
+    /// "north", "south" or "east".
+    [[nodiscard]] virtual QString sidePanelTabPosition() const { return {}; }
+    virtual void setSidePanelTabPosition(const QString& position)
+    {
+        (void)position;
+    }
+
     // --- status bar ---------------------------------------------------------
     //
     // Three parts a plugin may touch: the transient message on the left, the

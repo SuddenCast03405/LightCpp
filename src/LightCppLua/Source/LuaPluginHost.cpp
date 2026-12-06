@@ -156,6 +156,14 @@ struct UiTextUndo {
     QString lastStatusMessage;
     bool haveStatusMessage = false;
 
+    /// Splitter sizes as they were before this script first resized them,
+    /// keyed by layout id. One snapshot per splitter: a script that resizes
+    /// the same splitter five times still only changed one thing.
+    QHash<QString, QList<int>> layoutSizesBefore;
+    /// The side panel's tab position before the first change; empty means the
+    /// script never touched it.
+    QString tabPositionBefore;
+
     void noteSetting(const QString& key, const QString& jsonBefore,
                      bool existedBefore)
     {
@@ -288,6 +296,23 @@ public:
     QString pluginName;
 };
 
+/// `ide.layout` — the two nested splitters the shell is built from, plus the
+/// side panel's tab position.
+class LayoutApi {
+public:
+    LayoutApi() : services(nullptr), undo(nullptr) {}
+    std::vector<std::string> ids() const;
+    /// The pane sizes as plain numbers, or an empty vector for an unknown id.
+    std::vector<int> sizes(const std::string& id) const;
+    void setSizes(const std::string& id, const std::vector<int>& sizes);
+    std::string tabPosition() const;
+    void setTabPosition(const std::string& position);
+
+    ::LightCpp::Plugin::IdeServices* services;
+    /// Where the rewrites are journaled; owned by the plugin's Impl.
+    UiTextUndo* undo;
+};
+
 class CommandApi {
 public:    CommandApi() : services(nullptr), sandbox(nullptr), active(true) {}
     /// Register one callback — a LUA_REGISTRYINDEX reference to a Lua
@@ -347,6 +372,7 @@ public:
     SnippetApi snippets;
     SettingsApi settings;
     StatusApi status;
+    LayoutApi layout;
     /// What the script changed in the IDE's menus — undone on unload.
     UiTextUndo uiUndo;
 
@@ -453,6 +479,15 @@ public:
         }
         if (uiUndo.haveStatusBarSnapshot) {
             services->setStatusBarVisible(uiUndo.statusBarVisibleBefore);
+        }
+        // Sizes and tab position, back to what the window looked like before
+        // the script ran.
+        for (auto it = uiUndo.layoutSizesBefore.constBegin();
+             it != uiUndo.layoutSizesBefore.constEnd(); ++it) {
+            services->setLayoutSizes(it.key(), it.value());
+        }
+        if (!uiUndo.tabPositionBefore.isEmpty()) {
+            services->setSidePanelTabPosition(uiUndo.tabPositionBefore);
         }
         // Only when the line still says what this script wrote: the IDE's own
         // commands share it, and clearing a message a user action just set
@@ -926,6 +961,58 @@ int luaSettingIsSet(lua_State* L)
     return 1;
 }
 
+int luaLayoutIds(lua_State* L)
+{
+    const std::vector<std::string> empty;
+    if (LuaPlugin::Impl* impl = implOf(L)) {
+        return pushIdArray(L, impl->layout.ids());
+    }
+    return pushIdArray(L, empty);
+}
+
+int luaLayoutSizes(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    const char* id = luaL_checkstring(L, 1);
+    const std::vector<int> sizes =
+        impl != nullptr ? impl->layout.sizes(id) : std::vector<int>();
+    lua_createtable(L, static_cast<int>(sizes.size()), 0);
+    int index = 1;
+    for (const int size : sizes) {
+        lua_pushinteger(L, size);
+        lua_rawseti(L, -2, index++);
+    }
+    return 1;
+}
+
+int luaLayoutSetSizes(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    const char* id = luaL_checkstring(L, 1);
+    if (!lua_istable(L, 2)) {
+        return luaL_error(L, "ide.layout.setSizes expects a table of numbers");
+    }
+    if (impl == nullptr) {
+        return 0;
+    }
+    std::vector<int> sizes;
+    const lua_Unsigned length = lua_rawlen(L, 2);
+    for (lua_Unsigned i = 1; i <= length; ++i) {
+        lua_rawgeti(L, 2, static_cast<lua_Integer>(i));
+        if (!lua_isnumber(L, -1)) {
+            lua_pop(L, 1);
+            return luaL_error(L,
+                              "ide.layout.setSizes: entry %d of %s is not a "
+                              "number",
+                              static_cast<int>(i), id);
+        }
+        sizes.push_back(static_cast<int>(lua_tointeger(L, -1)));
+        lua_pop(L, 1);
+    }
+    impl->layout.setSizes(id, sizes);
+    return 0;
+}
+
 int luaStatusItemIds(lua_State* L)
 {
     const std::vector<std::string> empty;
@@ -1077,6 +1164,19 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                 .addFunction("set", static_cast<lua_CFunction>(&luaSettingSet))
                 .addFunction("clear", static_cast<lua_CFunction>(&luaSettingClear))
                 .addFunction("isSet", static_cast<lua_CFunction>(&luaSettingIsSet))
+            .endNamespace()
+            .beginNamespace("layout")
+                .addFunction("ids", static_cast<lua_CFunction>(&luaLayoutIds))
+                .addFunction("sizes",
+                             static_cast<lua_CFunction>(&luaLayoutSizes))
+                .addFunction("setSizes",
+                             static_cast<lua_CFunction>(&luaLayoutSetSizes))
+                .addFunction("tabPosition",
+                             [impl] { return impl->layout.tabPosition(); })
+                .addFunction("setTabPosition",
+                             [impl](const std::string& position) {
+                                 impl->layout.setTabPosition(position);
+                             })
             .endNamespace()
             .beginNamespace("status")
                 .addFunction("itemIds",
@@ -1476,6 +1576,71 @@ bool SettingsApi::clear(const std::string& key)
     return services->clearSettingValue(settingKey);
 }
 
+// --- ide.layout -------------------------------------------------------------
+
+std::vector<std::string> LayoutApi::ids() const
+{
+    std::vector<std::string> result;
+    if (services == nullptr) {
+        return result;
+    }
+    const QStringList ids = services->layoutIds();
+    result.reserve(static_cast<size_t>(ids.size()));
+    for (const QString& id : ids) {
+        result.push_back(id.toStdString());
+    }
+    return result;
+}
+
+std::vector<int> LayoutApi::sizes(const std::string& id) const
+{
+    std::vector<int> result;
+    if (services == nullptr) {
+        return result;
+    }
+    const QList<int> sizes = services->layoutSizes(QString::fromStdString(id));
+    result.reserve(static_cast<size_t>(sizes.size()));
+    for (const int size : sizes) {
+        result.push_back(size);
+    }
+    return result;
+}
+
+void LayoutApi::setSizes(const std::string& id, const std::vector<int>& sizes)
+{
+    if (services == nullptr) {
+        return;
+    }
+    const QString layoutId = QString::fromStdString(id);
+    if (undo != nullptr && !undo->layoutSizesBefore.contains(layoutId)) {
+        undo->layoutSizesBefore.insert(layoutId,
+                                       services->layoutSizes(layoutId));
+    }
+    QList<int> list;
+    list.reserve(static_cast<qsizetype>(sizes.size()));
+    for (const int size : sizes) {
+        list.append(size);
+    }
+    services->setLayoutSizes(layoutId, list);
+}
+
+std::string LayoutApi::tabPosition() const
+{
+    return services != nullptr ? services->sidePanelTabPosition().toStdString()
+                               : std::string();
+}
+
+void LayoutApi::setTabPosition(const std::string& position)
+{
+    if (services == nullptr) {
+        return;
+    }
+    if (undo != nullptr && undo->tabPositionBefore.isEmpty()) {
+        undo->tabPositionBefore = services->sidePanelTabPosition();
+    }
+    services->setSidePanelTabPosition(QString::fromStdString(position));
+}
+
 // --- ide.status -------------------------------------------------------------
 
 std::vector<std::string> StatusApi::itemIds() const
@@ -1765,6 +1930,8 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
     impl->status.services = services;
     impl->status.undo = &impl->uiUndo;
     impl->status.pluginName = stem;
+    impl->layout.services = services;
+    impl->layout.undo = &impl->uiUndo;
     impl->commands.services = services;
     impl->commands.sandbox = impl->sandbox.get();
     // Commands registered at load time carry the file name as their owner —

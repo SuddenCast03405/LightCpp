@@ -299,7 +299,8 @@ MainWindow::MainWindow(QWidget* parent)
         ->setObjectName(QStringLiteral("outline"));
     sideTabs_->addTab(createPluginPanel(), tr("Plugins"));  // names itself
 
-    auto* mainSplitter = new QSplitter(Qt::Horizontal, this);
+    mainSplitter_ = new QSplitter(Qt::Horizontal, this);
+    QSplitter* mainSplitter = mainSplitter_;
     mainSplitter->setChildrenCollapsible(false);  // panels can't be dragged shut
 
     // The editor area wraps the tab pages plus the find/replace bar, so the
@@ -327,7 +328,8 @@ MainWindow::MainWindow(QWidget* parent)
     mainSplitter->setStretchFactor(1, 1);
     mainSplitter->setSizes({260, 1020});
 
-    auto* outerSplitter = new QSplitter(Qt::Vertical, this);
+    outerSplitter_ = new QSplitter(Qt::Vertical, this);
+    QSplitter* outerSplitter = outerSplitter_;
     outerSplitter->setChildrenCollapsible(false);
     outerSplitter->addWidget(mainSplitter);
     outerSplitter->addWidget(outputPanel_);
@@ -3078,6 +3080,101 @@ void MainWindow::removeStatusItem(const QString& pluginName, const QString& id)
     pluginStatusItemPermanent_.remove(key);
     pluginStatusItems_.remove(key);
     delete label;
+}
+
+// ---------------------------------------------------------------------------
+// Layout
+// ---------------------------------------------------------------------------
+
+QSplitter* MainWindow::splitterFor(const QString& id) const
+{
+    if (id == QLatin1String("main")) {
+        return mainSplitter_;
+    }
+    if (id == QLatin1String("outer")) {
+        return outerSplitter_;
+    }
+    return nullptr;
+}
+
+QStringList MainWindow::layoutIds() const
+{
+    QStringList ids;
+    if (mainSplitter_ != nullptr) {
+        ids.append(QStringLiteral("main"));
+    }
+    if (outerSplitter_ != nullptr) {
+        ids.append(QStringLiteral("outer"));
+    }
+    return ids;
+}
+
+QList<int> MainWindow::layoutSizes(const QString& id) const
+{
+    const QSplitter* splitter = splitterFor(id);
+    return splitter != nullptr ? splitter->sizes() : QList<int>();
+}
+
+void MainWindow::setLayoutSizes(const QString& id, const QList<int>& sizes)
+{
+    QSplitter* splitter = splitterFor(id);
+    if (splitter == nullptr) {
+        log(tr("Plugin: no layout named %1").arg(id));
+        return;
+    }
+    // One entry per pane, none negative. Qt rescales a short list instead of
+    // rejecting it, which would hand the plugin a layout it never asked for.
+    if (sizes.size() != splitter->count()) {
+        log(tr("Plugin: layout %1 has %2 panes, not %3")
+                .arg(id)
+                .arg(splitter->count())
+                .arg(sizes.size()));
+        return;
+    }
+    for (const int size : sizes) {
+        if (size < 0) {
+            log(tr("Plugin: layout %1 was given a negative size").arg(id));
+            return;
+        }
+    }
+    splitter->setSizes(sizes);
+}
+
+QString MainWindow::sidePanelTabPosition() const
+{
+    if (sideTabs_ == nullptr) {
+        return {};
+    }
+    switch (sideTabs_->tabPosition()) {
+    case QTabWidget::North:
+        return QStringLiteral("north");
+    case QTabWidget::South:
+        return QStringLiteral("south");
+    case QTabWidget::East:
+        return QStringLiteral("east");
+    case QTabWidget::West:
+        break;
+    }
+    return QStringLiteral("west");
+}
+
+void MainWindow::setSidePanelTabPosition(const QString& position)
+{
+    if (sideTabs_ == nullptr) {
+        return;
+    }
+    QTabWidget::TabPosition target = QTabWidget::West;
+    if (position == QLatin1String("north")) {
+        target = QTabWidget::North;
+    } else if (position == QLatin1String("south")) {
+        target = QTabWidget::South;
+    } else if (position == QLatin1String("east")) {
+        target = QTabWidget::East;
+    } else if (position != QLatin1String("west")) {
+        log(tr("Plugin: no tab position named %1").arg(position));
+        return;
+    }
+    sideTabs_->setTabPosition(target);
 }
 
 void MainWindow::registerCommand(const QString& pluginName, const QString& id,
