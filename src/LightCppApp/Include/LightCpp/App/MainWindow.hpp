@@ -13,7 +13,10 @@
 #include <QPointer>
 #include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QByteArray>
+
+#include <functional>
 
 #include "LightCpp/App/DebugViewsPanel.hpp"
 #include "LightCpp/App/DebuggerController.hpp"
@@ -121,6 +124,18 @@ public:
     [[nodiscard]] QStringList panelIds() const override;
     [[nodiscard]] bool panelVisible(const QString& id) const override;
     void setPanelVisible(const QString& id, bool visible) override;
+    [[nodiscard]] QStringList settingKeys() const override;
+    [[nodiscard]] QString settingValue(const QString& key) const override;
+    [[nodiscard]] bool settingIsSet(const QString& key) const override;
+    bool setSettingValue(const QString& key, const QString& jsonValue) override;
+    bool clearSettingValue(const QString& key) override;
+    /// The preferences document the IDE itself writes, as one object; false
+    /// when the file holds none (which means "this layer states nothing").
+    [[nodiscard]] bool readOwnPreferencesDocument(QJsonObject& out) const;
+    /// Apply `mutate` to that document, write it back, re-read the config and
+    /// re-apply it so the running UI sees the change immediately.
+    bool writeOwnPreferencesDocument(
+        const std::function<bool(QJsonObject&)>& mutate);
     void registerCommand(const QString& pluginName, const QString& id,
                          const QString& label, const QString& shortcut,
                          std::function<void()> callback) override;

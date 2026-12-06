@@ -10,6 +10,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QTemporaryDir>
 #include <QTextStream>
 
@@ -17,6 +21,162 @@
 #include <utility>
 
 namespace {
+
+// --- settings stub helpers --------------------------------------------------
+//
+// The real host reads and writes JSON documents; the stub does the same
+// thing in miniature so the tests exercise the same contract (dot paths, JSON
+// text values, a writable layer distinct from the effective view) instead of
+// a simplified one that would let a wrong conversion pass.
+
+QStringList stubSplitPath(const QString& key)
+{
+    if (key.isEmpty()) {
+        return {};
+    }
+    const QStringList parts = key.split(QLatin1Char('.'));
+    for (const QString& part : parts) {
+        if (part.isEmpty()) {
+            return {};
+        }
+    }
+    return parts;
+}
+
+QJsonValue stubParseJson(const QString& text)
+{
+    const QByteArray wrapped = QByteArray("[") + text.toUtf8() + "]";
+    const QJsonDocument document = QJsonDocument::fromJson(wrapped);
+    if (!document.isArray() || document.array().size() != 1) {
+        return {};
+    }
+    return document.array().at(0);
+}
+
+QString stubCompactJson(const QJsonValue& value)
+{
+    if (value.isUndefined()) {
+        return {};
+    }
+    const QByteArray text =
+        QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact);
+    return QString::fromUtf8(text.mid(1, text.size() - 2));
+}
+
+QJsonValue stubValueAtPath(const QJsonObject& root, const QStringList& path)
+{
+    // Undefined means "not found": a default-constructed QJsonValue is Null,
+    // and Null is a legitimate setting value.
+    QJsonValue current = root;
+    for (const QString& segment : path) {
+        if (!current.isObject()) {
+            return QJsonValue(QJsonValue::Undefined);
+        }
+        const QJsonObject object = current.toObject();
+        if (!object.contains(segment)) {
+            return QJsonValue(QJsonValue::Undefined);
+        }
+        current = object.value(segment);
+    }
+    return current;
+}
+
+/// Rebuild from the leaf up: QJsonObject's non-const operator[] hands back a
+/// proxy, not a reference, so a pointer into the document cannot be carried
+/// down the levels. Copying each level is cheap — these documents are tiny
+/// and implicitly shared.
+void stubSetAtPath(QJsonObject& root, const QStringList& path,
+                   const QJsonValue& value)
+{
+    if (path.isEmpty()) {
+        return;
+    }
+    if (path.size() == 1) {
+        root.insert(path.first(), value);
+        return;
+    }
+    const QJsonValue existing = root.value(path.first());
+    QJsonObject child = existing.isObject() ? existing.toObject()
+                                            : QJsonObject();
+    stubSetAtPath(child, path.mid(1), value);
+    root.insert(path.first(), child);
+}
+
+void stubRemoveAtPath(QJsonObject& root, const QStringList& path)
+{
+    if (path.isEmpty()) {
+        return;
+    }
+    if (path.size() == 1) {
+        root.remove(path.first());
+        return;
+    }
+    const QJsonValue existing = root.value(path.first());
+    if (!existing.isObject()) {
+        return;
+    }
+    QJsonObject child = existing.toObject();
+    stubRemoveAtPath(child, path.mid(1));
+    root.insert(path.first(), child);
+}
+
+bool stubIsWritablePath(const QStringList& path)
+{
+    if (path.isEmpty()) {
+        return false;
+    }
+    if (path.size() == 1
+        && (path.first() == QLatin1String("type")
+            || path.first() == QLatin1String("id"))) {
+        return false;
+    }
+    return path.first() != QLatin1String("plugins");
+}
+
+void stubCollectKeys(const QJsonObject& object, const QString& prefix,
+                     QStringList& out)
+{
+    for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
+        if (prefix.isEmpty()
+            && (it.key() == QLatin1String("type")
+                || it.key() == QLatin1String("id"))) {
+            continue;
+        }
+        const QString path = prefix.isEmpty()
+                                 ? it.key()
+                                 : prefix + QLatin1Char('.') + it.key();
+        if (it.value().isObject() && !it.value().toObject().isEmpty()) {
+            stubCollectKeys(it.value().toObject(), path, out);
+        } else {
+            out.append(path);
+        }
+    }
+}
+
+/// Objects merge field by field, everything else the overlay replaces — the
+/// rule SettingsStore documents for its layers.
+QJsonObject stubMerge(const QJsonObject& base, const QJsonObject& overlay)
+{
+    QJsonObject result = base;
+    for (auto it = overlay.constBegin(); it != overlay.constEnd(); ++it) {
+        const QJsonValue existing = result.value(it.key());
+        if (existing.isObject() && it.value().isObject()) {
+            result.insert(it.key(),
+                          stubMerge(existing.toObject(), it.value().toObject()));
+        } else {
+            result.insert(it.key(), it.value());
+        }
+    }
+    return result;
+}
+
+QStringList stubSettingKeys(const QJsonObject& object, const QString& prefix)
+{
+    QStringList keys;
+    stubCollectKeys(object, prefix, keys);
+    keys.sort();
+    return keys;
+}
 
 /// Records everything a plugin does to the IDE — no widgets involved.
 class StubServices final : public LightCpp::Plugin::IdeServices {
@@ -154,6 +314,82 @@ public:
     void setActionVisible(const QString& id, bool visible) override
     {
         visibilities.append(VisibleCall{id, visible});
+    }
+    // --- settings ----------------------------------------------------------
+    //
+    // Two real layers, the way SettingsStore has them: `baseLayer` is what a
+    // lower layer or a struct default says, `ownLayer` is what the IDE itself
+    // writes. Clearing a key from the own layer has to fall back to the base
+    // one — a stub that simply deleted the key would let a broken unwind pass.
+    QJsonObject baseLayer = {
+        {QStringLiteral("type"), QStringLiteral("preferences")},
+        {QStringLiteral("id"), QStringLiteral("global")},
+        {QStringLiteral("files"),
+         QJsonObject{{QStringLiteral("longLineMode"),
+                      QStringLiteral("scroll")},
+                     {QStringLiteral("showWhitespaces"), false}}},
+        {QStringLiteral("general"),
+         QJsonObject{{QStringLiteral("autoSave"), false},
+                     {QStringLiteral("autoSaveSeconds"), 30}}},
+        {QStringLiteral("languageService"),
+         QJsonObject{{QStringLiteral("clangd"),
+                      QJsonObject{{QStringLiteral("completion"), true}}}}},
+        {QStringLiteral("plugins"),
+         QJsonObject{{QStringLiteral("disabled"), QJsonArray{}}}},
+    };
+    /// Starts empty, like a fresh install whose preferences.json has not been
+    /// written yet — so every setting reads from the base layer until a
+    /// plugin states one.
+    QJsonObject ownLayer;
+    /// Keys the host refused to write, in order.
+    QStringList refusedSettings;
+    /// Keys the host was asked to clear, in order.
+    QStringList clearedSettings;
+
+    /// The merged view: own layer on top of the base one, objects merged
+    /// field by field, everything else replaced.
+    [[nodiscard]] QJsonObject view() const
+    {
+        return stubMerge(baseLayer, ownLayer);
+    }
+    [[nodiscard]] QStringList settingKeys() const override
+    {
+        return stubSettingKeys(view(), QString());
+    }
+    [[nodiscard]] QString settingValue(const QString& key) const override
+    {
+        return stubCompactJson(
+            stubValueAtPath(view(), stubSplitPath(key)));
+    }
+    [[nodiscard]] bool settingIsSet(const QString& key) const override
+    {
+        return !stubValueAtPath(ownLayer, stubSplitPath(key)).isUndefined();
+    }
+    bool setSettingValue(const QString& key, const QString& jsonValue) override
+    {
+        const QStringList path = stubSplitPath(key);
+        if (path.isEmpty() || !stubIsWritablePath(path)) {
+            refusedSettings.append(key);
+            return false;
+        }
+        const QJsonValue value = stubParseJson(jsonValue);
+        if (value.isUndefined()) {
+            refusedSettings.append(key);
+            return false;
+        }
+        stubSetAtPath(ownLayer, path, value);
+        return true;
+    }
+    bool clearSettingValue(const QString& key) override
+    {
+        const QStringList path = stubSplitPath(key);
+        if (path.isEmpty() || !stubIsWritablePath(path)) {
+            refusedSettings.append(key);
+            return false;
+        }
+        clearedSettings.append(key);
+        stubRemoveAtPath(ownLayer, path);
+        return true;
     }
     void registerCommand(const QString&, const QString& id, const QString&,
                          const QString&,
@@ -880,4 +1116,228 @@ ide.ui.setPanelVisible("side.explorer", false)
 
     EXPECT_TRUE(services.panelVisibility.value(QStringLiteral("output")));
     EXPECT_TRUE(services.panelVisibility.value(QStringLiteral("side.explorer")));
+}
+
+// ---------------------------------------------------------------------------
+// ide.settings — the preferences document by dot path
+// ---------------------------------------------------------------------------
+
+TEST(LuaPluginHost, SettingsAreReadAsNativeLuaValues)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("read.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "read", version = "1.0" }
+local s = ide.settings
+ide.log("mode=" .. s.get("files.longLineMode"))
+ide.log("autoSave=" .. tostring(s.get("general.autoSave")))
+ide.log("seconds=" .. tostring(s.get("general.autoSaveSeconds")))
+ide.log("secondsIsInt=" .. tostring(math.type(s.get("general.autoSaveSeconds")) == "integer"))
+ide.log("completion=" .. tostring(s.get("languageService.clangd.completion")))
+ide.log("missing=" .. tostring(s.get("no.such.key")))
+ide.log("leaf=" .. type(s.get("files")))
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    // Values come back as Lua values, not as JSON text: no quotes around the
+    // string, a real boolean, a real integer.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("mode=scroll")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("autoSave=false")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("seconds=30")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("secondsIsInt=true")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("completion=true")));
+    // An unknown path is nil, not an error and not an empty string.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("missing=nil")));
+    // A path that names a container rather than a leaf reads as a table.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("leaf=table")));
+}
+
+TEST(LuaPluginHost, SettingsAreWrittenFromNativeLuaValues)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("write.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "write", version = "1.0" }
+local s = ide.settings
+ide.log("setMode=" .. tostring(s.set("files.longLineMode", "wrap")))
+ide.log("setBool=" .. tostring(s.set("files.showWhitespaces", true)))
+ide.log("setInt=" .. tostring(s.set("general.autoSaveSeconds", 45)))
+ide.log("setNested=" .. tostring(s.set("languageService.clangd.diagnostics", false)))
+ide.log("setList=" .. tostring(s.set("general.recentFiles", { "a.cpp", "b.cpp" })))
+ide.log("setMap=" .. tostring(s.set("run.terminals", { { id = "sh" } })))
+ide.log("setNil=" .. tostring(s.set("shortcuts.clangd", nil)))
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    for (const QString& line : services.logs) {
+        EXPECT_FALSE(line.endsWith(QStringLiteral("=false"))) << line.toStdString();
+    }
+    // The host holds JSON; a whole number must not have become 45.0, which
+    // some readers would take for a string and others for a float.
+    EXPECT_EQ(services.view()
+                  .value(QStringLiteral("files")).toObject()
+                  .value(QStringLiteral("longLineMode")).toString(),
+              QStringLiteral("wrap"));
+    EXPECT_TRUE(services.view()
+                    .value(QStringLiteral("files")).toObject()
+                    .value(QStringLiteral("showWhitespaces")).toBool());
+    EXPECT_EQ(services.view()
+                  .value(QStringLiteral("general")).toObject()
+                  .value(QStringLiteral("autoSaveSeconds")).toInt(),
+              45);
+    EXPECT_FALSE(services.view()
+                     .value(QStringLiteral("languageService")).toObject()
+                     .value(QStringLiteral("clangd")).toObject()
+                     .value(QStringLiteral("diagnostics")).toBool());
+    // A Lua array becomes a JSON array, a Lua map a JSON object — not both
+    // turned into one or the other by accident.
+    const QJsonArray recent = services.view()
+                                  .value(QStringLiteral("general")).toObject()
+                                  .value(QStringLiteral("recentFiles")).toArray();
+    ASSERT_EQ(recent.size(), 2);
+    EXPECT_EQ(recent.at(0).toString(), QStringLiteral("a.cpp"));
+    const QJsonArray terminals = services.view()
+                                     .value(QStringLiteral("run")).toObject()
+                                     .value(QStringLiteral("terminals")).toArray();
+    ASSERT_EQ(terminals.size(), 1);
+    EXPECT_EQ(terminals.at(0).toObject().value(QStringLiteral("id")).toString(),
+              QStringLiteral("sh"));
+    // nil is JSON null, not "delete the key": that is what clear() is for.
+    EXPECT_TRUE(services.view()
+                    .value(QStringLiteral("shortcuts")).toObject()
+                    .value(QStringLiteral("clangd")).isNull());
+}
+
+TEST(LuaPluginHost, SettingsEnumerateLeafPathsAndReportWhatIsStated)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("keys.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "keys", version = "1.0" }
+local s = ide.settings
+local keys = s.keys()
+table.sort(keys)
+ide.log("count=" .. #keys)
+ide.log("hasMode=" .. tostring(table.concat(keys, "|")))
+ide.log("statedBefore=" .. tostring(s.isSet("files.longLineMode")))
+s.set("files.longLineMode", "wrap")
+ide.log("statedAfter=" .. tostring(s.isSet("files.longLineMode")))
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    // Leaves only, header keys excluded, containers walked into.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("count=6")))
+        << services.logs.join(QLatin1Char('\n')).toStdString();
+    EXPECT_TRUE(services.logs.contains(
+        QStringLiteral("hasMode=files.longLineMode|files.showWhitespaces|"
+                       "general.autoSave|general.autoSaveSeconds|"
+                       "languageService.clangd.completion|plugins.disabled")));
+    // A value can exist without the layer stating it — that is the whole
+    // reason isSet() is a separate question from get().
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("statedBefore=false")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("statedAfter=true")));
+}
+
+TEST(LuaPluginHost, SettingsRefusePluginManagementAndHeaderWrites)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("refuse.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "refuse", version = "1.0" }
+local s = ide.settings
+ide.log("plugins=" .. tostring(s.set("plugins.disabled", { "lua/zh-cn.lua" })))
+ide.log("pending=" .. tostring(s.set("plugins.pendingDeletes", { "x.dll" })))
+ide.log("type=" .. tostring(s.set("type", "kit")))
+ide.log("id=" .. tostring(s.set("id", "other")))
+ide.log("malformed=" .. tostring(s.set("files..mode", "wrap")))
+ide.log("clearPlugins=" .. tostring(s.clear("plugins.disabled")))
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    for (const QString& line : services.logs) {
+        EXPECT_TRUE(line.endsWith(QStringLiteral("=false"))) << line.toStdString();
+    }
+    EXPECT_EQ(services.refusedSettings.size(), 6);
+    // Nothing was written: a plugin must not get to switch itself or its
+    // neighbours off.
+    EXPECT_TRUE(services.ownLayer.isEmpty());
+}
+
+TEST(LuaPluginHost, SettingsRejectValuesJsonCannotHold)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("bad.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "bad", version = "1.0" }
+local ok, err = pcall(function()
+    ide.settings.set("files.longLineMode", function() end)
+end)
+ide.log("caught=" .. tostring(ok))
+ide.log("hasMessage=" .. tostring(type(err) == "string"))
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    // A function has no JSON spelling: the script gets a catchable Lua error
+    // instead of a half-written setting.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("caught=false")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("hasMessage=true")));
+    EXPECT_TRUE(services.ownLayer.isEmpty());
+}
+
+TEST(LuaPluginHost, UnloadingAPluginPutsSettingsBack)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("undo.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "undo", version = "1.0" }
+local s = ide.settings
+-- A key the layer never stated: unloading must clear it, not pin it.
+s.set("files.longLineMode", "wrap")
+-- Written twice: the unwind has to reach the pre-script value, not the
+-- script's own first attempt.
+s.set("general.autoSaveSeconds", 10)
+s.set("general.autoSaveSeconds", 20)
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+    EXPECT_EQ(services.view().value(QStringLiteral("files")).toObject()
+                  .value(QStringLiteral("longLineMode")).toString(),
+              QStringLiteral("wrap"));
+
+    loaded.plugin->shutdown();
+
+    EXPECT_TRUE(services.clearedSettings.contains(
+        QStringLiteral("files.longLineMode")));
+    EXPECT_EQ(services.view().value(QStringLiteral("general")).toObject()
+                  .value(QStringLiteral("autoSaveSeconds")).toInt(),
+              30);
 }

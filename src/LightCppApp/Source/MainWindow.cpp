@@ -2465,6 +2465,380 @@ void MainWindow::setPanelVisible(const QString& id, bool visible)
     log(tr("Plugin: no panel named %1").arg(id));
 }
 
+namespace {
+
+/// One setting value as compact JSON text, or an empty string when the value
+/// is undefined (the path names nothing). Every value is written through a
+/// one-element array and the brackets stripped: that gets Qt's own escaping
+/// and number formatting for strings, numbers, booleans, null, arrays and
+/// objects alike, without hand-rolling a serializer for each type.
+QString compactJson(const QJsonValue& value)
+{
+    if (value.isUndefined()) {
+        return {};
+    }
+    const QByteArray text =
+        QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact);
+    // A one-element array never contains a ']' before its own end, and
+    // Compact output has no trailing newline.
+    return QString::fromUtf8(text.mid(1, text.size() - 2));
+}
+
+/// The single JSON value `text` spells, or undefined with *ok false.
+/// QJsonDocument only parses objects and arrays at the top level, so a bare
+/// scalar ("scroll", 30, true, null) is wrapped in an array and unwrapped
+/// again. The array must end up with exactly one element: "1,2" would
+/// otherwise slip through as two values.
+QJsonValue parseJsonValue(const QString& text, bool* ok)
+{
+    *ok = false;
+    const QByteArray wrapped = QByteArray("[") + text.toUtf8() + "]";
+    QJsonParseError error{};
+    const QJsonDocument document = QJsonDocument::fromJson(wrapped, &error);
+    if (error.error != QJsonParseError::NoError || !document.isArray()
+        || document.array().size() != 1) {
+        return {};
+    }
+    *ok = true;
+    return document.array().at(0);
+}
+
+/// A dot path as its segments. An empty key, an empty segment ("files..mode")
+/// or a leading/trailing dot yields an empty list, which every caller reads
+/// as "not a path" and refuses.
+QStringList splitSettingPath(const QString& key)
+{
+    if (key.isEmpty()) {
+        return {};
+    }
+    const QStringList parts = key.split(QLatin1Char('.'));
+    for (const QString& part : parts) {
+        if (part.isEmpty()) {
+            return {};
+        }
+    }
+    return parts;
+}
+
+/// The value at `path`, or undefined when any step is missing or is not an
+/// object.
+QJsonValue valueAtPath(const QJsonObject& root, const QStringList& path)
+{
+    // "Not found" has to be Undefined, which is what QJsonObject::value()
+    // yields for a missing key — a default-constructed QJsonValue is Null,
+    // and Null is a perfectly good setting value that must stay reachable.
+    QJsonValue current = root;
+    for (const QString& segment : path) {
+        if (!current.isObject()) {
+            return QJsonValue(QJsonValue::Undefined);
+        }
+        const QJsonObject object = current.toObject();
+        if (!object.contains(segment)) {
+            return QJsonValue(QJsonValue::Undefined);
+        }
+        current = object.value(segment);
+    }
+    return current;
+}
+
+/// Write `value` at `path`, creating the intermediate objects the document
+/// does not have yet. A segment that already holds something other than an
+/// object is replaced: a plugin asking for "files.encoding.default" must get
+/// an answer even if the file has "encoding": 3.
+///
+/// Rebuilt from the leaf up rather than walked down: QJsonObject's non-const
+/// operator[] hands back a proxy, not a reference, so a pointer into the
+/// document cannot be carried down the levels. Copying each level costs
+/// nothing here — the documents are tiny and implicitly shared.
+void setAtPath(QJsonObject& root, const QStringList& path,
+               const QJsonValue& value)
+{
+    if (path.isEmpty()) {
+        return;
+    }
+    if (path.size() == 1) {
+        root.insert(path.first(), value);
+        return;
+    }
+    const QJsonValue existing = root.value(path.first());
+    QJsonObject child = existing.isObject() ? existing.toObject()
+                                            : QJsonObject();
+    setAtPath(child, path.mid(1), value);
+    root.insert(path.first(), child);
+}
+
+/// Drop `path` from the document. Returns whether anything was removed. The
+/// parents are left in place even when they end up empty: an empty object is
+/// read as "nothing stated" by the lenient loader, and pruning upwards would
+/// throw away a sibling the plugin never looked at.
+bool removeAtPath(QJsonObject& root, const QStringList& path)
+{
+    if (path.isEmpty()) {
+        return false;
+    }
+    if (path.size() == 1) {
+        if (!root.contains(path.first())) {
+            return false;
+        }
+        root.remove(path.first());
+        return true;
+    }
+    const QJsonValue existing = root.value(path.first());
+    if (!existing.isObject()) {
+        return false;
+    }
+    QJsonObject child = existing.toObject();
+    const bool removed = removeAtPath(child, path.mid(1));
+    if (removed) {
+        root.insert(path.first(), child);
+    }
+    return removed;
+}
+
+/// Every leaf key of `object` as a dot path. An array or an object counts as
+/// a leaf at its own path — the merge rule for arrays is "replace wholesale",
+/// so there is nothing meaningful to address inside one. The document header
+/// ("type", "id") identifies the document instead of configuring it.
+void collectSettingKeys(const QJsonObject& object, const QString& prefix,
+                        QStringList& out)
+{
+    for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
+        if (prefix.isEmpty()
+            && (it.key() == QLatin1String("type")
+                || it.key() == QLatin1String("id"))) {
+            continue;
+        }
+        const QString path = prefix.isEmpty()
+                                 ? it.key()
+                                 : prefix + QLatin1Char('.') + it.key();
+        if (it.value().isObject() && !it.value().toObject().isEmpty()) {
+            collectSettingKeys(it.value().toObject(), path, out);
+        } else {
+            out.append(path);
+        }
+    }
+}
+
+/// Whether a plugin may write this path. Two blocks are off limits: the
+/// document header, which is what makes the file a preferences document at
+/// all, and plugin management — which plugins run is the user's decision, not
+/// something a plugin gets to decide about itself or its neighbours.
+bool isWritableSettingPath(const QStringList& path)
+{
+    if (path.isEmpty()) {
+        return false;
+    }
+    if (path.size() == 1
+        && (path.first() == QLatin1String("type")
+            || path.first() == QLatin1String("id"))) {
+        return false;
+    }
+    return path.first() != QLatin1String("plugins");
+}
+
+}  // namespace
+
+QStringList MainWindow::settingKeys() const
+{
+    QStringList keys;
+    if (settings_ != nullptr) {
+        collectSettingKeys(
+            LightCpp::Settings::toJson(settings_->preferences()), QString(),
+            keys);
+    }
+    // Plus what the IDE's own layer states about keys the model does not
+    // model — see settingValue() for why the two are both needed.
+    QJsonObject own;
+    if (readOwnPreferencesDocument(own)) {
+        collectSettingKeys(own, QString(), keys);
+    }
+    keys.removeDuplicates();
+    keys.sort();
+    return keys;
+}
+
+QString MainWindow::settingValue(const QString& key) const
+{
+    const QStringList path = splitSettingPath(key);
+    if (path.isEmpty()) {
+        return {};
+    }
+    QJsonValue value;
+    if (settings_ != nullptr) {
+        value = valueAtPath(
+            LightCpp::Settings::toJson(settings_->preferences()), path);
+    }
+    if (value.isUndefined()) {
+        // The serialised model is the authoritative answer for every setting
+        // the IDE consumes: it is the merge of all layers and it is what the
+        // UI shows. But it drops what it cannot represent — a plugin's own
+        // block, or a FontSpec left unset — so a plugin that wrote such a key
+        // would read back nothing. Falling back to the raw layer for exactly
+        // those keys keeps read-your-write, without letting a hand-written
+        // value the loader rejected pass for the effective one.
+        QJsonObject own;
+        if (readOwnPreferencesDocument(own)) {
+            value = valueAtPath(own, path);
+        }
+    }
+    return compactJson(value);
+}
+
+bool MainWindow::settingIsSet(const QString& key) const
+{
+    const QStringList path = splitSettingPath(key);
+    if (path.isEmpty()) {
+        return false;
+    }
+    QJsonObject own;
+    if (!readOwnPreferencesDocument(own)) {
+        return false;
+    }
+    return !valueAtPath(own, path).isUndefined();
+}
+
+bool MainWindow::setSettingValue(const QString& key, const QString& jsonValue)
+{
+    const QStringList path = splitSettingPath(key);
+    if (!isWritableSettingPath(path)) {
+        log(tr("Plugin: setting %1 is not writable").arg(key));
+        return false;
+    }
+    bool parsed = false;
+    const QJsonValue value = parseJsonValue(jsonValue, &parsed);
+    if (!parsed) {
+        log(tr("Plugin: %1 is not a single JSON value").arg(jsonValue));
+        return false;
+    }
+    return writeOwnPreferencesDocument(
+        [&path, &value](QJsonObject& document) {
+            setAtPath(document, path, value);
+            return true;
+        });
+}
+
+bool MainWindow::clearSettingValue(const QString& key)
+{
+    const QStringList path = splitSettingPath(key);
+    if (!isWritableSettingPath(path)) {
+        log(tr("Plugin: setting %1 is not writable").arg(key));
+        return false;
+    }
+    // Removing a key the layer never stated is not a failure: the caller asked
+    // for "this layer says nothing about this setting" and that already holds.
+    return writeOwnPreferencesDocument(
+        [&path](QJsonObject& document) {
+            removeAtPath(document, path);
+            return true;
+        });
+}
+
+/// The preferences document the IDE itself writes (config/preferences.json),
+/// as a single object. The file may hold one document or an array of them;
+/// this picks the one whose "type" is "preferences". A missing file is not an
+/// error — it means the layer states nothing — so *found is false and the
+/// object comes back empty.
+bool MainWindow::readOwnPreferencesDocument(QJsonObject& out) const
+{
+    out = QJsonObject();
+    const QString path =
+        QDir(LightCpp::Settings::SettingsStore::baseConfigDirectory())
+            .filePath(QStringLiteral("preferences.json"));
+    const QJsonDocument document =
+        QJsonDocument::fromJson(readDocumentBytes(path));
+    if (document.isArray()) {
+        const QJsonArray array = document.array();
+        for (const QJsonValue& entry : array) {
+            const QJsonObject object = entry.toObject();
+            if (object.value(QStringLiteral("type")).toString()
+                == QLatin1String("preferences")) {
+                out = object;
+                return true;
+            }
+        }
+        return false;
+    }
+    if (document.isObject()) {
+        const QJsonObject object = document.object();
+        // A document without a header is accepted: preferences.json holding
+        // a bare object is what a hand-written config looks like, and the
+        // writer below puts the header back.
+        if (!object.contains(QStringLiteral("type"))
+            || object.value(QStringLiteral("type")).toString()
+                   == QLatin1String("preferences")) {
+            out = object;
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Apply `mutate` to the IDE's own preferences document, write it back and
+/// make the running IDE see it: the store is re-read and the preferences are
+/// re-applied, because the UI keeps its own copy and would otherwise keep
+/// showing the start-up values until the next launch.
+bool MainWindow::writeOwnPreferencesDocument(
+    const std::function<bool(QJsonObject&)>& mutate)
+{
+    const QString path =
+        QDir(LightCpp::Settings::SettingsStore::baseConfigDirectory())
+            .filePath(QStringLiteral("preferences.json"));
+    const QJsonDocument document =
+        QJsonDocument::fromJson(readDocumentBytes(path));
+
+    QJsonObject target;
+    int indexInArray = -1;
+    if (document.isArray()) {
+        const QJsonArray array = document.array();
+        for (int i = 0; i < array.size(); ++i) {
+            const QJsonObject object = array.at(i).toObject();
+            if (object.value(QStringLiteral("type")).toString()
+                == QLatin1String("preferences")) {
+                target = object;
+                indexInArray = i;
+                break;
+            }
+        }
+    } else if (document.isObject()) {
+        target = document.object();
+        if (target.contains(QStringLiteral("type"))
+            && target.value(QStringLiteral("type")).toString()
+                   != QLatin1String("preferences")) {
+            log(tr("Plugin: preferences.json holds a %1 document")
+                    .arg(target.value(QStringLiteral("type")).toString()));
+            return false;
+        }
+    }
+
+    if (!mutate(target)) {
+        return false;
+    }
+    target.insert(QStringLiteral("type"), QStringLiteral("preferences"));
+
+    QJsonDocument rewritten;
+    if (document.isArray()) {
+        QJsonArray array = document.array();
+        if (indexInArray >= 0) {
+            array[indexInArray] = target;
+        } else {
+            array.append(target);
+        }
+        rewritten = QJsonDocument(array);
+    } else {
+        rewritten = QJsonDocument(target);
+    }
+
+    if (!LightCpp::Settings::SettingsStore::writeDocument(path, rewritten)) {
+        log(tr("Plugin: could not write %1").arg(path));
+        return false;
+    }
+    if (settings_ != nullptr) {
+        settings_->reload();
+    }
+    applyPreferences();
+    return true;
+}
+
 void MainWindow::registerCommand(const QString& pluginName, const QString& id,
                                  const QString& label, const QString& shortcut,
                                  std::function<void()> callback)

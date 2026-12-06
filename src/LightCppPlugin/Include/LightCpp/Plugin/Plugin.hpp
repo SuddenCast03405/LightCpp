@@ -156,6 +156,69 @@ public:
         (void)visible;
     }
 
+    // --- settings -----------------------------------------------------------
+    //
+    // The IDE's preferences document, addressed by dot path: the JSON key
+    // "files.longLineMode", "languageService.clangd.completion",
+    // "performance.largeFile.indexDisabledAboveMB". The paths are the ones
+    // the config files on disk already use, so what a plugin reads here is
+    // what a user would hand-edit.
+    //
+    // Values cross this boundary as **compact JSON text**, not as typed
+    // variants: one mechanism covers strings, numbers, booleans, null,
+    // arrays and objects, and a host that grows a new preference does not
+    // need a new virtual. `"scroll"`, `30`, `true`, `null`, `[]` and
+    // `{"id":"sh"}` are all valid; anything that is not parseable as a
+    // single JSON value is refused.
+
+    /// Every leaf key of the preferences document as a dot path. Arrays and
+    /// objects are leaves, not containers: a plugin that wants to change
+    /// `run.terminals` replaces the whole list, which is also how the
+    /// document merge treats arrays. The document header keys ("type",
+    /// "id") are not listed — they identify the document and are not
+    /// settings.
+    [[nodiscard]] virtual QStringList settingKeys() const { return {}; }
+    /// The effective value at `key` — the merged result of every config
+    /// layer — as compact JSON text, or an empty string when `key` names
+    /// nothing. An empty string is unambiguous here: a JSON string value
+    /// comes back quoted (`""`), so nothing else produces zero characters.
+    [[nodiscard]] virtual QString settingValue(const QString& key) const
+    {
+        (void)key;
+        return {};
+    }
+    /// Whether the IDE's own layer states `key` explicitly, as opposed to
+    /// the value merely coming from a lower layer or a struct default. This
+    /// is what "unset" means, and it is what clearSettingValue() undoes.
+    [[nodiscard]] virtual bool settingIsSet(const QString& key) const
+    {
+        (void)key;
+        return false;
+    }
+    /// Write `jsonValue` to `key` in the IDE's own preferences layer, then
+    /// re-read the config and re-apply it, so the change is visible
+    /// immediately rather than at the next start.
+    ///
+    /// Returns false, changing nothing, when the path is malformed, the
+    /// value is not valid JSON, or the key is one plugins may not write.
+    /// The plugin-management block (`plugins.disabled`,
+    /// `plugins.pendingDeletes`) is refused: which plugins run is the
+    /// user's decision, not something a plugin gets to decide about itself
+    /// or its neighbours.
+    virtual bool setSettingValue(const QString& key, const QString& jsonValue)
+    {
+        (void)key;
+        (void)jsonValue;
+        return false;
+    }
+    /// Remove `key` from the IDE's own layer, so a lower layer or the
+    /// built-in default takes over again. Same refusal rules as the setter.
+    virtual bool clearSettingValue(const QString& key)
+    {
+        (void)key;
+        return false;
+    }
+
     // --- commands ------------------------------------------------------------
     /// Register a command: an entry under the Plugins menu that calls
     /// `callback` when triggered. An empty `shortcut` registers it without a

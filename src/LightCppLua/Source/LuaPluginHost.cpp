@@ -23,6 +23,10 @@ extern "C" {
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QList>
 #include <QStringList>
 
@@ -116,6 +120,29 @@ struct UiTextUndo {
     /// toggle it back and forth and end on the wrong state.
     QList<Entry> hiddenPanels;
     QSet<QString> hiddenPanelIds;
+    /// One setting this script wrote, with what the layer said before. Only
+    /// the first write per key is journaled: a script that sets the same key
+    /// twice must unwind to the value from before the script ran, not to its
+    /// own first attempt.
+    struct SettingEntry {
+        QString key;
+        /// What the IDE's own layer said before, as compact JSON. Meaningful
+        /// only when existedBefore is true.
+        QString jsonBefore;
+        bool existedBefore = false;
+    };
+    QList<SettingEntry> settings;
+    QSet<QString> settingKeysSeen;
+
+    void noteSetting(const QString& key, const QString& jsonBefore,
+                     bool existedBefore)
+    {
+        if (settingKeysSeen.contains(key)) {
+            return;
+        }
+        settingKeysSeen.insert(key);
+        settings.append(SettingEntry{key, jsonBefore, existedBefore});
+    }
 
     void noteMenuTitle(const QString& id, const QString& original)
     {
@@ -173,9 +200,30 @@ public:
     QString scriptDir;
 };
 
-class CommandApi {
+/// `ide.settings` — the preferences document by dot path.
+///
+/// The values cross the services boundary as JSON text; this object is where
+/// they turn into what a script expects. `get` hands back a Lua value
+/// (string / number / boolean / nil / array table / map table), `set` takes
+/// one, so a script never has to know that JSON exists.
+class SettingsApi {
 public:
-    CommandApi() : services(nullptr), sandbox(nullptr), active(true) {}
+    SettingsApi() : services(nullptr), undo(nullptr) {}
+    std::vector<std::string> keys() const;
+    bool isSet(const std::string& key) const;
+    /// The raw JSON text the host holds, or an empty string for an unknown
+    /// key. Used by the C functions, which decode it themselves.
+    std::string json(const std::string& key) const;
+    bool setJson(const std::string& key, const std::string& json);
+    bool clear(const std::string& key);
+
+    ::LightCpp::Plugin::IdeServices* services;
+    /// Where the writes are journaled; owned by the plugin's Impl.
+    UiTextUndo* undo;
+};
+
+class CommandApi {
+public:    CommandApi() : services(nullptr), sandbox(nullptr), active(true) {}
     /// Register one callback — a LUA_REGISTRYINDEX reference to a Lua
     /// function — as a command. Failures are logged when triggered.
     /// The strings arrive as UTF-8 from Lua and turn into QString here, the
@@ -231,6 +279,7 @@ public:
     UiApi ui;
     CommandApi commands;
     SnippetApi snippets;
+    SettingsApi settings;
     /// What the script changed in the IDE's menus — undone on unload.
     UiTextUndo uiUndo;
 
@@ -304,6 +353,19 @@ public:
         // user may have closed themselves.
         for (const UiTextUndo::Entry& panel : uiUndo.hiddenPanels) {
             services->setPanelVisible(panel.id, true);
+        }
+        // Settings last, and in reverse order: a script that wrote the same
+        // key twice unwinds to the value from before the script ran. A key
+        // the layer did not state before is cleared rather than written, so
+        // the layer underneath keeps winning instead of being pinned to a
+        // value the user never chose.
+        for (auto it = uiUndo.settings.crbegin();
+             it != uiUndo.settings.crend(); ++it) {
+            if (it->existedBefore) {
+                services->setSettingValue(it->key, it->jsonBefore);
+            } else {
+                services->clearSettingValue(it->key);
+            }
         }
         uiUndo = UiTextUndo();
     }
@@ -506,6 +568,270 @@ int luaMenuIds(lua_State* L)
     return pushIdArray(L, empty);
 }
 
+// --- ide.settings: JSON <-> Lua ------------------------------------------
+//
+// The services boundary speaks JSON text (see IdeServices' settings block).
+// A script must not have to: `ide.settings.get("files.longLineMode")` returns
+// the Lua string "scroll", not the five characters `"scroll"`.
+
+/// Deepest nesting a converted value may have. A settings document is three
+/// levels deep at most; the limit exists so a script that builds a self-
+/// referential table cannot make the converter recurse forever.
+constexpr int kMaxSettingDepth = 32;
+
+/// The single JSON value `text` spells. QJsonDocument only parses objects and
+/// arrays at the top level, so a bare scalar is wrapped in an array and
+/// unwrapped again; a text that is not exactly one value yields undefined,
+/// which every caller here treats as "nothing to convert".
+QJsonValue parseJsonValue(const QString& text)
+{
+    if (text.isEmpty()) {
+        return QJsonValue(QJsonValue::Undefined);
+    }
+    const QByteArray wrapped = QByteArray("[") + text.toUtf8() + "]";
+    const QJsonDocument document = QJsonDocument::fromJson(wrapped);
+    if (!document.isArray() || document.array().size() != 1) {
+        return QJsonValue(QJsonValue::Undefined);
+    }
+    return document.array().at(0);
+}
+
+/// One JSON value as compact JSON text, or an empty string for undefined.
+QString compactJson(const QJsonValue& value)
+{
+    if (value.isUndefined()) {
+        return {};
+    }
+    const QByteArray text =
+        QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact);
+    return QString::fromUtf8(text.mid(1, text.size() - 2));
+}
+
+/// Whether a table is a Lua array: its keys are exactly 1..n. An empty table
+/// counts as one (an empty list), because there is nothing in it to say
+/// otherwise — that is the one ambiguity JSON has, and "[]" is the reading
+/// that round-trips.
+bool isLuaArray(lua_State* L, int index)
+{
+    const lua_Unsigned length = lua_rawlen(L, index);
+    lua_pushnil(L);
+    int count = 0;
+    while (lua_next(L, index) != 0) {
+        lua_pop(L, 1);  // the value; the key stays for lua_next
+        ++count;
+    }
+    if (count == 0) {
+        return true;
+    }
+    // A table with named keys on top of a sequence is a map: JSON cannot hold
+    // both, and dropping either half would silently lose data.
+    return static_cast<lua_Unsigned>(count) == length;
+}
+
+/// Convert the Lua value at `index` into a JSON value. Returns false, leaving
+/// the stack as it found it, when the value is something JSON cannot hold (a
+/// function, a userdata, a table with non-string keys) or nests too deep.
+bool luaValueToJson(lua_State* L, int index, int depth, QJsonValue& out)
+{
+    if (depth > kMaxSettingDepth) {
+        return false;
+    }
+    switch (lua_type(L, index)) {
+    case LUA_TNIL:
+        out = QJsonValue::Null;
+        return true;
+    case LUA_TBOOLEAN:
+        out = QJsonValue(lua_toboolean(L, index) != 0);
+        return true;
+    case LUA_TNUMBER:
+        // Qt writes a whole double without a decimal point, so 30 stays 30.
+        out = QJsonValue(lua_tonumber(L, index));
+        return true;
+    case LUA_TSTRING: {
+        size_t length = 0;
+        const char* text = lua_tolstring(L, index, &length);
+        out = QJsonValue(
+            QString::fromUtf8(text, static_cast<qsizetype>(length)));
+        return true;
+    }
+    case LUA_TTABLE: {
+        const int absolute = lua_absindex(L, index);
+        if (isLuaArray(L, absolute)) {
+            const lua_Unsigned length = lua_rawlen(L, absolute);
+            QJsonArray result;
+            for (lua_Unsigned i = 1; i <= length; ++i) {
+                lua_rawgeti(L, absolute, static_cast<lua_Integer>(i));
+                QJsonValue item;
+                const bool ok = luaValueToJson(L, -1, depth + 1, item);
+                lua_pop(L, 1);
+                if (!ok) {
+                    return false;
+                }
+                result.append(item);
+            }
+            out = result;
+            return true;
+        }
+        QJsonObject result;
+        lua_pushnil(L);
+        while (lua_next(L, absolute) != 0) {
+            // A non-string key has no JSON spelling; refusing beats inventing
+            // one, and the caller sees a Lua error rather than a half-written
+            // setting.
+            if (lua_type(L, -2) != LUA_TSTRING) {
+                lua_pop(L, 2);  // key and value
+                return false;
+            }
+            size_t keyLength = 0;
+            const char* key = lua_tolstring(L, -2, &keyLength);
+            const QString name =
+                QString::fromUtf8(key, static_cast<qsizetype>(keyLength));
+            QJsonValue item;
+            const bool ok = luaValueToJson(L, -1, depth + 1, item);
+            lua_pop(L, 1);  // the value; the key stays for lua_next
+            if (!ok) {
+                lua_pop(L, 1);  // the key, so lua_next never sees it again
+                return false;
+            }
+            result.insert(name, item);
+        }
+        out = result;
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+/// Push one JSON value as the Lua value a script expects. Numbers that are
+/// whole come back as Lua integers, so `autoSaveSeconds` is usable in
+/// arithmetic without a silent float round-trip.
+void pushJsonValueAsLua(lua_State* L, const QJsonValue& value, int depth)
+{
+    if (depth > kMaxSettingDepth) {
+        lua_pushnil(L);
+        return;
+    }
+    switch (value.type()) {
+    case QJsonValue::Null:
+    case QJsonValue::Undefined:
+        lua_pushnil(L);
+        return;
+    case QJsonValue::Bool:
+        lua_pushboolean(L, value.toBool() ? 1 : 0);
+        return;
+    case QJsonValue::Double: {
+        const double number = value.toDouble();
+        if (number == static_cast<double>(static_cast<qint64>(number))
+            && qAbs(number) < 9.0e15) {
+            lua_pushinteger(L, static_cast<lua_Integer>(number));
+        } else {
+            lua_pushnumber(L, number);
+        }
+        return;
+    }
+    case QJsonValue::String: {
+        const QByteArray utf8 = value.toString().toUtf8();
+        lua_pushlstring(L, utf8.constData(),
+                        static_cast<size_t>(utf8.size()));
+        return;
+    }
+    case QJsonValue::Array: {
+        const QJsonArray array = value.toArray();
+        lua_createtable(L, static_cast<int>(array.size()), 0);
+        int position = 1;
+        for (const QJsonValue& item : array) {
+            pushJsonValueAsLua(L, item, depth + 1);
+            lua_rawseti(L, -2, position++);
+        }
+        return;
+    }
+    case QJsonValue::Object: {
+        const QJsonObject object = value.toObject();
+        lua_createtable(L, 0, static_cast<int>(object.size()));
+        for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
+            const QByteArray key = it.key().toUtf8();
+            lua_pushlstring(L, key.constData(),
+                            static_cast<size_t>(key.size()));
+            pushJsonValueAsLua(L, it.value(), depth + 1);
+            lua_rawset(L, -3);
+        }
+        return;
+    }
+    }
+    lua_pushnil(L);
+}
+
+/// Push the JSON value `text` spells onto the Lua stack. An empty string
+/// (the host's "no such key") pushes nil, which is what a script reading a
+/// missing setting expects.
+void pushJsonAsLua(lua_State* L, const QString& text, int depth)
+{
+    if (text.isEmpty()) {
+        lua_pushnil(L);
+        return;
+    }
+    pushJsonValueAsLua(L, parseJsonValue(text), depth);
+}
+
+int luaSettingKeys(lua_State* L)
+{
+    const std::vector<std::string> empty;
+    if (LuaPlugin::Impl* impl = implOf(L)) {
+        return pushIdArray(L, impl->settings.keys());
+    }
+    return pushIdArray(L, empty);
+}
+
+int luaSettingGet(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    const char* key = luaL_checkstring(L, 1);
+    if (impl == nullptr) {
+        lua_pushnil(L);
+        return 1;
+    }
+    pushJsonAsLua(L, QString::fromUtf8(impl->settings.json(key)), 0);
+    return 1;
+}
+
+int luaSettingSet(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    const char* key = luaL_checkstring(L, 1);
+    if (impl == nullptr) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    QJsonValue value;
+    if (!luaValueToJson(L, 2, 0, value)) {
+        return luaL_error(L,
+                          "ide.settings.set: the value for %s is not "
+                          "something JSON can hold (use nil, a boolean, a "
+                          "number, a string, or a table of those)",
+                          key);
+    }
+    const QByteArray json = compactJson(value).toUtf8();
+    lua_pushboolean(L, impl->settings.setJson(key, json.constData()) ? 1 : 0);
+    return 1;
+}
+
+int luaSettingClear(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    const char* key = luaL_checkstring(L, 1);
+    lua_pushboolean(L, impl != nullptr && impl->settings.clear(key) ? 1 : 0);
+    return 1;
+}
+
+int luaSettingIsSet(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    const char* key = luaL_checkstring(L, 1);
+    lua_pushboolean(L, impl != nullptr && impl->settings.isSet(key) ? 1 : 0);
+    return 1;
+}
+
 /// Builds the whitelisted `ide` table for one state. The lambdas capture the
 /// plugin's Impl: it is heap-allocated and outlives the Lua state (the state
 /// is closed in releaseState(), before Impl itself goes away), so the pointer
@@ -607,6 +933,16 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                              [impl](const std::string& id, bool visible) {
                                  impl->ui.setPanelVisible(id, visible);
                              })
+            .endNamespace()
+            .beginNamespace("settings")
+                // Registered as plain Lua C functions: the values they move
+                // are JSON text on the host side and native Lua values on
+                // the script side, and neither has a LuaBridge converter.
+                .addFunction("keys", static_cast<lua_CFunction>(&luaSettingKeys))
+                .addFunction("get", static_cast<lua_CFunction>(&luaSettingGet))
+                .addFunction("set", static_cast<lua_CFunction>(&luaSettingSet))
+                .addFunction("clear", static_cast<lua_CFunction>(&luaSettingClear))
+                .addFunction("isSet", static_cast<lua_CFunction>(&luaSettingIsSet))
             .endNamespace()
             .beginNamespace("commands")
                 .addFunction("register",
@@ -908,6 +1244,64 @@ void UiApi::setActionVisible(const std::string& id, bool visible)
     services->setActionVisible(key, visible);
 }
 
+std::vector<std::string> SettingsApi::keys() const
+{
+    std::vector<std::string> result;
+    if (services == nullptr) {
+        return result;
+    }
+    const QStringList keys = services->settingKeys();
+    result.reserve(static_cast<size_t>(keys.size()));
+    for (const QString& key : keys) {
+        result.push_back(key.toStdString());
+    }
+    return result;
+}
+
+bool SettingsApi::isSet(const std::string& key) const
+{
+    return services != nullptr
+           && services->settingIsSet(QString::fromStdString(key));
+}
+
+std::string SettingsApi::json(const std::string& key) const
+{
+    if (services == nullptr) {
+        return {};
+    }
+    return services->settingValue(QString::fromStdString(key)).toStdString();
+}
+
+bool SettingsApi::setJson(const std::string& key, const std::string& json)
+{
+    if (services == nullptr) {
+        return false;
+    }
+    const QString settingKey = QString::fromStdString(key);
+    // Journal before writing, and only the first write per key: the unwind
+    // has to reach the state from before the script ran, not the script's own
+    // earlier attempt. "Was it set?" and "what did it say?" are both asked
+    // now, because after the write the answer to the first is always yes.
+    if (undo != nullptr) {
+        undo->noteSetting(settingKey, services->settingValue(settingKey),
+                          services->settingIsSet(settingKey));
+    }
+    return services->setSettingValue(settingKey, QString::fromStdString(json));
+}
+
+bool SettingsApi::clear(const std::string& key)
+{
+    if (services == nullptr) {
+        return false;
+    }
+    const QString settingKey = QString::fromStdString(key);
+    if (undo != nullptr) {
+        undo->noteSetting(settingKey, services->settingValue(settingKey),
+                          services->settingIsSet(settingKey));
+    }
+    return services->clearSettingValue(settingKey);
+}
+
 void CommandApi::registerInternal(const std::string& shortcut,
                                   const std::string& id, const std::string& label,
                                   int callbackRef)
@@ -1054,6 +1448,8 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
     impl->ui.services = services;
     impl->ui.undo = &impl->uiUndo;
     impl->ui.scriptDir = info.absolutePath();
+    impl->settings.services = services;
+    impl->settings.undo = &impl->uiUndo;
     impl->commands.services = services;
     impl->commands.sandbox = impl->sandbox.get();
     // Commands registered at load time carry the file name as their owner —
