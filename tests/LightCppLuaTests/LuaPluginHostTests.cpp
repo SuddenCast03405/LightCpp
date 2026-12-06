@@ -2183,3 +2183,57 @@ o.closeChannel("tests")
     EXPECT_EQ(services.closedOutput.count(QStringLiteral("out_undo.tests")), 1);
     EXPECT_EQ(services.closedOutput.count(QStringLiteral("out_undo.build")), 1);
 }
+
+TEST(LuaPluginHost, NamespacedIdsAreAcceptedByEveryMutator)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("roundtrip.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "roundTrip", version = "1.0" }
+local o = ide.output
+local s = ide.status
+-- channelIds() and addItem() hand back the namespaced key, and every
+-- accessor addresses an item by it — so the mutators have to take it too,
+-- or the natural round-trip silently misses.
+o.openChannel("build", "My Build")
+local key = o.channelIds()[1]
+o.append(key, "via key")
+o.clearChannel(key)
+o.showChannel(key)
+o.closeChannel(key)
+ide.log("channels=" .. #o.channelIds())
+
+local mine = s.addItem("build", "idle")
+s.removeItem(mine)
+-- The bare form still works, so scripts written against the old contract
+-- keep running.
+s.addItem("test", "idle")
+s.removeItem("test")
+ide.log("items=" .. #s.itemIds())
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("channels=0")));
+    // Keyed once, by the file stem — not by a doubled "<plugin>.<plugin>."
+    // prefix, which is what a mutator that re-applied the namespace would
+    // have produced.
+    EXPECT_EQ(services.appendedOutput,
+              QStringList{QStringLiteral("roundtrip.build=via key")});
+    EXPECT_EQ(services.clearedOutput,
+              QStringList{QStringLiteral("roundtrip.build")});
+    EXPECT_EQ(services.shownOutput,
+              QStringList{QStringLiteral("roundtrip.build")});
+    // Both items went away under their own key, and nothing is left behind
+    // for the unload pass to remove a second time.
+    EXPECT_EQ(services.removedStatusItems,
+              (QStringList{QStringLiteral("roundtrip.build"),
+                           QStringLiteral("roundtrip.test")}));
+    EXPECT_TRUE(services.addedStatusItems.isEmpty());
+    // Only the three built-ins remain.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("items=3")));
+}

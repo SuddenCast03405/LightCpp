@@ -300,6 +300,22 @@ public:
     UiTextUndo* undo;
 };
 
+/// Strips the plugin's own "<plugin>." prefix when a script passes back the
+/// namespaced id it was handed.
+///
+/// `status.addItem` returns "<plugin>.<id>" and `status.itemIds` /
+/// `output.channelIds` list the same form, and every accessor in those two
+/// namespaces addresses an item by it — but the mutators below build the key
+/// themselves from a bare id. Without this, the most natural round-trip,
+/// `removeItem(addItem("build", "idle"))`, would ask the host to remove
+/// "<plugin>.<plugin>.<id>" and silently do nothing. A bare id is unchanged,
+/// so scripts written against the old contract keep working.
+QString bareId(const QString& pluginName, const QString& id)
+{
+    const QString prefix = pluginName + QLatin1Char('.');
+    return id.startsWith(prefix) ? id.mid(prefix.size()) : id;
+}
+
 /// `ide.status` — the status bar: its transient message, its addressable
 /// items, and the bar itself.
 class StatusApi {
@@ -1882,7 +1898,7 @@ bool OutputApi::openChannel(const std::string& id, const std::string& title)
     if (services == nullptr) {
         return false;
     }
-    const QString channelId = QString::fromStdString(id);
+    const QString channelId = bareId(pluginName, QString::fromStdString(id));
     if (!services->openOutputChannel(pluginName, channelId,
                                      QString::fromStdString(title))) {
         return false;
@@ -1899,7 +1915,8 @@ void OutputApi::append(const std::string& id, const std::string& text)
     if (services == nullptr) {
         return;
     }
-    services->appendOutput(pluginName, QString::fromStdString(id),
+    services->appendOutput(pluginName,
+                           bareId(pluginName, QString::fromStdString(id)),
                            QString::fromStdString(text));
 }
 
@@ -1908,7 +1925,9 @@ void OutputApi::clearChannel(const std::string& id)
     if (services == nullptr) {
         return;
     }
-    services->clearOutputChannel(pluginName, QString::fromStdString(id));
+    services->clearOutputChannel(pluginName,
+                                 bareId(pluginName,
+                                        QString::fromStdString(id)));
 }
 
 void OutputApi::showChannel(const std::string& id)
@@ -1916,7 +1935,9 @@ void OutputApi::showChannel(const std::string& id)
     if (services == nullptr) {
         return;
     }
-    services->showOutputChannel(pluginName, QString::fromStdString(id));
+    services->showOutputChannel(pluginName,
+                                bareId(pluginName,
+                                       QString::fromStdString(id)));
 }
 
 void OutputApi::closeChannel(const std::string& id)
@@ -1924,7 +1945,7 @@ void OutputApi::closeChannel(const std::string& id)
     if (services == nullptr) {
         return;
     }
-    const QString channelId = QString::fromStdString(id);
+    const QString channelId = bareId(pluginName, QString::fromStdString(id));
     const QString key = pluginName + QLatin1Char('.') + channelId;
     // Closing a channel the script opened means there is nothing left to
     // unwind; the unload pass must not try to close it a second time.
@@ -2062,7 +2083,7 @@ void StatusApi::removeItem(const std::string& id)
     if (services == nullptr) {
         return;
     }
-    const QString itemId = QString::fromStdString(id);
+    const QString itemId = bareId(pluginName, QString::fromStdString(id));
     const QString key = pluginName + QLatin1Char('.') + itemId;
     // Removing something the script added means there is nothing to restore;
     // the unload pass must not try to remove it a second time.
