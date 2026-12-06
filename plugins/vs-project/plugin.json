@@ -29,6 +29,37 @@
         "pattern": "*.vcxproj.filters",
         "language": "msbuild"
       }
+    ],
+    "commands": [
+      {
+        "id": "vs-project.configure",
+        "title": "配置项目",
+        "action": "actionConfigureProject"
+      },
+      {
+        "id": "vs-project.build",
+        "title": "构建项目",
+        "action": "actionBuildProject"
+      },
+      {
+        "id": "vs-project.run",
+        "title": "运行项目",
+        "action": "actionRunProject"
+      },
+      {
+        "id": "vs-project.close",
+        "title": "关闭项目",
+        "action": "actionCloseProject"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.msbuild.path",
+        "label": "MSBuild 可执行文件",
+        "type": "path",
+        "default": "",
+        "description": "MSBuild 路径；留空则查 Visual Studio 安装与 PATH。"
+      }
     ]
   },
   "platforms": [

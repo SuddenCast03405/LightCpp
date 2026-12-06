@@ -18,6 +18,28 @@
     "testFramework": {
       "id": "ctest",
       "label": "CTest"
-    }
+    },
+    "commands": [
+      {
+        "id": "ctest.test.refresh",
+        "title": "刷新测试列表",
+        "action": "actionTestRefresh"
+      },
+      {
+        "id": "ctest.test.runAll",
+        "title": "运行全部测试",
+        "action": "actionTestRunAll"
+      },
+      {
+        "id": "ctest.test.runSelected",
+        "title": "运行选中测试",
+        "action": "actionTestRunSelected"
+      },
+      {
+        "id": "ctest.test.coverage",
+        "title": "查看覆盖率",
+        "action": "actionTestCoverage"
+      }
+    ]
   }
 }

@@ -336,6 +336,32 @@ class RobustnessTests(unittest.TestCase):
         repo = make_repo(self.tmp, {"a": {"contributes": {"commands": "a.run"}}})
         self.assertIn("E001", codes(pm.validate(repo)))
 
+    def test_duplicate_command_id_is_rejected(self):
+        repo = make_repo(self.tmp, {"a": {"contributes": {"commands": [
+            {"id": "a.run", "title": "运行"},
+            {"id": "a.run", "title": "再运行"},
+        ]}}})
+        self.assertIn("E034", codes(pm.validate(repo)))
+
+    def test_command_without_title_is_rejected(self):
+        repo = make_repo(self.tmp, {"a": {"contributes": {"commands": [
+            {"id": "a.run"},
+        ]}}})
+        self.assertIn("E033", codes(pm.validate(repo)))
+
+    def test_duplicate_setting_key_is_rejected(self):
+        repo = make_repo(self.tmp, {"a": {"contributes": {"settings": [
+            {"key": "lightcpp.a.mode", "type": "string", "default": ""},
+            {"key": "lightcpp.a.mode", "type": "string", "default": ""},
+        ]}}})
+        self.assertIn("E036", codes(pm.validate(repo)))
+
+    def test_enum_setting_needs_options(self):
+        repo = make_repo(self.tmp, {"a": {"contributes": {"settings": [
+            {"key": "lightcpp.a.mode", "type": "enum", "default": "x"},
+        ]}}})
+        self.assertIn("E037", codes(pm.validate(repo)))
+
     def test_unknown_field_is_rejected(self):
         repo = make_repo(self.tmp, {"a": {"dependecies": {"b": "*"}}, "b": {}})
         self.assertIn("E026", codes(pm.validate(repo)))

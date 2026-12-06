@@ -28,6 +28,33 @@
           "win32"
         ]
       }
+    ],
+    "commands": [
+      {
+        "id": "vs-debugger.debug.start",
+        "title": "启动调试",
+        "action": "actionDebugStart"
+      },
+      {
+        "id": "vs-debugger.debug.stop",
+        "title": "停止调试",
+        "action": "actionDebugStop"
+      },
+      {
+        "id": "vs-debugger.debug.continue",
+        "title": "继续执行",
+        "action": "actionDebugContinue"
+      },
+      {
+        "id": "vs-debugger.debug.pause",
+        "title": "暂停执行",
+        "action": "actionDebugPause"
+      },
+      {
+        "id": "vs-debugger.breakpoint.toggle",
+        "title": "切换断点",
+        "action": "actionToggleBreakpoint"
+      }
     ]
   },
   "platforms": [

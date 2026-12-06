@@ -22,6 +22,37 @@
         "pattern": "*.dev",
         "language": "devcpp"
       }
+    ],
+    "commands": [
+      {
+        "id": "devcpp.configure",
+        "title": "配置项目",
+        "action": "actionConfigureProject"
+      },
+      {
+        "id": "devcpp.build",
+        "title": "构建项目",
+        "action": "actionBuildProject"
+      },
+      {
+        "id": "devcpp.run",
+        "title": "运行项目",
+        "action": "actionRunProject"
+      },
+      {
+        "id": "devcpp.close",
+        "title": "关闭项目",
+        "action": "actionCloseProject"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.devcpp.makePath",
+        "label": "make 可执行文件",
+        "type": "path",
+        "default": "",
+        "description": "MinGW make 路径；留空则查 PATH。"
+      }
     ]
   },
   "platforms": [

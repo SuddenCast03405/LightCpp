@@ -36,6 +36,37 @@
         "pattern": "*.bzl",
         "language": "starlark"
       }
+    ],
+    "commands": [
+      {
+        "id": "bazel.configure",
+        "title": "配置项目",
+        "action": "actionConfigureProject"
+      },
+      {
+        "id": "bazel.build",
+        "title": "构建项目",
+        "action": "actionBuildProject"
+      },
+      {
+        "id": "bazel.run",
+        "title": "运行项目",
+        "action": "actionRunProject"
+      },
+      {
+        "id": "bazel.close",
+        "title": "关闭项目",
+        "action": "actionCloseProject"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.bazel.path",
+        "label": "bazel 可执行文件",
+        "type": "path",
+        "default": "",
+        "description": "Bazel 可执行文件路径；留空则查 PATH。"
+      }
     ]
   }
 }

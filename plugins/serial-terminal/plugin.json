@@ -10,5 +10,44 @@
   "description": "串口连接、收发与日志记录，面向嵌入式场景。",
   "capabilitySets": [
     "tool.runtime"
-  ]
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "serial.open",
+        "title": "打开串口"
+      },
+      {
+        "id": "serial.close",
+        "title": "关闭串口"
+      },
+      {
+        "id": "serial.send",
+        "title": "发送数据"
+      },
+      {
+        "id": "serial.log",
+        "title": "开始记录日志"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.serial.baudRate",
+        "label": "默认波特率",
+        "type": "enum",
+        "default": 115200,
+        "description": "打开串口时使用的默认波特率。",
+        "enum": [
+          9600,
+          19200,
+          38400,
+          57600,
+          115200,
+          230400,
+          460800,
+          921600
+        ]
+      }
+    ]
+  }
 }

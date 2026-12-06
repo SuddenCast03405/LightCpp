@@ -37,6 +37,37 @@
         "pattern": "*.pri",
         "language": "qmake"
       }
+    ],
+    "commands": [
+      {
+        "id": "qmake.configure",
+        "title": "配置项目",
+        "action": "actionConfigureProject"
+      },
+      {
+        "id": "qmake.build",
+        "title": "构建项目",
+        "action": "actionBuildProject"
+      },
+      {
+        "id": "qmake.run",
+        "title": "运行项目",
+        "action": "actionRunProject"
+      },
+      {
+        "id": "qmake.close",
+        "title": "关闭项目",
+        "action": "actionCloseProject"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.qmake.path",
+        "label": "qmake 可执行文件",
+        "type": "path",
+        "default": "",
+        "description": "qmake 路径；留空则依次查 qmake6 / qmake-qt6 / qmake。"
+      }
     ]
   }
 }

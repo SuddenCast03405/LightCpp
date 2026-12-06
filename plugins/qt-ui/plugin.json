@@ -24,6 +24,16 @@
         "pattern": "*.qrc",
         "language": "xml"
       }
+    ],
+    "commands": [
+      {
+        "id": "qtUi.preview",
+        "title": "预览 .ui 设计"
+      },
+      {
+        "id": "qtUi.resource",
+        "title": "管理 .qrc 资源"
+      }
     ]
   }
 }

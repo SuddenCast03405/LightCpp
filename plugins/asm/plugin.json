@@ -31,7 +31,26 @@
         ]
       }
     ],
-    "limitations": "非 x86 / Arm 架构不提供汇编高亮与编译"
+    "limitations": "非 x86 / Arm 架构不提供汇编高亮与编译",
+    "commands": [
+      {
+        "id": "asm.format",
+        "title": "格式化汇编文件"
+      },
+      {
+        "id": "asm.assemble",
+        "title": "汇编当前文件"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.asm.assemblerPath",
+        "label": "汇编器路径",
+        "type": "path",
+        "default": "",
+        "description": "nasm / gas 等汇编器路径；留空则查 PATH。"
+      }
+    ]
   },
   "tags": [
     "optional"

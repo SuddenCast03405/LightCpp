@@ -40,6 +40,42 @@
         "priority": 100,
         "implementation": "GdbPlugin"
       }
+    ],
+    "commands": [
+      {
+        "id": "gdb.debug.start",
+        "title": "启动调试",
+        "action": "actionDebugStart"
+      },
+      {
+        "id": "gdb.debug.stop",
+        "title": "停止调试",
+        "action": "actionDebugStop"
+      },
+      {
+        "id": "gdb.debug.continue",
+        "title": "继续执行",
+        "action": "actionDebugContinue"
+      },
+      {
+        "id": "gdb.debug.pause",
+        "title": "暂停执行",
+        "action": "actionDebugPause"
+      },
+      {
+        "id": "gdb.breakpoint.toggle",
+        "title": "切换断点",
+        "action": "actionToggleBreakpoint"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.gdb.path",
+        "label": "GDB 可执行文件",
+        "type": "path",
+        "default": "",
+        "description": "自定义 gdb 路径；留空则先查 Kit 的 bin 目录，再查 PATH。"
+      }
     ]
   },
   "platforms": [

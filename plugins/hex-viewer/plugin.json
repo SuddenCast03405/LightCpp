@@ -10,5 +10,35 @@
   "description": "二进制文件的十六进制查看与编辑。",
   "capabilitySets": [
     "tool.runtime"
-  ]
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "hexViewer.open",
+        "title": "以十六进制打开"
+      },
+      {
+        "id": "hexViewer.goto",
+        "title": "跳转到偏移"
+      },
+      {
+        "id": "hexViewer.save",
+        "title": "保存修改"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.hexViewer.bytesPerRow",
+        "label": "每行字节数",
+        "type": "integer",
+        "default": 16,
+        "description": "十六进制视图每行显示的字节数。",
+        "enum": [
+          8,
+          16,
+          32
+        ]
+      }
+    ]
+  }
 }

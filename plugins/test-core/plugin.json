@@ -15,6 +15,28 @@
   "contributes": {
     "testExplorer": {
       "frameworks": "testFrameworks"
-    }
+    },
+    "commands": [
+      {
+        "id": "testCore.test.refresh",
+        "title": "刷新测试列表",
+        "action": "actionTestRefresh"
+      },
+      {
+        "id": "testCore.test.runAll",
+        "title": "运行全部测试",
+        "action": "actionTestRunAll"
+      },
+      {
+        "id": "testCore.test.runSelected",
+        "title": "运行选中测试",
+        "action": "actionTestRunSelected"
+      },
+      {
+        "id": "testCore.test.coverage",
+        "title": "查看覆盖率",
+        "action": "actionTestCoverage"
+      }
+    ]
   }
 }

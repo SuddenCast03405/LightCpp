@@ -18,6 +18,29 @@
     "packageManager": {
       "id": "vcpkg",
       "manifest": "vcpkg.json"
-    }
+    },
+    "commands": [
+      {
+        "id": "vcpkg.install",
+        "title": "安装 vcpkg 依赖"
+      },
+      {
+        "id": "vcpkg.update",
+        "title": "更新依赖"
+      },
+      {
+        "id": "vcpkg.integrate",
+        "title": "写入工具链文件"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.vcpkg.path",
+        "label": "vcpkg 可执行文件",
+        "type": "path",
+        "default": "",
+        "description": "vcpkg 路径；留空则查 PATH 与 VCPKG_ROOT。"
+      }
+    ]
   }
 }

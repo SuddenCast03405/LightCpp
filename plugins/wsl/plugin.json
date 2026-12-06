@@ -23,6 +23,25 @@
         "id": "wsl",
         "transport": "wsl.exe"
       }
+    ],
+    "commands": [
+      {
+        "id": "wsl.terminal",
+        "title": "在 WSL 中打开终端"
+      },
+      {
+        "id": "wsl.select",
+        "title": "选择 WSL 发行版"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.wsl.distro",
+        "label": "默认 WSL 发行版",
+        "type": "string",
+        "default": "",
+        "description": "留空则使用系统默认发行版。"
+      }
     ]
   }
 }

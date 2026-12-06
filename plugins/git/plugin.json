@@ -22,6 +22,47 @@
     "scm": {
       "id": "git",
       "label": "Git"
-    }
+    },
+    "commands": [
+      {
+        "id": "git.refresh",
+        "title": "刷新 Git 状态",
+        "action": "actionGitRefresh"
+      },
+      {
+        "id": "git.commit",
+        "title": "提交更改",
+        "action": "actionGitCommit"
+      },
+      {
+        "id": "git.log",
+        "title": "查看提交历史",
+        "action": "actionGitLog"
+      },
+      {
+        "id": "git.diff",
+        "title": "查看差异",
+        "action": "actionGitDiff"
+      },
+      {
+        "id": "git.init",
+        "title": "初始化仓库",
+        "action": "actionGitInit"
+      },
+      {
+        "id": "git.clone",
+        "title": "克隆仓库",
+        "action": "actionOpenProject"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.git.path",
+        "label": "Git 可执行文件",
+        "type": "path",
+        "default": "",
+        "description": "Git 路径；留空则查 Kit 设置与 PATH。"
+      }
+    ]
   }
 }

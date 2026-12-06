@@ -31,6 +31,16 @@
           "tool": "winget"
         }
       ]
-    }
+    },
+    "commands": [
+      {
+        "id": "native.install",
+        "title": "安装系统依赖"
+      },
+      {
+        "id": "native.detect",
+        "title": "检测已安装依赖"
+      }
+    ]
   }
 }

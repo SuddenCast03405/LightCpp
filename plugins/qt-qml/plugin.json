@@ -23,6 +23,20 @@
           ".qmltypes"
         ]
       }
+    ],
+    "commands": [
+      {
+        "id": "qml.preview",
+        "title": "预览 QML"
+      },
+      {
+        "id": "qml.format",
+        "title": "格式化 QML"
+      },
+      {
+        "id": "qml.lint",
+        "title": "QML 诊断"
+      }
     ]
   }
 }

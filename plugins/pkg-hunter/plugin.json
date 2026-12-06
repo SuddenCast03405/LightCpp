@@ -19,6 +19,16 @@
     "packageManager": {
       "id": "hunter",
       "manifest": "cmake/HunterGate.cmake"
-    }
+    },
+    "commands": [
+      {
+        "id": "hunter.install",
+        "title": "安装 Hunter 依赖"
+      },
+      {
+        "id": "hunter.update",
+        "title": "更新依赖"
+      }
+    ]
   }
 }

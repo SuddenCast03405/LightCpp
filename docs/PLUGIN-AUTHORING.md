@@ -86,7 +86,38 @@
 - 同一 `exclusiveGroup` 至少两个成员，engine 不得重名（`E024` / `E025`）。
 - 规划不变量（`catalog/invariants.json`）任何一条不满足都会失败（`E100`–`E105`）。
 
-## 6. 文档
+## 6. GUI 贡献点（commands / settings）
+
+宿主不需要为每个插件写界面。插件在清单里声明命令与设置，IDE 的插件面板与
+命令菜单统一渲染：
+
+```json
+"contributes": {
+  "commands": [
+    { "id": "foo.build", "title": "构建 (foo)", "action": "actionBuildProject" },
+    { "id": "foo.doctor", "title": "检查环境", "shortcut": "Ctrl+Alt+F" }
+  ],
+  "settings": [
+    { "key": "lightcpp.foo.path", "label": "foo 可执行文件",
+      "type": "path", "default": "", "description": "留空则查 PATH" },
+    { "key": "lightcpp.foo.mode", "label": "运行模式",
+      "type": "enum", "default": "fast", "enum": ["fast", "safe"] }
+  ]
+}
+```
+
+- `commands[].id` 在插件内唯一，`title` 必填；`action` 指向宿主已有动作 id
+  （见 `IdeServices::actionIds()`）时宿主直接触发该动作，留空则由插件运行时提供。
+- `settings[].key` 全局唯一，形如 `lightcpp.<plugin>.<name>`；`type` 取
+  `boolean` / `string` / `number` / `integer` / `enum` / `path` / `object` / `array`。
+  `enum` 必须带 `enum`（或 `options`）数组。宿主为前六种生成编辑器，
+  `object` / `array` 只显示不可编辑占位。
+- 插件通过 `IdeServices::pluginSetting(key, fallback)` 读取设置值；用户在插件
+  面板修改后立即持久化，下一次构建/运行即生效。
+- 结构错误码：命令 id 非法或缺少 title 为 `E033`，命令 id 重复为 `E034`，
+  设置键非法为 `E035`，设置键重复为 `E036`，设置类型/枚举非法为 `E037`。
+
+## 7. 文档
 
 `docs/PLUGINS.md` 与 `docs/FEATURES.md` 是**生成产物**，不要手改。改完清单后运行：
 

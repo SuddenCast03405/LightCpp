@@ -18,6 +18,28 @@
     "testFramework": {
       "id": "catch2",
       "label": "Catch2"
-    }
+    },
+    "commands": [
+      {
+        "id": "catch2.test.refresh",
+        "title": "刷新测试列表",
+        "action": "actionTestRefresh"
+      },
+      {
+        "id": "catch2.test.runAll",
+        "title": "运行全部测试",
+        "action": "actionTestRunAll"
+      },
+      {
+        "id": "catch2.test.runSelected",
+        "title": "运行选中测试",
+        "action": "actionTestRunSelected"
+      },
+      {
+        "id": "catch2.test.coverage",
+        "title": "查看覆盖率",
+        "action": "actionTestCoverage"
+      }
+    ]
   }
 }

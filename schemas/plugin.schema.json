@@ -63,11 +63,78 @@
     },
     "contributes": {
       "type": "object",
-      "description": "对宿主的贡献点：languages / buildSystems / debuggers / lsp / commands / settings / scm 等，扩展包禁止声明"
+      "description": "对宿主的贡献点：languages / buildSystems / debuggers / lsp / commands / settings / scm 等，扩展包禁止声明",
+      "properties": {
+        "commands": {
+          "type": "array",
+          "description": "命令面板与插件菜单中的条目。宿主可以按 action 映射到已有动作；未映射的命令由插件在运行时提供。",
+          "items": { "$ref": "#/definitions/guiCommand" }
+        },
+        "settings": {
+          "type": "array",
+          "description": "插件设置页的条目。宿主按 type 生成通用编辑器并持久化，插件通过自己的设置键读取。",
+          "items": { "$ref": "#/definitions/guiSetting" }
+        }
+      }
     },
     "tags": {
       "type": "array",
       "items": { "type": "string" }
+    }
+  },
+  "definitions": {
+    "guiCommand": {
+      "type": "object",
+      "required": ["id", "title"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$",
+          "description": "插件内唯一的命令 id，通常带插件前缀（如 cmake.build）"
+        },
+        "title": { "type": "string", "minLength": 1 },
+        "shortcut": {
+          "type": "string",
+          "description": "可选快捷键，如 Ctrl+Shift+B"
+        },
+        "action": {
+          "type": "string",
+          "description": "可选：映射到宿主已有的 action id（如 actionBuildProject）。留空表示由插件运行时提供"
+        },
+        "description": { "type": "string" }
+      }
+    },
+    "guiSetting": {
+      "type": "object",
+      "required": ["key", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(\\.[A-Za-z0-9_-]+)+$",
+          "description": "全局唯一的设置键，通常形如 lightcpp.<plugin>.<name>"
+        },
+        "label": { "type": "string", "description": "设置页显示名；缺省时宿主显示 key" },
+        "description": { "type": "string" },
+        "type": {
+          "enum": ["boolean", "string", "number", "integer", "enum", "path", "object", "array"],
+          "description": "编辑器类型；宿主对 object/array 只展示不可编辑占位"
+        },
+        "default": {
+          "description": "默认值，类型应与 type 一致（enum 为其中一个枚举值）"
+        },
+        "enum": {
+          "type": "array",
+          "description": "type 为 enum 时的候选值",
+          "items": { "type": ["string", "number", "boolean"] }
+        },
+        "options": {
+          "type": "array",
+          "description": "enum 的别名（与 enum 二选一）",
+          "items": { "type": ["string", "number", "boolean"] }
+        }
+      }
     }
   },
   "allOf": [

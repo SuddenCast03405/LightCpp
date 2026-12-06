@@ -18,6 +18,28 @@
     "testFramework": {
       "id": "boost-test",
       "label": "Boost.Test"
-    }
+    },
+    "commands": [
+      {
+        "id": "boost-test.test.refresh",
+        "title": "刷新测试列表",
+        "action": "actionTestRefresh"
+      },
+      {
+        "id": "boost-test.test.runAll",
+        "title": "运行全部测试",
+        "action": "actionTestRunAll"
+      },
+      {
+        "id": "boost-test.test.runSelected",
+        "title": "运行选中测试",
+        "action": "actionTestRunSelected"
+      },
+      {
+        "id": "boost-test.test.coverage",
+        "title": "查看覆盖率",
+        "action": "actionTestCoverage"
+      }
+    ]
   }
 }

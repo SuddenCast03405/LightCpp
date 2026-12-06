@@ -107,6 +107,18 @@
         ],
         "implementation": "CppBasePlugin"
       }
+    ],
+    "commands": [
+      {
+        "id": "cppBase.syntaxCheck",
+        "title": "检查语法",
+        "action": "actionSyntaxCheck"
+      },
+      {
+        "id": "cppBase.breakpoint.toggle",
+        "title": "切换断点",
+        "action": "actionToggleBreakpoint"
+      }
     ]
   }
 }

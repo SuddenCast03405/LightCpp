@@ -10,5 +10,21 @@
   "description": "Markdown / reStructuredText 实时预览与内置浏览器。",
   "capabilitySets": [
     "doc.preview"
-  ]
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "docPreview.open",
+        "title": "打开文档预览"
+      },
+      {
+        "id": "docPreview.refresh",
+        "title": "刷新预览"
+      },
+      {
+        "id": "docPreview.export",
+        "title": "导出 HTML"
+      }
+    ]
+  }
 }

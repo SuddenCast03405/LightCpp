@@ -10,5 +10,30 @@
   "description": "结构化日志查看、过滤与跟随（tail -f）。",
   "capabilitySets": [
     "tool.runtime"
-  ]
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "logViewer.follow",
+        "title": "跟随日志"
+      },
+      {
+        "id": "logViewer.stop",
+        "title": "停止跟随"
+      },
+      {
+        "id": "logViewer.filter",
+        "title": "设置过滤条件"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.logViewer.maxLines",
+        "label": "最大保留行数",
+        "type": "integer",
+        "default": 20000,
+        "description": "日志视图在内存中保留的最大行数。"
+      }
+    ]
+  }
 }

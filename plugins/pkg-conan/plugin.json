@@ -18,6 +18,29 @@
     "packageManager": {
       "id": "conan",
       "manifest": "conanfile.txt"
-    }
+    },
+    "commands": [
+      {
+        "id": "conan.profile",
+        "title": "选择 Conan Profile"
+      },
+      {
+        "id": "conan.install",
+        "title": "安装依赖"
+      },
+      {
+        "id": "conan.update",
+        "title": "更新依赖"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.conan.path",
+        "label": "conan 可执行文件",
+        "type": "path",
+        "default": "",
+        "description": "Conan 2 可执行文件路径；留空则查 PATH。"
+      }
+    ]
   }
 }

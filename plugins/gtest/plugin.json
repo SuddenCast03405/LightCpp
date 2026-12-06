@@ -18,6 +18,28 @@
     "testFramework": {
       "id": "gtest",
       "label": "GoogleTest"
-    }
+    },
+    "commands": [
+      {
+        "id": "gtest.test.refresh",
+        "title": "刷新测试列表",
+        "action": "actionTestRefresh"
+      },
+      {
+        "id": "gtest.test.runAll",
+        "title": "运行全部测试",
+        "action": "actionTestRunAll"
+      },
+      {
+        "id": "gtest.test.runSelected",
+        "title": "运行选中测试",
+        "action": "actionTestRunSelected"
+      },
+      {
+        "id": "gtest.test.coverage",
+        "title": "查看覆盖率",
+        "action": "actionTestCoverage"
+      }
+    ]
   }
 }

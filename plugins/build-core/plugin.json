@@ -26,6 +26,16 @@
     "buildTaskEngine": {
       "providers": "buildSystems",
       "queue": "per-workspace"
-    }
+    },
+    "commands": [
+      {
+        "id": "buildCore.task.run",
+        "title": "运行构建任务"
+      },
+      {
+        "id": "buildCore.task.cancel",
+        "title": "取消构建任务"
+      }
+    ]
   }
 }

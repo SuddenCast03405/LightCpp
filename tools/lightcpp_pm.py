@@ -56,6 +56,12 @@ CONTRIBUTE_SHAPES = {
     "syntaxHighlighters": "list", "formatters": "list", "diagnosticsParsers": "list",
     "projectBackends": "list", "languageServers": "list",
 }
+# GUI 贡献点（contributes.commands / contributes.settings）的形状约束。
+# 与 schemas/plugin.schema.json 的 definitions 保持一致。
+GUI_COMMAND_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*$")
+GUI_SETTING_KEY_RE = re.compile(r"^[a-z][a-z0-9]*(\.[A-Za-z0-9_-]+)+$")
+GUI_SETTING_TYPES = ["boolean", "string", "number", "integer", "enum",
+                     "path", "object", "array"]
 # 每层允许的成员；None 表示不限制。防止插件改个字段就冒充核心层。
 LAYER_MEMBERS = {
     "core": {"cpp-base"},
@@ -340,6 +346,44 @@ def validate(repo: Repo, strict: bool = False) -> list[tuple[str, str, str]]:
         for plat in p.get("platforms", []):
             if plat not in PLATFORMS:
                 err("E009", f"{where}: 未知平台 {plat}")
+
+        # GUI 贡献点：命令 id 与设置键都必须在插件内唯一，设置类型必须
+        # 是宿主认识的编辑器类型。这里校验的是数据契约，界面由宿主生成。
+        contributes = p.get("contributes") or {}
+        if isinstance(contributes, dict):
+            command_ids: set[str] = set()
+            for index, command in enumerate(contributes.get("commands") or []):
+                if not isinstance(command, dict):
+                    err("E033", f"{where}: commands[{index}] 必须是对象")
+                    continue
+                cid = command.get("id")
+                title = command.get("title")
+                if not isinstance(cid, str) or not GUI_COMMAND_ID_RE.match(cid):
+                    err("E033", f"{where}: commands[{index}].id 非法（{cid!r}）")
+                elif cid in command_ids:
+                    err("E034", f"{where}: 命令 id 重复: {cid}")
+                else:
+                    command_ids.add(cid)
+                if not isinstance(title, str) or not title.strip():
+                    err("E033", f"{where}: commands[{index}] 缺少 title")
+            setting_keys: set[str] = set()
+            for index, setting in enumerate(contributes.get("settings") or []):
+                if not isinstance(setting, dict):
+                    err("E035", f"{where}: settings[{index}] 必须是对象")
+                    continue
+                key = setting.get("key")
+                if not isinstance(key, str) or not GUI_SETTING_KEY_RE.match(key):
+                    err("E035", f"{where}: settings[{index}].key 非法（{key!r}）")
+                elif key in setting_keys:
+                    err("E036", f"{where}: 设置键重复: {key}")
+                else:
+                    setting_keys.add(key)
+                kind = setting.get("type")
+                if kind not in GUI_SETTING_TYPES:
+                    err("E037", f"{where}: 设置 {key!r} 的 type 非法（{kind!r}）")
+                elif kind == "enum" and not isinstance(
+                        setting.get("enum") or setting.get("options"), list):
+                    err("E037", f"{where}: enum 设置 {key!r} 需要 enum 或 options 数组")
 
         # 依赖
         for dep, constraint in (p.get("dependencies") or {}).items():
@@ -742,6 +786,21 @@ def build_plugins_doc(repo: Repo) -> str:
                 out.append("- 推荐：" + "；".join(
                     f"`{k}`（{'自动安装' if isinstance(v, dict) and v.get('autoInstall') else '建议安装'}）"
                     for k, v in recs.items()))
+            contributes = p.get("contributes") or {}
+            if isinstance(contributes, dict):
+                gui_commands = [c for c in (contributes.get("commands") or [])
+                                if isinstance(c, dict)]
+                if gui_commands:
+                    out.append("- 命令（%d）：%s" % (
+                        len(gui_commands),
+                        "、".join(c.get("title") or c.get("id", "")
+                                 for c in gui_commands)))
+                gui_settings = [s for s in (contributes.get("settings") or [])
+                                if isinstance(s, dict)]
+                if gui_settings:
+                    out.append("- 设置（%d）：%s" % (
+                        len(gui_settings),
+                        "、".join("`%s`" % s.get("key", "") for s in gui_settings)))
             out.append("")
     return "\n".join(out) + "\n"
 

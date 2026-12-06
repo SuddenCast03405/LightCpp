@@ -25,6 +25,20 @@
         "pattern": "*.ttf",
         "viewer": "font"
       }
+    ],
+    "commands": [
+      {
+        "id": "mediaPreview.open",
+        "title": "预览资源"
+      },
+      {
+        "id": "mediaPreview.zoomIn",
+        "title": "放大"
+      },
+      {
+        "id": "mediaPreview.zoomOut",
+        "title": "缩小"
+      }
     ]
   }
 }

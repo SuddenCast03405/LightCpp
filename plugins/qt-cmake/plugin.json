@@ -15,5 +15,29 @@
   },
   "capabilitySets": [
     "qt.cmake"
-  ]
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "qt-cmake.configure",
+        "title": "配置项目",
+        "action": "actionConfigureProject"
+      },
+      {
+        "id": "qt-cmake.build",
+        "title": "构建项目",
+        "action": "actionBuildProject"
+      },
+      {
+        "id": "qt-cmake.run",
+        "title": "运行项目",
+        "action": "actionRunProject"
+      },
+      {
+        "id": "qt-cmake.close",
+        "title": "关闭项目",
+        "action": "actionCloseProject"
+      }
+    ]
+  }
 }

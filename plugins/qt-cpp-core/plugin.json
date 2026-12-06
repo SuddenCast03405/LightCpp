@@ -18,5 +18,29 @@
   ],
   "activation": [
     "workspaceContains:*.pro"
-  ]
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "qt-cpp-core.configure",
+        "title": "配置项目",
+        "action": "actionConfigureProject"
+      },
+      {
+        "id": "qt-cpp-core.build",
+        "title": "构建项目",
+        "action": "actionBuildProject"
+      },
+      {
+        "id": "qt-cpp-core.run",
+        "title": "运行项目",
+        "action": "actionRunProject"
+      },
+      {
+        "id": "qt-cpp-core.close",
+        "title": "关闭项目",
+        "action": "actionCloseProject"
+      }
+    ]
+  }
 }

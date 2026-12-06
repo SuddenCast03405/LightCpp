@@ -28,6 +28,37 @@
         "pattern": "*.ninja",
         "language": "ninja"
       }
+    ],
+    "commands": [
+      {
+        "id": "ninja.configure",
+        "title": "配置项目",
+        "action": "actionConfigureProject"
+      },
+      {
+        "id": "ninja.build",
+        "title": "构建项目",
+        "action": "actionBuildProject"
+      },
+      {
+        "id": "ninja.run",
+        "title": "运行项目",
+        "action": "actionRunProject"
+      },
+      {
+        "id": "ninja.close",
+        "title": "关闭项目",
+        "action": "actionCloseProject"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.ninja.path",
+        "label": "ninja 可执行文件",
+        "type": "path",
+        "default": "",
+        "description": "ninja 路径；留空则查 PATH。"
+      }
     ]
   },
   "tags": [

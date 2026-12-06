@@ -38,6 +38,42 @@
         "priority": 80,
         "implementation": "CdbPlugin"
       }
+    ],
+    "commands": [
+      {
+        "id": "cdb.debug.start",
+        "title": "启动调试",
+        "action": "actionDebugStart"
+      },
+      {
+        "id": "cdb.debug.stop",
+        "title": "停止调试",
+        "action": "actionDebugStop"
+      },
+      {
+        "id": "cdb.debug.continue",
+        "title": "继续执行",
+        "action": "actionDebugContinue"
+      },
+      {
+        "id": "cdb.debug.pause",
+        "title": "暂停执行",
+        "action": "actionDebugPause"
+      },
+      {
+        "id": "cdb.breakpoint.toggle",
+        "title": "切换断点",
+        "action": "actionToggleBreakpoint"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.cdb.path",
+        "label": "CDB 可执行文件",
+        "type": "path",
+        "default": "",
+        "description": "cdb.exe 路径；留空则先查 Windows SDK Debuggers 目录，再查 PATH。"
+      }
     ]
   },
   "platforms": [

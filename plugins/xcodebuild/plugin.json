@@ -25,6 +25,37 @@
         "pattern": "*.xcodeproj",
         "language": "xcode"
       }
+    ],
+    "commands": [
+      {
+        "id": "xcodebuild.configure",
+        "title": "配置项目",
+        "action": "actionConfigureProject"
+      },
+      {
+        "id": "xcodebuild.build",
+        "title": "构建项目",
+        "action": "actionBuildProject"
+      },
+      {
+        "id": "xcodebuild.run",
+        "title": "运行项目",
+        "action": "actionRunProject"
+      },
+      {
+        "id": "xcodebuild.close",
+        "title": "关闭项目",
+        "action": "actionCloseProject"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.xcodebuild.path",
+        "label": "xcodebuild 可执行文件",
+        "type": "path",
+        "default": "",
+        "description": "xcodebuild 路径；留空则查 PATH。"
+      }
     ]
   },
   "platforms": [
