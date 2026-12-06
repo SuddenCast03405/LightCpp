@@ -27,20 +27,6 @@ public:
     /// e.g. "Dev-C++ (*.dev)".
     [[nodiscard]] virtual QString projectFilter() const = 0;
 
-    /// How strongly this format should win when several descriptors share a
-    /// directory (a folder holding both a `.dev` and a `.vcxproj`). Higher
-    /// wins; equal ranks fall back to alphabetical order within the same
-    /// format.
-    ///
-    /// The rank is the plugin's own statement of precedence, which is why it
-    /// lives here and not in the IDE: a table of format names inside the host
-    /// is exactly the kind of per-format knowledge the plugin split removed
-    /// (and it silently rotted — `dsw` and `dsp` ranked above `dev` long
-    /// after nothing could open them). The default sits below every format
-    /// that bothers to declare one, so a plugin that does not care still
-    /// loses predictably to one that does.
-    [[nodiscard]] virtual int descriptorPriority() const { return 0; }
-
     /// Read and parse the descriptor. On success fills `summary` and keeps
     /// enough internal state to answer buildSteps() for this project — the
     /// backend holds the most recently opened project, which matches the

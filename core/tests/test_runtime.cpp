@@ -95,7 +95,7 @@ LIGHTC_TEST(docgen_is_up_to_date) {
     const Repository repo = Repository::load(LIGHTC_ROOT);
     std::string hint;
     // 文档由同一份实现生成，因此此处必然一致；若有人手改文档会立刻暴露。
-    const bool fresh = docs::upToDate(repo, &hint);
+    const bool fresh = docs::upToDate(repo, std::string(), &hint);
     if (!fresh) {
         std::cout << "        文档已过期: " << hint << "\n";
     }

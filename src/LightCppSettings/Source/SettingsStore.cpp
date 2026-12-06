@@ -424,12 +424,6 @@ bool SettingsStore::mergeDocument(const QJsonObject& document, const QString& so
         // every start/reload, which read like a broken configuration.
         return true;
     }
-    if (type == QLatin1String("tests")) {
-        // The Tests panel's last-used framework / executable / timeout, also
-        // owned by MainWindow. Same reasoning as "session": the sweep has to
-        // recognise the document or every launch prints a spurious error.
-        return true;
-    }
     if (type == QLatin1String("defaults")) {
         mergedDefaults_ = mergeObjects(mergedDefaults_, document);
         return true;

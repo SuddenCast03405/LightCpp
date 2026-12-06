@@ -205,6 +205,18 @@ QString FindBar::expandReplacement(const QStringList& captured,
     return out;
 }
 
+QString FindBar::searchText() const
+{
+    return findEdit_ != nullptr ? findEdit_->text() : QString();
+}
+
+void FindBar::setSearchText(const QString& text)
+{
+    if (findEdit_ != nullptr) {
+        findEdit_->setText(text);
+    }
+}
+
 void FindBar::findNext()
 {
     find(false);

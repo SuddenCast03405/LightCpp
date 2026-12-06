@@ -135,16 +135,7 @@ void ProjectSearchThread::run()
             text->split(QLatin1Char('\n'), Qt::KeepEmptyParts);
         for (int i = 0; i < lines.size(); ++i) {
             const QStringView line(lines.at(i));
-            // matchView(QStringView) is Qt 6.5; on 6.4 the QString overload
-            // does the same job at the cost of one copy per line. Keeping the
-            // version split preserves the zero-copy path on the Qt the project
-            // actually targets.
-#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-            const bool matched = regex_.matchView(line).hasMatch();
-#else
-            const bool matched = regex_.match(lines.at(i)).hasMatch();
-#endif
-            if (matched) {
+            if (regex_.matchView(line).hasMatch()) {
                 QString trimmed = line.toString().trimmed();
                 if (trimmed.size() > kMaxHitTextLength) {
                     trimmed = trimmed.left(kMaxHitTextLength)

@@ -19,9 +19,9 @@
 //
 // The controller is deliberately thin: it maps menu actions to commands,
 // parses just enough output to know "paused here" / "resumed" / "exited",
-// and forwards every console line to the log signal. Inspection lives in
-// DebugInspector (the questions) and in each plugin's DebuggerDialect (the
-// command spelling); writeCommand() keeps the raw console available.
+// and forwards every console line to the log signal. Variable inspection,
+// watch windows and friends are future work; until then the raw command
+// line writeCommand() keeps the full debugger available to power users.
 
 #pragma once
 
@@ -57,22 +57,6 @@ public:
     void setDebuggerPath(const QString& path);
     [[nodiscard]] QString debuggerPath() const { return debuggerPath_; }
     [[nodiscard]] Backend backend() const { return backend_; }
-    /// The backend the live session actually speaks. Differs from backend()
-    /// only before the first start(): derived from the path set last.
-    [[nodiscard]] Backend sessionBackend() const { return sessionBackend_; }
-
-    /// Arguments placed before the debug target's path, supplied by the
-    /// plugin that owns this debugger (e.g. {"--interpreter=mi2","--quiet"}
-    /// for gdb). Empty keeps the built-in arguments, so a session behaves
-    /// exactly as before when no plugin answers.
-    void setLaunchArguments(const QStringList& arguments)
-    {
-        launchArguments_ = arguments;
-    }
-    [[nodiscard]] const QStringList& launchArguments() const
-    {
-        return launchArguments_;
-    }
 
     /// Human-readable name for logs ("GDB (mi2)", "LLDB", "cdb").
     [[nodiscard]] QString backendName() const;
@@ -85,35 +69,16 @@ public:
     bool start(const QString& exePath, const QString& workDir,
                const QList<DebugBreakpoint>& breakpoints);
 
-    /// Start a session that attaches instead of running a program.
-    ///
-    /// `exePath` is still required: attach-to-process reads symbols from it
-    /// (gdb can derive them from the pid, but the backtrace is nameless
-    /// without them), and it is the only way the panel can map a frame to a
-    /// file. `attachCommands` come from the plugin's dialect, in order; this
-    /// function neither knows nor reorders them. `resumeAfterAttach` is true
-    /// for a live process (attach leaves it stopped, the user expects to run)
-    /// and false for a core file (there is nothing to run).
-    bool startAttached(const QString& exePath, const QString& workDir,
-                       const QStringList& attachCommands,
-                       bool resumeAfterAttach);
-
-    /// Pause the running target (the Pause button).
-    ///
-    /// `interruptCommand` is the plugin's spelling of it. The controller
-    /// gates the call — only a session that is running and not already
-    /// stopped may be interrupted — because "interrupt" on an idle debugger
-    /// produces an error record that would surface as a spurious failure.
-    void interrupt(const QString& interruptCommand);
-
-    /// True while the target is stopped at a breakpoint / after a pause.
-    [[nodiscard]] bool isPaused() const { return paused_; }
-
     /// Kill the session: disconnect, kill the process, wait. Safe to call
     /// when nothing is running.
     void stop();
 
     [[nodiscard]] bool isRunning() const;
+    /// Whether the target is currently stopped at a breakpoint or after a
+    /// step. False while idle or running.
+    [[nodiscard]] bool isPaused() const { return paused_; }
+    /// The executable this session was started for; empty when idle.
+    [[nodiscard]] QString targetPath() const;
 
     /// Add/remove one breakpoint while the session is live (no-op otherwise).
     /// Removing one breakpoint must never remove another: what the backend
@@ -130,16 +95,27 @@ public:
     /// Send a raw console command (GDB/MI when the backend is GDB).
     void writeCommand(const QString& command);
 
+    /// Send already-formed dialect lines, in order. Used by the breakpoint
+    /// editor, which builds them with Debug::armCommands() — the controller
+    /// stays the only object that owns the process.
+    void sendCommands(const QStringList& commands);
+
+    /// A unique MI token for a caller that issues its own MI commands (the
+    /// view model does). Sharing the counter is what keeps two independent
+    /// command streams from answering each other's `^done`.
+    [[nodiscard]] quint64 allocateMiToken() { return nextMiToken_++; }
+
+    /// Delete every breakpoint of the live session, in that backend's own
+    /// dialect, and forget the armed list. GDB deletes by number (`delete`),
+    /// LLDB by `breakpoint delete -f`, cdb by `bc *`. No-op when idle.
+    void clearAllBreakpoints();
+
 signals:
     /// Every console line the debugger produced (before parsing).
-    ///
-    /// For GDB this is the *unwrapped* text of console records: the raw
-    /// ~"...\n" form goes to rawLine() instead. Without that split the same
-    /// text arrived on this signal twice (once raw, once unwrapped), and a
-    /// consumer building an answer out of it saw every line duplicated.
     void logLine(const QString& line);
-    /// The MI record exactly as gdb printed it, before any unwrapping. Only
-    /// for the raw console window: nothing should parse this.
+    /// The same line, before any interpretation. The view model parses this
+    /// stream; logLine is the user-facing one (it also carries the decoded
+    /// text of MI console records a second time).
     void rawLine(const QString& line);
     /// The debuggee's own stdout, when the backend can separate it.
     void targetOutput(const QString& text);
@@ -174,11 +150,6 @@ private:
     // Breakpoints are not here: they are the three free functions below, so a
     // test can check the dialect without a debugger to talk to.
     QStringList startCommands(const QList<DebugBreakpoint>& breakpoints) const;
-    /// Shared tail of start()/startAttached(): process setup, launch, the
-    /// initial command batch. `commands` replaces startCommands() entirely.
-    bool launch(const QString& exePath, const QString& workDir,
-                const QList<DebugBreakpoint>& breakpoints,
-                const QStringList& commands);
     QString contCommand() const;
     QString stepOverCommand() const;
     QString stepIntoCommand() const;
@@ -193,8 +164,6 @@ private:
 
     QProcess* process_ = nullptr;
     QString debuggerPath_;
-    /// Plugin-supplied prefix arguments; empty = built-in defaults.
-    QStringList launchArguments_;
     Backend backend_ = Backend::Unknown;  // selected for the next session
     Backend sessionBackend_ = Backend::Unknown;  // immutable while process_ is live
     QString exePath_;

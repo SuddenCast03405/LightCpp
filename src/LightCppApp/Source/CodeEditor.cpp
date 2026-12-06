@@ -2,6 +2,7 @@
 
 #include "LightCpp/App/CodeEditor.hpp"
 #include "LightCpp/App/CompletionPopup.hpp"
+#include "LightCpp/App/CppSyntaxHighlighter.hpp"
 #include "LightCpp/Core/BracketMatch.hpp"
 #include "LightCpp/Core/WordOccurrences.hpp"
 
@@ -16,7 +17,6 @@
 #include <QRegularExpression>
 #include <QScreen>
 #include <QStringList>
-#include <QSyntaxHighlighter>
 #include <QTextBlock>
 #include <QResizeEvent>
 #include <QTimer>
@@ -29,6 +29,58 @@
 #include <vector>
 
 namespace {
+
+namespace {
+
+/// The colour a semantic role is drawn in. The lexical highlighter owns
+/// keywords and literals; these are the roles a lexer cannot distinguish, so
+/// the two sets deliberately overlap only on "type" and "function".
+QColor colourForRole(int role)
+{
+    using Role = LightCpp::Workbench::Lsp::TokenRole;
+    switch (static_cast<Role>(role)) {
+    case Role::Type:
+    case Role::TypeParameter:
+        return QColor(0x2A, 0x9D, 0x8F);   // teal
+    case Role::EnumMember:
+        return QColor(0x1E, 0x88, 0x5E);
+    case Role::Namespace:
+        return QColor(0x7A, 0x6A, 0xC0);
+    case Role::Function:
+        return QColor(0x79, 0x5E, 0x26);
+    case Role::Macro:
+        return QColor(0xB0, 0x50, 0x8A);
+    case Role::Parameter:
+        return QColor(0x9A, 0x67, 0x00);
+    case Role::Variable:
+    case Role::Property:
+        return QColor(0x1F, 0x5F, 0xA8);
+    case Role::Keyword:
+    case Role::Modifier:
+        return QColor(0x00, 0x33, 0x99);
+    case Role::Comment:
+        return QColor(0x60, 0x80, 0x60);
+    case Role::String:
+        return QColor(0xA3, 0x1D, 0x1D);
+    case Role::Number:
+        return QColor(0x17, 0x50, 0x8A);
+    case Role::Label:
+        return QColor(0x60, 0x60, 0x60);
+    // Operators, brackets, regexps and decorators keep the lexical colour:
+    // changing their hue makes dense code harder to read, not easier.
+    case Role::Operator:
+    case Role::Bracket:
+    case Role::Regexp:
+    case Role::Decorator:
+    case Role::Event:
+    case Role::Unknown:
+        return QColor();
+    }
+    return QColor();
+}
+
+}  // namespace
+
 
 /// The gutter is one column wider than the line numbers need, holding the
 /// fold markers to the left of the diagnostic dots.
@@ -111,10 +163,8 @@ CodeEditor::CodeEditor(QWidget* parent)
     // longLinesWrap_ is already false, hence the direct call.
     setLineWrapMode(QPlainTextEdit::NoWrap);
 
-    // The highlighter is NOT created here: it belongs to whichever language
-    // plugin claims the file. setHighlighterFactory() / setFilePath() call
-    // rebuildHighlighter(), so an editor with no provider stays plain text
-    // and a C++ editor gains colouring as soon as its path is known.
+    // Attach the C++ highlighter to the underlying document.
+    highlighter_ = new CppSyntaxHighlighter(document());
 
     connect(this, &QPlainTextEdit::blockCountChanged,
             this, &CodeEditor::updateLineNumberAreaWidth);
@@ -182,43 +232,69 @@ void CodeEditor::setSyntaxHighlightEnabled(bool enabled)
         return;
     }
     syntaxHighlightEnabled_ = enabled;
-    // Enabling rebuilds from the factory rather than re-attaching a cached
-    // object, so the highlighter always matches the file's current language:
-    // a buffer renamed from .txt to .cpp starts colouring without a reopen.
-    rebuildHighlighter();
-}
-
-void CodeEditor::setHighlighterFactory(HighlighterFactory factory)
-{
-    highlighterFactory_ = std::move(factory);
-    rebuildHighlighter();
-}
-
-void CodeEditor::setFilePath(const QString& path)
-{
-    if (filePath_ == path) {
+    if (highlighter_ == nullptr) {
         return;
     }
-    filePath_ = path;
-    rebuildHighlighter();
-}
-
-void CodeEditor::rebuildHighlighter()
-{
-    if (highlighter_ != nullptr) {
-        // The highlighter parents itself to the document, so it has to be
-        // detached before delete lest the document keep a dangling child.
-        highlighter_->setDocument(nullptr);
-        delete highlighter_;
-        highlighter_ = nullptr;
-    }
-    if (!syntaxHighlightEnabled_ || !highlighterFactory_) {
-        return;
-    }
-    highlighter_ = highlighterFactory_(document(), filePath_);
-    if (highlighter_ != nullptr) {
+    if (enabled) {
+        highlighter_->setDocument(document());
         highlighter_->rehighlight();
+    } else {
+        // Detaching the document leaves the text plain; the highlighter
+        // object itself stays alive for a later re-enable.
+        highlighter_->setDocument(nullptr);
     }
+}
+
+void CodeEditor::setSyntaxColors(const QHash<QString, QColor>& colors)
+{
+    if (highlighter_ == nullptr) {
+        // Highlighting was never created (large-file mode): there is nothing
+        // to recolour, and creating the highlighter here would undo the
+        // decision to skip it.
+        return;
+    }
+    highlighter_->applyColors(colors);
+}
+
+void CodeEditor::setEditorColors(const QColor& background,
+                                const QColor& foreground)
+{
+    QPalette p = palette();
+    if (background.isValid()) {
+        // Base is the text area, Window is what the gutter paints with.
+        p.setColor(QPalette::Base, background);
+        p.setColor(QPalette::Window, background);
+    }
+    if (foreground.isValid()) {
+        p.setColor(QPalette::Text, foreground);
+    }
+    setPalette(p);
+    if (viewport() != nullptr) {
+        viewport()->setPalette(p);
+        viewport()->setAutoFillBackground(true);
+    }
+    // Line numbers, fold markers and diagnostics are painted from the
+    // palette in paintEvent, so a repaint is what makes them follow.
+    update();
+}
+
+QColor CodeEditor::editorBackground() const
+{
+    return palette().color(QPalette::Base);
+}
+
+QColor CodeEditor::editorForeground() const
+{
+    return palette().color(QPalette::Text);
+}
+
+QHash<QString, QColor> CodeEditor::syntaxColors() const
+{
+    // The built-in table when there is no highlighter: callers use this to
+    // snapshot "what it looks like now" before a plugin changes it, and an
+    // empty answer would make the restore a no-op.
+    return highlighter_ != nullptr ? highlighter_->colors()
+                                   : QHash<QString, QColor>();
 }
 
 void CodeEditor::applyTabWidthForCurrentFont()
@@ -345,6 +421,36 @@ bool CodeEditor::isModified() const
     return document()->isModified();
 }
 
+int CodeEditor::blameAreaWidth() const
+{
+    if (blame_.isEmpty()) {
+        return 0;
+    }
+    // Author column, a gap, then the fixed-width day. Measured with the
+    // widest digit so a proportional font still fits, plus the right margin
+    // the blame text is drawn with.
+    const int unit = fontMetrics().horizontalAdvance(u'9');
+    return (blameAuthorWidth_ + 2 + 10) * unit + 10;
+}
+
+void CodeEditor::setBlame(const LightCpp::Workbench::Git::BlameLookup& lookup)
+{
+    blame_ = lookup;
+    updateLineNumberAreaWidth(blockCount());
+    lineNumberArea_->update();
+}
+
+void CodeEditor::setBlameAuthorWidth(int characters)
+{
+    const int clamped = std::clamp(characters, 4, 40);
+    if (clamped == blameAuthorWidth_) {
+        return;
+    }
+    blameAuthorWidth_ = clamped;
+    updateLineNumberAreaWidth(blockCount());
+    lineNumberArea_->update();
+}
+
 int CodeEditor::lineNumberAreaWidth() const
 {
     int digits = 1;
@@ -356,7 +462,7 @@ int CodeEditor::lineNumberAreaWidth() const
     // One spare digit's worth of room keeps the line numbers clear of the fold
     // markers and diagnostic dots drawn on the left.
     int space = 3 + fontMetrics().horizontalAdvance(u'9') * (digits + 1);
-    return space + kFoldColumnWidth;
+    return space + kFoldColumnWidth + blameAreaWidth();
 }
 
 void CodeEditor::updateLineNumberAreaWidth(int)
@@ -632,6 +738,39 @@ void CodeEditor::updateExtraSelections()
         selections.append(sel);
     }
 
+    // Semantic tokens, last so their foreground wins over the lexical colour
+    // of a keyword used as an identifier. Only the foreground is set: an
+    // existing bold/italic and the diagnostic underline stay, which is the
+    // whole point of layering instead of replacing.
+    if (semanticHighlighting_ && !semanticSpans_.isEmpty()) {
+        for (const SemanticSpan& span : std::as_const(semanticSpans_)) {
+            const QColor colour = colourForRole(static_cast<int>(span.role));
+            if (!colour.isValid() || span.length <= 0) {
+                continue;
+            }
+            const QTextBlock block = document()->findBlockByNumber(span.line);
+            if (!block.isValid()) {
+                continue;
+            }
+            // Trust the buffer for bounds: the server's answer is one edit
+            // behind, so a span can outlive the text it described.
+            const int lineLength = qMax(block.length() - 1, 0);
+            const int column = qBound(0, span.column, lineLength);
+            const int length = qBound(0, span.length, lineLength - column);
+            if (length <= 0) {
+                continue;
+            }
+            QTextCursor cursor(block);
+            cursor.setPosition(block.position() + column);
+            cursor.setPosition(block.position() + column + length,
+                               QTextCursor::KeepAnchor);
+            QTextEdit::ExtraSelection sel;
+            sel.format.setForeground(colour);
+            sel.cursor = cursor;
+            selections.append(sel);
+        }
+    }
+
     setExtraSelections(selections);
     lineNumberArea_->update();
 }
@@ -699,6 +838,39 @@ void CodeEditor::prevBookmark()
     QTextCursor cursor(block);
     setTextCursor(cursor);
     centerCursor();
+}
+
+void CodeEditor::setSemanticSpans(const QList<SemanticSpan>& spans)
+{
+    semanticSpans_ = spans;
+    updateExtraSelections();
+}
+
+void CodeEditor::clearSemanticSpans()
+{
+    if (semanticSpans_.isEmpty()) {
+        return;
+    }
+    semanticSpans_.clear();
+    updateExtraSelections();
+}
+
+void CodeEditor::setSemanticHighlightingEnabled(bool enabled)
+{
+    if (semanticHighlighting_ == enabled) {
+        return;
+    }
+    semanticHighlighting_ = enabled;
+    updateExtraSelections();
+}
+
+void CodeEditor::setLineMarks(const QList<int>& marks)
+{
+    if (lineMarks_ == marks) {
+        return;
+    }
+    lineMarks_ = marks;
+    lineNumberArea_->update();
 }
 
 void CodeEditor::setDiagnostics(const QList<LightCpp::App::LspDiagnostic>& diagnostics)
@@ -850,6 +1022,16 @@ void CodeEditor::dismissPopup()
     popup_->dismiss();
 }
 
+bool CodeEditor::completionPopupVisible() const
+{
+    return popup_ != nullptr && popup_->isVisible();
+}
+
+QStringList CodeEditor::completionLabels() const
+{
+    return popup_ != nullptr ? popup_->labels() : QStringList();
+}
+
 void CodeEditor::showSignatureHelp(const QString& html)
 {
     if (html.isEmpty()) {
@@ -861,6 +1043,15 @@ void CodeEditor::showSignatureHelp(const QString& html)
     QToolTip::showText(
         viewport()->mapToGlobal(QPoint(r.left(), r.bottom() + 2)), html,
         this);
+}
+
+void CodeEditor::showHoverInfo(const QPoint& globalPos, const QString& html)
+{
+    if (html.isEmpty()) {
+        QToolTip::hideText();
+        return;
+    }
+    QToolTip::showText(globalPos, html, this);
 }
 
 // ---------------------------------------------------------------------------
@@ -1641,7 +1832,11 @@ bool CodeEditor::event(QEvent* event)
             QToolTip::showText(helpEvent->globalPos(), text, this);
             return true;
         }
-        QToolTip::hideText();
+        // No diagnostic here: offer the identifier to the language server.
+        // Whether an answer arrives in time is not this class's problem —
+        // a tooltip that never appears is better than one that appears
+        // after the mouse has moved on, so the receiver decides.
+        Q_EMIT hoverRequested(line, col, helpEvent->globalPos());
         event->ignore();
         return true;
     }
@@ -2153,10 +2348,71 @@ void CodeEditor::paintFoldMarker(QPainter* painter, int top, int bottom, int reg
     }
 }
 
+void CodeEditor::paintBlameArea(QPainter* painter, QPaintEvent* event)
+{
+    const int width = blameAreaWidth();
+    if (width <= 0) {
+        return;
+    }
+    // One tint per commit, folded into a translucent wash so the text beside
+    // it stays the highest-contrast thing on screen. Twelve hues at 40%
+    // separate two authors without turning the gutter into stripes.
+    static const QColor kTints[12] = {
+        QColor(0x4f, 0x9a, 0xe0), QColor(0x5f, 0xb8, 0x6a), QColor(0xc9, 0x8a, 0x3d),
+        QColor(0xb5, 0x6c, 0xc9), QColor(0x4b, 0xb8, 0xb0), QColor(0xd0, 0x6a, 0x6a),
+        QColor(0x7d, 0x8a, 0xd6), QColor(0xa8, 0xa8, 0x4f), QColor(0xcf, 0x7f, 0x9e),
+        QColor(0x6f, 0xa8, 0x8f), QColor(0x9a, 0x8a, 0x6a), QColor(0x8a, 0x8a, 0x8a),
+    };
+
+    painter->save();
+    painter->setClipRect(QRect(0, event->rect().top(), width, event->rect().height()));
+
+    const QColor base = palette().color(QPalette::Window);
+    const QColor text = palette().color(QPalette::Text);
+
+    QTextBlock block = firstVisibleBlock();
+    int top = qRound(blockBoundingGeometry(block).translated(contentOffset()).top());
+    int bottom = top + qRound(blockBoundingRect(block).height());
+    const int lineHeight = qMax(bottom - top, 1);
+
+    while (block.isValid() && top <= event->rect().bottom()) {
+        if (block.isVisible() && bottom >= event->rect().top()) {
+            const int lineNumber = block.blockNumber() + 1;
+            const int colourIndex = blame_.colourIndex(lineNumber);
+            if (colourIndex >= 0) {
+                QColor wash = kTints[colourIndex % 12];
+                wash.setAlpha(56);
+                painter->fillRect(QRect(0, top, width, lineHeight), wash);
+            }
+            QColor foreground = text;
+            foreground.setAlpha(blame_.line(lineNumber) != nullptr ? 190 : 110);
+            painter->setPen(foreground);
+            const QString label = blame_.gutterText(lineNumber, blameAuthorWidth_);
+            painter->drawText(QRect(0, top, width - 6, lineHeight),
+                              Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+                              label);
+        }
+        block = block.next();
+        top = bottom;
+        bottom = top + qRound(blockBoundingRect(block).height());
+    }
+
+    // A hairline between the blame column and the line numbers: without it
+    // the two columns read as one ragged string.
+    painter->setPen(QPen(base.darker(130), 1));
+    painter->drawLine(width - 1, event->rect().top(), width - 1, event->rect().bottom());
+    painter->restore();
+}
+
 void CodeEditor::lineNumberAreaPaintEvent(QPaintEvent* event)
 {
     QPainter painter(lineNumberArea_);
     painter.fillRect(event->rect(), palette().color(QPalette::Window));
+
+    const int blameWidth = blameAreaWidth();
+    if (blameWidth > 0) {
+        paintBlameArea(&painter, event);
+    }
 
     QTextBlock block = firstVisibleBlock();
     int blockNumber = block.blockNumber();
@@ -2232,6 +2488,26 @@ void CodeEditor::lineNumberAreaPaintEvent(QPaintEvent* event)
                                      8, 8);
                 }
                 painter.setBrush(Qt::NoBrush);
+            }
+
+            // Change stripe: a 3px bar at the very left of the gutter, the
+            // same place every editor puts it. Painted before the markers so
+            // a breakpoint dot still reads on top of it.
+            if (blockNumber < lineMarks_.size()) {
+                static const QColor kAdded(0x28, 0xA7, 0x45);
+                static const QColor kModified(0xE0, 0xA0, 0x00);
+                static const QColor kDeleted(0xD0, 0x40, 0x40);
+                const int mark = lineMarks_.at(blockNumber);
+                QColor colour;
+                switch (mark) {
+                case 1: colour = kAdded; break;
+                case 2: colour = kModified; break;
+                case 3: colour = kDeleted; break;
+                default: break;
+                }
+                if (colour.isValid()) {
+                    painter.fillRect(0, top, 3, qMax(bottom - top, 1), colour);
+                }
             }
 
             // Diagnostic marker, just right of the fold strip.

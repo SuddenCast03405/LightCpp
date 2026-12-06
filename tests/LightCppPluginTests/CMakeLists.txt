@@ -6,14 +6,7 @@ add_executable(LightCppPluginTests
     PluginManagerTests.cpp
     PluginPathsTests.cpp
     ProjectPluginTests.cpp
-    LanguageServerRoutingTests.cpp
-    LanguageServerAvailabilityTests.cpp
-    DebuggerSupportRoutingTests.cpp
 )
-
-# The availability tests register a fake engine, which needs Q_OBJECT to be
-# castable across the plugin interface.
-set_target_properties(LightCppPluginTests PROPERTIES AUTOMOC ON)
 
 target_compile_definitions(LightCppPluginTests PRIVATE
     LIGHTCPP_BUILT_PLUGIN_DIR="${CMAKE_BINARY_DIR}/plugins"
@@ -36,14 +29,7 @@ foreach(plugin_target IN ITEMS
         PythonPlugin
         ZigPlugin
         QtCppPlugin
-        WxWidgetsPlugin
-        # The two engines the routing tests distinguish between.
-        ClangCorePlugin
-        CclsPlugin
-        # The debugger plugins the routing test asserts on.
-        GdbPlugin
-        LldbPlugin
-        CdbPlugin)
+        WxWidgetsPlugin)
     if(TARGET ${plugin_target})
         add_dependencies(LightCppPluginTests ${plugin_target})
     endif()

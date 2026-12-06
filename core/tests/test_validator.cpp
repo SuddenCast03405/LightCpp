@@ -1,4 +1,5 @@
 // 校验器测试：用合成仓库构造每一类坏数据，确认错误码命中且不崩溃。
+#include <algorithm>
 #include <string>
 
 #include "lightcpp/fs.h"
@@ -62,7 +63,11 @@ std::vector<std::string> codes(const std::vector<Problem>& problems) {
 }
 
 bool hasCode(const std::vector<Problem>& problems, const std::string& code) {
-    return std::find(codes(problems).begin(), codes(problems).end(), code) != codes(problems).end();
+    // 曾经误写成 std::find(codes(problems).begin(), codes(problems).end(), code)
+    // != codes(problems).end()：三次调用各建一个临时 vector，begin() 与 end()
+    // 来自不同对象，属未定义行为，clang 直接拒绝编译（CI 的 clang++ job 红）。
+    const std::vector<std::string> found = codes(problems);
+    return std::find(found.begin(), found.end(), code) != found.end();
 }
 
 }  // namespace

@@ -3,13 +3,13 @@
   "id": "cdb",
   "name": "Windows Debugger (CDB / WinDbg)",
   "nameZh": "Windows Debugger (CDB / WinDbg)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "debugger",
   "description": "Windows 原生调试后端，基于 CDB / WinDbg 引擎，使用 natvis 可视化类型。",
   "dependencies": {
-    "cpp-base": "^0.1.0"
+    "cpp-base": "^0.2.0"
   },
   "capabilitySets": [
     "debug.breakpoint",
@@ -26,17 +26,7 @@
         "label": "Windows Debugger (CDB / WinDbg)",
         "platforms": [
           "win32"
-        ],
-        "id": "cdb",
-        "executables": [
-          "cdb.exe",
-          "cdb"
-        ],
-        "arguments": [
-          "-lines"
-        ],
-        "priority": 80,
-        "implementation": "CdbPlugin"
+        ]
       }
     ]
   },

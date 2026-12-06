@@ -4,18 +4,13 @@
 
 #include <optional>
 
-namespace LightCpp::Plugin {
-class PluginManager;
-}
-
 /// Recognising what a directory is, before deciding what to do with it.
 ///
 /// Opening a folder is not one operation but three, and which one the user
 /// meant is decided by what is *in* the directory:
 ///
-///   * a `CMakeLists.txt` — or a descriptor some project-backend plugin
-///     claims — makes it a project: the IDE can build and run it, so the
-///     folder should be opened as that project;
+///   * a `CMakeLists.txt` or a `*.dev` makes it a project — the IDE can build
+///     and run it, so the folder should be opened as that project;
 ///   * otherwise it is just a folder, and the Explorer shows its contents.
 ///
 /// The distinction is worth its own module because getting it wrong is silent:
@@ -43,18 +38,10 @@ struct ProjectFile {
 /// *folder* has named the root they want, and quietly climbing out of it would
 /// open something they did not ask for.
 ///
-/// A `CMakeLists.txt` is reported as a descriptor; for every other format the
-/// answer comes from `pluginManager->projectDescriptorIn(dir)`. That
-/// indirection is the point: the suffix table this function used to hold
-/// (`vcxproj > vcproj > dsw > dsp > dev`) was per-format knowledge sitting in
-/// the IDE, and it made a `.dev` folder count as a project even with the
-/// Dev-C++ plugin absent. Passing a null manager means "no plugins loaded",
-/// and then only CMake is recognised.
-///
-/// Precedence between non-CMake formats is likewise the plugins' call — see
-/// ProjectBackend::descriptorPriority().
-[[nodiscard]] std::optional<ProjectFile>
-projectFileIn(const QString& dir,
-              const LightCpp::Plugin::PluginManager* plugins = nullptr);
+/// A CMakeLists.txt wins over any other descriptor when both are present;
+/// among the remaining formats (vcxproj > vcproj > dsw > dsp > dev) the
+/// format decides first and the file name only breaks ties within one
+/// format — matching openProjectFile()'s own precedence.
+[[nodiscard]] std::optional<ProjectFile> projectFileIn(const QString& dir);
 
 }  // namespace LightCpp::Project

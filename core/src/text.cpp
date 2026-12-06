@@ -90,7 +90,9 @@ std::string renderTable(const std::vector<std::string>& headers,
         cells.push_back(std::move(line));
     }
 
-    std::vector<std::size_t> widths(headers.size(), 0);
+    // 最小列宽 3，与 tools/lightcpp_pm.py 的 render_table 一致；否则同一份数据
+    // 在两套实现里会生成宽度不同的表格，并排对比时看起来像内容不一致。
+    std::vector<std::size_t> widths(headers.size(), 3);
     for (const auto& line : cells) {
         for (std::size_t i = 0; i < line.size(); ++i) {
             widths[i] = std::max(widths[i], displayWidth(line[i]));

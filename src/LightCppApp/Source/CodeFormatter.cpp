@@ -14,25 +14,57 @@ constexpr int kFormatTimeoutMs = 15000;
 
 }  // namespace
 
-bool CodeFormatter::isAvailable() const
+QString CodeFormatter::toolPath()
 {
-    return provider_ != nullptr && provider_->isAvailable(options_);
+    // The copy next to the compilers first, because that is the clang-format
+    // matching the clangd the editor already talks to. Then PATH, for anyone
+    // who installed it some other way. Both halves live in ToolchainPaths,
+    // which only answers with a path that exists.
+    return ToolchainPaths::clangFormatPath();
+}
+
+bool CodeFormatter::isAvailable()
+{
+    return !toolPath().isEmpty();
 }
 
 QString CodeFormatter::resolvedToolPath() const
 {
-    if (provider_ == nullptr) {
-        return {};
+    if (!toolPathOverride_.isEmpty()) {
+        return toolPathOverride_;
     }
-    // The buffer command is the one Format Document uses; its program is what
-    // the user sees named in the "could not start" message.
-    return provider_->commandForBuffer(QString(), options_).program;
+    return toolPath();
 }
 
-void CodeFormatter::setCommandProvider(
-    const LightCpp::Plugin::DocumentFormatter* provider)
+QString CodeFormatter::resolvedFallbackStyle() const
 {
-    provider_ = provider;
+    // "file" means the same thing here as everywhere else: discovery of a
+    // .clang-format is already what -style=file does, so the fallback only
+    // needs a real preset name — keep the built-in one.
+    if (!fallbackStyle_.isEmpty()
+        && fallbackStyle_.compare(QLatin1String("file"), Qt::CaseInsensitive) != 0) {
+        return fallbackStyle_;
+    }
+    return QString::fromLatin1(kFallbackStyle);
+}
+
+QStringList CodeFormatter::argumentsFor(const QString& assumeFileName)
+{
+    // `-style=file` makes clang-format look for the nearest .clang-format and
+    // `--fallback-style` covers the common case where the project has none.
+    // Measured: with a .clang-format present its style wins; without one the
+    // fallback is used. Naming the style directly instead (`-style=Microsoft`)
+    // would ignore a project's .clang-format altogether.
+    QStringList args{
+        QStringLiteral("-style=file"),
+        QStringLiteral("--fallback-style=") + QString::fromLatin1(kFallbackStyle),
+    };
+    if (!assumeFileName.isEmpty()) {
+        // Lets the style search start at the real file without the buffer
+        // having to be saved first.
+        args << (QStringLiteral("--assume-filename=") + assumeFileName);
+    }
+    return args;
 }
 
 CodeFormatter::CodeFormatter(QObject* parent)
@@ -74,25 +106,12 @@ int CodeFormatter::format(const QString& text, const QString& assumeFileName)
         discardProcess();
     }
 
-    if (provider_ == nullptr) {
-        // No formatter plugin loaded. Queued for the same reason as the
-        // missing-tool case below: the caller must get its id first.
+    const QString tool = resolvedToolPath();
+    if (tool.isEmpty()) {
+        // Queued, so the caller is guaranteed to get the id back before the
+        // failure arrives — otherwise there would be nothing to match it to.
         QMetaObject::invokeMethod(
-            this,
-            [this, id] {
-                emit failed(id, tr("No formatter plugin is loaded."));
-            },
-            Qt::QueuedConnection);
-        return id;
-    }
-    const LightCpp::Plugin::FormatCommand command =
-        provider_->commandForBuffer(assumeFileName, options_);
-    if (command.program.isEmpty()) {
-        QMetaObject::invokeMethod(
-            this,
-            [this, id] {
-                emit failed(id, tr("The formatter executable was not found."));
-            },
+            this, [this, id] { emit failed(id, tr("clang-format was not found.")); },
             Qt::QueuedConnection);
         return id;
     }
@@ -122,23 +141,30 @@ int CodeFormatter::format(const QString& text, const QString& assumeFileName)
             // Drop the process, not just its connections, or the next request
             // would run against a silent one and fail the same way again.
             discardProcess();
-            emit failed(id, tr("The formatter did not finish within %1 seconds.")
+            emit failed(id, tr("clang-format did not finish within %1 seconds.")
                                 .arg(kFormatTimeoutMs / 1000));
         });
     }
 
     inFlightId_ = id;
-    process_->setProgram(command.program);
-    process_->setArguments(command.arguments);
+    process_->setProgram(tool);
+    // Instance arguments: same shape as the static helper, but with the
+    // configured fallback style.
+    QStringList args{
+        QStringLiteral("-style=file"),
+        QStringLiteral("--fallback-style=") + resolvedFallbackStyle(),
+    };
+    if (!assumeFileName.isEmpty()) {
+        args << (QStringLiteral("--assume-filename=") + assumeFileName);
+    }
+    process_->setArguments(args);
     process_->start();
     // Waited for on purpose: writing to stdin only works once the channel
     // exists, and a start that fails here has a clearer message than the one
     // errorOccurred would produce later.
     if (!process_->waitForStarted(5000)) {
         inFlightId_ = 0;
-        emit failed(id,
-                    tr("The formatter could not be started (%1).")
-                        .arg(command.program));
+        emit failed(id, tr("clang-format could not be started (%1).").arg(tool));
         return id;
     }
     process_->write(text.toUtf8());
@@ -163,7 +189,7 @@ void CodeFormatter::onFinished(int exitCode, QProcess::ExitStatus status)
     if (status != QProcess::NormalExit || exitCode != 0) {
         const QString detail = QString::fromUtf8(stderrBytes).trimmed();
         emit failed(id, detail.isEmpty()
-                            ? tr("The formatter exited with code %1.").arg(exitCode)
+                            ? tr("clang-format exited with code %1.").arg(exitCode)
                             : detail);
         return;
     }
@@ -180,7 +206,7 @@ void CodeFormatter::onError()
     if (timeout_ != nullptr) {
         timeout_->stop();
     }
-    emit failed(id, tr("The formatter failed: %1")
+    emit failed(id, tr("clang-format failed: %1")
                         .arg(process_ != nullptr ? process_->errorString()
                                                 : QStringLiteral("unknown error")));
 }

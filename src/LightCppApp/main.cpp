@@ -45,7 +45,7 @@ int main(int argc, char* argv[])
 {
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("LightC++"));
-    QApplication::setApplicationVersion(QStringLiteral("0.1.0"));
+    QApplication::setApplicationVersion(QStringLiteral(LIGHTCPP_VERSION_STRING));
     QApplication::setOrganizationName(QStringLiteral("LightCpp"));
 
     // High-DPI is handled automatically by Qt 6.

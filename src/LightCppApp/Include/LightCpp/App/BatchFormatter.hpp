@@ -5,8 +5,6 @@
 #include <QString>
 #include <QStringList>
 
-#include "LightCpp/Plugin/LanguageSupport.hpp"
-
 class QTimer;
 
 namespace LightCpp::App {
@@ -42,25 +40,13 @@ public:
 
     [[nodiscard]] bool isRunning() const;
 
-    /// The formatter plugin (clang-core). Null means a batch cannot run:
-    /// there is no built-in invocation to fall back on. Must be set before
-    /// formatFiles() starts a run.
-    void setCommandProvider(const LightCpp::Plugin::DocumentFormatter* provider)
-    {
-        provider_ = provider;
-    }
-    [[nodiscard]] const LightCpp::Plugin::DocumentFormatter*
-    commandProvider() const
-    {
-        return provider_;
-    }
-
-    /// Settings-derived overrides (kit formatter path, global style),
-    /// forwarded to the provider per file. Must be set before a run.
-    void setFormatOptions(const LightCpp::Plugin::FormatOptions& options)
-    {
-        options_ = options;
-    }
+    /// Point the batch at a specific clang-format (the settings'
+    /// clangFormatPath). Empty restores the compiled-in default. Must be
+    /// set before formatFiles() starts a run.
+    void setToolPath(const QString& path) { toolPathOverride_ = path; }
+    /// Override the --fallback-style passed per file ("file"/empty keep the
+    /// built-in default). Same rules as CodeFormatter.
+    void setFallbackStyle(const QString& style) { fallbackStyle_ = style; }
 
 signals:
     /// `done` files have been processed out of `total`; `currentFile` is the
@@ -82,9 +68,9 @@ private:
 
     QProcess* process_ = nullptr;
     QTimer* timeout_ = nullptr;
-    /// The formatter plugin; borrowed, not owned (PluginManager owns it).
-    const LightCpp::Plugin::DocumentFormatter* provider_ = nullptr;
-    LightCpp::Plugin::FormatOptions options_;
+    /// Settings-provided overrides; empty = the compiled-in defaults.
+    QString toolPathOverride_;
+    QString fallbackStyle_;
     QStringList files_;        // the queue; front is in flight
     QString currentFile_;      // file clang-format is running on right now
     QString workingDir_;

@@ -1,0 +1,152 @@
+name: PR / IDE
+
+# 开发分支的 IDE 构建 + ctest 门禁。
+#
+# 为什么需要这份 workflow：
+#   ci.yml 的触发条件是 `push/pull_request: branches: [master]`，所以开发分支上的
+#   PR 拿不到任何 IDE 构建验证 —— 开发分支是零 CI 覆盖。而 master 根本不含开发分支
+#   上的 src/LightCppTesting / src/LightCppWorkbench，所以就算把 ci.yml 的触发条件
+#   放宽到所有分支，它验证的也不是开发分支的代码。
+#
+# 为什么单独新建文件，而不是改 ci.yml：
+#   ci.yml 是 master 现有的门禁（Windows MSYS2 全量构建 + ctest + 内核清单严格校验），
+#   不动它就没有改坏它的风险。这份 workflow 只做增量。
+#
+# 为什么只有 Linux：
+#   Windows 的 MSVC / MSYS2 job 很贵（ci.yml 里 MSVC 2022/2026 各 90 分钟超时，
+#   而且本来就只挂在手动 workflow_dispatch 上）。PR 门禁要的是"快速、便宜、够用"，
+#   Linux + Qt 6.8.3 + native preset 能编译同一份源码并跑同一套 ctest。
+#   Windows 的覆盖留给 master 的 ci.yml 和手动 full_validation。
+#
+# 已知情况（已解决，留档）：
+#   src/LightCppTesting/Include/ 的三个公开头（TestModel.hpp / TestRunner.hpp /
+#   CoverageReport.hpp）此前缺失，且该目录被 .gitignore 第 12 行无锚定的 `Testing/`
+#   整个忽略，`git add` 加不进去 —— 提交 58cdc3f 补齐了头文件并加了 negation。
+#   详见 CONTRIBUTING.md §7。这个 job 现在应该能编译 Testing 相关 target。
+#   不要为了让 CI 变绿而删掉这个 job 或给它加 continue-on-error。
+
+on:
+  # 不限目标分支：任何 PR 都跑。这是这份 workflow 存在的全部理由。
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - '.chatgpt/**'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+  # 开发分支直接 push 也跑，这样不开 PR 也能拿到反馈。
+  # master 不在这里 —— 它已经有 ci.yml 的 Windows MSYS2 门禁，不重复烧机器。
+  push:
+    branches:
+      - 'feat/**'
+      - 'review'
+      - 'review/**'
+    paths-ignore:
+      - '**/*.md'
+      - '.chatgpt/**'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-ide-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ide-linux:
+    name: Linux / Qt 6 / native / ctest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      # 注意：这里**不能**像 ci.yml 那样只检出 master —— 步骤名写成 "Check out master"
+      # 只是 ci.yml 的措辞，actions/checkout 默认检出的是触发这次运行的那个 ref。
+      # 这份 workflow 要的就是 PR 的合并结果，所以用默认行为。
+      - name: Check out the PR head
+        uses: actions/checkout@v4
+
+      # 与 ci.yml 的 linux-native job 保持同一套 Qt 版本和组件，避免两份 workflow
+      # 给出互相矛盾的绿灯。
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+
+      # llvm-dev / libclang-dev 是为了 clang-c/Index.h（LibClangCompleter）。
+      # src/LightCppApp/CMakeLists.txt 的 find_path 会先试 ${LLVM_ROOT}/include 和
+      # $ENV{LLVM_ROOT}/include，再试编译器默认 include 路径 —— apt 装的
+      # /usr/include/clang-c/Index.h 落在默认路径里，所以不需要传 LLVM_ROOT。
+      # 这与 ci.yml 的 linux-native job 完全一致。
+      - name: Install LLVM headers and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build llvm-dev libclang-dev
+
+      - name: Report toolchain versions
+        run: |
+          g++ --version | head -n 1
+          cmake --version | head -n 1
+          ninja --version
+          qmake6 -query QT_VERSION || qmake -query QT_VERSION || true
+          echo "QT_ROOT_DIR=$QT_ROOT_DIR"
+
+      # Lua 5.4.7 和 LuaBridge3 没有提交（third_party/ 被 .gitignore 忽略），
+      # _fetch_deps.cmake 负责 vendor。跳过这步 configure 会报
+      # "third_party/lua-5.4.7/src/lapi.c not found"。
+      # googletest 1.14.0 是提交在仓库里的，不用管。
+      - name: Vendor third-party sources (Lua, LuaBridge3)
+        run: cmake -P _fetch_deps.cmake
+
+      # QT_ROOT_DIR 由 install-qt-action 导出。native preset 刻意不写死安装路径
+      # （README 的 Linux 段落也是让调用方传 CMAKE_PREFIX_PATH），所以在这里传。
+      # 用环境变量而不是硬编码路径，runner 镜像换了也不会失效。
+      - name: Configure
+        run: cmake --preset native -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+
+      # --parallel "$(nproc)" 与 ci.yml 的 MSYS2 job 同一写法。
+      - name: Build
+        run: cmake --build --preset native --parallel "$(nproc)"
+
+      # --no-tests=error（在 preset 里）让"一个测试都没选中"变成失败，
+      # 而不是 0 个测试的绿灯。
+      - name: CTest
+        run: ctest --preset native
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+      # 故意**不**在这里跑 scripts/cli_parity.sh：core/ 的 C++ 与 Python 对拍已经由
+      # build.yml 在每个 push/PR 上覆盖了。同一套命令在两个 workflow 里各有一份，
+      # 改一处忘一处时两边会给出矛盾的绿灯（build.yml 自己的注释也是这个理由）。
+
+      # 失败时把 CTest 日志传上去。IDE 的测试是 gtest_discover_tests 逐个用例注册的，
+      # 只看 GitHub 的步骤摘要定位不到是哪个用例。
+      - name: Upload CTest log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctest-log-pr-ide
+          path: |
+            build/native/Testing/Temporary/LastTest.log
+            build/native/Testing/Temporary/LastTestsFailed.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # configure / 编译失败时 CMake 的输出在步骤日志里，但 compile_commands.json
+      # 和 CMakeCache 能帮本地复现。compile_commands.json 已被 .gitignore 忽略，
+      # 所以它只会出现在 artifact 里。
+      - name: Upload build metadata
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-ide-build-metadata
+          path: |
+            build/native/compile_commands.json
+            build/native/CMakeCache.txt
+            build/native/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: ignore
+          retention-days: 7

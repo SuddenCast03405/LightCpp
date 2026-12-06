@@ -650,28 +650,12 @@ std::optional<MsvcProject> parseMsvcProject(const QString& filePath,
     // the bytes were already decoded by detection, which knows better than
     // the often-wrong "gb2312" these files declare. Default options leave
     // namespace processing off, so tagName() is the bare element name.
-    //
-    // QDomDocument::ParseResult only exists from Qt 6.5. The bool-plus-out
-    // overload below is the 6.4 spelling of the same call and stays valid on
-    // newer Qt, so the build works on both without lowering the 6.5 floor the
-    // project targets.
-#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     const QDomDocument::ParseResult parsed = document.setContent(*text);
     if (!parsed) {
         return fail(QStringLiteral("XML parse error at line %1: %2")
                         .arg(parsed.errorLine)
                         .arg(parsed.errorMessage));
     }
-#else
-    QString parseError;
-    int parseLine = 0;
-    int parseColumn = 0;
-    if (!document.setContent(*text, &parseError, &parseLine, &parseColumn)) {
-        return fail(QStringLiteral("XML parse error at line %1: %2")
-                        .arg(parseLine)
-                        .arg(parseError));
-    }
-#endif
 
     const QDomElement root = document.documentElement();
     const QString rootName = root.tagName();

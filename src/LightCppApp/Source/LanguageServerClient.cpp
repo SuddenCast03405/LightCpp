@@ -1,6 +1,7 @@
 // LanguageServerClient — implementation.
 
 #include "LightCpp/App/LanguageServerClient.hpp"
+#include "LightCpp/App/CompileDatabase.hpp"
 #include "LightCpp/App/LspResponse.hpp"
 #include "LightCpp/App/ProcessShutdown.hpp"
 
@@ -8,6 +9,7 @@
 #include <utility>
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -187,15 +189,53 @@ QList<LspTextEdit> parseWorkspaceEdit(const QJsonValue& value)
     return edits;
 }
 
+/// Directory holding the generated clangd flags file. Under the temp
+/// directory on purpose: nothing about this is the user's project, and their
+/// source tree must not be littered with build-system leftovers.
+QString clangdFlagsDir()
+{
+    return QDir(QDir::tempPath()).filePath(QStringLiteral("lightcpp-clangd"));
+}
+
+/// Write the one-file compilation database clangd reads its include paths from.
+///
+/// compile_flags.txt takes one argument per line, applied to every file, which
+/// is exactly the right granularity here — the choice is per toolchain, not per
+/// file. Paths therefore need no quoting (and must not have any: quotes would
+/// be taken as part of the path).
+bool writeClangdFlags(const LightCpp::App::ToolchainHeaders& headers)
+{
+    const QString dir = clangdFlagsDir();
+    if (!QDir().mkpath(dir)) {
+        return false;
+    }
+    QStringList lines;
+    if (!headers.target.isEmpty()) {
+        lines.append(QStringLiteral("--target=%1").arg(headers.target));
+    }
+    lines += headers.extraFlags;
+    for (const QString& include : headers.includeDirs) {
+        lines.append(QStringLiteral("-isystem"));
+        lines.append(QDir::fromNativeSeparators(include));
+    }
+    QFile file(QDir(dir).filePath(QStringLiteral("compile_flags.txt")));
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        return false;
+    }
+    return file.write(lines.join(QLatin1Char('\n')).toUtf8() + '\n') >= 0;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
 // Construction / destruction
 // ---------------------------------------------------------------------------
 
-LanguageServerClient::LanguageServerClient(const QString& rootPath,
+LanguageServerClient::LanguageServerClient(const QString& serverPath,
+                                           const QString& rootPath,
                                            QObject* parent)
     : QObject(parent)
+    , serverPath_(serverPath)
     , rootPath_(rootPath)
 {
 }
@@ -226,17 +266,9 @@ void LanguageServerClient::start()
     if (process_ != nullptr) {
         return;  // already running or starting up
     }
-    if (launch_.program.isEmpty()) {
-        // No plugin named a server for this file. That is a configuration
-        // state, not a failure: the caller decided to start syntax checking
-        // without an engine, and the message says so.
-        reportServerFailure(tr("no language server is configured for this file"));
-        return;
-    }
-    if (!QFileInfo::exists(launch_.program)) {
+    if (!QFileInfo::exists(serverPath_)) {
         // Nothing to tear down; this only queues the notification.
-        reportServerFailure(
-            tr("language server not found: %1").arg(launch_.program));
+        reportServerFailure(tr("language server not found: %1").arg(serverPath_));
         return;
     }
 
@@ -258,7 +290,7 @@ void LanguageServerClient::start()
     // directory.
     {
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        const QString serverDir = QFileInfo(launch_.program).absolutePath();
+        const QString serverDir = QFileInfo(serverPath_).absolutePath();
         env.insert("PATH", serverDir + QDir::listSeparator() + env.value("PATH"));
         process_->setProcessEnvironment(env);
     }
@@ -286,7 +318,7 @@ void LanguageServerClient::start()
         // Qt's startProcess() on freed memory. reportServerFailure
         // detaches the process and queues the notification instead.
         reportServerFailure(tr("failed to start language server: %1")
-                                .arg(launch_.program));
+                                .arg(serverPath_));
     });
     connect(process_, &QIODevice::aboutToClose, this, [this] {
         // Process ended (possibly on its own).
@@ -341,35 +373,73 @@ void LanguageServerClient::start()
         }
     });
 
-    // The flags are the plugin's call. This client used to carry them — the
-    // clangd options, the --fallback-style mapping, the compilation-database
-    // search, even ccls' --init string — which meant it had to recognise its
-    // own server by file name and could never run a third one. Now a plugin
-    // answers launch() with the whole command line, and this code path is
-    // identical for every engine.
-    const QStringList& args = launch_.arguments;
-
-    // The handshake goes out from the started signal. Writing it here would
-    // race QProcess' own start-up: sendJsonRpc() only accepts a Running
-    // process, and state() is still Starting at this point, so the request
-    // used to be dropped and the server waited forever for an initialize that
-    // never arrived. Connected before start() so a start that completes
-    // synchronously cannot outrun the connection.
-    connect(process_, &QProcess::started, this,
-            &LanguageServerClient::sendInitialize);
-    process_->start(launch_.program, args);
-}
-
-
-void LanguageServerClient::sendInitialize()
-{
-    if (process_ == nullptr || sender() != process_) {
-        return;
+    // Light options: no background indexing, no clang-tidy checks — this is
+    // a plain syntax-check integration; full compilation-database support
+    // can come later. These flags are clangd-specific: ccls understands the
+    // LSP protocol but not clangd's command line — it rejects even
+    // "--background-index" with "Unknown command line argument" and exits
+    // right away (its options live behind --init=<json>), so it starts
+    // with no flags at all.
+    const bool isCcls = QFileInfo(serverPath_).fileName()
+                            .contains(QLatin1String("ccls"),
+                                      Qt::CaseInsensitive);
+    QStringList args;
+    if (!isCcls) {
+        args << QStringLiteral("--background-index=false")
+             << QStringLiteral("--clang-tidy=false")
+             << QStringLiteral("--pch-storage=memory");
     }
+
+    // The settings' clangd fallback style, when it names a real preset.
+    // "file" would make clangd look for a .clang-format it usually cannot
+    // find, which only changes its format-on-type answers for the worse.
+    // ccls has no such flag.
+    if (!isCcls && !fallbackStyle_.isEmpty()
+        && fallbackStyle_.compare(QLatin1String("file"), Qt::CaseInsensitive) != 0) {
+        args.append(QStringLiteral("--fallback-style=") + fallbackStyle_);
+    }
+
+    // Include paths reach clangd only through a compilation database. When
+    // the project owns one (CMake's CMAKE_EXPORT_COMPILE_COMMANDS output in
+    // a build directory), it is the authoritative source — it carries the
+    // per-target -I flags for the project's own headers — so it wins over
+    // the synthesized file. The compiler's builtin headers still resolve:
+    // clangd queries the compiler named inside the database itself.
+    const QString projectDbDir =
+        LightCpp::App::CompileDatabase::findProjectDirectory(rootPath_);
+    if (!projectDbDir.isEmpty()) {
+        // clangd takes a command-line flag; ccls has no such flag and reads
+        // the database directory from its --init JSON instead. Forward
+        // slashes keep the JSON escaping trivial.
+        if (isCcls) {
+            args.append(QStringLiteral(
+                            "--init={\"compilationDatabaseDirectory\":\"")
+                        + projectDbDir + QStringLiteral("\"}"));
+        } else {
+            args.append(QStringLiteral("--compile-commands-dir=") + projectDbDir);
+        }
+        emit serverLog(tr("using project compilation database: %1")
+                           .arg(QDir::toNativeSeparators(QDir(projectDbDir)
+                               .filePath(QStringLiteral("compile_commands.json")))));
+    } else if (!isCcls && !headers_.isEmpty()) {
+        // No project database: synthesise a one-file database pointing at the
+        // selected toolchain's headers and start clangd against it, without
+        // writing anything into the user's project.
+        if (writeClangdFlags(headers_)) {
+            args.append(QStringLiteral("--compile-commands-dir=") + clangdFlagsDir());
+        } else {
+            emit serverLog(tr("warning: could not write %1; the editor will "
+                              "resolve includes against its own headers")
+                               .arg(QDir::toNativeSeparators(
+                                   QDir(clangdFlagsDir())
+                                       .filePath(QStringLiteral("compile_flags.txt")))));
+        }
+    }
+    process_->start(serverPath_, args);
+
+    // --- LSP initialize request -----------------------------------------
     // Declare the capabilities the client supports: full-text document
-    // synchronization and completion (the server will push items on demand).
-    // Only the current process may speak: a stale one that started late must
-    // not inject a second initialize into this client's state.
+    // synchronization and completion (clangd will push items on demand).
     QJsonObject completion;
     completion.insert("triggerCharacters",
                       QJsonArray{".", ":", ">", "<", "\""});
@@ -378,24 +448,62 @@ void LanguageServerClient::sendInitialize()
     QJsonObject synchronization;
     synchronization.insert("dynamicRegistration", false);
 
+    // Semantic tokens: the client asks for the whole document in one go
+    // (`requests.full = true`) rather than a series of deltas, so a single
+    // textDocument/semanticTokens/full answer describes the visible state and
+    // there is no range bookkeeping to get wrong. The token types and
+    // modifiers are the ones LightCpp::Workbench::Lsp understands; clangd
+    // adapts to whatever list the client sends.
+    QJsonObject semanticTokens;
+    semanticTokens.insert("dynamicRegistration", false);
+    semanticTokens.insert("requests", QJsonObject{{"range", false}, {"full", true}});
+    // The list is what the client can *paint*, not the standard's full set:
+    // every entry here has a role in LightCpp::Workbench::Lsp::roleFor. A type
+    // the client cannot colour is one it should not ask the server to send.
+    semanticTokens.insert("tokenTypes", QJsonArray{
+        "variable", "parameter", "function", "method", "class", "struct",
+        "interface", "typeParameter", "enum", "enumerator", "namespace",
+        "macro", "comment", "keyword", "modifier", "operator", "bracket",
+        "string", "number", "regexp", "type"});
+    semanticTokens.insert("tokenModifiers", QJsonArray{
+        "declaration", "definition", "readonly", "static", "deprecated",
+        "abstract", "virtual", "template", "defaultLibrary", "header"});
+    semanticTokens.insert("formats", QJsonArray{"relative"});
+    semanticTokens.insert("overlappingTokenSupport", false);
+    semanticTokens.insert("multilineTokenSupport", false);
+    semanticTokens.insert("serverCancelSupport", false);
+    semanticTokens.insert("augmentsSyntaxTokens", true);
+
+    // Hierarchies: call and type. clangd implements both; declaring them is
+    // what makes prepareCallHierarchy et al. legal requests.
+    QJsonObject callHierarchy;
+    callHierarchy.insert("dynamicRegistration", false);
+    QJsonObject typeHierarchy;
+    typeHierarchy.insert("dynamicRegistration", false);
+    QJsonObject hover;
+    hover.insert("dynamicRegistration", false);
+    hover.insert("contentFormat", QJsonArray{"markdown", "plaintext"});
+
     QJsonObject textDocument;
     textDocument.insert("synchronization", synchronization);
     textDocument.insert("completion", completion);
+    textDocument.insert("semanticTokens", semanticTokens);
+    textDocument.insert("callHierarchy", callHierarchy);
+    textDocument.insert("typeHierarchy", typeHierarchy);
+    textDocument.insert("hover", hover);
+
+    QJsonObject workspace;
+    workspace.insert("workspaceEdit", QJsonObject{{"documentChanges", false}});
+    workspace.insert("workspaceFolders", false);
 
     QJsonObject capabilities;
     capabilities.insert("textDocument", textDocument);
+    capabilities.insert("workspace", workspace);
 
     QJsonObject params;
     params.insert("processId", QJsonValue::Null);
     params.insert("rootUri", toFileUri(rootPath_));
     params.insert("capabilities", capabilities);
-    // What the plugin wants the server initialised with. clangd keeps this
-    // empty and takes its flags on the command line; a server configured
-    // through JSON (ccls' --init) would use it. Omitting the key entirely
-    // matters: some servers distinguish "absent" from "{}".
-    if (!launch_.initializationOptions.isEmpty()) {
-        params.insert("initializationOptions", launch_.initializationOptions);
-    }
 
     QJsonObject request;
     request.insert("jsonrpc", "2.0");
@@ -473,7 +581,6 @@ void LanguageServerClient::stop()
     documentSymbolRequests_.clear();
     renameRequests_.clear();
     codeActionRequests_.clear();
-    formattingRequests_.clear();
 }
 
 void LanguageServerClient::reportServerFailure(const QString& message)
@@ -528,6 +635,11 @@ bool LanguageServerClient::isStarting() const
 void LanguageServerClient::whenReady(LightCpp::Core::ReadyGate::Callback callback)
 {
     readyGate_.whenReady(std::move(callback));
+}
+
+void LanguageServerClient::setToolchainHeaders(const ToolchainHeaders& headers)
+{
+    headers_ = headers;
 }
 
 void LanguageServerClient::requestShutdown()
@@ -943,42 +1055,10 @@ int LanguageServerClient::requestCodeActions(
     return id;
 }
 
-int LanguageServerClient::requestFormatting(const QString& filePath, int tabSize,
-                                            bool insertSpaces)
-{
-    if (process_ == nullptr || !initialized_
-        || !documentVersions_.contains(toFileUri(filePath))) {
-        return 0;
-    }
-    const int id = nextRequestId_++;
-    formattingRequests_.insert(id, toFileUri(filePath));
-
-    QJsonObject textDocument;
-    textDocument.insert("uri", toFileUri(filePath));
-
-    // clangd applies the editor's indentation to the formatted output; the
-    // tabs/spaces choice is a document option in LSP, sent with every request
-    // rather than with didOpen.
-    QJsonObject options;
-    options.insert("tabSize", qMax(1, tabSize));
-    options.insert("insertSpaces", insertSpaces);
-
-    QJsonObject params;
-    params.insert("textDocument", textDocument);
-    params.insert("options", options);
-
-    QJsonObject request;
-    request.insert("jsonrpc", "2.0");
-    request.insert("id", id);
-    request.insert("method", "textDocument/formatting");
-    request.insert("params", params);
-    sendJsonRpc(request);
-    return id;
-}
-
 // ---------------------------------------------------------------------------
 // URI helpers
 // ---------------------------------------------------------------------------
+
 QString LanguageServerClient::toFileUri(const QString& filePath)
 {
     return QUrl::fromLocalFile(QFileInfo(filePath).absoluteFilePath()).toString();
@@ -1056,6 +1136,139 @@ void LanguageServerClient::tryParseFrames()
     }
 }
 
+
+// ---------------------------------------------------------------------------
+// Feature channel
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// Name a raw request in the failure message. Kept next to the sender so the
+/// two cannot drift: a new method added here without a name still reports
+/// something.
+LspResponse::Kind rawKindOf(const QString& method)
+{
+    if (method.startsWith(QLatin1String("textDocument/semanticTokens"))) {
+        return LspResponse::Kind::SemanticTokens;
+    }
+    if (method.contains(QLatin1String("callHierarchy"))) {
+        return LspResponse::Kind::CallHierarchy;
+    }
+    if (method.contains(QLatin1String("typeHierarchy"))) {
+        return LspResponse::Kind::TypeHierarchy;
+    }
+    if (method.startsWith(QLatin1String("textDocument/hover"))) {
+        return LspResponse::Kind::Hover;
+    }
+    return LspResponse::Kind::Hover;  // generic; describe() prints "Hover info"
+}
+
+/// {"textDocument": {"uri": ...}} — the prefix every textDocument request
+/// spends its first two lines on.
+QJsonObject textDocumentParams(const QString& filePath)
+{
+    QJsonObject document;
+    document.insert(QStringLiteral("uri"),
+                    LanguageServerClient::toFileUri(filePath));
+    QJsonObject params;
+    params.insert(QStringLiteral("textDocument"), document);
+    return params;
+}
+
+QJsonObject positionParams(const QString& filePath, int line, int column)
+{
+    QJsonObject params = textDocumentParams(filePath);
+    QJsonObject position;
+    position.insert(QStringLiteral("line"), line);
+    position.insert(QStringLiteral("character"), column);
+    params.insert(QStringLiteral("position"), position);
+    return params;
+}
+
+}  // namespace
+
+int LanguageServerClient::requestRaw(const QString& method,
+                                     const QJsonObject& params,
+                                     LspResponse::Kind kind)
+{
+    // Unlike the typed requests, this one does not demand that the document
+    // was opened first: a hierarchy request answers about a *position*, and
+    // clangd is happy to serve one for an open file. Refusing here would make
+    // every caller repeat the same version-map check.
+    if (process_ == nullptr || !initialized_) {
+        return 0;
+    }
+    const int id = nextRequestId_++;
+    rawRequests_.insert(id, method);
+    QJsonObject request;
+    request.insert(QStringLiteral("jsonrpc"), QStringLiteral("2.0"));
+    request.insert(QStringLiteral("id"), id);
+    request.insert(QStringLiteral("method"), method);
+    request.insert(QStringLiteral("params"), params);
+    sendJsonRpc(request);
+    Q_UNUSED(kind);
+    return id;
+}
+
+int LanguageServerClient::requestSemanticTokens(const QString& filePath)
+{
+    return requestRaw(QStringLiteral("textDocument/semanticTokens/full"),
+                      textDocumentParams(filePath),
+                      LspResponse::Kind::SemanticTokens);
+}
+
+int LanguageServerClient::requestCallHierarchy(const QString& filePath,
+                                               int line, int column)
+{
+    return requestRaw(QStringLiteral("textDocument/prepareCallHierarchy"),
+                      positionParams(filePath, line, column),
+                      LspResponse::Kind::CallHierarchy);
+}
+
+int LanguageServerClient::requestOutgoingCalls(const QJsonObject& item)
+{
+    return requestRaw(QStringLiteral("callHierarchy/outgoingCalls"),
+                      QJsonObject{{QStringLiteral("item"), item}},
+                      LspResponse::Kind::CallHierarchy);
+}
+
+int LanguageServerClient::requestIncomingCalls(const QJsonObject& item)
+{
+    return requestRaw(QStringLiteral("callHierarchy/incomingCalls"),
+                      QJsonObject{{QStringLiteral("item"), item}},
+                      LspResponse::Kind::CallHierarchy);
+}
+
+int LanguageServerClient::requestTypeHierarchy(const QString& filePath,
+                                               int line, int column)
+{
+    return requestRaw(QStringLiteral("textDocument/prepareTypeHierarchy"),
+                      positionParams(filePath, line, column),
+                      LspResponse::Kind::TypeHierarchy);
+}
+
+int LanguageServerClient::requestSupertypes(const QJsonObject& item)
+{
+    return requestRaw(QStringLiteral("typeHierarchy/supertypes"),
+                      QJsonObject{{QStringLiteral("item"), item}},
+                      LspResponse::Kind::TypeHierarchy);
+}
+
+int LanguageServerClient::requestSubtypes(const QJsonObject& item)
+{
+    return requestRaw(QStringLiteral("typeHierarchy/subtypes"),
+                      QJsonObject{{QStringLiteral("item"), item}},
+                      LspResponse::Kind::TypeHierarchy);
+}
+
+int LanguageServerClient::requestHover(const QString& filePath, int line,
+                                       int column)
+{
+    return requestRaw(QStringLiteral("textDocument/hover"),
+                      positionParams(filePath, line, column),
+                      LspResponse::Kind::Hover);
+}
+
 void LanguageServerClient::handleMessage(const QJsonObject& message)
 {
     const QString method = message.value("method").toString();
@@ -1085,6 +1298,11 @@ void LanguageServerClient::handleMessage(const QJsonObject& message)
             initialized.insert("jsonrpc", "2.0");
             initialized.insert("method", "initialized");
             initialized.insert("params", QJsonObject());
+            // Cache the legend before announcing the handshake: whoever
+            // reacts to serverStarted() may immediately ask for tokens, and
+            // decoding them needs the names the indices refer to.
+            semanticLegend_ = LightCpp::Workbench::Lsp::parseLegend(
+                message.value(QStringLiteral("result")).toObject());
             sendJsonRpc(initialized);
             emit serverStarted();
             // Serve the callers that were waiting instead of polling: they run
@@ -1101,6 +1319,17 @@ void LanguageServerClient::handleMessage(const QJsonObject& message)
         // own, harsher handling (the server is unusable); for requests, name
         // what failed, unblock the waiter with the empty answer, and say why.
         const LspResponse::Error error = LspResponse::errorOf(message);
+        if (rawRequests_.contains(id)) {
+            // The generic channel: hand the `result` member over untouched.
+            // A failed request still answers (null result) so the caller is
+            // never left waiting; the reason goes out as requestFailed.
+            const QString method = rawRequests_.take(id);
+            if (error.present) {
+                emit requestFailed(LspResponse::describe(rawKindOf(method), error.message));
+            }
+            emit rawResponseReady(id, method, message.value(QStringLiteral("result")));
+            return;
+        }
         if (completionRequests_.contains(id)) {
             const QString filePath = completionRequests_.take(id);
             if (error.present) {
@@ -1361,28 +1590,6 @@ void LanguageServerClient::handleMessage(const QJsonObject& message)
                 actions.append(action);
             }
             emit codeActionsReady(id, actions);
-            return;
-        }
-        if (formattingRequests_.contains(id)) {
-            const QString uri = formattingRequests_.take(id);
-            const QString filePath = fromFileUri(uri);
-            if (error.present) {
-                emit requestFailed(LspResponse::describe(
-                    LspResponse::Kind::Formatting, error.message));
-                emit formattingReady(id, filePath, {});
-                return;
-            }
-            // result: TextEdit[] | null. Unlike a workspace edit there is no
-            // file map — every edit belongs to the document that was asked
-            // about, so the URI comes from the request table.
-            QList<LspTextEdit> edits;
-            for (const QJsonValue& v : message.value("result").toArray()) {
-                LspTextEdit edit;
-                if (parseTextEdit(v.toObject(), filePath, edit)) {
-                    edits.append(edit);
-                }
-            }
-            emit formattingReady(id, filePath, edits);
             return;
         }
         return;

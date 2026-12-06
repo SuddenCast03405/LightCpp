@@ -1,7 +1,5 @@
 #include "LightCpp/Project/FolderContents.hpp"
 
-#include "LightCpp/Plugin/PluginManager.hpp"
-
 #include <QDir>
 #include <QFileInfo>
 #include <QStringList>
@@ -11,6 +9,34 @@ namespace {
 
 const QString kCmakeLists = QStringLiteral("CMakeLists.txt");
 
+/// The `.dev`-family file to prefer when a directory holds several.
+///
+/// Format priority first (the suffixes list is ordered), alphabetical second
+/// within one format: `a.dev` + `b.vcxproj` must open the VS project — which
+/// format wins must not depend on the file the alphabet happens to rank
+/// first.
+std::optional<ProjectFile> firstDescriptorFile(const QDir& dir)
+{
+    // Every non-CMake format the project plugins currently claim. CMake is
+    // checked separately, before this, so it keeps priority.
+    static const QStringList suffixes = {
+        QStringLiteral("vcxproj"), QStringLiteral("vcproj"),
+        QStringLiteral("dsw"),     QStringLiteral("dsp"),
+        QStringLiteral("dev"),
+    };
+    const QStringList names =
+        dir.entryList(QDir::Files | QDir::Readable, QDir::Name | QDir::IgnoreCase);
+    for (const QString& suffix : suffixes) {
+        for (const QString& name : names) {
+            if (QFileInfo(name).suffix().compare(suffix, Qt::CaseInsensitive)
+                == 0) {
+                return ProjectFile{dir.absoluteFilePath(name), false};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 }  // namespace
 
 bool isDirectory(const QString& path)
@@ -18,9 +44,7 @@ bool isDirectory(const QString& path)
     return !path.isEmpty() && QFileInfo(path).isDir();
 }
 
-std::optional<ProjectFile>
-projectFileIn(const QString& dir,
-              const LightCpp::Plugin::PluginManager* plugins)
+std::optional<ProjectFile> projectFileIn(const QString& dir)
 {
     if (!isDirectory(dir)) {
         return std::nullopt;
@@ -38,21 +62,7 @@ projectFileIn(const QString& dir,
         }
     }
 
-    // Every other format is the plugins' business. The suffix table that used
-    // to live here ("vcxproj, vcproj, dsw, dsp, dev") is gone on purpose: it
-    // called a .dev folder a project even when no plugin could open it, and it
-    // ranked two formats (`dsw`, `dsp`) that nothing implements above one that
-    // does. Now "is this a project" is answered by whoever can actually open
-    // it, and the precedence between formats is the rank each backend
-    // declares (ProjectBackend::descriptorPriority).
-    if (plugins == nullptr) {
-        return std::nullopt;
-    }
-    const QString descriptor = plugins->projectDescriptorIn(dir);
-    if (descriptor.isEmpty()) {
-        return std::nullopt;
-    }
-    return ProjectFile{descriptor, false};
+    return firstDescriptorFile(directory);
 }
 
 }  // namespace LightCpp::Project

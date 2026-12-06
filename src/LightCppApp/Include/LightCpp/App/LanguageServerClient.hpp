@@ -15,9 +15,13 @@
 #include <QString>
 #include <QList>
 #include <QMap>
+#include <QJsonObject>
+#include <QJsonValue>
 
+#include "LightCpp/App/LspResponse.hpp"
+#include "LightCpp/Workbench/LspModel.hpp"
+#include "LightCpp/App/ToolchainHeaders.hpp"
 #include "LightCpp/Core/ReadyGate.hpp"
-#include "LightCpp/Plugin/LanguageServer.hpp"
 
 namespace LightCpp::App {
 
@@ -123,40 +127,25 @@ struct LspCodeAction {
 class LanguageServerClient : public QObject {
     Q_OBJECT
 public:
-    /// `rootPath` is the project root sent as rootUri and used as the
-    /// server's working directory. The executable comes from setLaunch():
-    /// this client knows the protocol, not which server to run.
-    explicit LanguageServerClient(const QString& rootPath,
+    /// `serverPath` is the executable to launch (e.g. clangd.exe);
+    /// `rootPath` is the project root sent as rootUri.
+    explicit LanguageServerClient(const QString& serverPath,
+                                  const QString& rootPath,
                                   QObject* parent = nullptr);
     ~LanguageServerClient() override;
 
-    /// Choose the server to run. Takes effect at the next start(); a running
-    /// server keeps its own launch configuration until it is stopped.
-    ///
-    /// The plugin owns this decision — program, flags, initializationOptions
-    /// — which is what lets clangd and ccls coexist as two plugins instead of
-    /// two branches inside start(). An empty launch means "no server", and
-    /// start() reports that rather than launching something arbitrary.
-    void setLaunch(const LightCpp::Plugin::LanguageServerLaunch& launch)
+    /// Change the executable to launch. Takes effect at the next start();
+    /// used when the settings name a clangd other than the compiled-in one.
+    void setServerPath(const QString& path) { serverPath_ = path; }
+    [[nodiscard]] const QString& serverPath() const noexcept
     {
-        launch_ = launch;
-    }
-    [[nodiscard]] const LightCpp::Plugin::LanguageServerLaunch& launch() const
-        noexcept
-    {
-        return launch_;
+        return serverPath_;
     }
 
-    /// The executable the current launch names. Kept because the log channel
-    /// and the "server changed" check care about the program, not the flags.
-    [[nodiscard]] QString serverPath() const { return launch_.program; }
-
-    /// Project root sent as rootUri and used as the server's working
-    /// directory. Takes effect at the next start(); opening a different
-    /// project therefore restarts the server rather than leaving it indexing
-    /// the previous tree.
-    void setRootPath(const QString& path) { rootPath_ = path; }
-    [[nodiscard]] const QString& rootPath() const noexcept { return rootPath_; }
+    /// The --fallback-style passed to clangd (used by its built-in
+    /// formatting). "file" and empty keep clangd's own default. Only read
+    /// at start(), like the toolchain headers.
+    void setFallbackStyle(const QString& style) { fallbackStyle_ = style; }
 
     /// Launch the server and perform the initialize handshake.
     /// Safe to call again after stop(); re-starts a fresh process.
@@ -197,6 +186,26 @@ public:
     /// Queued callbacks are dropped, never run, when the server fails or is
     /// stopped: they were waiting for a handshake that is not coming.
     void whenReady(LightCpp::Core::ReadyGate::Callback callback);
+
+    /// Choose which compiler's headers the server resolves includes against.
+    ///
+    /// clangd has no other way to be told this: include paths reach it only
+    /// through a compilation database. When the project owns one (a
+    /// compile_commands.json under the project root or a build directory),
+    /// start() points clangd at it and it takes precedence — it carries the
+    /// project's own -I flags. Otherwise this client writes a single-file
+    /// database (compile_flags.txt) inside the temp directory — never in the
+    /// user's source tree — and starts clangd with --compile-commands-dir
+    /// pointing at it. An empty `headers` skips all of that and leaves
+    /// clangd's own defaults in place.
+    void setToolchainHeaders(const ToolchainHeaders& headers);
+
+    /// The headers the server is currently configured with. Empty means it is
+    /// using its own.
+    [[nodiscard]] const ToolchainHeaders& toolchainHeaders() const noexcept
+    {
+        return headers_;
+    }
 
     // --- document synchronization (full-text sync, textDocumentSync=1) ---
 
@@ -265,15 +274,59 @@ public:
     int requestCodeActions(const QString& filePath, int line, int column,
                            const QList<LspDiagnostic>& diagnostics);
 
-    /// textDocument/formatting — ask the server to format the whole document.
-    /// This is the "single file: prefer the server's own formatter" half of
-    /// the formatting policy (multi-file runs stay with clang-format). The
-    /// answer is a list of text edits covering the document; an empty list
-    /// means the server declined (no formatter compiled in, or nothing to
-    /// change) and the caller should fall back to the standalone tool.
-    /// Returns the request id, or 0 when the document is not open.
-    int requestFormatting(const QString& filePath, int tabSize,
-                          bool insertSpaces);
+    // --- feature channel ------------------------------------------------
+    //
+    // Everything above is a hand-written request with its own typed signal.
+    // That shape does not scale: semantic tokens, call/type hierarchy and
+    // hover all need the same three things (send a method with a JSON object,
+    // remember what the answer is for, hand the raw result back), and the
+    // alternative — a new signal, a new QMap and a new branch in
+    // handleMessage() per feature — is what made adding them feel expensive.
+    //
+    // requestRaw() is that shared channel. It is deliberately *raw*: the
+    // parsing lives in LightCpp::Workbench::Lsp, which is Qt-Core-only and
+    // unit-tested, so nothing here has to know what a semantic token is.
+
+    /// Send `method` with `params` and answer via rawResponseReady().
+    /// Returns the request id, or 0 if the server is not usable — in which
+    /// case no signal will follow and the caller must not wait.
+    ///
+    /// `kind` only names the request in the failure message; it does not
+    /// change how the answer is delivered.
+    int requestRaw(const QString& method, const QJsonObject& params,
+                   LspResponse::Kind kind);
+
+    /// The semantic-token legend the server advertised in its initialize
+    /// answer (token type and modifier names, in the order its token indices
+    /// refer to). Empty when the server does not support semantic tokens, or
+    /// before the handshake completed.
+    ///
+    /// It has to come from the handshake: the indices in a token stream are
+    /// positions in *this* list, which the client chose to send, and clangd
+    /// answers with the list it was given. Guessing it would paint the wrong
+    /// role on every token.
+    [[nodiscard]] const LightCpp::Workbench::Lsp::SemanticLegend& semanticTokenLegend() const noexcept
+    {
+        return semanticLegend_;
+    }
+
+    /// The answer to a requestRaw() call. `result` is exactly the server's
+    /// `result` member (any type, including null). When the server reported
+    /// an error, `result` is null and requestFailed() has been emitted with
+    /// the reason — so "null" here always means "the server said null", not
+    /// "the request broke".
+    int requestSemanticTokens(const QString& filePath);
+    int requestCallHierarchy(const QString& filePath, int line, int column);
+    int requestOutgoingCalls(const QJsonObject& item);
+    int requestIncomingCalls(const QJsonObject& item);
+    int requestTypeHierarchy(const QString& filePath, int line, int column);
+    int requestSupertypes(const QJsonObject& item);
+    int requestSubtypes(const QJsonObject& item);
+    /// `textDocument/hover` — either the typed answer via hoverReady() or the
+    /// raw `{contents, range}` object via rawResponseReady(), whichever the
+    /// caller prefers. This one returns the raw request id so a caller that
+    /// wants to render Markdown itself can use rawResponseReady.
+    int requestHover(const QString& filePath, int line, int column);
 
     // --- URI helpers (LSP uses file:// URIs with percent encoding) ---
 
@@ -324,12 +377,10 @@ signals:
     void codeActionsReady(int requestId,
                           const QList<LspCodeAction>& actions);
 
-    /// Formatting response arrived. An empty list means the server had
-    /// nothing to change *or* declined to format — the caller distinguishes
-    /// by falling back to the standalone formatter, which is harmless when
-    /// the text was already formatted.
-    void formattingReady(int requestId, const QString& filePath,
-                         const QList<LspTextEdit>& edits);
+    /// Answer to a requestRaw() call (and therefore to the semantic-token and
+    /// hierarchy helpers). `result` is the server's `result` member verbatim.
+    void rawResponseReady(int requestId, const QString& method,
+                          const QJsonValue& result);
 
     /// The initialize handshake completed; documents can now be opened.
     void serverStarted();
@@ -351,12 +402,6 @@ signals:
 
 private:
     void sendJsonRpc(const QJsonObject& message);
-
-    /// Send the initialize request. Called from the process's started signal,
-    /// not from start(): QProcess::write() is only accepted once the child is
-    /// running, so an initialize sent right after start() was silently
-    /// dropped and the server never completed the handshake.
-    void sendInitialize();
     void onReadyRead();
     void tryParseFrames();
     void handleMessage(const QJsonObject& message);
@@ -379,10 +424,12 @@ private:
     ///    (SIGSEGV, worth a hard crash of the whole IDE).
     void reportServerFailure(const QString& message);
 
-    /// The launch configuration the plugin supplied: program, flags,
-    /// languageId, initializationOptions. Empty until setLaunch().
-    LightCpp::Plugin::LanguageServerLaunch launch_;
+    QString serverPath_;
     QString rootPath_;
+    /// Style passed as clangd's --fallback-style; empty/"file" = its own.
+    QString fallbackStyle_;
+    /// Headers the server should resolve against; empty means "its own".
+    ToolchainHeaders headers_;
     QProcess* process_ = nullptr;
     QByteArray buffer_;                  // partial frame accumulation
     QMap<QString, int> documentVersions_;  // fileUri -> last version sent
@@ -395,7 +442,12 @@ private:
     QMap<int, QString> documentSymbolRequests_;   // requestId -> fileUri
     QMap<int, int> renameRequests_;               // requestId -> 0 (pending)
     QMap<int, int> codeActionRequests_;           // requestId -> 0 (pending)
-    QMap<int, QString> formattingRequests_;       // requestId -> fileUri
+    /// requestId -> method, for requestRaw() answers. The method is echoed back
+    /// so a caller that fires several features can tell them apart without
+    /// keeping its own table of ids.
+    QMap<int, QString> rawRequests_;
+    /// Token type/modifier names from the server's initialize answer.
+    LightCpp::Workbench::Lsp::SemanticLegend semanticLegend_;
     bool initialized_ = false;          // handshake done
     /// Callbacks waiting for the handshake to land (see whenReady). Opened by
     /// the initialize response, dropped by stop() / reportServerFailure() /

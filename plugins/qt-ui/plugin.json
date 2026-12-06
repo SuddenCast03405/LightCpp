@@ -3,13 +3,13 @@
   "id": "qt-ui",
   "name": "Qt UI",
   "nameZh": "Qt UI",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "language",
   "description": ".ui 设计文件预览与 .qrc 资源管理。",
   "dependencies": {
-    "cpp-base": "^0.1.0"
+    "cpp-base": "^0.2.0"
   },
   "capabilitySets": [
     "lang.ui"

@@ -66,16 +66,20 @@ int BatchFormatter::formatFiles(const QStringList& filePaths,
         return id;
     }
 
-    // Availability is the provider's answer for the settings in force; the
-    // IDE has no built-in tool to fall back on.
-    if (provider_ == nullptr || !provider_->isAvailable(options_)) {
-        // No formatter for the whole batch; every file counts as failed so the
-        // summary names the cause once rather than per file.
+    // Availability follows the same resolution startNext() will use: a
+    // settings-provided path when set, else the compiled-in location.
+    const QString batchTool = toolPathOverride_.isEmpty()
+                                  ? QString()
+                                  : toolPathOverride_;
+    const bool toolAvailable = !batchTool.isEmpty()
+                                   ? QFileInfo::exists(batchTool)
+                                   : CodeFormatter::isAvailable();
+    if (!toolAvailable) {
+        // clang-format is missing for the whole batch; every file counts as
+        // failed so the summary names the cause once rather than per file.
         failed_ = total_;
         done_ = total_;
-        failures_.append(provider_ == nullptr
-                             ? tr("No formatter plugin is loaded.")
-                             : tr("The formatter executable was not found."));
+        failures_.append(tr("clang-format was not found."));
         emitFinished();
         return id;
     }
@@ -98,7 +102,7 @@ int BatchFormatter::formatFiles(const QStringList& filePaths,
             }
             // Flag the kill so onFinished() attributes it as a timeout; the
             // finished signal fires on the next event-loop turn and advances
-            // the queue. The formatter's -i writes a temp file then renames on
+            // the queue. clang-format -i writes a temp file then renames on
             // success, so a kill mid-run leaves the original intact.
             timedOutFile_ = true;
             process_->kill();
@@ -129,22 +133,36 @@ void BatchFormatter::startNext()
     // consumed *only* by onFinished()'s timeout branch, so a batch that was
     // superseded between the watchdog's kill() and the finished signal leaves
     // it set — the next batch's first file then gets counted as "timed out"
-    // and its success is lost, even though the formatter exited 0.
+    // and its success is lost, even though clang-format exited 0.
     timedOutFile_ = false;
     currentFile_ = files_.first();
-    // The plugin owns the flag layout ("-i", the style pair, the file); the
-    // host only decides which file and from which directory.
-    const LightCpp::Plugin::FormatCommand command =
-        provider_->commandForFile(currentFile_, options_);
+    const QString tool = toolPathOverride_.isEmpty() ? CodeFormatter::toolPath()
+                                                     : toolPathOverride_;
+    const QString fallbackStyle = fallbackStyle_.isEmpty()
+                                          || fallbackStyle_.compare(
+                                                 QLatin1String("file"),
+                                                 Qt::CaseInsensitive)
+                                             == 0
+                                      ? QString::fromLatin1(
+                                            CodeFormatter::kFallbackStyle)
+                                      : fallbackStyle_;
+    // -style=file discovers the nearest .clang-format; the fallback covers
+    // trees without one. -i writes the formatted text back in place.
+    QStringList args{
+        QStringLiteral("-i"),
+        QStringLiteral("-style=file"),
+        QStringLiteral("--fallback-style=") + fallbackStyle,
+        currentFile_,
+    };
     process_->setWorkingDirectory(workingDir_);
-    process_->setProgram(command.program);
-    process_->setArguments(command.arguments);
+    process_->setProgram(tool);
+    process_->setArguments(args);
     process_->start();
     if (!process_->waitForStarted(5000)) {
         // Could not even launch — count this file and continue, so one bad
         // path does not strand the rest of the batch.
         ++failed_;
-        failures_.append(tr("%1: could not start the formatter (%2)")
+        failures_.append(tr("%1: could not start clang-format (%2)")
                              .arg(currentFile_, process_->errorString()));
         ++done_;
         emit progress(done_, total_, currentFile_, false);
@@ -194,7 +212,7 @@ void BatchFormatter::onFinished(int exitCode, QProcess::ExitStatus status)
         ++failed_;
         const QString detail = QString::fromUtf8(stderrBytes).trimmed();
         failures_.append(detail.isEmpty()
-                            ? tr("%1: the formatter exited with code %2").arg(file).arg(exitCode)
+                            ? tr("%1: clang-format exited with code %2").arg(file).arg(exitCode)
                             : tr("%1: %2").arg(file, detail));
     }
     ++done_;

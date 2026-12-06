@@ -5,5 +5,5 @@ lightcpp_add_plugin(lightcpp_plugin_cmake
 target_link_libraries(lightcpp_plugin_cmake PRIVATE lightcpp_buildsystem_core)
 target_compile_definitions(lightcpp_plugin_cmake PRIVATE
     LIGHTC_PLUGIN_ID="cmake"
-    LIGHTC_PLUGIN_VERSION="0.1.0")
+    LIGHTC_PLUGIN_VERSION="0.2.0")
 target_compile_definitions(lightcpp_plugin_cmake PRIVATE LIGHTC_HAVE_BUILD_SYSTEM_CORE=1)

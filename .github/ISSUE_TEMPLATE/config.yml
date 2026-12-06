@@ -1,0 +1,14 @@
+# Issue 表单配置。
+#
+# blank_issues_enabled: false —— 强制走 bug_report.yml / feature_request.yml。
+# 仓库有两层（IDE / 内核）且分支状况特殊，自由格式的 issue 基本都会缺
+# "哪一层 / 哪个分支"这两项，评审时要来回问一轮。表单把它们设成必填了。
+blank_issues_enabled: false
+
+contact_links:
+  - name: 怎么把项目跑起来 / 怎么改插件能力面
+    url: https://github.com/SuddenCast03405/LightCpp/blob/master/CONTRIBUTING.md
+    about: >
+      依赖、CMake preset、第三方源码 vendoring（cmake -P _fetch_deps.cmake）、
+      分支模型、代码风格、以及"新增一项插件能力要改的 4 个地方"都在这里。
+      报告"编译不过"之前先看一眼 §7 已知坑。

@@ -369,14 +369,6 @@ std::vector<Problem> validate(const Repository& repo, const ValidateOptions& opt
                 {"limitations", true},     {"packageManager", false}, {"testFramework", false},
                 {"testExplorer", false},   {"buildTaskEngine", false}, {"debugSupport", false},
                 {"scm", false},            {"lsp", false},         {"toolchainProviders", true},
-                // Language-support contributions introduced with the cpp-base /
-                // clang-core split: a plugin now supplies highlighting, formatter
-                // command lines and diagnostic parsing instead of the IDE
-                // hard-coding them. Registered here so the validator accepts
-                // them rather than warning W004.
-                {"syntaxHighlighters", true}, {"formatters", true},
-                {"diagnosticsParsers", true}, {"projectBackends", true},
-                {"languageServers", true},
             };
             auto shape = kShapes.find(key);
             if (shape == kShapes.end()) {

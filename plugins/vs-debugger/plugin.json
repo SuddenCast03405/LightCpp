@@ -3,13 +3,13 @@
   "id": "vs-debugger",
   "name": "Visual Studio Debugger",
   "nameZh": "Visual Studio Debugger",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "debugger",
   "description": "复用 Visual Studio 调试引擎，适用于 MSVC 工具链；与 Visual Studio Project 插件配合最佳。",
   "dependencies": {
-    "cpp-base": "^0.1.0"
+    "cpp-base": "^0.2.0"
   },
   "capabilitySets": [
     "debug.breakpoint",
@@ -35,7 +35,7 @@
   ],
   "recommends": {
     "vs-project": {
-      "version": "^0.1.0",
+      "version": "^0.2.0",
       "autoInstall": false,
       "reason": "MSVC 工程通常由 MSBuild 构建，建议同时安装"
     }

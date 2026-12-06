@@ -1721,3 +1721,139 @@ TEST(SettingsStore, RebindsMissingAbsoluteCompilerPathThroughPath)
     ASSERT_EQ(loaded.size(), 1);
     EXPECT_EQ(loaded.first().compilers.value(QStringLiteral("g++")), hostGpp);
 }
+
+TEST(SettingsJson, DebuggerSymbolsDefaultToOnAndRoundTrip)
+{
+    // A preferences file without a debugger block must not turn the debugger
+    // into a wall of struct members: pretty printing is on by default.
+    Preferences fresh;
+    fromJson(QJsonObject{{"type", "preferences"}}, fresh);
+    EXPECT_TRUE(fresh.debugger.prettyPrinting);
+    EXPECT_TRUE(fresh.debugger.showEnumerators);
+    EXPECT_TRUE(fresh.debugger.dynamicType);
+    EXPECT_TRUE(fresh.debugger.sourceMappings.isEmpty());
+    EXPECT_TRUE(fresh.debugger.symbolSearchPaths.isEmpty());
+    EXPECT_TRUE(fresh.debugger.natvisFiles.isEmpty());
+
+    Preferences written;
+    written.debugger.prettyPrinting = false;
+    written.debugger.showEnumerators = false;
+    written.debugger.dynamicType = false;
+    written.debugger.sourceMappings = {"/build/src", "/home/me/src"};
+    written.debugger.symbolSearchPaths = {"/usr/lib/debug"};
+    written.debugger.natvisFiles = {"qt6.natvis"};
+
+    Preferences back;
+    fromJson(toJson(written), back);
+    EXPECT_FALSE(back.debugger.prettyPrinting);
+    EXPECT_FALSE(back.debugger.showEnumerators);
+    EXPECT_FALSE(back.debugger.dynamicType);
+    EXPECT_EQ(back.debugger.sourceMappings,
+              QStringList({"/build/src", "/home/me/src"}));
+    EXPECT_EQ(back.debugger.symbolSearchPaths, QStringList{"/usr/lib/debug"});
+    EXPECT_EQ(back.debugger.natvisFiles, QStringList{"qt6.natvis"});
+}
+
+TEST(SettingsJson, DebuggerSourceMappingWithoutDestinationIsDropped)
+{
+    // Pairs are stored flat. An odd trailing entry would pair a real source
+    // root with an empty destination, which rewrites every path under it to
+    // nothing — so the tail is dropped instead.
+    const QJsonObject document{
+        {"type", "preferences"},
+        {"debugger",
+         QJsonObject{
+             {"sourceMappings",
+              QJsonArray{QStringLiteral("/build"), QStringLiteral("/src"),
+                         QStringLiteral("/orphan")}},
+         }},
+    };
+
+    Preferences prefs;
+    fromJson(document, prefs);
+    EXPECT_EQ(prefs.debugger.sourceMappings,
+              QStringList({"/build", "/src"}));
+}
+
+TEST(SettingsJson, DebuggerWrongTypesKeepDefaults)
+{
+    const QJsonObject document{
+        {"type", "preferences"},
+        {"debugger",
+         QJsonObject{
+             {"prettyPrinting", "off"},          // string where bool belongs
+             {"showEnumerators", 0},             // number where bool belongs
+             {"sourceMappings", "/build"},       // string where array belongs
+             {"symbolSearchPaths", QJsonArray{1, 2}},
+         }},
+    };
+
+    Preferences prefs;
+    prefs.debugger.dynamicType = false;
+    fromJson(document, prefs);
+    EXPECT_TRUE(prefs.debugger.prettyPrinting);
+    EXPECT_TRUE(prefs.debugger.showEnumerators);
+    EXPECT_FALSE(prefs.debugger.dynamicType);  // absent -> untouched
+    EXPECT_TRUE(prefs.debugger.sourceMappings.isEmpty());
+    EXPECT_TRUE(prefs.debugger.symbolSearchPaths.isEmpty());
+}
+
+TEST(SettingsJson, ExternalToolsRoundTripAndDropUnrunnableEntries)
+{
+    // Empty by default: unlike the shells there is nothing to seed.
+    Preferences fresh;
+    fromJson(QJsonObject{{"type", "preferences"}}, fresh);
+    EXPECT_TRUE(fresh.externalTools.isEmpty());
+
+    ExternalTool tool;
+    tool.id = QStringLiteral("clang-format-check");
+    tool.name = QStringLiteral("clang-format check");
+    tool.command = QStringLiteral("clang-format");
+    tool.arguments = QStringLiteral("--dry-run ${file}");
+    tool.workingDirectory = QStringLiteral("${projectRoot}");
+    tool.captureOutput = true;
+    tool.confirmBeforeRun = false;
+
+    Preferences written;
+    written.externalTools.append(tool);
+    Preferences back;
+    fromJson(toJson(written), back);
+    ASSERT_EQ(back.externalTools.size(), 1);
+    EXPECT_EQ(back.externalTools.first().id, tool.id);
+    EXPECT_EQ(back.externalTools.first().arguments, tool.arguments);
+    EXPECT_FALSE(back.externalTools.first().confirmBeforeRun);
+
+    // A tool with no command cannot run, and a duplicate id makes "which one
+    // did I just run" unanswerable — both are dropped on read.
+    const QJsonObject document{
+        {"type", "preferences"},
+        {"externalTools",
+         QJsonArray{
+             QJsonObject{{"id", "a"}, {"name", "A"}, {"command", ""}},
+             QJsonObject{{"id", "b"}, {"name", "B"}, {"command", "tool"}},
+             QJsonObject{{"id", "b"}, {"name", "B2"}, {"command", "tool2"}},
+         }},
+    };
+    Preferences filtered;
+    fromJson(document, filtered);
+    ASSERT_EQ(filtered.externalTools.size(), 1);
+    EXPECT_EQ(filtered.externalTools.first().id, QStringLiteral("b"));
+    EXPECT_EQ(filtered.externalTools.first().name, QStringLiteral("B"));
+}
+
+TEST(SettingsJson, ExternalToolsLiveOutsideTheRunSection)
+{
+    // The two are edited by different dialogs. If the tools lived under
+    // "run", saving the tools would rewrite the terminal list as well.
+    Preferences written;
+    ExternalTool tool;
+    tool.id = QStringLiteral("t");
+    tool.name = QStringLiteral("T");
+    tool.command = QStringLiteral("tool");
+    written.externalTools.append(tool);
+    const QJsonObject document = toJson(written);
+    EXPECT_TRUE(document.contains(QLatin1String("externalTools")));
+    EXPECT_FALSE(document.value(QLatin1String("run"))
+                     .toObject()
+                     .contains(QLatin1String("externalTools")));
+}

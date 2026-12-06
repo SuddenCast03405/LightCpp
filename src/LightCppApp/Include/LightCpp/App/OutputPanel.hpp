@@ -7,6 +7,7 @@
 
 #include <functional>
 
+class TerminalWidget;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -90,6 +91,32 @@ public:
     /// Append a line to the plugins channel (load messages and plugin
     /// command output routed through IdeServices::log).
     void appendPluginOutput(const QString& text);
+
+    // --- plugin-owned log channels -----------------------------------------
+    //
+    // A plugin gets its own channel behind a drop-down entry appended after
+    // the fixed ones. Channels are addressed by an opaque `id` rather than by
+    // index, because closing one shifts every entry after it — an index held
+    // by a caller would silently start pointing at a different channel.
+
+    /// Whether a channel with this id exists.
+    [[nodiscard]] bool hasLogChannel(const QString& id) const;
+    /// Open a plain log channel titled `title`. Returns false when the id is
+    /// empty or already taken — a second open must not shadow the first.
+    bool openLogChannel(const QString& id, const QString& title);
+    /// Append a line. An unknown id is ignored.
+    void appendLogChannelOutput(const QString& id, const QString& text);
+    /// Empty the channel, keeping it open. An unknown id is ignored.
+    void clearLogChannel(const QString& id);
+    /// Bring the channel to the front. An unknown id is ignored.
+    void showLogChannel(const QString& id);
+    /// Close the channel and remove its drop-down entry. Returns whether it
+    /// existed.
+    bool closeLogChannel(const QString& id);
+    /// The text a channel currently holds. Empty for an unknown id.
+    [[nodiscard]] QString logChannelText(const QString& id) const;
+    /// Replace a channel's text without closing it. Unknown ids are ignored.
+    void setLogChannelText(const QString& id, const QString& text);
     /// Open (or reuse) the embedded-terminal channel, titled after the
     /// selected terminal (e.g. "Windows Command Prompt") — the Windows
     /// Terminal style drop-down entry for one shell session. The log is
@@ -104,6 +131,20 @@ public:
     void appendTerminalOutput(const QString& text);
     /// Enable/disable the terminal input row (live while the shell runs).
     void setTerminalInputEnabled(bool enabled);
+    /// Render the terminal through a screen model instead of appending text.
+    ///
+    /// Appending is right for a command's *transcript* and wrong for a
+    /// full-screen program: `clear` arrives as an escape sequence, not as a
+    /// cleared buffer, so a transcript keeps every frame. Once a widget is
+    /// installed the channel is a grid, and `appendTerminalOutput` becomes a
+    /// plain-text fallback for callers that have no bytes. Ownership stays
+    /// with the caller; passing nullptr restores the transcript.
+    void setTerminalScreen(TerminalWidget* terminal);
+    [[nodiscard]] TerminalWidget* terminalScreen() const { return terminal_; }
+    /// Rename a channel after the session it holds (a shell setting its
+    /// window title, a terminal that runs `vim`). Out-of-range indices are
+    /// ignored: a late title from a closed session must not create an entry.
+    void setChannelTitle(int channel, const QString& title);
     /// Replace the Problems list. An empty list shows "no problems".
     void setProblems(const QList<ProblemEntry>& problems);
     /// Replace the Problems (Compiler) list (parsed compiler output).
@@ -187,6 +228,9 @@ private:
     QPlainTextEdit* debugLog_;
     QPlainTextEdit* pluginLog_;
     QTreeWidget* problems_;
+    /// The screen-model renderer, when one is installed (see
+    /// setTerminalScreen).
+    TerminalWidget* terminal_ = nullptr;
     /// The embedded terminal session (created on demand by
     /// openTerminalChannel): one log + input row appended after the fixed
     /// channels, titled after the selected terminal.
@@ -194,5 +238,9 @@ private:
     QLineEdit* terminalInput_ = nullptr;
     QWidget* terminalInputRow_ = nullptr;
     int terminalChannel_ = -1;  // stack/combo index once opened
+    /// Plugin-owned log channels by opaque id. The widget is the source of
+    /// truth for the position; the id survives the index shifting under it
+    /// when an earlier channel closes.
+    QHash<QString, QPlainTextEdit*> logChannels_;
     QTreeWidget* compilerProblems_;
 };

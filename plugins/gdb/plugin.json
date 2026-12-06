@@ -3,13 +3,13 @@
   "id": "gdb",
   "name": "GDB",
   "nameZh": "GDB",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "debugger",
   "description": "Linux / MinGW 场景的调试器后端，支持 core 文件、远程调试与 pretty-printer。",
   "dependencies": {
-    "cpp-base": "^0.1.0"
+    "cpp-base": "^0.2.0"
   },
   "capabilitySets": [
     "debug.breakpoint",
@@ -27,18 +27,7 @@
         "platforms": [
           "linux",
           "win32"
-        ],
-        "id": "gdb",
-        "executables": [
-          "gdb",
-          "gdb.exe"
-        ],
-        "arguments": [
-          "--interpreter=mi2",
-          "--quiet"
-        ],
-        "priority": 100,
-        "implementation": "GdbPlugin"
+        ]
       }
     ]
   },

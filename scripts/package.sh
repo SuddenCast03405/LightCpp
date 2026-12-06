@@ -73,7 +73,9 @@ mkdir -p "$STAGE"/{bin,plugins,include/lightcpp,catalog,docs,schemas,core,script
 
 log "拷贝可执行文件"
 cp "$BUILD_DIR/bin/lightcpp-pm" "$STAGE/bin/"
-[ -f "$BUILD_DIR/bin/lightcpp_tests" ] && cp "$BUILD_DIR/bin/lightcpp_tests" "$STAGE/bin/"
+if [ -f "$BUILD_DIR/bin/lightcpp_tests" ]; then
+    cp "$BUILD_DIR/bin/lightcpp_tests" "$STAGE/bin/"
+fi
 
 log "拷贝插件动态库"
 if [ -d "$BUILD_DIR/bin/plugins" ]; then
@@ -96,7 +98,7 @@ cp -R docs/. "$STAGE/docs/"
 cp -R tools "$STAGE/tools"
 cp scripts/package.sh "$STAGE/scripts/"
 for f in README.md LICENSE .gitignore; do
-    [ -f "$f" ] && cp "$f" "$STAGE/"
+    if [ -f "$f" ]; then cp "$f" "$STAGE/"; fi
 done
 
 # 附一份校验和与构建信息，便于核对交付物一致性

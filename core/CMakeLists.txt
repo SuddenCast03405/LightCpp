@@ -22,6 +22,19 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# ---------------------------------------------------------------- sanitizer
+# The option used to be declared and never read: CI passed
+# -DLIGHTC_WITH_SANITIZERS=ON and the build silently ran without any
+# instrumentation. Apply it to every target in this directory instead.
+if(LIGHTC_WITH_SANITIZERS)
+    if(MSVC)
+        message(FATAL_ERROR "LIGHTC_WITH_SANITIZERS 需要 GCC 或 Clang（MSVC 上请用 /fsanitize=address 配置项）")
+    endif()
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=address,undefined)
+    message(STATUS "Sanitizers: address + undefined")
+endif()
+
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(LightCppPlugins)
 
@@ -92,7 +105,13 @@ target_link_libraries(lightcpp-pm PRIVATE lightcpp_host lightcpp_warnings)
 set_target_properties(lightcpp-pm PROPERTIES OUTPUT_NAME lightcpp-pm)
 
 # 让 CLI 在任意目录运行；同时把仓库根传给测试，避免测试写死相对路径。
-target_compile_definitions(lightcpp-pm PRIVATE LIGHTC_ROOT="${LIGHTC_ROOT}")
+target_compile_definitions(lightcpp-pm PRIVATE
+    LIGHTC_ROOT="${LIGHTC_ROOT}"
+    LIGHTC_PROJECT_VERSION="${PROJECT_VERSION}"
+    # 原生插件库的实际输出目录：独立构建时是 core/build/bin/plugins，
+    # 作为根项目子目录构建时是 <root build>/bin/plugins —— 由 CMake 给出，
+    # 不写死任何一种布局。
+    LIGHTC_BUILD_LIB_DIR="${LIGHTC_OUTPUT_DIR}/plugins")
 
 # ---------------------------------------------------------------- 内置插件
 if(LIGHTC_BUILD_PLUGINS)

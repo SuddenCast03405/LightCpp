@@ -3,7 +3,7 @@
   "id": "docs-core",
   "name": "Docs & Help",
   "nameZh": "文档与帮助",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "tooling",

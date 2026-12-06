@@ -3,13 +3,13 @@
   "id": "qt-qml",
   "name": "Qt QML",
   "nameZh": "Qt QML",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "language",
   "description": "QML / JavaScript 语言支持与 Qt Quick 诊断。",
   "dependencies": {
-    "cpp-base": "^0.1.0"
+    "cpp-base": "^0.2.0"
   },
   "capabilitySets": [
     "lang.qml"

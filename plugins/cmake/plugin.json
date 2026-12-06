@@ -3,14 +3,14 @@
   "id": "cmake",
   "name": "CMake",
   "nameZh": "CMake",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "build-system",
   "description": "解析 CMakeLists.txt 完成配置与构建；安装时自动连带安装 Ninja 作为默认生成器。",
   "dependencies": {
-    "cpp-base": "^0.1.0",
-    "build-core": "^0.1.0"
+    "cpp-base": "^0.2.0",
+    "build-core": "^0.2.0"
   },
   "capabilitySets": [
     "lang.buildfile"
@@ -62,19 +62,11 @@
         "default": "Ninja",
         "description": "CMake 生成器"
       }
-    ],
-    "projectBackends": [
-      {
-        "id": "cmake",
-        "descriptor": "CMakeLists.txt",
-        "priority": 100,
-        "implementation": "CMakeProjectPlugin"
-      }
     ]
   },
   "recommends": {
     "ninja": {
-      "version": "^0.1.0",
+      "version": "^0.2.0",
       "autoInstall": true,
       "reason": "CMake 默认生成器，安装 CMake 时自动连带安装"
     }

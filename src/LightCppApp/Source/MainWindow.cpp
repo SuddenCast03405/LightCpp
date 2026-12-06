@@ -1,19 +1,21 @@
 // MainWindow — IDE shell implementation.
 
-#include "LightCpp/App/AttachDialog.hpp"
-#include "LightCpp/App/DebugLogWindow.hpp"
 #include "LightCpp/App/MainWindow.hpp"
+#include "LightCpp/App/AnalysisPanel.hpp"
 #include "LightCpp/App/BatchFormatter.hpp"
 #include "LightCpp/App/CodeEditor.hpp"
+#include "LightCpp/App/CppSyntaxHighlighter.hpp"
 #include "LightCpp/App/CodeFormatter.hpp"
-#include "LightCpp/App/CompileDatabase.hpp"
+#include "LightCpp/App/CommandPalette.hpp"
 #include "LightCpp/App/ConsoleDecoder.hpp"
 #include "LightCpp/App/DefaultSettings.hpp"
 #include "LightCpp/App/FileExplorer.hpp"
 #include "LightCpp/App/FindBar.hpp"
+#include "LightCpp/App/GitBranchDialog.hpp"
 #include "LightCpp/App/GitClient.hpp"
 #include "LightCpp/App/OutputPanel.hpp"
 #include "LightCpp/App/LspLocationsDialog.hpp"
+#include "LightCpp/App/MarkdownPreviewDialog.hpp"
 #include "LightCpp/App/ProjectSearchDialog.hpp"
 #include "LightCpp/App/LanguageServerClient.hpp"
 #include "LightCpp/App/LibClangCompleter.hpp"
@@ -21,15 +23,16 @@
 #include "LightCpp/App/SettingsDialog.hpp"
 #include "LightCpp/App/StartupPage.hpp"
 #include "LightCpp/App/TerminalLaunch.hpp"
+#include "LightCpp/App/TestExplorerPanel.hpp"
 #include "LightCpp/App/TextColumns.hpp"
 #include "LightCpp/App/ToolchainPaths.hpp"
-#include "LightCpp/Plugin/LanguageSupport.hpp"
-#include "LightCpp/Plugin/PluginManager.hpp"
 #include "LightCpp/Plugin/PluginPaths.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
+#include "LightCpp/Project/CompilerDiagnostics.hpp"
 
 #include "LightCpp/Text/Converter.hpp"
 #include "LightCpp/Text/Encoding.hpp"
+#include "LightCpp/Settings/SettingsJson.hpp"
 #include "LightCpp/Text/TextFile.hpp"
 
 #include "LightCpp/Lua/LuaPluginHost.hpp"
@@ -50,7 +53,15 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDialog>
+#include <QDialogButtonBox>
+#include <QCheckBox>
+#include <QGroupBox>
+#include <QPlainTextEdit>
+#include <QSaveFile>
+#include <QScrollArea>
+#include <QToolButton>
 #include <QFileDialog>
+#include <QFormLayout>
 #include <QDir>
 #include <QDirIterator>
 #include <QDateTime>
@@ -62,6 +73,7 @@
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QUrl>
+#include <QImageReader>
 #include <QInputDialog>
 #include <QLabel>
 #include <QJsonArray>
@@ -69,6 +81,7 @@
 #include <QJsonObject>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QDockWidget>
 #include <QMenuBar>
 #include <QMetaType>
 #include <QMessageBox>
@@ -76,20 +89,26 @@
 #include <QPair>
 #include <QProcess>
 #include <QProcessEnvironment>
-#include <QAbstractButton>
 #include <QSettings>
 #include <QSet>
 #include <QSplitter>
 #include <QStandardPaths>
+#include <QSpinBox>
+#include <QStyledItemDelegate>
+#include <QPainter>
 #include <QStatusBar>
 #include <QStyle>
 #include <QTabWidget>
+#include <QTabBar>
+#include <QTextEdit>
 #include <QTextBlock>
 #include <QTextDocument>
 #include <QTextCursor>
 #include <QTimer>
 #include <QToolBar>
 #include <QTreeWidget>
+#include <QTableWidget>
+#include <QTableWidgetItem>
 #include <QVBoxLayout>
 
 #ifdef Q_OS_WIN
@@ -130,14 +149,18 @@ void prependToPath(QProcessEnvironment& env, const QString& dir)
 /// name a directory that does not exist on this machine.
 QString missingFormatterMessage()
 {
-    // The IDE no longer knows which tool formats C++: that is clang-core's
-    // answer. So the message names the missing capability, not a path the IDE
-    // guessed. A user who has clang-format installed but disabled the plugin
-    // gets a message that points at the actual cause.
+    const QString bin = ToolchainPaths::mingwBin();
+    if (bin.isEmpty()) {
+        // No toolchain was found at all, so there is no "next to the
+        // compilers" to speak of.
+        return QCoreApplication::translate(
+            "MainWindow", "clang-format was not found on PATH.");
+    }
     return QCoreApplication::translate(
-        "MainWindow",
-        "No C/C++ formatter is available. Install the Clang Core plugin and "
-        "make sure clang-format is on PATH.");
+               "MainWindow",
+               "clang-format was not found next to the compilers (%1) or on "
+               "PATH.")
+        .arg(bin);
 }
 
 /// How long the editor stays idle before the new text is pushed to the
@@ -168,37 +191,6 @@ QByteArray readDocumentBytes(const QString& path)
         return {};
     }
     return file.readAll();
-}
-
-/// Path of the Tests panel's own state document, next to session.json and
-/// preferences.json rather than in a QSettings file somewhere else.
-QString testSetupPath()
-{
-    return QDir(LightCpp::Settings::SettingsStore::baseConfigDirectory())
-        .filePath(QStringLiteral("tests.json"));
-}
-
-/// The Tests panel's last-used framework / executable / timeout. A missing or
-/// broken file is not an error: the panel just opens on its defaults, which
-/// is exactly what a first launch should look like.
-QJsonObject readTestSetup()
-{
-    const QJsonDocument doc =
-        QJsonDocument::fromJson(readDocumentBytes(testSetupPath()));
-    return doc.isObject() ? doc.object() : QJsonObject{};
-}
-
-void writeTestSetup(const QJsonObject& setup)
-{
-    const QString path = testSetupPath();
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    // The config directory is swept for *.json on every load and every
-    // document must say what it is, so the panel's state carries a type
-    // like session.json and preferences.json do.
-    QJsonObject document = setup;
-    document.insert(QStringLiteral("type"), QStringLiteral("tests"));
-    LightCpp::Settings::SettingsStore::writeDocument(path,
-                                                     QJsonDocument(document));
 }
 
 /// Determine a human-readable language label from the file extension.
@@ -266,15 +258,13 @@ MainWindow::MainWindow(QWidget* parent)
     , tabWidget_(new QTabWidget(this))
     , fileExplorer_(new FileExplorer(this))
     , outputPanel_(new OutputPanel(this))
-    , debugView_(new LightCpp::App::DebugView(this))
-    , testExplorer_(new LightCpp::App::TestExplorer(this))
-    , testController_(new LightCpp::App::TestController(this))
     , encodingCombo_(new QComboBox(this))
     , statusCursor_(new QLabel(this))
     , statusLanguage_(new QLabel(this))
     , statusFile_(new QLabel(this))
     , statusGit_(new QLabel(this))
     , lsp_(new LightCpp::App::LanguageServerClient(
+          ToolchainPaths::clangdPath(),
           QDir(QDir::currentPath()).absolutePath(), this))
     , lintDebounceTimer_(new QTimer(this))
 {
@@ -301,14 +291,20 @@ MainWindow::MainWindow(QWidget* parent)
     sideTabs_->setObjectName(QStringLiteral("sideTabs"));
     sideTabs_->setTabPosition(QTabWidget::West);
     sideTabs_->setDocumentMode(true);
+    // Every page gets a stable objectName: plugins address panels by
+    // `side.<objectName>` (see IdeServices::setPanelVisible), and a page
+    // without one could never be addressed at all.
     sideTabs_->addTab(fileExplorer_, tr("Explorer"));
-    sideTabs_->addTab(createGitPlaceholder(), tr("Git"));
-    sideTabs_->addTab(debugView_, tr("Debug"));
-    sideTabs_->addTab(testExplorer_, tr("Tests"));
+    sideTabs_->widget(sideTabs_->count() - 1)
+        ->setObjectName(QStringLiteral("explorer"));
+    sideTabs_->addTab(createGitPlaceholder(), tr("Git"));  // names itself
     sideTabs_->addTab(createOutlinePanel(), tr("Outline"));
-    sideTabs_->addTab(createPluginPanel(), tr("Plugins"));
+    sideTabs_->widget(sideTabs_->count() - 1)
+        ->setObjectName(QStringLiteral("outline"));
+    sideTabs_->addTab(createPluginPanel(), tr("Plugins"));  // names itself
 
-    auto* mainSplitter = new QSplitter(Qt::Horizontal, this);
+    mainSplitter_ = new QSplitter(Qt::Horizontal, this);
+    QSplitter* mainSplitter = mainSplitter_;
     mainSplitter->setChildrenCollapsible(false);  // panels can't be dragged shut
 
     // The editor area wraps the tab pages plus the find/replace bar, so the
@@ -336,7 +332,8 @@ MainWindow::MainWindow(QWidget* parent)
     mainSplitter->setStretchFactor(1, 1);
     mainSplitter->setSizes({260, 1020});
 
-    auto* outerSplitter = new QSplitter(Qt::Vertical, this);
+    outerSplitter_ = new QSplitter(Qt::Vertical, this);
+    QSplitter* outerSplitter = outerSplitter_;
     outerSplitter->setChildrenCollapsible(false);
     outerSplitter->addWidget(mainSplitter);
     outerSplitter->addWidget(outputPanel_);
@@ -558,6 +555,42 @@ MainWindow::MainWindow(QWidget* parent)
         }
         applyOutlineSymbols(filePath, symbols);
     });
+    connect(lsp_, &LightCpp::App::LanguageServerClient::rawResponseReady,
+            this, [this](int requestId, const QString& method,
+                         const QJsonValue& result) {
+        if (method == QLatin1String("textDocument/semanticTokens/full")) {
+            if (requestId != latestSemanticTokensRequestId_) {
+                return;  // a newer request is already in flight
+            }
+            applySemanticTokens(semanticTokensFilePath_, result);
+            return;
+        }
+        if (method == QLatin1String("textDocument/documentSymbol")) {
+            if (requestId != classBrowserRequestId_
+                || classBrowserDock_ == nullptr || !classBrowserDock_->isVisible()) {
+                return;
+            }
+            applyClassBrowser(classBrowserFilePath_, result);
+            return;
+        }
+        if (method == QLatin1String("textDocument/hover")) {
+            const auto pendingIt = pendingHovers_.find(requestId);
+            if (pendingIt == pendingHovers_.end()) {
+                return;  // a request we never made, or one already retired
+            }
+            const PendingHover target = pendingIt.value();
+            pendingHovers_.erase(pendingIt);
+            if (target.editor.isNull()) {
+                return;  // the tab that asked is gone
+            }
+            const LightCpp::Workbench::Lsp::HoverInfo hover =
+                LightCpp::Workbench::Lsp::parseHover(result);
+            if (hover.isEmpty()) {
+                return;  // nothing to say here is not an error
+            }
+            target.editor->showHoverInfo(target.position, formatHoverTooltip(hover));
+        }
+    });
     connect(lsp_, &LightCpp::App::LanguageServerClient::renameReady,
             this, [this](int requestId,
                          const QList<LightCpp::App::LspTextEdit>& edits) {
@@ -642,8 +675,6 @@ MainWindow::MainWindow(QWidget* parent)
         menu->popup(ed->viewport()->mapToGlobal(
             ed->cursorRect().bottomLeft()));
     });
-    connect(lsp_, &LightCpp::App::LanguageServerClient::formattingReady, this,
-            &MainWindow::onLspFormattingReady);
     connect(lsp_, &LightCpp::App::LanguageServerClient::serverFailed,
             this, [this](const QString& message) {
         appendServerProcessLog(tr("language server error: %1").arg(message));
@@ -686,37 +717,44 @@ MainWindow::MainWindow(QWidget* parent)
 
     // --- debugger session ---
     debugger_ = new LightCpp::App::DebuggerController(this);
+    // The view model taps the same byte stream and issues its own queries;
+    // tokens come from the controller so the two numbering sequences cannot
+    // collide inside one session.
+    debugViews_ = new LightCpp::App::Debug::DebugViewsModel(this);
+    debugViews_->setCommandSink([this](const QString& command) {
+        debugger_->writeCommand(command);
+    });
+    debugPanel_ = new DebugViewsPanel(debugger_, debugViews_, &breakpoints_, this);
+    // The activity bar keeps its order: Explorer, Git, Outline, Plugins, Debug.
+    sideTabs_->addTab(debugPanel_, tr("Debug"));
+    sideTabs_->widget(sideTabs_->count() - 1)
+        ->setObjectName(QStringLiteral("debug"));
+    connect(debugger_, &LightCpp::App::DebuggerController::rawLine,
+            debugViews_, &LightCpp::App::Debug::DebugViewsModel::observeLine);
+    connect(debugPanel_, &DebugViewsPanel::locationActivated,
+            this, [this](const QString& file, int line) {
+        jumpToLocation(file, line, 0);
+    });
+    connect(debugPanel_, &DebugViewsPanel::message, this, [this](const QString& text) {
+        outputPanel_->appendDebugOutput(text);
+    });
     connect(debugger_, &LightCpp::App::DebuggerController::logLine,
             outputPanel_, &OutputPanel::appendDebugOutput);
-    // The console window gets the raw records (rawLine), not the unwrapped
-    // text: its job is to be the complete transcript, and an MI record with
-    // its fields is more useful there than the same sentence stripped of
-    // them. No other consumer sees rawLine.
-    connect(debugger_, &LightCpp::App::DebuggerController::rawLine, this,
-            [this](const QString& line) {
-                if (debugLogWindow_ != nullptr) {
-                    debugLogWindow_->appendLog(line);
-                }
-            });
-    connect(debugger_, &LightCpp::App::DebuggerController::logLine, this,
-            [this](const QString& line) {
-                // Readable console text — the messages gdb prints as prose
-                // ("Breakpoint 1, main () at demo.cpp:20") arrive here.
-                if (debugLogWindow_ != nullptr
-                    && !line.startsWith(QLatin1Char('~'))) {
-                    debugLogWindow_->appendLog(line);
-                }
-            });
     connect(debugger_, &LightCpp::App::DebuggerController::targetOutput,
             outputPanel_, &OutputPanel::appendDebugOutput);
     connect(debugger_, &LightCpp::App::DebuggerController::started, this, [this] {
-        // A new session means a new transcript: the previous run's lines are
-        // not evidence about this one.
-        if (debugLogWindow_ != nullptr) {
-            debugLogWindow_->clearLog();
-        }
         outputPanel_->showChannel(OutputPanel::ChannelDebug);
         outputPanel_->setDebuggerInputEnabled(true);
+        const auto backend =
+            debugger_->backend() == LightCpp::App::DebuggerController::Backend::Gdb
+                ? LightCpp::App::Debug::Backend::Gdb
+                : debugger_->backend() == LightCpp::App::DebuggerController::Backend::Lldb
+                      ? LightCpp::App::Debug::Backend::Lldb
+                      : LightCpp::App::Debug::Backend::Cdb;
+        debugViews_->setBackend(backend);
+        debugViews_->setTokenAllocator([this] { return debugger_->allocateMiToken(); });
+        debugPanel_->sessionStarted();
+        applySymbolSettings();
         updateRunActionStates();
     });
     connect(debugger_, &LightCpp::App::DebuggerController::paused,
@@ -726,336 +764,33 @@ MainWindow::MainWindow(QWidget* parent)
         onDebuggerStopped();
     });
 
-    // Inspection (locals, registers, stack, threads, evaluate) is a Q&A
-    // rhythm on top of the same session: the controller keeps asking "where is
-    // the target", the inspector asks "what does it look like". The dialect —
-    // the commands and the reply shapes — belongs to the debugger plugin; see
-    // DebuggerDialect.hpp.
-    inspector_ = new LightCpp::App::DebugInspector(this);
-    inspector_->setController(debugger_);
-    // Every pause refreshes what the debugger can tell about the stop. The
-    // answers go to two places on purpose: the tables in the debug view (the
-    // same rows rewritten per step) and the Debug channel (a transcript that
-    // keeps the history).
-    connect(debugger_, &LightCpp::App::DebuggerController::paused, this,
-            [this](const QString&, int) {
-                if (debugView_ != nullptr) {
-                    debugView_->setPaused(true);
-                }
-                refreshDebugInspection();
-            });
-    connect(debugger_, &LightCpp::App::DebuggerController::resumed, this, [this] {
-        // Running again: Pause comes back, Continue goes away.
-        if (debugView_ != nullptr) {
-            debugView_->setPaused(false);
-            debugView_->setRunning(true);
-        }
+    // --- test explorer (§十) ---
+    // It lives beside the debugger because both watch a build product run:
+    // the panel owns the QProcess, the library owns every parser.
+    testPanel_ = new TestExplorerPanel(this);
+    sideTabs_->addTab(testPanel_, tr("Tests"));
+    sideTabs_->widget(sideTabs_->count() - 1)
+        ->setObjectName(QStringLiteral("tests"));
+    connect(testPanel_, &TestExplorerPanel::failureActivated,
+            this, [this](const QString& file, int line) {
+        jumpToLocation(file, line, 0);
     });
-    connect(inspector_, &LightCpp::App::DebugInspector::localsReady, this,
-            [this](const QList<LightCpp::Plugin::DebugValue>& values) {
-                QStringList lines;
-                lines << tr("--- locals / arguments ---");
-                if (values.isEmpty()) {
-                    lines << tr("(none in this frame)");
-                }
-                for (const auto& value : values) {
-                    lines << QStringLiteral("  %1 = %2%3")
-                                 .arg(value.name, value.value,
-                                      value.type.isEmpty()
-                                          ? QString()
-                                          : QStringLiteral("   [%1]")
-                                                .arg(value.type));
-                }
-                outputPanel_->appendDebugOutput(lines.join(QLatin1Char('\n')));
-                if (debugView_ != nullptr) {
-                    debugView_->setVariables(values);
-                }
-            });
-    connect(inspector_, &LightCpp::App::DebugInspector::callStackReady, this,
-            [this](const QList<LightCpp::Plugin::DebugFrame>& frames) {
-                QStringList lines;
-                lines << tr("--- call stack ---");
-                for (const auto& frame : frames) {
-                    lines << (frame.file.isEmpty()
-                                  ? QStringLiteral("  #%1 %2")
-                                        .arg(frame.level)
-                                        .arg(frame.function)
-                                  : QStringLiteral("  #%1 %2  %3:%4")
-                                        .arg(frame.level)
-                                        .arg(frame.function, frame.file)
-                                        .arg(frame.line + 1));
-                }
-                outputPanel_->appendDebugOutput(lines.join(QLatin1Char('\n')));
-                if (debugView_ != nullptr) {
-                    debugView_->setCallStack(frames);
-                    // The scope line answers "which frame is this table
-                    // about" before the user has to read the stack tab.
-                    if (!frames.isEmpty()) {
-                        const auto& frame = frames.constFirst();
-                        debugView_->setScopeLabel(
-                            frame.file.isEmpty()
-                                ? QStringLiteral("#%1 %2")
-                                      .arg(frame.level)
-                                      .arg(frame.function)
-                                : QStringLiteral("%1()  %2:%3")
-                                      .arg(frame.function, frame.file)
-                                      .arg(frame.line + 1));
-                    }
-                }
-            });
-    connect(inspector_, &LightCpp::App::DebugInspector::registersReady, this,
-            [this](const QList<LightCpp::Plugin::DebugValue>& values) {
-                QStringList lines;
-                lines << tr("--- registers ---");
-                for (const auto& value : values) {
-                    lines << QStringLiteral("  %1 = %2").arg(value.name, value.value);
-                }
-                outputPanel_->appendDebugOutput(lines.join(QLatin1Char('\n')));
-                if (debugView_ != nullptr) {
-                    debugView_->setRegisters(values);
-                }
-            });
-    connect(inspector_, &LightCpp::App::DebugInspector::threadsReady, this,
-            [this](const QList<LightCpp::Plugin::DebugThread>& threads) {
-                QStringList lines;
-                lines << tr("--- threads ---");
-                for (const auto& thread : threads) {
-                    lines << QStringLiteral("  #%1 %2 %3")
-                                 .arg(thread.id)
-                                 .arg(thread.name, thread.state);
-                }
-                outputPanel_->appendDebugOutput(lines.join(QLatin1Char('\n')));
-                if (debugView_ != nullptr) {
-                    debugView_->setThreads(threads);
-                }
-            });
-    connect(inspector_, &LightCpp::App::DebugInspector::evaluateReady, this,
-            [this](const QString& expression,
-                   const QList<LightCpp::Plugin::DebugValue>& values) {
-                outputPanel_->appendDebugOutput(
-                    tr("%1  =>  %2")
-                        .arg(expression,
-                             values.isEmpty()
-                                 ? tr("(no value)")
-                                 : values.constFirst().value));
-                if (debugView_ != nullptr) {
-                    debugView_->setWatchResult(
-                        expression, values.isEmpty()
-                                        ? tr("(no value)")
-                                        : values.constFirst().value);
-                }
-            });
-    connect(inspector_, &LightCpp::App::DebugInspector::memoryReady, this,
-            [this](const QString& address, const QString& dump) {
-                outputPanel_->appendDebugOutput(
-                    tr("--- memory at %1 ---").arg(address));
-                outputPanel_->appendDebugOutput(dump);
-                if (debugView_ != nullptr) {
-                    debugView_->setMemory(address, dump);
-                }
-            });
-    connect(inspector_, &LightCpp::App::DebugInspector::disassemblyReady, this,
-            [this](const QString& address, const QString& text) {
-                outputPanel_->appendDebugOutput(
-                    tr("--- disassembly of %1 ---").arg(address));
-                outputPanel_->appendDebugOutput(text);
-                if (debugView_ != nullptr) {
-                    debugView_->setDisassembly(address, text);
-                }
-            });
-    connect(inspector_, &LightCpp::App::DebugInspector::failed, this,
-            [this](const QString& request, const QString& message) {
-                outputPanel_->appendDebugOutput(
-                    tr("(%1: %2)").arg(request, message));
-                if (debugView_ != nullptr) {
-                    debugView_->setNotice(tr("%1: %2").arg(request, message));
-                }
-            });
-    connect(inspector_, &LightCpp::App::DebugInspector::progress, this,
-            [this](const QString& message) {
-                outputPanel_->appendDebugOutput(message);
-            });
+    connect(testPanel_, &TestExplorerPanel::logLine, this, [this](const QString& text) {
+        outputPanel_->appendBuildOutput(text);
+    });
 
-    // --- the tables drive the questions -----------------------------------
-    // Clicking a frame re-reads the locals of *that* frame; double-clicking a
-    // variable or a watch row evaluates it. The view never talks to the
-    // debugger itself: it names what the user wants and the inspector decides
-    // how to ask (which is the plugin's dialect).
-    // The strip is a second face of the menu actions, so it triggers the same
-    // QAction rather than duplicating their guards here: one place decides
-    // what "Pause" means.
-    connect(debugView_, &LightCpp::App::DebugView::continueRequested, this,
-            [this] {
-                if (actDebugContinue_ != nullptr) {
-                    actDebugContinue_->trigger();
-                }
-            });
-    connect(debugView_, &LightCpp::App::DebugView::pauseRequested, this,
-            [this] {
-                if (actDebugPause_ != nullptr) {
-                    actDebugPause_->trigger();
-                }
-            });
-    connect(debugView_, &LightCpp::App::DebugView::memoryRequested, this,
-            [this](const QString& address) {
-                if (inspector_ == nullptr || !inspector_->hasDialect()) {
-                    debugView_->setNotice(
-                        tr("This debugger's plugin cannot read memory."));
-                    return;
-                }
-                inspector_->requestMemory(address, 128);
-            });
-    connect(debugView_, &LightCpp::App::DebugView::disassemblyRequested, this,
-            [this](const QString& address) {
-                if (inspector_ == nullptr || !inspector_->hasDialect()) {
-                    debugView_->setNotice(
-                        tr("This debugger's plugin cannot disassemble."));
-                    return;
-                }
-                inspector_->requestDisassembly(address);
-            });
-    connect(debugView_, &LightCpp::App::DebugView::attachRequested, this,
-            &MainWindow::onAttachDebugging);
-    connect(debugView_, &LightCpp::App::DebugView::logRequested, this,
-            &MainWindow::showDebugLogWindow);
-
-    connect(debugView_, &LightCpp::App::DebugView::frameActivated, this,
-            [this](int level) {
-                if (inspector_ == nullptr) {
-                    return;
-                }
-                inspector_->setCurrentFrame(level);
-                inspector_->requestLocals(level);
-                if (debugView_ != nullptr) {
-                    debugView_->setNotice(QString());
-                }
-            });
-    connect(debugView_, &LightCpp::App::DebugView::watchRequested, this,
-            [this](const QString& expression) {
-                if (inspector_ == nullptr) {
-                    return;
-                }
-                if (!inspector_->hasDialect()) {
-                    debugView_->setWatchResult(
-                        expression, tr("(no inspection dialect)"));
-                    return;
-                }
-                inspector_->requestEvaluate(expression);
-            });
-    connect(debugView_, &LightCpp::App::DebugView::variableActivated, this,
-            [this](const QString& name) {
-                if (inspector_ != nullptr && inspector_->hasDialect()) {
-                    inspector_->requestEvaluate(name);
-                }
-            });
-
-    // --- test explorer <-> controller -------------------------------------
-    // The panel asks, the controller runs, the panel shows. No signal here
-    // reaches into the tree directly: everything the user needs to see comes
-    // back through discovered()/finished()/logLine(), which is also what
-    // makes the panel testable without a framework.
-    connect(testExplorer_, &LightCpp::App::TestExplorer::discoverRequested,
-            testController_, &LightCpp::App::TestController::discover);
-    connect(testExplorer_, &LightCpp::App::TestExplorer::runAllRequested,
-            testController_, &LightCpp::App::TestController::runAll);
-    connect(testExplorer_, &LightCpp::App::TestExplorer::runCaseRequested,
-            testController_, &LightCpp::App::TestController::runCase);
-    connect(testExplorer_, &LightCpp::App::TestExplorer::rerunRequested,
-            testController_, &LightCpp::App::TestController::rerun);
-    connect(testExplorer_, &LightCpp::App::TestExplorer::stopRequested,
-            testController_, &LightCpp::App::TestController::stop);
-    connect(testExplorer_, &LightCpp::App::TestExplorer::setupChanged, this,
-            [this] {
-                applyTestSetup();
-                QJsonObject setup;
-                setup.insert(QStringLiteral("framework"),
-                             testExplorer_->currentFramework());
-                setup.insert(QStringLiteral("executable"),
-                             testExplorer_->executable());
-                setup.insert(QStringLiteral("timeoutMs"),
-                             testExplorer_->timeoutMs());
-                writeTestSetup(setup);
-            });
-
-    connect(testController_, &LightCpp::App::TestController::discoveryStarted,
-            this, [this] {
-                testExplorer_->clearLog();
-                testExplorer_->appendLog(tr("(listing test cases…)"));
-            });
-    connect(testController_, &LightCpp::App::TestController::runStarted,
-            this, [this](const QString& filter) {
-                testExplorer_->clearLog();
-                testExplorer_->clearOutcomes();
-                testExplorer_->appendLog(
-                    filter.isEmpty() ? tr("(running every case…)")
-                                     : tr("(running %1)").arg(filter));
-            });
-    connect(testController_, &LightCpp::App::TestController::logLine,
-            testExplorer_, &LightCpp::App::TestExplorer::appendLog);
-    connect(testController_, &LightCpp::App::TestController::discovered,
-            testExplorer_, &LightCpp::App::TestExplorer::setCases);
-    connect(testController_, &LightCpp::App::TestController::finished, this,
-            [this](const QList<LightCpp::Plugin::TestOutcome>& outcomes,
-                   bool timedOut) {
-                testExplorer_->setOutcomes(outcomes);
-                if (timedOut) {
-                    testExplorer_->appendLog(tr("(the run did not finish)"));
-                }
-            });
-    connect(testController_, &LightCpp::App::TestController::modeChanged, this,
-            [this](LightCpp::App::TestController::Mode mode) {
-                const bool busy = mode != LightCpp::App::TestController::Mode::Idle;
-                if (busy) {
-                    showTestsPanel();
-                }
-                testExplorer_->setBusy(busy);
-                if (actTestStop_ != nullptr) {
-                    actTestStop_->setEnabled(busy);
-                }
-                if (actTestRunAll_ != nullptr) {
-                    actTestRunAll_->setEnabled(!busy);
-                }
-                if (actTestRunSelected_ != nullptr) {
-                    actTestRunSelected_->setEnabled(
-                        !busy && !testExplorer_->selectedCase().isEmpty());
-                }
-            });
-    connect(testController_, &LightCpp::App::TestController::error, this,
-            [this](const QString& message) {
-                testExplorer_->appendLog(QStringLiteral("(%1)").arg(message));
-                outputPanel_->appendBuildOutput(message);
-            });
-    // Double-clicking a failure opens its source line. This is the "jump to
-    // the failing test" half of test.failure.jump — the other half is the
-    // tree keeping the file:line the adapter printed.
-    connect(testExplorer_, &LightCpp::App::TestExplorer::caseActivated, this,
-            [this](const QString& file, int line) {
-                // gtest prints the path the *compiler* was given, which is
-                // relative to the build directory for an out-of-tree build.
-                // The run's working directory is where that path is valid;
-                // the IDE's own directory is the last resort.
-                QString base = testController_->workingDirectory();
-                if (base.isEmpty()) {
-                    base = QFileInfo(testController_->executable()).absolutePath();
-                }
-                if (base.isEmpty()) {
-                    base = QDir::currentPath();
-                }
-                const QString path = QFileInfo(file).isAbsolute()
-                                         ? file
-                                         : QDir(base).filePath(file);
-                if (!QFileInfo::exists(path)) {
-                    outputPanel_->appendBuildOutput(
-                        tr("The failure points at %1, which does not exist.")
-                            .arg(QDir::toNativeSeparators(path)));
-                    return;
-                }
-                if (CodeEditor* editor = openFileInTab(path)) {
-                    Q_UNUSED(editor);
-                    gotoLine(qMax(0, line - 1));
-                }
-            });
-
+    // --- static analysis (§七) ---
+    analysisPanel_ = new AnalysisPanel(this);
+    sideTabs_->addTab(analysisPanel_, tr("Analysis"));
+    sideTabs_->widget(sideTabs_->count() - 1)
+        ->setObjectName(QStringLiteral("analysis"));
+    connect(analysisPanel_, &AnalysisPanel::findingActivated,
+            this, [this](const QString& file, int line) {
+        jumpToLocation(file, line, 0);
+    });
+    connect(analysisPanel_, &AnalysisPanel::message, this, [this](const QString& text) {
+        outputPanel_->appendBuildOutput(text);
+    });
 
     // --- connections ---
     connect(tabWidget_, &QTabWidget::tabCloseRequested,
@@ -1088,6 +823,10 @@ MainWindow::MainWindow(QWidget* parent)
     // so the transcript needs no manual echo).
     connect(outputPanel_, &OutputPanel::terminalInputSubmitted,
             this, [this](const QString& text) {
+        if (ptySessionRunning()) {
+            ptySession_->write(text.toLocal8Bit() + QByteArray("\r\n"));
+            return;
+        }
         if (terminalRunner_ == nullptr
             || terminalRunner_->state() == QProcess::NotRunning) {
             outputPanel_->appendTerminalOutput(
@@ -1124,6 +863,12 @@ MainWindow::MainWindow(QWidget* parent)
             updateEolCombo(ed);
             onCursorPositionChanged();
             requestOutline();  // outline follows the active tab
+            // The class browser describes one document, so it has to follow
+            // the tab too — otherwise it silently keeps showing the classes
+            // of the file you just left.
+            if (classBrowserDock_ != nullptr && classBrowserDock_->isVisible()) {
+                requestClassBrowser(ed->lintPath());
+            }
         } else {
             statusLanguage_->clear();
             statusFile_->clear();
@@ -1184,7 +929,6 @@ MainWindow::MainWindow(QWidget* parent)
     // Apply the loaded preferences (fonts, gates, paths, shortcuts) and fill
     // the Kit combo — all before the language server starts.
     applyPreferences();
-    loadWatchExpressions();
     syncKitUi();
     applyToolchainHeaders();
 
@@ -1198,19 +942,14 @@ MainWindow::MainWindow(QWidget* parent)
         outputPanel_->appendBuildOutput(tr("Settings: %1").arg(error));
     }
 
+    // Syntax checking follows languageService.clangd.enabledByDefault; the
+    // Tools menu entry stays checkable so it can still be switched off.
+    actSyntaxCheck_->setChecked(clangdEnabledByDefault_);
+
     // Load C++ plugins and Lua scripts once, before the window shows: they
     // may customize menus (the zh-cn language pack does) and they fill the
     // plugin management panel.
     loadPlugins();
-
-    // Syntax checking follows languageService.clangd.enabledByDefault; the
-    // Tools menu entry stays checkable so it can still be switched off.
-    //
-    // Deliberately after loadPlugins(): checking the action starts the
-    // language server, and which server to start is a plugin's answer. Doing
-    // this first would start nothing (no engine loaded yet) and leave the
-    // menu claiming syntax check was on.
-    actSyntaxCheck_->setChecked(clangdEnabledByDefault_);
 
     // The start page takes the place of the auto-opened "Untitled" editor
     // tab; the old behaviour stays available behind the preference. With
@@ -1455,62 +1194,6 @@ void MainWindow::saveSessionState() const
         LightCpp::Settings::SettingsStore::baseConfigDirectory());
     LightCpp::Settings::SettingsStore::writeDocument(
         sessionPath, QJsonDocument(obj));
-    saveWatchExpressions();
-}
-
-void MainWindow::saveWatchExpressions() const
-{
-    if (debugView_ == nullptr) {
-        return;
-    }
-    // The watch list is the user's, not the session's: it survives restarts
-    // and outlives any one program. A separate file keeps it out of
-    // session.json, which is rewritten whenever the open tabs change.
-    QJsonObject obj;
-    obj.insert(QStringLiteral("type"), QStringLiteral("debug-watches"));
-    QJsonArray arr;
-    for (const QString& expression : debugView_->watchExpressions()) {
-        arr.append(expression);
-    }
-    obj.insert(QStringLiteral("expressions"), arr);
-    const QString path =
-        LightCpp::Settings::SettingsStore::baseConfigDirectory()
-        + QStringLiteral("/debug-watches.json");
-    QDir().mkpath(LightCpp::Settings::SettingsStore::baseConfigDirectory());
-    LightCpp::Settings::SettingsStore::writeDocument(path, QJsonDocument(obj));
-}
-
-void MainWindow::loadWatchExpressions()
-{
-    if (debugView_ == nullptr) {
-        return;
-    }
-    const QString path =
-        LightCpp::Settings::SettingsStore::baseConfigDirectory()
-        + QStringLiteral("/debug-watches.json");
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        return;
-    }
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-    file.close();
-    if (!doc.isObject()) {
-        return;
-    }
-    const QJsonObject obj = doc.object();
-    if (obj.value(QStringLiteral("type")).toString()
-        != QLatin1String("debug-watches")) {
-        return;
-    }
-    QStringList expressions;
-    const QJsonArray arr = obj.value(QStringLiteral("expressions")).toArray();
-    for (const QJsonValue& value : arr) {
-        const QString expression = value.toString();
-        if (!expression.isEmpty()) {
-            expressions.append(expression);
-        }
-    }
-    debugView_->setWatchExpressions(expressions);
 }
 
 QPair<QStringList, int> MainWindow::loadSessionState() const
@@ -1614,21 +1297,19 @@ void MainWindow::openFromRecent(const QString& path)
     }
 }
 
-bool MainWindow::isProjectDescriptorPath(const QString& path) const
+bool MainWindow::isProjectDescriptorPath(const QString& path)
 {
     const QFileInfo info(path);
     if (info.fileName().compare(QStringLiteral("CMakeLists.txt"),
                                 Qt::CaseInsensitive) == 0) {
         return true;
     }
-    // Every other format belongs to a plugin, so the plugins answer — the
-    // same canOpenProject() that drives Open Project. The suffix list this
-    // used to hard-code (.dev/.vcxproj/.vcproj/.dsw/.dsp) drifted from the
-    // backends twice: it kept claiming .dsp/.dsw folders after the MSVC
-    // backend was the only thing that could open them, and it would have
-    // missed any format added later.
-    return pluginManager_ != nullptr
-           && pluginManager_->backendFor(path) != nullptr;
+    // In step with FolderContents' descriptor search: the formats the
+    // project-backend plugins claim.
+    const QString suffix = info.suffix().toLower();
+    return suffix == QLatin1String("dev") || suffix == QLatin1String("vcxproj")
+        || suffix == QLatin1String("vcproj") || suffix == QLatin1String("dsw")
+        || suffix == QLatin1String("dsp");
 }
 
 void MainWindow::noteRecentFile(const QString& path)
@@ -1700,6 +1381,53 @@ bool MainWindow::persistGeneralPrefs(const QStringList& recentFiles,
     QJsonObject obj;
     obj.insert(QStringLiteral("type"), QStringLiteral("preferences"));
     return save(QJsonDocument(apply(obj)));
+}
+
+
+bool MainWindow::persistPreferenceSection(const QString& key,
+                                          const QJsonValue& section)
+{
+    const QString path =
+        QDir(LightCpp::Settings::SettingsStore::baseConfigDirectory())
+            .filePath(QStringLiteral("preferences.json"));
+    const QJsonDocument doc = QJsonDocument::fromJson(readDocumentBytes(path));
+    const auto apply = [&key, &section](const QJsonObject& obj) {
+        QJsonObject out = obj;
+        out.insert(QStringLiteral("type"), QStringLiteral("preferences"));
+        out.insert(key, section);
+        return out;
+    };
+    const auto save = [this, &path](const QJsonDocument& document) {
+        const bool ok =
+            LightCpp::Settings::SettingsStore::writeDocument(path, document);
+        if (ok && settings_ != nullptr) {
+            // Reload so the in-memory model agrees with the file: the next
+            // symbolSettings() call reads from the store, and a stale store
+            // would silently undo the edit at the next session start.
+            settings_->reload();
+        }
+        return ok;
+    };
+    if (doc.isArray()) {
+        QJsonArray arr = doc.array();
+        bool replaced = false;
+        for (int i = 0; i < arr.size(); ++i) {
+            const QJsonObject obj = arr.at(i).toObject();
+            if (obj.value(QStringLiteral("type")).toString()
+                == QLatin1String("preferences")) {
+                arr[i] = apply(obj);
+                replaced = true;
+            }
+        }
+        if (!replaced) {
+            arr.append(apply(QJsonObject()));
+        }
+        return save(QJsonDocument(arr));
+    }
+    if (doc.isObject()) {
+        return save(QJsonDocument(apply(doc.object())));
+    }
+    return save(QJsonDocument(apply(QJsonObject())));
 }
 
 QList<MainWindow::PluginCandidate> MainWindow::pluginCandidates() const
@@ -1775,6 +1503,7 @@ void MainWindow::onPluginDisable(const QString& relPath)
         // The script is gone, so its Plugins-menu entries must go with it:
         // a lingering action would call back into a closed Lua state.
         removePluginCommands(QFileInfo(normalized).completeBaseName());
+        removeWidgetTexts(QFileInfo(normalized).completeBaseName());
         outputPanel_->appendPluginOutput(
             tr("Plugin disabled (unloaded): %1").arg(relPath));
     } else {
@@ -1872,7 +1601,9 @@ void MainWindow::onPluginUninstall(const QString& relPath)
             tr("Plugin uninstalled: %1").arg(relPath));
     }
     if (wasLoaded) {
-        removePluginCommands(QFileInfo(normalized).completeBaseName());
+        const QString stem = QFileInfo(normalized).completeBaseName();
+        removePluginCommands(stem);
+        removeWidgetTexts(stem);
         outputPanel_->appendPluginOutput(
             tr("Plugin unloaded: %1").arg(relPath));
     }
@@ -1986,32 +1717,184 @@ void MainWindow::loadPlugins()
         outputPanel_->appendPluginOutput(tr("No plugins found."));
     }
     refreshPluginPanel();
-
-    // Now that the language plugins are known, ask the selected engine for
-    // its launch configuration. This cannot happen in applyPreferences():
-    // that runs before the plugins load, so it can record the preference but
-    // has no engine to resolve it against.
-    configureLanguageServer();
-    // Same reason: the Tests panel lists the adapters that just loaded, and
-    // restores the setup the user last used.
-    configureTestExplorer();
 }
 
 QWidget* MainWindow::createGitPlaceholder()
 {
+    // Kept as the factory the side bar calls; the body builds the real panel.
+    // The name stays because a plugin may address the widget by its
+    // objectName, and `sideGitPanel` is part of that contract.
     auto* panel = new QWidget(this);
     panel->setObjectName(QStringLiteral("sideGitPanel"));
-    auto* layout = new QVBoxLayout(panel);
-    layout->setContentsMargins(8, 8, 8, 8);
-    auto* note = new QLabel(tr("The Git panel is not built yet — the Git "
-                               "menu and status bar keep working."), panel);
-    note->setObjectName(QStringLiteral("sideGitNote"));
-    note->setWordWrap(true);
-    note->setAlignment(Qt::AlignTop | Qt::AlignHCenter);
-    note->setStyleSheet(QStringLiteral("color: gray; margin-top: 24px;"));
-    layout->addWidget(note);
-    layout->addStretch(1);
+    buildGitPanel(panel);
     return panel;
+}
+
+void MainWindow::buildGitPanel(QWidget* panel)
+{
+    auto* layout = new QVBoxLayout(panel);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    // Header: branch · ahead/behind. One line, because this is a side bar and
+    // the same information is already in the status bar in full.
+    auto* header = new QWidget(panel);
+    header->setObjectName(QStringLiteral("gitPanelHeader"));
+    auto* headerLayout = new QHBoxLayout(header);
+    headerLayout->setContentsMargins(8, 6, 8, 6);
+    gitPanelBranch_ = new QLabel(tr("No repository"), header);
+    gitPanelBranch_->setObjectName(QStringLiteral("gitPanelBranch"));
+    gitPanelBranch_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    headerLayout->addWidget(gitPanelBranch_, 1);
+    auto* refreshButton = new QToolButton(header);
+    refreshButton->setObjectName(QStringLiteral("gitPanelRefresh"));
+    refreshButton->setText(tr("Refresh"));
+    refreshButton->setToolTip(tr("Re-read the repository status"));
+    refreshButton->setAutoRaise(true);
+    connect(refreshButton, &QToolButton::clicked, this, [this] {
+        if (git_ != nullptr) {
+            gitStatusWantsFileList_ = true;
+            git_->refreshStatus();
+        }
+    });
+    headerLayout->addWidget(refreshButton, 0);
+    layout->addWidget(header);
+
+    const auto makeTree = [panel](const QString& title) {
+        auto* group = new QGroupBox(title, panel);
+        auto* groupLayout = new QVBoxLayout(group);
+        groupLayout->setContentsMargins(4, 4, 4, 4);
+        auto* tree = new QTreeWidget(group);
+        tree->setHeaderHidden(true);
+        tree->setRootIsDecorated(false);
+        tree->setUniformRowHeights(true);
+        tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
+        tree->setContextMenuPolicy(Qt::CustomContextMenu);
+        groupLayout->addWidget(tree);
+        return std::make_pair(group, tree);
+    };
+
+    auto [stagedGroup, stagedTree] =
+        makeTree(tr("Staged changes"));
+    gitPanelStaged_ = stagedTree;
+    gitPanelStaged_->setObjectName(QStringLiteral("gitPanelStaged"));
+    layout->addWidget(stagedGroup);
+
+    auto [changesGroup, changesTree] =
+        makeTree(tr("Changes"));
+    gitPanelChanges_ = changesTree;
+    gitPanelChanges_->setObjectName(QStringLiteral("gitPanelChanges"));
+    layout->addWidget(changesGroup, 1);
+
+    // Double-click opens the file; the diff is a menu entry rather than the
+    // default because "look at this file" is what a change list is for.
+    for (QTreeWidget* tree : {gitPanelStaged_, gitPanelChanges_}) {
+        connect(tree, &QTreeWidget::itemDoubleClicked, this,
+                [this](QTreeWidgetItem* item, int) {
+            if (item == nullptr) {
+                return;
+            }
+            const QString path = item->data(0, Qt::UserRole).toString();
+            if (!path.isEmpty()) {
+                openFileInTab(path);
+            }
+        });
+        connect(tree, &QTreeWidget::customContextMenuRequested, this,
+                [this, tree](const QPoint& point) {
+            QTreeWidgetItem* item = tree->itemAt(point);
+            const QString path =
+                item != nullptr ? item->data(0, Qt::UserRole).toString() : QString();
+            QMenu menu(this);
+            QAction* stage = nullptr;
+            QAction* unstage = nullptr;
+            if (tree == gitPanelStaged_) {
+                unstage = menu.addAction(tr("Unstage"));
+            } else {
+                stage = menu.addAction(tr("Stage"));
+            }
+            QAction* diff = menu.addAction(tr("Show Diff"));
+            QAction* blame = menu.addAction(tr("Blame"));
+            QAction* resolve = menu.addAction(tr("Resolve Conflicts..."));
+            QAction* chosen = menu.exec(tree->mapToGlobal(point));
+            if (chosen == nullptr) {
+                return;
+            }
+            if (path.isEmpty()) {
+                return;
+            }
+            if (chosen == stage) {
+                git_->run({QStringLiteral("add"), QStringLiteral("--"), path},
+                          tr("git add"));
+            } else if (chosen == unstage) {
+                git_->run({QStringLiteral("restore"), QStringLiteral("--staged"),
+                           QStringLiteral("--"), path},
+                          tr("git restore --staged"));
+            } else if (chosen == diff) {
+                git_->run({QStringLiteral("diff"), QStringLiteral("--"), path},
+                          tr("git diff"));
+            } else if (chosen == blame) {
+                openFileInTab(path);
+                showBlameForActiveFile();
+            } else if (chosen == resolve) {
+                openConflictResolution(path);
+            }
+        });
+    }
+
+    refreshGitPanel(LightCpp::Project::GitStatusSummary{});
+}
+
+void MainWindow::refreshGitPanel(const LightCpp::Project::GitStatusSummary& summary)
+{
+    if (gitPanelStaged_ == nullptr || gitPanelChanges_ == nullptr) {
+        return;
+    }
+    gitPanelStaged_->clear();
+    gitPanelChanges_->clear();
+
+    if (gitPanelBranch_ != nullptr) {
+        if (summary.branch.isEmpty() && !summary.detached
+            && summary.entries.isEmpty()) {
+            gitPanelBranch_->setText(tr("No repository"));
+        } else {
+            gitPanelBranch_->setText(summary.label());
+        }
+    }
+
+    // Resolve against the repository root git itself reports: paths in the
+    // status output are repository-relative, and joining them to the working
+    // directory (which may be a subdirectory) would point at nothing.
+    const QString root = git_ != nullptr ? git_->workingDirectory() : QString();
+    const auto addEntry = [&root](QTreeWidget* tree,
+                                  const LightCpp::Project::GitEntry& entry) {
+        auto* item = new QTreeWidgetItem(tree);
+        const QString status =
+            QStringLiteral("%1%2").arg(entry.indexStatus).arg(entry.workTreeStatus)
+                .trimmed();
+        item->setText(0, QStringLiteral("%1  %2").arg(status, entry.path));
+        // The full path is what "open the file" needs; keep it off the label
+        // so a deep tree does not turn the panel into a horizontal scroller.
+        const QString absolute =
+            entry.path.startsWith(QLatin1Char('/'))
+                ? entry.path
+                : QDir(root).filePath(QDir::fromNativeSeparators(entry.path));
+        item->setData(0, Qt::UserRole, absolute);
+        item->setToolTip(0, absolute);
+        if (entry.isUntracked()) {
+            item->setForeground(0, QBrush(QColor(0x2E, 0x8B, 0x57)));
+        }
+    };
+    for (const LightCpp::Project::GitEntry& entry : summary.entries) {
+        // X is the index, Y the working tree: a file can appear in both lists
+        // (staged edit plus a further unstaged one), which is exactly what git
+        // status shows and what the two lists are for.
+        if (entry.indexStatus != u' ' && entry.indexStatus != u'?') {
+            addEntry(gitPanelStaged_, entry);
+        }
+        if (entry.workTreeStatus != u' ' || entry.isUntracked()) {
+            addEntry(gitPanelChanges_, entry);
+        }
+    }
 }
 
 QWidget* MainWindow::createPluginPanel()
@@ -2181,11 +2064,8 @@ OutputPanel::Channel MainWindow::serverProcessLogChannel() const
     // says. Routing by the setting sent a dead ccls.exe's parting line to the
     // Clangd Output pane the moment the user switched backends, which made an
     // unrelated crash look like the wrong server's failure.
-    // The engine id comes from the plugin that named the server, so it is
-    // right even when the executable is a wrapper or was renamed — and it
-    // cannot be confused by a path containing "ccls" for another reason.
-    if (lsp_->launch().id.compare(QLatin1String("ccls"),
-                                  Qt::CaseInsensitive) == 0) {
+    const QString name = QFileInfo(lsp_->serverPath()).fileName().toLower();
+    if (name.contains(QLatin1String("ccls"))) {
         return OutputPanel::ChannelCcls;
     }
     return OutputPanel::ChannelServer;
@@ -2223,11 +2103,70 @@ void MainWindow::appendLibClangLog(const QString& text)
     outputPanel_->appendLibClangOutput(text);
 }
 
+QString MainWindow::actionShortcut(const QString& id) const
+{
+    const QAction* action = findNamedAction(id);
+    return action != nullptr ? action->shortcut().toString(QKeySequence::PortableText)
+                             : QString();
+}
+
+void MainWindow::setActionShortcut(const QString& id, const QString& sequence)
+{
+    QAction* action = findNamedAction(id);
+    if (action == nullptr) {
+        log(tr("Plugin: no action named %1").arg(id));
+        return;
+    }
+    if (sequence.isEmpty()) {
+        action->setShortcut(QKeySequence());
+        return;
+    }
+    const QKeySequence parsed(sequence);
+    // isEmpty() is not the test it looks like: QKeySequence("nonsense") and
+    // QKeySequence("Ctrl+") both parse to a one-key sequence that serialises
+    // back to nothing, so accepting them would look like a successful rebind
+    // that silently bound no key. Only a sequence that round-trips is real.
+    if (parsed.isEmpty()
+        || parsed.toString(QKeySequence::PortableText).isEmpty()) {
+        log(tr("Plugin: %1 is not a key sequence").arg(sequence));
+        return;
+    }
+    action->setShortcut(parsed);
+}
+
+QString MainWindow::actionToolTip(const QString& id) const
+{
+    const QAction* action = findNamedAction(id);
+    return action != nullptr ? action->toolTip() : QString();
+}
+
+void MainWindow::setActionToolTip(const QString& id, const QString& text)
+{
+    // An empty `text` does not clear the tooltip: QAction treats an empty one
+    // as unset and regenerates it from the action's text and shortcut. That is
+    // Qt's behaviour, not something to paper over — the interface says so.
+    if (QAction* action = findNamedAction(id)) {
+        action->setToolTip(text);
+    } else {
+        log(tr("Plugin: no action named %1").arg(id));
+    }
+}
+
 QAction* MainWindow::findNamedAction(const QString& id) const
 {
     for (QAction* action : findChildren<QAction*>()) {
         if (action->objectName() == id) {
             return action;
+        }
+    }
+    return nullptr;
+}
+
+QMenu* MainWindow::findNamedMenu(const QString& id) const
+{
+    for (QMenu* menu : findChildren<QMenu*>()) {
+        if (menu->objectName() == id) {
+            return menu;
         }
     }
     return nullptr;
@@ -2341,6 +2280,1863 @@ void MainWindow::setMenuTitle(const QString& id, const QString& title)
     log(tr("Plugin: no menu named %1").arg(id));
 }
 
+void MainWindow::setActionIcon(const QString& id, const QString& iconFile)
+{
+    QAction* action = findNamedAction(id);
+    if (action == nullptr) {
+        log(tr("Plugin: no action named %1").arg(id));
+        return;
+    }
+    // Snapshot the current icon before the first rewrite. Built-in actions
+    // carry QIcon::fromTheme() icons, which cannot be rebuilt from a path —
+    // without this snapshot restoreActionIcon() would have nothing to put
+    // back and a disabled plugin would leave the toolbar blank.
+    if (!pluginIconSnapshot_.contains(id)) {
+        pluginIconSnapshot_.insert(id, action->icon());
+    }
+    if (iconFile.isEmpty()) {
+        action->setIcon(QIcon());
+        return;
+    }
+    // Plugins pass a path relative to their own directory; the Lua host
+    // resolves it before calling, but a C++ plugin may pass it raw. Either
+    // way a missing file yields a null icon, which QAction renders as "no
+    // icon", never as a crash.
+    const QIcon icon(iconFile);
+    if (icon.isNull()) {
+        log(tr("Plugin: cannot read icon %1 for action %2")
+                .arg(iconFile, id));
+        return;
+    }
+    action->setIcon(icon);
+}
+
+void MainWindow::restoreActionIcon(const QString& id)
+{
+    const auto it = pluginIconSnapshot_.constFind(id);
+    if (it == pluginIconSnapshot_.constEnd()) {
+        return;  // no plugin ever changed this action's icon
+    }
+    if (QAction* action = findNamedAction(id)) {
+        action->setIcon(it.value());
+    }
+    pluginIconSnapshot_.remove(id);
+}
+
+void MainWindow::setActionVisible(const QString& id, bool visible)
+{
+    if (QAction* action = findNamedAction(id)) {
+        action->setVisible(visible);
+        return;
+    }
+    // A menu id names the QMenu, not its menuAction — setObjectName() on a
+    // menu does not reach the action that owns it. Without this branch,
+    // ide.ui.setActionVisible("menuGit", false) would silently do nothing.
+    for (QMenu* menu : findChildren<QMenu*>()) {
+        if (menu->objectName() == id) {
+            menu->menuAction()->setVisible(visible);
+            return;
+        }
+    }
+    log(tr("Plugin: no action or menu named %1").arg(id));
+}
+
+bool MainWindow::actionVisible(const QString& id) const
+{
+    if (const QAction* action = findNamedAction(id)) {
+        // QAction visibility is its own flag; the window's shown state does
+        // not feed into it the way it does for QWidget.
+        return action->isVisible();
+    }
+    for (const QMenu* menu : findChildren<QMenu*>()) {
+        if (menu->objectName() == id) {
+            return menu->menuAction()->isVisible();
+        }
+    }
+    return true;
+}
+
+QHash<QString, QColor> MainWindow::syntaxColors() const
+{
+    // A complete table, always: an empty answer would make the plugin-side
+    // "snapshot, change, restore" dance a no-op, because restoring nothing
+    // leaves the plugin's colours in place.
+    return syntaxColors_.isEmpty() ? CppSyntaxHighlighter::defaultColors()
+                                   : syntaxColors_;
+}
+
+void MainWindow::setSyntaxColors(const QHash<QString, QColor>& colors)
+{
+    if (syntaxColors_.isEmpty()) {
+        // Start from the built-in table so a plugin that sets one role keeps
+        // the other seven, and so a later restore has a full table to return.
+        syntaxColors_ = CppSyntaxHighlighter::defaultColors();
+    }
+    for (auto it = colors.constBegin(); it != colors.constEnd(); ++it) {
+        // Only roles this build knows: syntaxColors_ began as the built-in
+        // table, so it doubles as the whitelist. A plugin written against a
+        // newer IDE keeps loading, and its extra roles are dropped instead of
+        // accumulating here for ever.
+        if (it.value().isValid() && syntaxColors_.contains(it.key())) {
+            syntaxColors_.insert(it.key(), it.value());
+        }
+    }
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+            ed->setSyntaxColors(syntaxColors_);
+        }
+    }
+}
+
+QString MainWindow::editorFontFamily() const
+{
+    return editorFont_.family();
+}
+
+double MainWindow::editorFontPointSize() const
+{
+    // An empty QFont has no explicit size and pointSizeF() reports -1; the
+    // contract here is "0 = built-in default".
+    return editorFont_.family().isEmpty() ? 0.0 : editorFont_.pointSizeF();
+}
+
+void MainWindow::setEditorFont(const QString& family, double pointSize)
+{
+    // An empty family or a non-positive size means "back to the built-in
+    // default", which is the same convention the settings page uses.
+    QFont font;
+    if (!family.isEmpty() && pointSize > 0) {
+        font = QFont(family);
+        font.setPointSizeF(pointSize);
+        font.setStyleHint(QFont::Monospace);
+    }
+    editorFont_ = font;
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+            ed->setEditorFont(editorFont_);
+        }
+    }
+}
+
+QColor MainWindow::editorBackground() const
+{
+    if (editorBackground_.isValid()) {
+        return editorBackground_;
+    }
+    // No plugin touched it: report what the editors actually show, so a
+    // plugin's "snapshot then change" starts from the real value.
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+            return ed->editorBackground();
+        }
+    }
+    return palette().color(QPalette::Base);
+}
+
+QColor MainWindow::editorForeground() const
+{
+    if (editorForeground_.isValid()) {
+        return editorForeground_;
+    }
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+            return ed->editorForeground();
+        }
+    }
+    return palette().color(QPalette::Text);
+}
+
+void MainWindow::setEditorColors(const QColor& background,
+                                 const QColor& foreground)
+{
+    if (background.isValid()) {
+        editorBackground_ = background;
+    }
+    if (foreground.isValid()) {
+        editorForeground_ = foreground;
+    }
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+            ed->setEditorColors(background, foreground);
+        }
+    }
+}
+
+// Panel ids. "side.<page>" addresses one page of the activity bar (the bar
+// itself may stay open while a single page is hidden, which is what a plugin
+// usually wants); a page whose widget is not built yet reports hidden and
+// ignores writes, so a script that runs before the debug panel exists — the
+// debugger only creates its page on first use — does not crash or wedge.
+namespace {
+constexpr char kPanelSidePrefix[] = "side.";
+}
+
+QStringList MainWindow::panelIds() const
+{
+    QStringList ids;
+    if (sideTabs_ != nullptr) {
+        for (int i = 0; i < sideTabs_->count(); ++i) {
+            const QWidget* page = sideTabs_->widget(i);
+            if (page != nullptr && !page->objectName().isEmpty()) {
+                ids.append(QString::fromLatin1(kPanelSidePrefix)
+                           + page->objectName());
+            }
+        }
+    }
+    ids.append(QStringLiteral("output"));
+    if (classBrowserDock_ != nullptr) {
+        ids.append(QStringLiteral("classes"));
+    }
+    return ids;
+}
+
+bool MainWindow::panelVisible(const QString& id) const
+{
+    if (id == QLatin1String("output")) {
+        return outputPanel_ != nullptr && outputPanel_->isVisible();
+    }
+    if (id == QLatin1String("classes")) {
+        return classBrowserDock_ != nullptr && classBrowserDock_->isVisible();
+    }
+    const QString prefix = QString::fromLatin1(kPanelSidePrefix);
+    if (id.startsWith(prefix) && sideTabs_ != nullptr) {
+        const QString name = id.mid(prefix.size());
+        for (int i = 0; i < sideTabs_->count(); ++i) {
+            if (sideTabs_->widget(i) != nullptr
+                && sideTabs_->widget(i)->objectName() == name) {
+                // A page inside a hidden bar is hidden as far as a user can
+                // tell, even though the page's own flag is still set.
+                return sideTabs_->isVisible() && sideTabs_->isTabVisible(i);
+            }
+        }
+        return false;
+    }
+    return false;
+}
+
+void MainWindow::setPanelVisible(const QString& id, bool visible)
+{
+    if (id == QLatin1String("output")) {
+        if (outputPanel_ != nullptr) {
+            outputPanel_->setVisible(visible);
+        }
+        return;
+    }
+    if (id == QLatin1String("classes")) {
+        if (classBrowserDock_ != nullptr) {
+            classBrowserDock_->setVisible(visible);
+        }
+        return;
+    }
+    const QString prefix = QString::fromLatin1(kPanelSidePrefix);
+    if (id.startsWith(prefix) && sideTabs_ != nullptr) {
+        const QString name = id.mid(prefix.size());
+        for (int i = 0; i < sideTabs_->count(); ++i) {
+            if (sideTabs_->widget(i) != nullptr
+                && sideTabs_->widget(i)->objectName() == name) {
+                sideTabs_->setTabVisible(i, visible);
+                // Showing a page inside a closed bar has to reopen the bar,
+                // or the call would report success and change nothing on
+                // screen.
+                if (visible && !sideTabs_->isVisible()) {
+                    sideTabs_->setVisible(true);
+                }
+                return;
+            }
+        }
+        return;
+    }
+    log(tr("Plugin: no panel named %1").arg(id));
+}
+
+namespace {
+
+/// One setting value as compact JSON text, or an empty string when the value
+/// is undefined (the path names nothing). Every value is written through a
+/// one-element array and the brackets stripped: that gets Qt's own escaping
+/// and number formatting for strings, numbers, booleans, null, arrays and
+/// objects alike, without hand-rolling a serializer for each type.
+QString compactJson(const QJsonValue& value)
+{
+    if (value.isUndefined()) {
+        return {};
+    }
+    const QByteArray text =
+        QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact);
+    // A one-element array never contains a ']' before its own end, and
+    // Compact output has no trailing newline.
+    return QString::fromUtf8(text.mid(1, text.size() - 2));
+}
+
+/// The single JSON value `text` spells, or undefined with *ok false.
+/// QJsonDocument only parses objects and arrays at the top level, so a bare
+/// scalar ("scroll", 30, true, null) is wrapped in an array and unwrapped
+/// again. The array must end up with exactly one element: "1,2" would
+/// otherwise slip through as two values.
+QJsonValue parseJsonValue(const QString& text, bool* ok)
+{
+    *ok = false;
+    const QByteArray wrapped = QByteArray("[") + text.toUtf8() + "]";
+    QJsonParseError error{};
+    const QJsonDocument document = QJsonDocument::fromJson(wrapped, &error);
+    if (error.error != QJsonParseError::NoError || !document.isArray()
+        || document.array().size() != 1) {
+        return {};
+    }
+    *ok = true;
+    return document.array().at(0);
+}
+
+/// A dot path as its segments. An empty key, an empty segment ("files..mode")
+/// or a leading/trailing dot yields an empty list, which every caller reads
+/// as "not a path" and refuses.
+QStringList splitSettingPath(const QString& key)
+{
+    if (key.isEmpty()) {
+        return {};
+    }
+    const QStringList parts = key.split(QLatin1Char('.'));
+    for (const QString& part : parts) {
+        if (part.isEmpty()) {
+            return {};
+        }
+    }
+    return parts;
+}
+
+/// The value at `path`, or undefined when any step is missing or is not an
+/// object.
+QJsonValue valueAtPath(const QJsonObject& root, const QStringList& path)
+{
+    // "Not found" has to be Undefined, which is what QJsonObject::value()
+    // yields for a missing key — a default-constructed QJsonValue is Null,
+    // and Null is a perfectly good setting value that must stay reachable.
+    QJsonValue current = root;
+    for (const QString& segment : path) {
+        if (!current.isObject()) {
+            return QJsonValue(QJsonValue::Undefined);
+        }
+        const QJsonObject object = current.toObject();
+        if (!object.contains(segment)) {
+            return QJsonValue(QJsonValue::Undefined);
+        }
+        current = object.value(segment);
+    }
+    return current;
+}
+
+/// Write `value` at `path`, creating the intermediate objects the document
+/// does not have yet. A segment that already holds something other than an
+/// object is replaced: a plugin asking for "files.encoding.default" must get
+/// an answer even if the file has "encoding": 3.
+///
+/// Rebuilt from the leaf up rather than walked down: QJsonObject's non-const
+/// operator[] hands back a proxy, not a reference, so a pointer into the
+/// document cannot be carried down the levels. Copying each level costs
+/// nothing here — the documents are tiny and implicitly shared.
+void setAtPath(QJsonObject& root, const QStringList& path,
+               const QJsonValue& value)
+{
+    if (path.isEmpty()) {
+        return;
+    }
+    if (path.size() == 1) {
+        root.insert(path.first(), value);
+        return;
+    }
+    const QJsonValue existing = root.value(path.first());
+    QJsonObject child = existing.isObject() ? existing.toObject()
+                                            : QJsonObject();
+    setAtPath(child, path.mid(1), value);
+    root.insert(path.first(), child);
+}
+
+/// Drop `path` from the document. Returns whether anything was removed. The
+/// parents are left in place even when they end up empty: an empty object is
+/// read as "nothing stated" by the lenient loader, and pruning upwards would
+/// throw away a sibling the plugin never looked at.
+bool removeAtPath(QJsonObject& root, const QStringList& path)
+{
+    if (path.isEmpty()) {
+        return false;
+    }
+    if (path.size() == 1) {
+        if (!root.contains(path.first())) {
+            return false;
+        }
+        root.remove(path.first());
+        return true;
+    }
+    const QJsonValue existing = root.value(path.first());
+    if (!existing.isObject()) {
+        return false;
+    }
+    QJsonObject child = existing.toObject();
+    const bool removed = removeAtPath(child, path.mid(1));
+    if (removed) {
+        root.insert(path.first(), child);
+    }
+    return removed;
+}
+
+/// Every leaf key of `object` as a dot path. An array or an object counts as
+/// a leaf at its own path — the merge rule for arrays is "replace wholesale",
+/// so there is nothing meaningful to address inside one. The document header
+/// ("type", "id") identifies the document instead of configuring it.
+void collectSettingKeys(const QJsonObject& object, const QString& prefix,
+                        QStringList& out)
+{
+    for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
+        if (prefix.isEmpty()
+            && (it.key() == QLatin1String("type")
+                || it.key() == QLatin1String("id"))) {
+            continue;
+        }
+        const QString path = prefix.isEmpty()
+                                 ? it.key()
+                                 : prefix + QLatin1Char('.') + it.key();
+        if (it.value().isObject() && !it.value().toObject().isEmpty()) {
+            collectSettingKeys(it.value().toObject(), path, out);
+        } else {
+            out.append(path);
+        }
+    }
+}
+
+/// Whether a plugin may write this path. Two blocks are off limits: the
+/// document header, which is what makes the file a preferences document at
+/// all, and plugin management — which plugins run is the user's decision, not
+/// something a plugin gets to decide about itself or its neighbours.
+bool isWritableSettingPath(const QStringList& path)
+{
+    if (path.isEmpty()) {
+        return false;
+    }
+    if (path.size() == 1
+        && (path.first() == QLatin1String("type")
+            || path.first() == QLatin1String("id"))) {
+        return false;
+    }
+    return path.first() != QLatin1String("plugins");
+}
+
+}  // namespace
+
+QStringList MainWindow::settingKeys() const
+{
+    QStringList keys;
+    if (settings_ != nullptr) {
+        collectSettingKeys(
+            LightCpp::Settings::toJson(settings_->preferences()), QString(),
+            keys);
+    }
+    // Plus what the IDE's own layer states about keys the model does not
+    // model — see settingValue() for why the two are both needed.
+    QJsonObject own;
+    if (readOwnPreferencesDocument(own)) {
+        collectSettingKeys(own, QString(), keys);
+    }
+    keys.removeDuplicates();
+    keys.sort();
+    return keys;
+}
+
+QString MainWindow::settingValue(const QString& key) const
+{
+    const QStringList path = splitSettingPath(key);
+    if (path.isEmpty()) {
+        return {};
+    }
+    QJsonValue value;
+    if (settings_ != nullptr) {
+        value = valueAtPath(
+            LightCpp::Settings::toJson(settings_->preferences()), path);
+    }
+    if (value.isUndefined()) {
+        // The serialised model is the authoritative answer for every setting
+        // the IDE consumes: it is the merge of all layers and it is what the
+        // UI shows. But it drops what it cannot represent — a plugin's own
+        // block, or a FontSpec left unset — so a plugin that wrote such a key
+        // would read back nothing. Falling back to the raw layer for exactly
+        // those keys keeps read-your-write, without letting a hand-written
+        // value the loader rejected pass for the effective one.
+        QJsonObject own;
+        if (readOwnPreferencesDocument(own)) {
+            value = valueAtPath(own, path);
+        }
+    }
+    return compactJson(value);
+}
+
+bool MainWindow::settingIsSet(const QString& key) const
+{
+    const QStringList path = splitSettingPath(key);
+    if (path.isEmpty()) {
+        return false;
+    }
+    QJsonObject own;
+    if (!readOwnPreferencesDocument(own)) {
+        return false;
+    }
+    return !valueAtPath(own, path).isUndefined();
+}
+
+bool MainWindow::setSettingValue(const QString& key, const QString& jsonValue)
+{
+    const QStringList path = splitSettingPath(key);
+    if (!isWritableSettingPath(path)) {
+        log(tr("Plugin: setting %1 is not writable").arg(key));
+        return false;
+    }
+    bool parsed = false;
+    const QJsonValue value = parseJsonValue(jsonValue, &parsed);
+    if (!parsed) {
+        log(tr("Plugin: %1 is not a single JSON value").arg(jsonValue));
+        return false;
+    }
+    return writeOwnPreferencesDocument(
+        [&path, &value](QJsonObject& document) {
+            setAtPath(document, path, value);
+            return true;
+        });
+}
+
+bool MainWindow::clearSettingValue(const QString& key)
+{
+    const QStringList path = splitSettingPath(key);
+    if (!isWritableSettingPath(path)) {
+        log(tr("Plugin: setting %1 is not writable").arg(key));
+        return false;
+    }
+    // Removing a key the layer never stated is not a failure: the caller asked
+    // for "this layer says nothing about this setting" and that already holds.
+    return writeOwnPreferencesDocument(
+        [&path](QJsonObject& document) {
+            removeAtPath(document, path);
+            return true;
+        });
+}
+
+/// The preferences document the IDE itself writes (config/preferences.json),
+/// as a single object. The file may hold one document or an array of them;
+/// this picks the one whose "type" is "preferences". A missing file is not an
+/// error — it means the layer states nothing — so *found is false and the
+/// object comes back empty.
+bool MainWindow::readOwnPreferencesDocument(QJsonObject& out) const
+{
+    out = QJsonObject();
+    const QString path =
+        QDir(LightCpp::Settings::SettingsStore::baseConfigDirectory())
+            .filePath(QStringLiteral("preferences.json"));
+    const QJsonDocument document =
+        QJsonDocument::fromJson(readDocumentBytes(path));
+    if (document.isArray()) {
+        const QJsonArray array = document.array();
+        for (const QJsonValue& entry : array) {
+            const QJsonObject object = entry.toObject();
+            if (object.value(QStringLiteral("type")).toString()
+                == QLatin1String("preferences")) {
+                out = object;
+                return true;
+            }
+        }
+        return false;
+    }
+    if (document.isObject()) {
+        const QJsonObject object = document.object();
+        // A document without a header is accepted: preferences.json holding
+        // a bare object is what a hand-written config looks like, and the
+        // writer below puts the header back.
+        if (!object.contains(QStringLiteral("type"))
+            || object.value(QStringLiteral("type")).toString()
+                   == QLatin1String("preferences")) {
+            out = object;
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Apply `mutate` to the IDE's own preferences document, write it back and
+/// make the running IDE see it: the store is re-read and the preferences are
+/// re-applied, because the UI keeps its own copy and would otherwise keep
+/// showing the start-up values until the next launch.
+bool MainWindow::writeOwnPreferencesDocument(
+    const std::function<bool(QJsonObject&)>& mutate)
+{
+    const QString path =
+        QDir(LightCpp::Settings::SettingsStore::baseConfigDirectory())
+            .filePath(QStringLiteral("preferences.json"));
+    const QJsonDocument document =
+        QJsonDocument::fromJson(readDocumentBytes(path));
+
+    QJsonObject target;
+    int indexInArray = -1;
+    if (document.isArray()) {
+        const QJsonArray array = document.array();
+        for (int i = 0; i < array.size(); ++i) {
+            const QJsonObject object = array.at(i).toObject();
+            if (object.value(QStringLiteral("type")).toString()
+                == QLatin1String("preferences")) {
+                target = object;
+                indexInArray = i;
+                break;
+            }
+        }
+    } else if (document.isObject()) {
+        target = document.object();
+        if (target.contains(QStringLiteral("type"))
+            && target.value(QStringLiteral("type")).toString()
+                   != QLatin1String("preferences")) {
+            log(tr("Plugin: preferences.json holds a %1 document")
+                    .arg(target.value(QStringLiteral("type")).toString()));
+            return false;
+        }
+    }
+
+    if (!mutate(target)) {
+        return false;
+    }
+    target.insert(QStringLiteral("type"), QStringLiteral("preferences"));
+
+    QJsonDocument rewritten;
+    if (document.isArray()) {
+        QJsonArray array = document.array();
+        if (indexInArray >= 0) {
+            array[indexInArray] = target;
+        } else {
+            array.append(target);
+        }
+        rewritten = QJsonDocument(array);
+    } else {
+        rewritten = QJsonDocument(target);
+    }
+
+    if (!LightCpp::Settings::SettingsStore::writeDocument(path, rewritten)) {
+        log(tr("Plugin: could not write %1").arg(path));
+        return false;
+    }
+    if (settings_ != nullptr) {
+        settings_->reload();
+    }
+    applyPreferences();
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// Status bar
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// The status-bar items the IDE itself owns, by the id a plugin addresses
+/// them with. Kept as one table so the id list, the widget lookup and the
+/// "which side does it belong on" question cannot drift apart.
+struct BuiltinStatusItem {
+    const char* id;
+    bool permanent;
+};
+
+constexpr BuiltinStatusItem kBuiltinStatusItems[] = {
+    {"file", false},      // stretchable left side
+    {"language", true},
+    {"cursor", true},
+    {"git", true},
+    {"eol", true},
+    {"encoding", true},
+};
+
+}  // namespace
+
+QWidget* MainWindow::builtinStatusItem(const QString& id) const
+{
+    if (id == QLatin1String("file")) {
+        return statusFile_;
+    }
+    if (id == QLatin1String("language")) {
+        return statusLanguage_;
+    }
+    if (id == QLatin1String("cursor")) {
+        return statusCursor_;
+    }
+    if (id == QLatin1String("git")) {
+        return statusGit_;
+    }
+    if (id == QLatin1String("eol")) {
+        return eolCombo_;
+    }
+    if (id == QLatin1String("encoding")) {
+        return encodingCombo_;
+    }
+    return nullptr;
+}
+
+QWidget* MainWindow::statusItemWidget(const QString& id) const
+{
+    if (QWidget* builtin = builtinStatusItem(id)) {
+        return builtin;
+    }
+    const auto it = pluginStatusItems_.constFind(id);
+    return it == pluginStatusItems_.constEnd() ? nullptr : it.value();
+}
+
+bool MainWindow::statusItemIsPermanent(const QString& id) const
+{
+    for (const BuiltinStatusItem& item : kBuiltinStatusItems) {
+        if (id == QLatin1String(item.id)) {
+            return item.permanent;
+        }
+    }
+    return pluginStatusItemPermanent_.value(id, true);
+}
+
+bool MainWindow::statusBarVisible() const
+{
+    const QStatusBar* bar = statusBar();
+    return bar != nullptr && bar->isVisible();
+}
+
+void MainWindow::setStatusBarVisible(bool visible)
+{
+    if (QStatusBar* bar = statusBar()) {
+        bar->setVisible(visible);
+    }
+}
+
+QString MainWindow::statusMessage() const
+{
+    const QStatusBar* bar = statusBar();
+    return bar != nullptr ? bar->currentMessage() : QString();
+}
+
+void MainWindow::showStatusMessage(const QString& text, int timeoutMs)
+{
+    if (QStatusBar* bar = statusBar()) {
+        bar->showMessage(text, timeoutMs);
+    }
+}
+
+void MainWindow::clearStatusMessage()
+{
+    if (QStatusBar* bar = statusBar()) {
+        bar->clearMessage();
+    }
+}
+
+QStringList MainWindow::statusItemIds() const
+{
+    QStringList ids;
+    for (const BuiltinStatusItem& item : kBuiltinStatusItems) {
+        // The git slot only exists while a repository reports in; offering it
+        // when it is not in the bar would let a plugin "show" something that
+        // is not there to show.
+        if (QLatin1String(item.id) == QLatin1String("git")
+            && !gitSlotInserted_) {
+            continue;
+        }
+        ids.append(QLatin1String(item.id));
+    }
+    ids.append(pluginStatusItems_.keys());
+    ids.sort();
+    return ids;
+}
+
+QString MainWindow::statusItemText(const QString& id) const
+{
+    const QWidget* widget = statusItemWidget(id);
+    if (const auto* label = qobject_cast<const QLabel*>(widget)) {
+        return label->text();
+    }
+    if (const auto* combo = qobject_cast<const QComboBox*>(widget)) {
+        return combo->currentText();
+    }
+    return {};
+}
+
+void MainWindow::setStatusItemText(const QString& id, const QString& text)
+{
+    QWidget* widget = statusItemWidget(id);
+    if (widget == nullptr) {
+        log(tr("Plugin: no status bar item named %1").arg(id));
+        return;
+    }
+    auto* label = qobject_cast<QLabel*>(widget);
+    if (label == nullptr) {
+        // The drop-downs show a choice the user made; overwriting it would
+        // fight the selection rather than restyle anything.
+        log(tr("Plugin: status bar item %1 is not writable").arg(id));
+        return;
+    }
+    label->setText(text);
+}
+
+bool MainWindow::statusItemVisible(const QString& id) const
+{
+    if (statusItemWidget(id) == nullptr) {
+        return false;
+    }
+    return !statusItemsHidden_.contains(id);
+}
+
+void MainWindow::setStatusItemVisible(const QString& id, bool visible)
+{
+    QWidget* widget = statusItemWidget(id);
+    if (widget == nullptr) {
+        log(tr("Plugin: no status bar item named %1").arg(id));
+        return;
+    }
+    const bool hidden = statusItemsHidden_.contains(id);
+    if (visible == !hidden) {
+        return;  // already in the requested state; do not double-insert
+    }
+    QStatusBar* bar = statusBar();
+    if (bar == nullptr) {
+        return;
+    }
+    if (visible) {
+        // Back to the side it came from: a permanent item re-inserted with
+        // addWidget() would move to the left and take stretch away from the
+        // file label.
+        if (statusItemIsPermanent(id)) {
+            bar->addPermanentWidget(widget);
+        } else {
+            bar->addWidget(widget, 3);
+        }
+        statusItemsHidden_.remove(id);
+        widget->show();
+        return;
+    }
+    // Remove rather than hide: a hidden permanent widget leaves its separator
+    // behind, which is why the git slot is inserted and removed too.
+    bar->removeWidget(widget);
+    statusItemsHidden_.insert(id);
+    widget->hide();
+}
+
+bool MainWindow::addStatusItem(const QString& pluginName, const QString& id,
+                               const QString& text, bool permanent)
+{
+    if (pluginName.isEmpty() || id.isEmpty()) {
+        log(tr("Plugin: a status bar item needs a plugin name and an id"));
+        return false;
+    }
+    const QString key = pluginName + QLatin1Char('.') + id;
+    if (statusItemWidget(key) != nullptr) {
+        log(tr("Plugin: status bar item %1 already exists").arg(key));
+        return false;
+    }
+    QStatusBar* bar = statusBar();
+    if (bar == nullptr) {
+        return false;
+    }
+    auto* label = new QLabel(text, this);
+    label->setObjectName(QStringLiteral("statusItem.%1").arg(key));
+    if (permanent) {
+        bar->addPermanentWidget(label);
+    } else {
+        bar->addWidget(label, 3);
+    }
+    pluginStatusItems_.insert(key, label);
+    pluginStatusItemPermanent_.insert(key, permanent);
+    return true;
+}
+
+void MainWindow::removeStatusItem(const QString& pluginName, const QString& id)
+{
+    const QString key = pluginName + QLatin1Char('.') + id;
+    const auto it = pluginStatusItems_.constFind(key);
+    if (it == pluginStatusItems_.constEnd()) {
+        // Not this plugin's item: leaving the IDE's own slots alone is the
+        // whole point of namespacing the key.
+        log(tr("Plugin: no status bar item named %1").arg(key));
+        return;
+    }
+    // Take the pointer out before touching the hash: remove() invalidates the
+    // iterator, and reading it.value() afterwards reads freed memory.
+    QLabel* label = it.value();
+    if (QStatusBar* bar = statusBar()) {
+        bar->removeWidget(label);
+    }
+    statusItemsHidden_.remove(key);
+    pluginStatusItemPermanent_.remove(key);
+    pluginStatusItems_.remove(key);
+    delete label;
+}
+
+// ---------------------------------------------------------------------------
+// Output channels
+// ---------------------------------------------------------------------------
+
+QString MainWindow::outputChannelKey(const QString& pluginName,
+                                     const QString& id)
+{
+    if (pluginName.isEmpty() || id.isEmpty()) {
+        return {};
+    }
+    return pluginName + QLatin1Char('.') + id;
+}
+
+QStringList MainWindow::outputChannelIds() const
+{
+    if (outputPanel_ == nullptr) {
+        return {};
+    }
+    // Only the plugin channels: the IDE's own ten are not reachable this way,
+    // and listing them here would invite a plugin to try.
+    return pluginOutputChannels_.keys();
+}
+
+bool MainWindow::openOutputChannel(const QString& pluginName,
+                                   const QString& id, const QString& title)
+{
+    const QString key = outputChannelKey(pluginName, id);
+    if (key.isEmpty() || outputPanel_ == nullptr) {
+        log(tr("Plugin: an output channel needs a plugin name and an id"));
+        return false;
+    }
+    if (pluginOutputChannels_.contains(key)) {
+        log(tr("Plugin: output channel %1 is already open").arg(key));
+        return false;
+    }
+    if (!outputPanel_->openLogChannel(key, title)) {
+        return false;
+    }
+    pluginOutputChannels_.insert(key, title);
+    return true;
+}
+
+void MainWindow::appendOutput(const QString& pluginName, const QString& id,
+                              const QString& text)
+{
+    const QString key = outputChannelKey(pluginName, id);
+    if (key.isEmpty() || outputPanel_ == nullptr) {
+        return;
+    }
+    // An unknown key is ignored rather than reported: a script that logs
+    // after closing its channel must not be able to take the IDE down.
+    if (!pluginOutputChannels_.contains(key)) {
+        return;
+    }
+    outputPanel_->appendLogChannelOutput(key, text);
+}
+
+void MainWindow::clearOutputChannel(const QString& pluginName,
+                                    const QString& id)
+{
+    const QString key = outputChannelKey(pluginName, id);
+    if (!key.isEmpty() && outputPanel_ != nullptr
+        && pluginOutputChannels_.contains(key)) {
+        outputPanel_->clearLogChannel(key);
+    }
+}
+
+void MainWindow::showOutputChannel(const QString& pluginName,
+                                   const QString& id)
+{
+    const QString key = outputChannelKey(pluginName, id);
+    if (!key.isEmpty() && outputPanel_ != nullptr
+        && pluginOutputChannels_.contains(key)) {
+        outputPanel_->showLogChannel(key);
+    }
+}
+
+void MainWindow::closeOutputChannel(const QString& pluginName,
+                                    const QString& id)
+{
+    const QString key = outputChannelKey(pluginName, id);
+    if (key.isEmpty() || outputPanel_ == nullptr) {
+        return;
+    }
+    if (!pluginOutputChannels_.contains(key)) {
+        // Not this plugin's channel — and the IDE's own channels are not
+        // reachable through this path at all.
+        log(tr("Plugin: no output channel named %1").arg(key));
+        return;
+    }
+    outputPanel_->closeLogChannel(key);
+    pluginOutputChannels_.remove(key);
+}
+
+QString MainWindow::outputChannelContent(const QString& pluginName,
+                                         const QString& id) const
+{
+    const QString key = outputChannelKey(pluginName, id);
+    if (key.isEmpty() || outputPanel_ == nullptr
+        || !pluginOutputChannels_.contains(key)) {
+        return {};
+    }
+    return outputPanel_->logChannelText(key);
+}
+
+void MainWindow::setOutputChannelContent(const QString& pluginName,
+                                         const QString& id,
+                                         const QString& text)
+{
+    const QString key = outputChannelKey(pluginName, id);
+    if (key.isEmpty() || outputPanel_ == nullptr
+        || !pluginOutputChannels_.contains(key)) {
+        return;
+    }
+    outputPanel_->setLogChannelText(key, text);
+}
+
+// ---------------------------------------------------------------------------
+// Editor options
+// ---------------------------------------------------------------------------
+
+QStringList MainWindow::editorOptionNames() const
+{
+    return {QStringLiteral("syntaxHighlighting"),
+            QStringLiteral("semanticHighlighting"),
+            QStringLiteral("longLinesWrap"),
+            QStringLiteral("showWhitespaces"),
+            QStringLiteral("showIndentGuides")};
+}
+
+bool MainWindow::editorOption(const QString& name) const
+{
+    if (name == QLatin1String("syntaxHighlighting")) {
+        return editorsSyntaxHighlight_;
+    }
+    if (name == QLatin1String("semanticHighlighting")) {
+        return editorsSemanticHighlight_;
+    }
+    if (name == QLatin1String("longLinesWrap")) {
+        return longLinesWrap_;
+    }
+    if (name == QLatin1String("showWhitespaces")) {
+        return editorsShowWhitespaces_;
+    }
+    if (name == QLatin1String("showIndentGuides")) {
+        return editorsShowIndentGuides_;
+    }
+    return false;
+}
+
+void MainWindow::setEditorOption(const QString& name, bool enabled)
+{
+    const auto apply = [this](auto setter, bool value) {
+        for (int i = 0; i < tabWidget_->count(); ++i) {
+            if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+                (ed->*setter)(value);
+            }
+        }
+    };
+    if (name == QLatin1String("syntaxHighlighting")) {
+        editorsSyntaxHighlight_ = enabled;
+        apply(&CodeEditor::setSyntaxHighlightEnabled, enabled);
+        return;
+    }
+    if (name == QLatin1String("semanticHighlighting")) {
+        editorsSemanticHighlight_ = enabled;
+        apply(&CodeEditor::setSemanticHighlightingEnabled, enabled);
+        return;
+    }
+    if (name == QLatin1String("longLinesWrap")) {
+        longLinesWrap_ = enabled;
+        apply(&CodeEditor::setLongLinesWrap, enabled);
+        return;
+    }
+    if (name == QLatin1String("showWhitespaces")) {
+        editorsShowWhitespaces_ = enabled;
+        apply(&CodeEditor::setShowWhitespaces, enabled);
+        return;
+    }
+    if (name == QLatin1String("showIndentGuides")) {
+        editorsShowIndentGuides_ = enabled;
+        apply(&CodeEditor::setShowIndentGuides, enabled);
+        return;
+    }
+    log(tr("Plugin: no editor option named %1").arg(name));
+}
+
+// ---------------------------------------------------------------------------
+// Layout
+// ---------------------------------------------------------------------------
+
+QSplitter* MainWindow::splitterFor(const QString& id) const
+{
+    if (id == QLatin1String("main")) {
+        return mainSplitter_;
+    }
+    if (id == QLatin1String("outer")) {
+        return outerSplitter_;
+    }
+    return nullptr;
+}
+
+QStringList MainWindow::layoutIds() const
+{
+    QStringList ids;
+    if (mainSplitter_ != nullptr) {
+        ids.append(QStringLiteral("main"));
+    }
+    if (outerSplitter_ != nullptr) {
+        ids.append(QStringLiteral("outer"));
+    }
+    return ids;
+}
+
+QList<int> MainWindow::layoutSizes(const QString& id) const
+{
+    const QSplitter* splitter = splitterFor(id);
+    return splitter != nullptr ? splitter->sizes() : QList<int>();
+}
+
+void MainWindow::setLayoutSizes(const QString& id, const QList<int>& sizes)
+{
+    QSplitter* splitter = splitterFor(id);
+    if (splitter == nullptr) {
+        log(tr("Plugin: no layout named %1").arg(id));
+        return;
+    }
+    // One entry per pane, none negative. Qt rescales a short list instead of
+    // rejecting it, which would hand the plugin a layout it never asked for.
+    if (sizes.size() != splitter->count()) {
+        log(tr("Plugin: layout %1 has %2 panes, not %3")
+                .arg(id)
+                .arg(splitter->count())
+                .arg(sizes.size()));
+        return;
+    }
+    for (const int size : sizes) {
+        if (size < 0) {
+            log(tr("Plugin: layout %1 was given a negative size").arg(id));
+            return;
+        }
+    }
+    splitter->setSizes(sizes);
+}
+
+QString MainWindow::sidePanelTabPosition() const
+{
+    if (sideTabs_ == nullptr) {
+        return {};
+    }
+    switch (sideTabs_->tabPosition()) {
+    case QTabWidget::North:
+        return QStringLiteral("north");
+    case QTabWidget::South:
+        return QStringLiteral("south");
+    case QTabWidget::East:
+        return QStringLiteral("east");
+    case QTabWidget::West:
+        break;
+    }
+    return QStringLiteral("west");
+}
+
+void MainWindow::setSidePanelTabPosition(const QString& position)
+{
+    if (sideTabs_ == nullptr) {
+        return;
+    }
+    QTabWidget::TabPosition target = QTabWidget::West;
+    if (position == QLatin1String("north")) {
+        target = QTabWidget::North;
+    } else if (position == QLatin1String("south")) {
+        target = QTabWidget::South;
+    } else if (position == QLatin1String("east")) {
+        target = QTabWidget::East;
+    } else if (position != QLatin1String("west")) {
+        log(tr("Plugin: no tab position named %1").arg(position));
+        return;
+    }
+    sideTabs_->setTabPosition(target);
+}
+
+// --- menu bar / tool bar order ---------------------------------------------
+
+QStringList MainWindow::menuBarIds() const
+{
+    QStringList ids;
+    const QMenuBar* bar = menuBar();
+    if (bar == nullptr) {
+        return ids;
+    }
+    // The bar's own actions, in bar order — not findChildren<QMenu*>() like
+    // menuIds(), which also walks nested submenus that cannot be reordered.
+    for (const QAction* action : bar->actions()) {
+        if (const QMenu* menu = action->menu()) {
+            const QString name = menu->objectName();
+            if (!name.isEmpty()) {
+                ids.append(name);
+            }
+        }
+    }
+    return ids;
+}
+
+void MainWindow::setMenuBarOrder(const QStringList& ids)
+{
+    QMenuBar* bar = menuBar();
+    if (bar == nullptr || ids.isEmpty()) {
+        return;
+    }
+    // Resolve first, move second: a request naming one id the host does not
+    // have would otherwise leave the bar half-reordered, in a state neither
+    // the plugin nor the user asked for.
+    QList<QAction*> named;
+    QSet<QAction*> seen;
+    for (const QString& id : ids) {
+        QAction* match = nullptr;
+        for (QAction* action : bar->actions()) {
+            const QMenu* menu = action->menu();
+            if (menu != nullptr && menu->objectName() == id) {
+                match = action;
+                break;
+            }
+        }
+        if (match == nullptr) {
+            log(tr("Plugin: no menu on the menu bar named %1").arg(id));
+            return;
+        }
+        if (seen.contains(match)) {
+            log(tr("Plugin: menu %1 named twice in one order").arg(id));
+            return;
+        }
+        seen.insert(match);
+        named.append(match);
+    }
+
+    // What the request did not name keeps its relative order behind the rest.
+    QList<QAction*> ordered = named;
+    for (QAction* action : bar->actions()) {
+        if (action->menu() != nullptr && !seen.contains(action)) {
+            ordered.append(action);
+        }
+    }
+    // Re-adding an action moves it, so walking the desired order end to end
+    // leaves the bar in exactly that order. The QActions belong to the bar,
+    // not to this list, so nothing is deleted by the remove.
+    for (QAction* action : ordered) {
+        bar->removeAction(action);
+        bar->addAction(action);
+    }
+}
+
+QStringList MainWindow::toolBarActionIds() const
+{
+    QStringList ids;
+    if (mainToolBar_ == nullptr) {
+        return ids;
+    }
+    for (const QAction* action : mainToolBar_->actions()) {
+        // Separators and the host's own widgets (the expanding spacer, the
+        // kit and build configuration combos) carry no id and are not
+        // reorderable, so they are not listed.
+        if (action->isSeparator()) {
+            continue;
+        }
+        const QString name = action->objectName();
+        if (!name.isEmpty()) {
+            ids.append(name);
+        }
+    }
+    return ids;
+}
+
+void MainWindow::setToolBarActionOrder(const QStringList& ids)
+{
+    if (mainToolBar_ == nullptr || ids.isEmpty()) {
+        return;
+    }
+    // Same resolve-then-move rule as setMenuBarOrder.
+    QList<QAction*> named;
+    QSet<QAction*> seen;
+    for (const QString& id : ids) {
+        QAction* match = nullptr;
+        for (QAction* action : mainToolBar_->actions()) {
+            if (!action->isSeparator() && action->objectName() == id) {
+                match = action;
+                break;
+            }
+        }
+        if (match == nullptr) {
+            log(tr("Plugin: no tool bar action named %1").arg(id));
+            return;
+        }
+        if (seen.contains(match)) {
+            log(tr("Plugin: tool bar action %1 named twice in one order").arg(id));
+            return;
+        }
+        seen.insert(match);
+        named.append(match);
+    }
+
+    QList<QAction*> reordered = named;
+    for (QAction* action : mainToolBar_->actions()) {
+        if (!action->isSeparator() && !action->objectName().isEmpty()
+            && !seen.contains(action)) {
+            reordered.append(action);
+        }
+    }
+
+    // Refill the slots the reorderable actions already occupy rather than
+    // rebuilding the bar: separators and the spacer that pins the kit combo
+    // to the right have to stay where they are, and a free reordering of
+    // every entry would drag them along.
+    //
+    // Anchors, not "insert before the slot's current occupant": moving an
+    // action into a slot displaces the occupant a later slot still refers to,
+    // so a two-entry swap would come back inverted. Instead every reorderable
+    // action is taken out first — leaving only the entries that must not move
+    // — and put back in front of the fixed entry that followed its slot.
+    const QList<QAction*> current = mainToolBar_->actions();
+    QList<QAction*> anchors;
+    for (int i = 0; i < current.size(); ++i) {
+        const QAction* action = current.at(i);
+        if (action->isSeparator() || action->objectName().isEmpty()) {
+            continue;
+        }
+        QAction* anchor = nullptr;
+        for (int j = i + 1; j < current.size(); ++j) {
+            if (current.at(j)->isSeparator()
+                || current.at(j)->objectName().isEmpty()) {
+                anchor = current.at(j);
+                break;
+            }
+        }
+        anchors.append(anchor);
+    }
+    for (QAction* action : reordered) {
+        mainToolBar_->removeAction(action);
+    }
+    for (int k = 0; k < reordered.size() && k < anchors.size(); ++k) {
+        // A null anchor means the slot was last on the bar, so it appends.
+        mainToolBar_->insertAction(anchors.at(k), reordered.at(k));
+    }
+}
+
+// --- structural UI ---------------------------------------------------------
+
+QString MainWindow::addMenu(const QString& pluginName, const QString& id,
+                            const QString& parentMenuId, const QString& title)
+{
+    if (pluginName.isEmpty() || id.isEmpty()) {
+        return {};
+    }
+    const QString name =
+        QStringLiteral("pluginMenu.%1.%2").arg(pluginName, id);
+    if (findNamedMenu(name) != nullptr) {
+        return name;  // idempotent: the same request twice adds one menu
+    }
+    auto* menu = new QMenu(title, this);
+    menu->setObjectName(name);
+    if (QMenu* parent = parentMenuId.isEmpty()
+                            ? nullptr
+                            : findNamedMenu(parentMenuId)) {
+        parent->addMenu(menu);
+    } else {
+        // Top-level, before Help (the same slot the Plugins menu uses).
+        const QList<QAction*> actions = menuBar()->actions();
+        if (!actions.isEmpty()) {
+            menuBar()->insertMenu(actions.last(), menu);
+        } else {
+            menuBar()->addMenu(menu);
+        }
+    }
+    pluginCreatedMenus_[pluginName].append(name);
+    return name;
+}
+
+bool MainWindow::addMenuItem(const QString& pluginName, const QString& menuId,
+                             const QString& id, const QString& label,
+                             const QString& shortcut,
+                             std::function<void()> callback)
+{
+    QMenu* menu = findNamedMenu(menuId);
+    if (menu == nullptr || pluginName.isEmpty() || id.isEmpty()) {
+        log(tr("Plugin: no menu named %1").arg(menuId));
+        return false;
+    }
+    auto* action = new QAction(label, menu);
+    action->setObjectName(
+        QStringLiteral("pluginCommand.%1.%2").arg(pluginName, id));
+    if (!shortcut.isEmpty()) {
+        action->setShortcut(QKeySequence(shortcut));
+        action->setToolTip(QStringLiteral("%1 (%2)").arg(label, shortcut));
+    }
+    connect(action, &QAction::triggered, this,
+            [callback = std::move(callback)] {
+                if (callback) {
+                    callback();
+                }
+            });
+    menu->addAction(action);
+    pluginCreatedActions_[pluginName].append(action->objectName());
+    return true;
+}
+
+bool MainWindow::addToolBarAction(const QString& pluginName, const QString& id,
+                                  const QString& label, const QString& iconFile,
+                                  std::function<void()> callback)
+{
+    if (mainToolBar_ == nullptr || pluginName.isEmpty() || id.isEmpty()) {
+        return false;
+    }
+    auto* action = new QAction(label, this);
+    action->setObjectName(
+        QStringLiteral("pluginToolBar.%1.%2").arg(pluginName, id));
+    if (!iconFile.isEmpty()) {
+        const QIcon icon(iconFile);
+        if (icon.isNull()) {
+            log(tr("Plugin: cannot read icon %1").arg(iconFile));
+        } else {
+            action->setIcon(icon);
+        }
+    }
+    if (!label.isEmpty()) {
+        action->setToolTip(label);
+    }
+    connect(action, &QAction::triggered, this,
+            [callback = std::move(callback)] {
+                if (callback) {
+                    callback();
+                }
+            });
+    mainToolBar_->addAction(action);
+    pluginCreatedActions_[pluginName].append(action->objectName());
+    return true;
+}
+
+QString MainWindow::addTextPanel(const QString& pluginName, const QString& id,
+                                 const QString& title, const QString& text)
+{
+    if (sideTabs_ == nullptr || pluginName.isEmpty() || id.isEmpty()) {
+        return {};
+    }
+    const QString name =
+        QStringLiteral("pluginPanel.%1.%2").arg(pluginName, id);
+    for (int i = 0; i < sideTabs_->count(); ++i) {
+        if (sideTabs_->widget(i) != nullptr
+            && sideTabs_->widget(i)->objectName() == name) {
+            setTextPanelText(name, text);
+            return name;
+        }
+    }
+    auto* page = new QTextEdit(sideTabs_);
+    page->setObjectName(name);
+    page->setReadOnly(true);
+    page->setPlainText(text);
+    const int index = sideTabs_->addTab(page, title);
+    sideTabs_->setTabToolTip(index, title);
+    sideTabs_->setCurrentIndex(index);
+    sideTabs_->setVisible(true);
+    pluginCreatedPanels_[pluginName].append(name);
+    return name;
+}
+
+bool MainWindow::setTextPanelText(const QString& panelId, const QString& text)
+{
+    if (sideTabs_ == nullptr) {
+        return false;
+    }
+    QString name = panelId;
+    const QString prefix = QStringLiteral("side.");
+    if (name.startsWith(prefix)) {
+        name = name.mid(prefix.size());
+    }
+    for (int i = 0; i < sideTabs_->count(); ++i) {
+        QWidget* page = sideTabs_->widget(i);
+        if (page != nullptr && page->objectName() == name) {
+            if (auto* edit = qobject_cast<QTextEdit*>(page)) {
+                edit->setPlainText(text);
+                return true;
+            }
+            return false;
+        }
+    }
+    return false;
+}
+
+bool MainWindow::addDialogText(const QString& pluginName,
+                               const QString& dialogId, const QString& text)
+{
+    if (pluginName.isEmpty() || dialogId.isEmpty()) {
+        return false;
+    }
+    pluginDialogTexts_[pluginName].append(PluginDialogText{dialogId, text});
+    return true;
+}
+
+void MainWindow::removePluginUi(const QString& pluginName)
+{
+    if (pluginName.isEmpty()) {
+        return;
+    }
+    for (const QString& name : pluginCreatedActions_.take(pluginName)) {
+        if (QAction* action = findNamedAction(name)) {
+            if (auto* menu = qobject_cast<QMenu*>(action->parent())) {
+                menu->removeAction(action);
+            } else if (mainToolBar_ != nullptr) {
+                mainToolBar_->removeAction(action);
+            }
+            pluginIconSnapshot_.remove(name);
+            action->deleteLater();
+        }
+    }
+    for (const QString& name : pluginCreatedPanels_.take(pluginName)) {
+        if (sideTabs_ == nullptr) {
+            break;
+        }
+        for (int i = 0; i < sideTabs_->count(); ++i) {
+            QWidget* page = sideTabs_->widget(i);
+            if (page != nullptr && page->objectName() == name) {
+                sideTabs_->removeTab(i);
+                page->deleteLater();
+                break;
+            }
+        }
+    }
+    for (const QString& name : pluginCreatedMenus_.take(pluginName)) {
+        if (QMenu* menu = findNamedMenu(name)) {
+            if (QAction* menuAction = menu->menuAction()) {
+                menuBar()->removeAction(menuAction);
+            }
+            menu->deleteLater();
+        }
+    }
+    pluginDialogTexts_.remove(pluginName);
+}
+
+// --- data views ------------------------------------------------------------
+
+QString MainWindow::projectTreeJson() const
+{
+    if (fileExplorer_ == nullptr || fileExplorer_->rootPath().isEmpty()) {
+        return QStringLiteral("{}");
+    }
+    QJsonObject root;
+    root.insert(QStringLiteral("root"), fileExplorer_->rootPath());
+    root.insert(QStringLiteral("name"),
+                QFileInfo(fileExplorer_->rootPath()).fileName());
+    return QString::fromUtf8(
+        QJsonDocument(root).toJson(QJsonDocument::Compact));
+}
+
+QString MainWindow::outlineJson() const
+{
+    QJsonArray entries;
+    for (const OutlineEntry& entry : outlineEntries_) {
+        QJsonObject object;
+        object.insert(QStringLiteral("name"), entry.name);
+        object.insert(QStringLiteral("detail"), entry.detail);
+        object.insert(QStringLiteral("kind"), entry.kind);
+        object.insert(QStringLiteral("line"), entry.line);
+        object.insert(QStringLiteral("endLine"), entry.endLine);
+        object.insert(QStringLiteral("depth"), entry.depth);
+        entries.append(object);
+    }
+    return QString::fromUtf8(
+        QJsonDocument(entries).toJson(QJsonDocument::Compact));
+}
+
+QString MainWindow::classBrowserJson() const
+{
+    QJsonArray types;
+    for (const LightCpp::Workbench::Lsp::ClassType& type : classTypes_) {
+        QJsonObject object;
+        object.insert(QStringLiteral("name"), type.name);
+        object.insert(QStringLiteral("detail"), type.detail);
+        object.insert(QStringLiteral("kind"), type.kind);
+        object.insert(QStringLiteral("line"), type.line);
+        QJsonArray members;
+        for (const LightCpp::Workbench::Lsp::ClassMember& member
+             : type.members) {
+            QJsonObject item;
+            item.insert(QStringLiteral("name"), member.name);
+            item.insert(QStringLiteral("detail"), member.detail);
+            item.insert(QStringLiteral("kind"), member.kind);
+            item.insert(QStringLiteral("line"), member.line);
+            item.insert(QStringLiteral("column"), member.column);
+            members.append(item);
+        }
+        object.insert(QStringLiteral("members"), members);
+        types.append(object);
+    }
+    return QString::fromUtf8(
+        QJsonDocument(types).toJson(QJsonDocument::Compact));
+}
+
+QStringList MainWindow::tabTitles() const
+{
+    QStringList titles;
+    if (tabWidget_ == nullptr) {
+        return titles;
+    }
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        titles.append(tabWidget_->tabText(i));
+    }
+    return titles;
+}
+
+bool MainWindow::setTabTitle(int index, const QString& title)
+{
+    if (tabWidget_ == nullptr || index < 0 || index >= tabWidget_->count()) {
+        return false;
+    }
+    tabWidget_->setTabText(index, title);
+    return true;
+}
+
+bool MainWindow::moveTab(int from, int to)
+{
+    if (tabWidget_ == nullptr || from < 0 || to < 0
+        || from >= tabWidget_->count() || to >= tabWidget_->count()) {
+        return false;
+    }
+    tabWidget_->tabBar()->moveTab(from, to);
+    return true;
+}
+
+QString MainWindow::completionStateJson() const
+{
+    QJsonObject state;
+    if (const CodeEditor* editor = currentEditor()) {
+        state.insert(QStringLiteral("visible"), editor->completionPopupVisible());
+        QJsonArray items;
+        for (const QString& label : editor->completionLabels()) {
+            QJsonObject item;
+            item.insert(QStringLiteral("label"), label);
+            items.append(item);
+        }
+        state.insert(QStringLiteral("items"), items);
+    } else {
+        state.insert(QStringLiteral("visible"), false);
+        state.insert(QStringLiteral("items"), QJsonArray());
+    }
+    return QString::fromUtf8(
+        QJsonDocument(state).toJson(QJsonDocument::Compact));
+}
+
+QString MainWindow::debuggerStateJson() const
+{
+    QJsonObject state;
+    state.insert(QStringLiteral("running"),
+                 debugger_ != nullptr && debugger_->isRunning());
+    state.insert(QStringLiteral("paused"),
+                 debugger_ != nullptr && debugger_->isPaused());
+    state.insert(QStringLiteral("backend"),
+                 debugger_ != nullptr ? debugger_->backendName() : QString());
+    state.insert(QStringLiteral("target"),
+                 debugger_ != nullptr ? debugger_->targetPath() : QString());
+    return QString::fromUtf8(
+        QJsonDocument(state).toJson(QJsonDocument::Compact));
+}
+
+bool MainWindow::findBarVisible() const
+{
+    return findBar_ != nullptr && findBar_->isVisible();
+}
+
+QString MainWindow::findQuery() const
+{
+    return findBar_ != nullptr ? findBar_->searchText() : QString();
+}
+
+bool MainWindow::setFindQuery(const QString& query)
+{
+    CodeEditor* editor = currentEditor();
+    if (editor == nullptr || findBar_ == nullptr) {
+        return false;
+    }
+    findBar_->openFor(editor, false);
+    findBar_->setSearchText(query);
+    return true;
+}
+
+QStringList MainWindow::breadcrumbs() const
+{
+    QStringList chain;
+    if (breadcrumbLayout_ == nullptr || breadcrumbBar_ == nullptr
+        || !breadcrumbBar_->isVisible()) {
+        return chain;
+    }
+    for (int i = 0; i < breadcrumbLayout_->count(); ++i) {
+        QLayoutItem* item = breadcrumbLayout_->itemAt(i);
+        if (item == nullptr) {
+            continue;
+        }
+        if (auto* button = qobject_cast<QToolButton*>(item->widget())) {
+            chain.append(button->text());
+        }
+    }
+    return chain;
+}
+
+QString MainWindow::activeEncoding() const
+{
+    return encodingCombo_ != nullptr ? encodingCombo_->currentText()
+                                     : QString();
+}
+
+bool MainWindow::setActiveEncoding(const QString& encoding)
+{
+    if (encodingCombo_ == nullptr || currentEditor() == nullptr) {
+        return false;
+    }
+    const int index = encodingCombo_->findText(encoding);
+    if (index < 0) {
+        return false;
+    }
+    encodingCombo_->setCurrentIndex(index);
+    return true;
+}
+
+QString MainWindow::activeLineEnding() const
+{
+    return eolCombo_ != nullptr ? eolCombo_->currentText() : QString();
+}
+
+bool MainWindow::setActiveLineEnding(const QString& lineEnding)
+{
+    if (eolCombo_ == nullptr || currentEditor() == nullptr) {
+        return false;
+    }
+    const int index = eolCombo_->findText(lineEnding);
+    if (index < 0) {
+        return false;
+    }
+    eolCombo_->setCurrentIndex(index);
+    return true;
+}
+
+
+// --- dialog text -----------------------------------------------------------
+
+bool MainWindow::setWidgetTexts(const QString& pluginName,
+                                const QHash<QString, QString>& texts)
+{
+    if (pluginName.isEmpty() || texts.isEmpty()) {
+        log(tr("Plugin: a dialog text map needs a plugin name and entries"));
+        return false;
+    }
+    // Protected keys: fontSpecOf() compares "(built-in default)" as a value,
+    // not as display text. Translating it would make the IDE write a fake
+    // font name into config the next time the user picks a font.
+    if (texts.contains(QStringLiteral("(built-in default)"))) {
+        log(tr("Plugin: refusing to translate a value used for comparison"));
+        return false;
+    }
+    if (!widgetTextOwners_.contains(pluginName)) {
+        widgetTextOwners_.append(pluginName);
+    }
+    pluginWidgetTexts_.insert(pluginName, texts);
+    return true;
+}
+
+void MainWindow::removeWidgetTexts(const QString& pluginName)
+{
+    widgetTextOwners_.removeAll(pluginName);
+    pluginWidgetTexts_.remove(pluginName);
+}
+
+void MainWindow::applyPluginWidgetTexts(QWidget* root)
+{
+    if (root == nullptr) {
+        return;
+    }
+    // Dialog widgets a plugin registered are independent of the text map:
+    // a plugin may add a label without translating anything.
+    if (auto* layout = root->layout()) {
+        for (auto it = pluginDialogTexts_.constBegin();
+             it != pluginDialogTexts_.constEnd(); ++it) {
+            int index = 0;
+            for (const PluginDialogText& entry : it.value()) {
+                const QString dialogId = root->objectName().isEmpty()
+                                             ? root->windowTitle()
+                                             : root->objectName();
+                if (entry.dialogId != dialogId
+                    && entry.dialogId != QLatin1String("*")) {
+                    continue;
+                }
+                // applyPluginWidgetTexts() may run more than once per dialog
+                // (retranslation); reuse the label instead of appending one
+                // per pass.
+                const QString name = QStringLiteral("pluginDialogLabel.%1.%2")
+                                         .arg(it.key())
+                                         .arg(index);
+                if (auto* existing = root->findChild<QLabel*>(name)) {
+                    existing->setText(entry.text);
+                    ++index;
+                    continue;
+                }
+                auto* label = new QLabel(entry.text, root);
+                label->setObjectName(name);
+                layout->addWidget(label);
+                ++index;
+            }
+        }
+    }
+    if (widgetTextOwners_.isEmpty()) {
+        return;
+    }
+    // Merge in submission order: the last plugin to submit a key wins, and
+    // removing that plugin on unload lets the earlier translation show again
+    // in the next dialog. QHash has no order, hence widgetTextOwners_.
+    QHash<QString, QString> merged;
+    for (const QString& owner : widgetTextOwners_) {
+        const auto it = pluginWidgetTexts_.constFind(owner);
+        if (it == pluginWidgetTexts_.constEnd()) {
+            continue;
+        }
+        for (auto entry = it->constBegin(); entry != it->constEnd(); ++entry) {
+            merged.insert(entry.key(), entry.value());
+        }
+    }
+    if (merged.isEmpty()) {
+        return;
+    }
+
+    // Only widgets that already exist are touched. Dynamic text — a kit
+    // name, a path, a generated list entry — is not in the map and therefore
+    // cannot be mistaken for a translatable label.
+    //
+    // Call this exactly once, on a fresh dialog, before exec(). The keys are
+    // the English source strings: after one pass the label says "编辑：" and
+    // no longer matches "Edit:", so a second pass on the same widgets would
+    // leave the last language pack's translation unapplied. A dialog is
+    // stack-local in onSettings(), so a fresh one is built every time.
+    const auto translated = [&merged](const QString& text) {
+        const auto it = merged.constFind(text);
+        return it == merged.constEnd() ? text : it.value();
+    };
+
+    const QList<QWidget*> widgets = root->findChildren<QWidget*>() << root;
+    for (QWidget* widget : widgets) {
+        if (auto* label = qobject_cast<QLabel*>(widget)) {
+            label->setText(translated(label->text()));
+        } else if (auto* group = qobject_cast<QGroupBox*>(widget)) {
+            group->setTitle(translated(group->title()));
+        } else if (auto* button = qobject_cast<QAbstractButton*>(widget)) {
+            button->setText(translated(button->text()));
+        } else if (auto* combo = qobject_cast<QComboBox*>(widget)) {
+            // Combo items are the user's choices for some boxes (encoding,
+            // line endings). Their *labels* are still static tr() text, so
+            // translating an item that matches is safe; the value comes from
+            // itemData(), which is never touched.
+            for (int i = 0; i < combo->count(); ++i) {
+                combo->setItemText(i, translated(combo->itemText(i)));
+            }
+        } else if (auto* table = qobject_cast<QTableWidget*>(widget)) {
+            for (int col = 0; col < table->columnCount(); ++col) {
+                if (QTableWidgetItem* head = table->horizontalHeaderItem(col)) {
+                    head->setText(translated(head->text()));
+                }
+            }
+            for (int row = 0; row < table->rowCount(); ++row) {
+                if (QTableWidgetItem* head = table->verticalHeaderItem(row)) {
+                    head->setText(translated(head->text()));
+                }
+            }
+        }
+        // The window title is handled separately: findChildren() includes
+        // nested widgets whose own titles are not window titles.
+        widget->setWindowTitle(translated(widget->windowTitle()));
+    }
+}
+
 void MainWindow::registerCommand(const QString& pluginName, const QString& id,
                                  const QString& label, const QString& shortcut,
                                  std::function<void()> callback)
@@ -2364,8 +4160,43 @@ void MainWindow::registerCommand(const QString& pluginName, const QString& id,
         action->setToolTip(QStringLiteral("%1 (%2)").arg(label, shortcut));
     }
     connect(action, &QAction::triggered, this,
-            [callback = std::move(callback)] { callback(); });
+            [callback = std::move(callback)] {
+                if (callback) {
+                    callback();
+                }
+            });
     pluginsMenu_->addAction(action);
+}
+
+void MainWindow::registerCommandIn(const QString& pluginName,
+                                   const QString& menuId, const QString& id,
+                                   const QString& label,
+                                   const QString& shortcut,
+                                   std::function<void()> callback)
+{
+    QMenu* menu = findNamedMenu(menuId);
+    if (menu == nullptr) {
+        // An unknown target falls back to the Plugins menu rather than
+        // dropping the command: a script written for a menu this build does
+        // not have still gets a working entry.
+        registerCommand(pluginName, id, label, shortcut, std::move(callback));
+        return;
+    }
+    auto* action = new QAction(label, menu);
+    action->setObjectName(QStringLiteral("pluginCommand.%1.%2")
+                              .arg(pluginName, id));
+    if (!shortcut.isEmpty()) {
+        action->setShortcut(QKeySequence(shortcut));
+        action->setToolTip(QStringLiteral("%1 (%2)").arg(label, shortcut));
+    }
+    connect(action, &QAction::triggered, this,
+            [callback = std::move(callback)] {
+                if (callback) {
+                    callback();
+                }
+            });
+    menu->addAction(action);
+    pluginCreatedActions_[pluginName].append(action->objectName());
 }
 
 void MainWindow::removePluginCommands(const QString& pluginName)
@@ -2377,6 +4208,10 @@ void MainWindow::removePluginCommands(const QString& pluginName)
     const QList<QAction*> actions = pluginsMenu_->actions();
     for (QAction* action : actions) {
         if (action->objectName().startsWith(prefix, Qt::CaseInsensitive)) {
+            // The action is about to be destroyed: an icon snapshot keyed by
+            // its id would never be restored (restoreActionIcon() looks the
+            // action up first), so drop it here rather than leak the entry.
+            pluginIconSnapshot_.remove(action->objectName());
             pluginsMenu_->removeAction(action);
             action->deleteLater();
         }
@@ -2576,6 +4411,11 @@ LightCpp::App::ProcessShutdownReport MainWindow::stopChildProcesses()
                 processes, static_cast<unsigned long>(process->processId()));
         }
     }
+    // The pty session is not a QProcess, so it is stopped by hand. Its
+    // stop() hangs the session up and reaps the child; doing it here rather
+    // than in the destructor keeps the wait off the teardown path where a
+    // slow shell would look like a crash.
+    closeTerminalSession();
     return LightCpp::App::stopProcesses(
         {handle(compiler_), handle(runner_), handle(projectProcess_),
          handle(terminalRunner_)},
@@ -2633,7 +4473,7 @@ void MainWindow::createActions()
 
     actSyntaxCheck_ = new QAction(tr("&Syntax Check"), this);
     actSyntaxCheck_->setCheckable(true);
-    actSyntaxCheck_->setStatusTip(tr("Run the language server in the background and underline "
+    actSyntaxCheck_->setStatusTip(tr("Run clangd in the background and underline "
                                       "errors and warnings as you type"));
     connect(actSyntaxCheck_, &QAction::toggled,
             this, &MainWindow::onSyntaxCheckToggled);
@@ -2703,44 +4543,6 @@ void MainWindow::createActions()
         }
     });
 
-    actDebugLogWindow_ = new QAction(tr("Debug &Console"), this);
-    actDebugLogWindow_->setStatusTip(
-        tr("Open the debugger's raw output in its own window"));
-    connect(actDebugLogWindow_, &QAction::triggered,
-            this, &MainWindow::showDebugLogWindow);
-
-    actDebugAttach_ = new QAction(tr("&Attach to Process or Core..."), this);
-    actDebugAttach_->setStatusTip(
-        tr("Debug something that is already running, a core file, or a "
-           "remote stub"));
-    connect(actDebugAttach_, &QAction::triggered,
-            this, &MainWindow::onAttachDebugging);
-
-    actDebugPause_ = new QAction(tr("&Pause"), this);
-    actDebugPause_->setShortcut(QKeySequence(QStringLiteral("F6")));
-    actDebugPause_->setStatusTip(
-        tr("Interrupt the running program and stop at its current line"));
-    actDebugPause_->setEnabled(false);
-    connect(actDebugPause_, &QAction::triggered, this, [this] {
-        if (debugger_ == nullptr || !debugger_->isRunning()) {
-            return;
-        }
-        // Which command interrupts is the plugin's answer: gdb needs
-        // -exec-interrupt (and mi-async, set at session start), lldb says
-        // "process interrupt", cdb says "Break".
-        const QString command =
-            inspector_ != nullptr && inspector_->hasDialect()
-                ? pluginManager_->debuggerInterruptCommand(
-                      pluginManager_->identifyDebugger(debugger_->debuggerPath()))
-                : QString();
-        if (command.isEmpty()) {
-            outputPanel_->appendDebugOutput(
-                tr("(This debugger's plugin cannot pause a running target.)"));
-            return;
-        }
-        debugger_->interrupt(command);
-    });
-
     actDebugStepOver_ = new QAction(tr("Step &Over"), this);
     actDebugStepOver_->setShortcut(QKeySequence(QStringLiteral("F10")));
     actDebugStepOver_->setEnabled(false);
@@ -2767,57 +4569,6 @@ void MainWindow::createActions()
             debugger_->stepOut();
         }
     });
-
-    // --- tests -------------------------------------------------------------
-    // No keyboard shortcuts: every conventional combination here (F5, Ctrl+F5,
-    // Shift+F5, Ctrl+Shift+F5) already belongs to build/run/debug, and
-    // guessing at a new one would be worse than the menu.
-    actTestRefresh_ = new QAction(tr("&Refresh Test List"), this);
-    actTestRefresh_->setStatusTip(
-        tr("Ask the test binary for its list of cases"));
-    connect(actTestRefresh_, &QAction::triggered, testExplorer_,
-            &LightCpp::App::TestExplorer::discoverRequested);
-
-    actTestRunAll_ = new QAction(tr("Run &All Tests"), this);
-    actTestRunAll_->setStatusTip(tr("Run every case of the configured binary"));
-    connect(actTestRunAll_, &QAction::triggered, testExplorer_,
-            &LightCpp::App::TestExplorer::runAllRequested);
-
-    actTestRunSelected_ = new QAction(tr("Run &Selected Test"), this);
-    actTestRunSelected_->setStatusTip(tr("Run the case selected in the tree"));
-    actTestRunSelected_->setEnabled(false);
-    connect(actTestRunSelected_, &QAction::triggered, this, [this] {
-        const QString name = testExplorer_->selectedCase();
-        if (!name.isEmpty()) {
-            showTestsPanel();
-            testController_->runCase(name);
-        }
-    });
-    connect(testExplorer_, &LightCpp::App::TestExplorer::caseSelectionChanged, this,
-            [this](bool hasCase) {
-                actTestRunSelected_->setEnabled(hasCase && !testController_->isBusy());
-            });
-
-    actTestRerun_ = new QAction(tr("Re&run Last"), this);
-    actTestRerun_->setStatusTip(
-        tr("Repeat the last run, filter and all"));
-    connect(actTestRerun_, &QAction::triggered, testExplorer_,
-            &LightCpp::App::TestExplorer::rerunRequested);
-
-    actTestStop_ = new QAction(tr("S&top Tests"), this);
-    actTestStop_->setStatusTip(tr("Kill the running test process"));
-    actTestStop_->setEnabled(false);
-    connect(actTestStop_, &QAction::triggered, testExplorer_,
-            &LightCpp::App::TestExplorer::stopRequested);
-
-    actTestCoverage_ = new QAction(tr("Load &Coverage Report..."), this);
-    actTestCoverage_->setStatusTip(
-        tr("Read a gcov .gcov file or an lcov .info report"));
-    connect(actTestCoverage_, &QAction::triggered, this, [this] {
-        showTestsPanel();
-        loadCoverageReport();
-    });
-
 
     // The build environment (compilers, debugger, clangd, ...) comes from the
     // settings' kits in config/*.json — there is no hard-coded GCC/Clang/MSVC
@@ -3000,7 +4751,7 @@ void MainWindow::createActions()
     actGotoDeclaration_ = new QAction(tr("Go to &Declaration"), this);
     actGotoDeclaration_->setShortcut(QKeySequence(QStringLiteral("Ctrl+F12")));
     actGotoDeclaration_->setStatusTip(
-        tr("Jump to the declaration of the symbol at the cursor (language server)"));
+        tr("Jump to the declaration of the symbol at the cursor (clangd)"));
     connect(actGotoDeclaration_, &QAction::triggered, this,
             [this] { requestNavigation(0); });
 
@@ -3008,21 +4759,21 @@ void MainWindow::createActions()
     actGotoImplementation_->setShortcut(
         QKeySequence(QStringLiteral("Ctrl+F11")));
     actGotoImplementation_->setStatusTip(
-        tr("Jump to the implementation of the symbol at the cursor (language server)"));
+        tr("Jump to the implementation of the symbol at the cursor (clangd)"));
     connect(actGotoImplementation_, &QAction::triggered, this,
             [this] { requestNavigation(1); });
 
     actFindReferences_ = new QAction(tr("Find &References"), this);
     actFindReferences_->setShortcut(QKeySequence(QStringLiteral("Shift+F12")));
     actFindReferences_->setStatusTip(
-        tr("List every usage of the symbol at the cursor (language server)"));
+        tr("List every usage of the symbol at the cursor (clangd)"));
     connect(actFindReferences_, &QAction::triggered, this,
             [this] { requestNavigation(2); });
 
     actGoToSymbol_ = new QAction(tr("Go to &Symbol in File"), this);
     actGoToSymbol_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+O")));
     actGoToSymbol_->setStatusTip(
-        tr("Filter the symbols of the current document (language server)"));
+        tr("Filter the symbols of the current document (clangd)"));
     connect(actGoToSymbol_, &QAction::triggered, this,
             [this] { showSymbolSearch(); });
 
@@ -3030,16 +4781,75 @@ void MainWindow::createActions()
     actRenameSymbol_->setShortcut(
         QKeySequence(QStringLiteral("Ctrl+Shift+R")));
     actRenameSymbol_->setStatusTip(
-        tr("Rename the symbol at the cursor across the project (language server)"));
+        tr("Rename the symbol at the cursor across the project (clangd)"));
     connect(actRenameSymbol_, &QAction::triggered, this,
             [this] { renameSymbolAtCursor(); });
 
     actQuickFix_ = new QAction(tr("&Quick Fix..."), this);
     actQuickFix_->setShortcut(QKeySequence(QStringLiteral("Ctrl+.")));
     actQuickFix_->setStatusTip(
-        tr("Show code actions for the diagnostics on the caret line (language server)"));
+        tr("Show code actions for the diagnostics on the caret line (clangd)"));
     connect(actQuickFix_, &QAction::triggered, this,
             [this] { requestQuickFix(); });
+
+    // --- include sorting --------------------------------------------------
+    actSortIncludes_ = new QAction(tr("Sort &Includes"), this);
+    actSortIncludes_->setStatusTip(
+        tr("Sort each block of #include directives, keeping blank lines and "
+           "conditionals as block boundaries"));
+    connect(actSortIncludes_, &QAction::triggered, this,
+            [this] { sortIncludesInEditor(); });
+
+    // --- package manager --------------------------------------------------
+    actPackageManager_ = new QAction(tr("&Package Manager..."), this);
+    actPackageManager_->setStatusTip(
+        tr("Search, install and remove packages with vcpkg, Conan, apt, "
+           "brew or winget, and copy the CMake flag that finds them"));
+    connect(actPackageManager_, &QAction::triggered, this,
+            [this] { showPackageManager(); });
+
+    actBlameFile_ = new QAction(tr("&Blame File"), this);
+    actBlameFile_->setStatusTip(
+        tr("Show which commit last touched each block of the active file"));
+    connect(actBlameFile_, &QAction::triggered, this,
+            [this] { showBlameForActiveFile(); });
+
+    actBlameGutter_ = new QAction(tr("Blame &Column"), this);
+    actBlameGutter_->setCheckable(true);
+    actBlameGutter_->setStatusTip(
+        tr("Show the author and date of every line in a column beside the "
+           "code; the column follows the active tab"));
+    connect(actBlameGutter_, &QAction::toggled, this, [this](bool on) {
+        if (!on) {
+            clearBlameGutters();
+            statusBar()->showMessage(tr("Blame column hidden"), 2000);
+            return;
+        }
+        // Turning the column on is a request for the active file's blame,
+        // not a mode that fills in whenever the user happens to ask again.
+        showBlameForActiveFile();
+    });
+
+    // --- debugger symbols --------------------------------------------------
+    actDebugSymbols_ = new QAction(tr("Symbol &Settings..."), this);
+    actDebugSymbols_->setStatusTip(
+        tr("How the debugger shows values: pretty printers, enumerators, "
+           "dynamic types, source maps, symbol search paths and Natvis files"));
+    connect(actDebugSymbols_, &QAction::triggered, this,
+            [this] { showDebugSymbolSettings(); });
+
+    // --- hierarchies ------------------------------------------------------
+    actCallHierarchy_ = new QAction(tr("Call &Hierarchy"), this);
+    actCallHierarchy_->setStatusTip(
+        tr("Who calls this function, and what it calls (clangd)"));
+    connect(actCallHierarchy_, &QAction::triggered, this,
+            [this] { showCallHierarchy(); });
+
+    actTypeHierarchy_ = new QAction(tr("&Type Hierarchy"), this);
+    actTypeHierarchy_->setStatusTip(
+        tr("Base and derived types of the class under the caret (clangd)"));
+    connect(actTypeHierarchy_, &QAction::triggered, this,
+            [this] { showTypeHierarchy(); });
 
     // --- bookmarks ----------------------------------------------------------
     actToggleBookmark_ = new QAction(tr("&Toggle Bookmark"), this);
@@ -3082,16 +4892,18 @@ void MainWindow::createActions()
     actFormat_->setShortcuts({QKeySequence(QStringLiteral("Shift+Alt+F")),
                               QKeySequence(QStringLiteral("Ctrl+Shift+I"))});
     actFormat_->setStatusTip(
-        tr("Reindent and rebrace the whole file with the C/C++ formatter.\n"
-           "A .clang-format in the project wins."));
+        tr("Reindent and rebrace the whole file with clang-format.\n"
+           "A .clang-format in the project wins; %1 is the fallback style.")
+            .arg(QString::fromLatin1(LightCpp::App::CodeFormatter::kFallbackStyle)));
     connect(actFormat_, &QAction::triggered, this, &MainWindow::onFormatDocument);
 
     // --- batch formatting -----------------------------------------------
     actFormatFolder_ = new QAction(tr("Format Fol&der..."), this);
     actFormatFolder_->setStatusTip(
-        tr("Reindent every C/C++ file under a folder with the C/C++ "
-           "formatter. A .clang-format in the tree wins. At/above %1 files "
-           "you are asked to confirm first.")
+        tr("Reindent every C/C++ file under a folder with clang-format. "
+           "A .clang-format in the tree wins; %1 is the fallback style. "
+           "At/above %2 files you are asked to confirm first.")
+            .arg(QString::fromLatin1(LightCpp::App::CodeFormatter::kFallbackStyle))
             .arg(LightCpp::App::BatchFormatter::kWarnThreshold));
     connect(actFormatFolder_, &QAction::triggered,
             this, &MainWindow::onFormatFolder);
@@ -3109,7 +4921,7 @@ void MainWindow::createActions()
     // ambiguous-trigger lottery.
     actOpenProject_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+O")));
     actOpenProject_->setStatusTip(
-        tr("Open a CMakeLists.txt, or a project a plugin supports"));
+        tr("Open a CMakeLists.txt or a Dev-C++ .dev project"));
     connect(actOpenProject_, &QAction::triggered, this, &MainWindow::onOpenProject);
 
     actConfigureProject_ = new QAction(tr("&Configure Project"), this);
@@ -3164,13 +4976,132 @@ void MainWindow::createActions()
     actGitDiff_->setStatusTip(tr("Show the unstaged changes of the active file"));
     connect(actGitDiff_, &QAction::triggered, this, [this] { showGitDiff(false); });
 
+    actGitSideBySide_ = new QAction(tr("Side-by-Side &Diff..."), this);
+    actGitSideBySide_->setStatusTip(
+        tr("Show the active file's changes in two columns, with the changed "
+           "characters highlighted"));
+    connect(actGitSideBySide_, &QAction::triggered, this,
+            [this] { showSideBySideDiff(false); });
+
     actGitDiffStaged_ = new QAction(tr("Diff &Staged"), this);
     actGitDiffStaged_->setStatusTip(tr("Show the staged changes of the active file"));
     connect(actGitDiffStaged_, &QAction::triggered, this, [this] { showGitDiff(true); });
 
+    actGitClone_ = new QAction(tr("Cl&one Repository..."), this);
+    actGitClone_->setStatusTip(
+        tr("Copy a remote repository and open it as the project"));
+    connect(actGitClone_, &QAction::triggered, this, [this] { showCloneDialog(); });
+
     actGitInit_ = new QAction(tr("&Initialise Repository"), this);
     actGitInit_->setStatusTip(tr("git init in the directory git would run in"));
     connect(actGitInit_, &QAction::triggered, this, &MainWindow::onGitInit);
+
+    actGitBranches_ = new QAction(tr("&Branches, Tags and Remotes..."), this);
+    actGitBranches_->setStatusTip(
+        tr("Manage branches, tags, remotes and stashes; abort or continue an\n"
+           "interrupted merge, rebase, cherry-pick or revert"));
+    connect(actGitBranches_, &QAction::triggered, this, [this] {
+        const QString directory = gitWorkingDirectory();
+        GitBranchDialog dialog(directory, this);
+        connect(&dialog, &GitBranchDialog::message, this, [this](const QString& text) {
+            outputPanel_->showChannel(OutputPanel::ChannelGit);
+            outputPanel_->appendGitOutput(text);
+        });
+        dialog.exec();
+        // The dialog can switch branches or finish a rebase: the window's
+        // cached status belongs to the branch that is no longer checked out.
+        syncGitWorkingDirectory();
+        onGitRefresh();
+    });
+
+    // --- the project-wide panels (§七, §十) ---
+    // Both need the project root and the build tree, and both are only
+    // meaningful once a project is open, so they are refreshed on demand
+    // rather than kept in sync with every project mutation.
+    const auto refreshProjectPanels = [this] {
+        const QString root = projectRootDirectory();
+        QString build;
+        if (projectKind_ == ProjectKind::CMake && cmakeProject_.has_value()) {
+            build = LightCpp::Project::buildDirectory(*cmakeProject_, buildConfiguration());
+        }
+        if (testPanel_ != nullptr) {
+            testPanel_->setProject(projectPath_, build);
+        }
+        if (analysisPanel_ != nullptr) {
+            // clang-tidy takes one translation unit per invocation. Feed it the
+            // project's own sources; skipping the build tree matters, because
+            // the generated files there are not what the user wants a report
+            // about (and they are usually a stale mirror of the same code).
+            QStringList sources;
+            if (!root.isEmpty()) {
+                QDirIterator it(root,
+                                {QStringLiteral("*.cpp"), QStringLiteral("*.cc"),
+                                 QStringLiteral("*.cxx"), QStringLiteral("*.c"),
+                                 QStringLiteral("*.hpp"), QStringLiteral("*.h")},
+                                QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
+                while (it.hasNext() && sources.size() < 200) {
+                    const QString path = it.next();
+                    if (build.startsWith(root) && path.startsWith(build)) {
+                        continue;
+                    }
+                    if (path.contains(QLatin1String("/third_party/"))
+                        || path.contains(QLatin1String("/build/"))) {
+                        continue;
+                    }
+                    sources << path;
+                }
+            }
+            analysisPanel_->setProject(root, build, sources);
+        }
+    };
+
+    actTestExplorer_ = new QAction(tr("&Test Explorer"), this);
+    actTestExplorer_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+T")));
+    actTestExplorer_->setStatusTip(tr("Discover, run and rerun the project's tests"));
+    connect(actTestExplorer_, &QAction::triggered, this, [this, refreshProjectPanels] {
+        refreshProjectPanels();
+        if (sideTabs_ != nullptr && testPanel_ != nullptr) {
+            sideTabs_->setCurrentWidget(testPanel_);
+        }
+    });
+
+    actAnalyze_ = new QAction(tr("Static &Analysis"), this);
+    actAnalyze_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+A")));
+    actAnalyze_->setStatusTip(tr("Run cppcheck / clang-tidy and the complexity scan"));
+    connect(actAnalyze_, &QAction::triggered, this, [this, refreshProjectPanels] {
+        refreshProjectPanels();
+        if (sideTabs_ != nullptr && analysisPanel_ != nullptr) {
+            sideTabs_->setCurrentWidget(analysisPanel_);
+        }
+    });
+
+    actCallGraph_ = new QAction(tr("Call &Graph"), this);
+    actCallGraph_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+G")));
+    actCallGraph_->setStatusTip(
+        tr("The functions this one calls, and what they call (clangd)"));
+    connect(actCallGraph_, &QAction::triggered, this,
+            [this] { showCallGraph(); });
+
+    actClassBrowser_ = new QAction(tr("Class &Browser"), this);
+    actClassBrowser_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+B")));
+    actClassBrowser_->setStatusTip(
+        tr("The classes of the active file and what is inside them"));
+    connect(actClassBrowser_, &QAction::triggered, this,
+            [this] { showClassBrowser(); });
+
+    actCommandPalette_ = new QAction(tr("Command &Palette..."), this);    actCommandPalette_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+P")));
+    actCommandPalette_->setStatusTip(tr("Run any menu command by name"));
+    connect(actCommandPalette_, &QAction::triggered, this, [this] {
+        // Every action the window owns, so plugin-registered entries show up
+        // in the palette for free once they have an object name.
+        CommandPalette palette(findChildren<QAction*>(), this);
+        palette.exec();
+    });
+
+    actMarkdownPreview_ = new QAction(tr("Preview &Markdown / RST"), this);
+    actMarkdownPreview_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+M")));
+    actMarkdownPreview_->setStatusTip(tr("Render the active Markdown or reStructuredText file"));
+    connect(actMarkdownPreview_, &QAction::triggered, this, &MainWindow::onMarkdownPreview);
 
     actGitRefresh_->setEnabled(false);
     actGitStageAll_->setEnabled(false);
@@ -3201,16 +5132,9 @@ void MainWindow::createActions()
         {actDebugStart_, "actionDebugStart"},
         {actDebugStop_, "actionDebugStop"},
         {actDebugContinue_, "actionDebugContinue"},
-        {actDebugPause_, "actionDebugPause"},
         {actDebugStepOver_, "actionDebugStepOver"},
         {actDebugStepInto_, "actionDebugStepInto"},
         {actDebugStepOut_, "actionDebugStepOut"},
-        {actTestRefresh_, "actionTestRefresh"},
-        {actTestRunAll_, "actionTestRunAll"},
-        {actTestRunSelected_, "actionTestRunSelected"},
-        {actTestRerun_, "actionTestRerun"},
-        {actTestStop_, "actionTestStop"},
-        {actTestCoverage_, "actionTestCoverage"},
         {actSettings_, "actionSettings"},
         {actReloadSettings_, "actionReloadSettings"},
         {actOpenConfigDir_, "actionOpenConfigDir"},
@@ -3253,8 +5177,24 @@ void MainWindow::createActions()
         {actGitCommit_, "actionGitCommit"},
         {actGitLog_, "actionGitLog"},
         {actGitDiff_, "actionGitDiff"},
+        {actGitSideBySide_, "actionGitSideBySide"},
         {actGitDiffStaged_, "actionGitDiffStaged"},
+        {actGitClone_, "actionGitClone"},
         {actGitInit_, "actionGitInit"},
+        {actGitBranches_, "actionGitBranches"},
+        {actTestExplorer_, "actionTestExplorer"},
+        {actAnalyze_, "actionAnalyze"},
+        {actCommandPalette_, "actionCommandPalette"},
+        {actMarkdownPreview_, "actionMarkdownPreview"},
+        {actSortIncludes_, "actionSortIncludes"},
+        {actCallHierarchy_, "actionCallHierarchy"},
+        {actTypeHierarchy_, "actionTypeHierarchy"},
+        {actPackageManager_, "actionPackageManager"},
+        {actBlameFile_, "actionBlameFile"},
+        {actBlameGutter_, "actionBlameGutter"},
+        {actDebugSymbols_, "actionDebugSymbols"},
+        {actClassBrowser_, "actionClassBrowser"},
+        {actCallGraph_, "actionCallGraph"},
     };
     for (auto it = actionNames.constBegin(); it != actionNames.constEnd();
          ++it) {
@@ -3303,12 +5243,16 @@ void MainWindow::createMenuBar()
     editMenu->addAction(actRenameSymbol_);
     editMenu->addAction(actQuickFix_);
     editMenu->addSeparator();
+    editMenu->addAction(actCallHierarchy_);
+    editMenu->addAction(actTypeHierarchy_);
+    editMenu->addSeparator();
     editMenu->addAction(actToggleBookmark_);
     editMenu->addAction(actNextBookmark_);
     editMenu->addAction(actPrevBookmark_);
     editMenu->addSeparator();
     editMenu->addAction(actFormat_);
     editMenu->addAction(actFormatFolder_);
+    editMenu->addAction(actSortIncludes_);
     editMenu->addSeparator();
     auto* foldingMenu = editMenu->addMenu(tr("&Folding"));
     foldingMenu->setObjectName(QStringLiteral("menuFolding"));
@@ -3342,48 +5286,48 @@ void MainWindow::createMenuBar()
     toolsMenu->addAction(actCompileRun_);
     toolsMenu->addAction(actRun_);
     toolsMenu->addAction(actStopRun_);
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(actAnalyze_);
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(actCommandPalette_);
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(actPackageManager_);
+    toolsMenu->addSeparator();
+    externalToolsMenu_ = toolsMenu->addMenu(tr("E&xternal Tools"));
+    externalToolsMenu_->setObjectName(QStringLiteral("menuExternalTools"));
+    actManageExternalTools_ = new QAction(tr("Manage External Tools..."), this);
+    actManageExternalTools_->setObjectName(QStringLiteral("actionManageExternalTools"));
+    actManageExternalTools_->setStatusTip(
+        tr("Define your own commands that run against the current file"));
+    connect(actManageExternalTools_, &QAction::triggered, this,
+            [this] { showExternalToolsDialog(); });
+    rebuildExternalToolMenu();
 
     auto* debugMenu = menuBar()->addMenu(tr("&Debug"));
     debugMenu->setObjectName(QStringLiteral("menuDebug"));
     debugMenu->addAction(actToggleBreakpoint_);
     debugMenu->addSeparator();
     debugMenu->addAction(actDebugStart_);
-    if (actDebugAttach_ != nullptr) {
-        debugMenu->addAction(actDebugAttach_);
-    }
     debugMenu->addAction(actDebugStop_);
     debugMenu->addSeparator();
     debugMenu->addAction(actDebugContinue_);
-    if (actDebugPause_ != nullptr) {
-        debugMenu->addAction(actDebugPause_);
-    }
     debugMenu->addAction(actDebugStepOver_);
     debugMenu->addAction(actDebugStepInto_);
     debugMenu->addAction(actDebugStepOut_);
     debugMenu->addSeparator();
-    if (actDebugLogWindow_ != nullptr) {
-        debugMenu->addAction(actDebugLogWindow_);
-    }
-
-    // Mnemonic collision: "&Tests" and "&Tools" both want Alt+T, and Tools is
-    // created first, so Alt+T always opened Tools and the Tests menu had no
-    // keyboard route at all. "&Tests" underlined T; the F/E/P/T/D/V/G/H of
-    // the other menus leave S free, so the "s" carries the mnemonic (Alt+S).
-    auto* testMenu = menuBar()->addMenu(tr("Te&sts"));
-    testMenu->setObjectName(QStringLiteral("menuTests"));
-    testMenu->addAction(actTestRefresh_);
-    testMenu->addSeparator();
-    testMenu->addAction(actTestRunAll_);
-    testMenu->addAction(actTestRunSelected_);
-    testMenu->addAction(actTestRerun_);
-    testMenu->addAction(actTestStop_);
-    testMenu->addSeparator();
-    testMenu->addAction(actTestCoverage_);
+    debugMenu->addAction(actDebugSymbols_);
 
     auto* viewMenu = menuBar()->addMenu(tr("&View"));
     viewMenu->setObjectName(QStringLiteral("menuView"));
     viewMenu->addAction(actToggleExplorer_);
     viewMenu->addAction(actToggleOutput_);
+    viewMenu->addSeparator();
+    viewMenu->addAction(actTestExplorer_);
+    viewMenu->addAction(actAnalyze_);
+    viewMenu->addSeparator();
+    viewMenu->addAction(actMarkdownPreview_);
+    viewMenu->addAction(actClassBrowser_);
+    viewMenu->addAction(actCallGraph_);
 
     auto* gitMenu = menuBar()->addMenu(tr("&Git"));
     gitMenu->setObjectName(QStringLiteral("menuGit"));
@@ -3396,8 +5340,17 @@ void MainWindow::createMenuBar()
     gitMenu->addAction(actGitLog_);
     gitMenu->addAction(actGitDiff_);
     gitMenu->addAction(actGitDiffStaged_);
+    gitMenu->addAction(actGitSideBySide_);
     gitMenu->addSeparator();
+    gitMenu->addAction(actGitClone_);
     gitMenu->addAction(actGitInit_);
+    gitMenu->addSeparator();
+    gitMenu->addAction(actGitBranches_);
+    gitMenu->addSeparator();
+    gitMenu->addAction(actBlameFile_);
+
+    viewMenu->addSeparator();
+    viewMenu->addAction(actBlameGutter_);
 
     auto* helpMenu = menuBar()->addMenu(tr("&Help"));
     helpMenu->setObjectName(QStringLiteral("menuHelp"));
@@ -3407,6 +5360,7 @@ void MainWindow::createMenuBar()
 void MainWindow::createToolBar()
 {
     auto* tb = addToolBar(tr("Main"));
+    mainToolBar_ = tb;
     tb->setMovable(false);
     tb->setIconSize(QSize(20, 20));
     tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -4048,7 +6002,7 @@ void MainWindow::onAbout()
            "<p>A lightweight C/C++ IDE built with Qt6.</p>"
            "<p>Modules: LightCppCore (UTF-8), LightCppText (encoding detection), "
            "LightCppApp (GUI).</p>"
-           "<p>Version: 0.1.0 &mdash; plain-text editor phase.</p>"));
+           "<p>Version: %1 &mdash; plugin-ecosystem release.</p>").arg(QApplication::applicationVersion()));
 }
 
 // ---------------------------------------------------------------------------
@@ -4266,6 +6220,986 @@ QWidget* MainWindow::createOutlinePanel()
     return box;
 }
 
+
+// ---------------------------------------------------------------------------
+// Include sorting
+// ---------------------------------------------------------------------------
+
+LightCpp::Workbench::Editor::IncludeOrder MainWindow::includeOrderSetting() const
+{
+    // The order is a personal preference rather than a project property, so
+    // it lives in the user's config. Until there is a settings page for it,
+    // an environment variable is the honest place: it is discoverable, it
+    // does not invent a JSON key the model would then strip on save, and the
+    // default below is what most C++ projects do.
+    const QByteArray raw = qgetenv("LIGHTCPP_INCLUDE_ORDER").toLower();
+    if (raw == "alphabetical") {
+        return LightCpp::Workbench::Editor::IncludeOrder::Alphabetical;
+    }
+    if (raw == "systemfirst" || raw == "system-first") {
+        return LightCpp::Workbench::Editor::IncludeOrder::SystemFirst;
+    }
+    return LightCpp::Workbench::Editor::IncludeOrder::SystemLast;
+}
+
+void MainWindow::sortIncludesInEditor()
+{
+    CodeEditor* ed = currentEditor();
+    if (ed == nullptr) {
+        return;
+    }
+    if (ed->isReadOnly()) {
+        statusBar()->showMessage(tr("Sort Includes: the document is read-only"), 4000);
+        return;
+    }
+
+    LightCpp::Workbench::Editor::IncludeSortOptions options;
+    options.order = includeOrderSetting();
+    const LightCpp::Workbench::Editor::IncludeSortResult result =
+        LightCpp::Workbench::Editor::sortIncludes(ed->toPlainText(), options);
+    if (!result.changed) {
+        // Saying "already sorted" is worth the status line: the alternative is
+        // a command that appears to do nothing at all.
+        statusBar()->showMessage(
+            result.sortedIncludes == 0
+                ? tr("Sort Includes: no include block in this file")
+                : tr("Sort Includes: already sorted (%1 include(s))")
+                      .arg(result.sortedIncludes),
+            4000);
+        return;
+    }
+
+    // One undo step, caret preserved: applyFormattedText() already does both
+    // (it is what Format Document uses for the same kind of full-buffer
+    // rewrite), so the two commands behave identically in the undo stack.
+    ed->applyFormattedText(result.text);
+    statusBar()->showMessage(
+        tr("Sorted %1 include(s) in %2 block(s)")
+            .arg(result.sortedIncludes)
+            .arg(result.groups),
+        4000);
+}
+
+// ---------------------------------------------------------------------------
+// Call / type hierarchy
+// ---------------------------------------------------------------------------
+
+/// The dialog both hierarchy commands use: a tree of the answer, and a jump
+/// when an entry is activated. Kept local to this file because it has no state
+/// beyond the tree it was handed.
+class HierarchyDialog : public QDialog {
+    Q_OBJECT
+public:
+    HierarchyDialog(const QString& title, QWidget* parent)
+        : QDialog(parent)
+    {
+        setWindowTitle(title);
+        setAttribute(Qt::WA_DeleteOnClose);
+        resize(560, 480);
+        auto* layout = new QVBoxLayout(this);
+        tree_ = new QTreeWidget(this);
+        tree_->setHeaderLabels({QObject::tr("Symbol"), QObject::tr("Location")});
+        tree_->setRootIsDecorated(true);
+        tree_->setUniformRowHeights(true);
+        layout->addWidget(tree_, 1);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
+        connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
+        layout->addWidget(buttons);
+        connect(tree_, &QTreeWidget::itemActivated, this,
+                [this](QTreeWidgetItem* item, int) {
+            if (item == nullptr) {
+                return;
+            }
+            const QString path = item->data(0, Qt::UserRole).toString();
+            if (path.isEmpty()) {
+                return;
+            }
+            Q_EMIT activated(path, item->data(0, Qt::UserRole + 1).toInt());
+        });
+    }
+
+    QTreeWidgetItem* addItem(QTreeWidgetItem* parent,
+                             const LightCpp::Workbench::Lsp::HierarchyItem& entry,
+                             const QString& suffix = QString())
+    {
+        auto* item = parent != nullptr ? new QTreeWidgetItem(parent)
+                                       : new QTreeWidgetItem(tree_);
+        const QString detail = entry.detail.isEmpty()
+                                   ? entry.name
+                                   : QStringLiteral("%1 — %2").arg(entry.name, entry.detail);
+        item->setText(0, detail + suffix);
+        const QString path =
+            LightCpp::Workbench::Lsp::pathFromUri(entry.uri);
+        item->setText(1, path.isEmpty()
+                             ? QString()
+                             : QStringLiteral("%1:%2")
+                                   .arg(QFileInfo(path).fileName())
+                                   .arg(entry.selectionRange.startLine + 1));
+        item->setData(0, Qt::UserRole, path);
+        item->setData(0, Qt::UserRole + 1, entry.selectionRange.startLine);
+        item->setData(0, Qt::UserRole + 2, entry.selectionRange.startColumn);
+        if (parent != nullptr) {
+            tree_->expandItem(parent);
+        }
+        return item;
+    }
+
+    QTreeWidget* tree() const { return tree_; }
+
+    /// Emitted when an entry is activated: the file to open and the 0-based
+    /// line to put the caret on.
+    void activated(const QString& filePath, int line);
+
+private:
+    QTreeWidget* tree_ = nullptr;
+};
+
+#include "MainWindow.moc"
+
+// Qt::moc emits the Q_OBJECT plumbing into the .moc file, but a non-queued
+// signal still needs its out-of-line definition to satisfy the linker. The
+// dialog is constructor-only; this is the one line the class needs.
+void HierarchyDialog::activated(const QString& filePath, int line)
+{
+    QMetaObject::activate(this, &staticMetaObject, 0, nullptr);
+    Q_UNUSED(filePath)
+    Q_UNUSED(line)
+}
+
+void MainWindow::showCallHierarchy()
+{
+    CodeEditor* ed = currentEditor();
+    if (ed == nullptr || lsp_ == nullptr || !lsp_->isRunning()) {
+        statusBar()->showMessage(tr("Call hierarchy needs the language server"), 4000);
+        return;
+    }
+    const QString lintPath = ed->lintPath();
+    if (lintPath.isEmpty()) {
+        return;
+    }
+    const QTextCursor cursor = ed->textCursor();
+    const int line = cursor.blockNumber();
+    const int column = cursor.positionInBlock();
+    lsp_->changeDocument(lintPath, ed->toPlainText());
+
+    // prepareCallHierarchy then two follow-ups (incoming and outgoing) — the
+    // dialog is filled as they arrive, so it opens immediately rather than
+    // after three round trips.
+    const int prepareId = lsp_->requestCallHierarchy(lintPath, line, column);
+    if (prepareId <= 0) {
+        return;
+    }
+    auto* dialog = new HierarchyDialog(tr("Call Hierarchy"), this);
+    connect(dialog, &HierarchyDialog::activated, this,
+            [this](const QString& path, int targetLine) {
+        if (openFileInTab(path) != nullptr) {
+            gotoLine(targetLine);
+            if (CodeEditor* target = currentEditor()) {
+                target->setFocus();
+            }
+        }
+    });
+    dialog->show();
+
+    // The prepare answer names the function; the two call lists hang under it.
+    auto* state = new QObject(dialog);
+    state->setObjectName(QStringLiteral("callHierarchyState"));
+    connect(lsp_, &LightCpp::App::LanguageServerClient::rawResponseReady,
+            state, [this, dialog, state](int requestId, const QString& method,
+                                         const QJsonValue& result) {
+        if (method != QLatin1String("textDocument/prepareCallHierarchy")
+            && method != QLatin1String("callHierarchy/incomingCalls")
+            && method != QLatin1String("callHierarchy/outgoingCalls")) {
+            return;
+        }
+        if (method == QLatin1String("textDocument/prepareCallHierarchy")) {
+            const QList<LightCpp::Workbench::Lsp::HierarchyItem> items =
+                LightCpp::Workbench::Lsp::parseHierarchyItems(result);
+            if (items.isEmpty()) {
+                statusBar()->showMessage(
+                    tr("Call Hierarchy: the caret is not on a function"), 4000);
+                dialog->close();
+                return;
+            }
+            const auto& item = items.first();
+            QTreeWidgetItem* root = dialog->addItem(nullptr, item);
+            // Keep the opaque `data` member: the follow-up requests must echo
+            // it verbatim or the server answers about nothing.
+            const QJsonObject raw = result.toArray().first().toObject();
+            const int outgoing = lsp_->requestOutgoingCalls(raw);
+            const int incoming = lsp_->requestIncomingCalls(raw);
+            state->setProperty("outgoingId", outgoing);
+            state->setProperty("incomingId", incoming);
+            state->setProperty("root", QVariant::fromValue<qulonglong>(
+                                          reinterpret_cast<qulonglong>(root)));
+            return;
+        }
+        const auto rootPointer =
+            reinterpret_cast<QTreeWidgetItem*>(state->property("root").toULongLong());
+        if (rootPointer == nullptr) {
+            return;
+        }
+        const bool incoming = (requestId == state->property("incomingId").toInt());
+        auto* group = new QTreeWidgetItem(rootPointer);
+        group->setText(0, incoming ? tr("Called by") : tr("Calls"));
+        const QList<LightCpp::Workbench::Lsp::CallEdge> edges =
+            LightCpp::Workbench::Lsp::parseCallEdges(result);
+        if (edges.isEmpty()) {
+            auto* none = new QTreeWidgetItem(group);
+            none->setText(0, tr("(none)"));
+            none->setDisabled(true);
+        }
+        for (const auto& edge : edges) {
+            dialog->addItem(group, edge.item);
+        }
+        dialog->tree()->expandItem(rootPointer);
+    });
+}
+
+void MainWindow::showTypeHierarchy()
+{
+    CodeEditor* ed = currentEditor();
+    if (ed == nullptr || lsp_ == nullptr || !lsp_->isRunning()) {
+        statusBar()->showMessage(tr("Type hierarchy needs the language server"), 4000);
+        return;
+    }
+    const QString lintPath = ed->lintPath();
+    if (lintPath.isEmpty()) {
+        return;
+    }
+    const QTextCursor cursor = ed->textCursor();
+    lsp_->changeDocument(lintPath, ed->toPlainText());
+    const int prepareId =
+        lsp_->requestTypeHierarchy(lintPath, cursor.blockNumber(),
+                                   cursor.positionInBlock());
+    if (prepareId <= 0) {
+        return;
+    }
+    auto* dialog = new HierarchyDialog(tr("Type Hierarchy"), this);
+    connect(dialog, &HierarchyDialog::activated, this,
+            [this](const QString& path, int targetLine) {
+        if (openFileInTab(path) != nullptr) {
+            gotoLine(targetLine);
+            if (CodeEditor* target = currentEditor()) {
+                target->setFocus();
+            }
+        }
+    });
+    dialog->show();
+
+    auto* state = new QObject(dialog);
+    connect(lsp_, &LightCpp::App::LanguageServerClient::rawResponseReady,
+            state, [this, dialog, state](int requestId, const QString& method,
+                                         const QJsonValue& result) {
+        if (method != QLatin1String("textDocument/prepareTypeHierarchy")
+            && method != QLatin1String("typeHierarchy/supertypes")
+            && method != QLatin1String("typeHierarchy/subtypes")) {
+            return;
+        }
+        if (method == QLatin1String("textDocument/prepareTypeHierarchy")) {
+            const QList<LightCpp::Workbench::Lsp::HierarchyItem> items =
+                LightCpp::Workbench::Lsp::parseHierarchyItems(result);
+            if (items.isEmpty()) {
+                statusBar()->showMessage(
+                    tr("Type Hierarchy: the caret is not on a type"), 4000);
+                dialog->close();
+                return;
+            }
+            QTreeWidgetItem* root = dialog->addItem(nullptr, items.first());
+            const QJsonObject raw = result.toArray().first().toObject();
+            state->setProperty("superId", lsp_->requestSupertypes(raw));
+            state->setProperty("subId", lsp_->requestSubtypes(raw));
+            state->setProperty("root", QVariant::fromValue<qulonglong>(
+                                          reinterpret_cast<qulonglong>(root)));
+            return;
+        }
+        auto* rootPointer =
+            reinterpret_cast<QTreeWidgetItem*>(state->property("root").toULongLong());
+        if (rootPointer == nullptr) {
+            return;
+        }
+        const bool base = (requestId == state->property("superId").toInt());
+        auto* group = new QTreeWidgetItem(rootPointer);
+        group->setText(0, base ? tr("Base types") : tr("Derived types"));
+        const QList<LightCpp::Workbench::Lsp::HierarchyItem> items =
+            LightCpp::Workbench::Lsp::parseHierarchyItems(result);
+        if (items.isEmpty()) {
+            auto* none = new QTreeWidgetItem(group);
+            none->setText(0, tr("(none)"));
+            none->setDisabled(true);
+        }
+        for (const auto& item : items) {
+            dialog->addItem(group, item);
+        }
+        dialog->tree()->expandItem(rootPointer);
+    });
+}
+
+// --- class browser ---------------------------------------------------------
+
+namespace {
+
+/// The one-word label for a LSP SymbolKind, for the class list and the
+/// member rows. Kept next to the class browser rather than in the model
+/// because it is a display decision, not a fact about the protocol.
+QString symbolKindLabel(int kind)
+{
+    using namespace LightCpp::Workbench::Lsp;
+    switch (kind) {
+    case SymbolKind::Class:
+        return QStringLiteral("class");
+    case SymbolKind::Struct:
+        return QStringLiteral("struct");
+    case SymbolKind::Interface:
+        return QStringLiteral("interface");
+    case SymbolKind::Object:
+        return QStringLiteral("object");
+    case SymbolKind::Method:
+        return QStringLiteral("method");
+    case SymbolKind::Constructor:
+        return QStringLiteral("ctor");
+    case SymbolKind::Operator:
+        return QStringLiteral("operator");
+    case SymbolKind::Field:
+        return QStringLiteral("field");
+    case SymbolKind::Property:
+        return QStringLiteral("property");
+    case SymbolKind::Enum:
+        return QStringLiteral("enum");
+    case SymbolKind::EnumMember:
+        return QStringLiteral("enumerator");
+    case SymbolKind::Function:
+        return QStringLiteral("function");
+    case SymbolKind::Variable:
+        return QStringLiteral("variable");
+    case SymbolKind::Constant:
+        return QStringLiteral("constant");
+    case SymbolKind::Namespace:
+        return QStringLiteral("namespace");
+    case SymbolKind::Event:
+        return QStringLiteral("event");
+    case SymbolKind::TypeParameter:
+        return QStringLiteral("template");
+    default:
+        return QString();
+    }
+}
+
+}  // namespace
+
+void MainWindow::showClassBrowser()
+{
+    if (classBrowserDock_ == nullptr) {
+        classBrowserDock_ = new QDockWidget(tr("Classes"), this);
+        classBrowserDock_->setObjectName(QStringLiteral("classBrowserDock"));
+        classBrowserDock_->setAllowedAreas(Qt::LeftDockWidgetArea
+                                           | Qt::RightDockWidgetArea);
+
+        auto* body = new QWidget(classBrowserDock_);
+        auto* layout = new QVBoxLayout(body);
+        layout->setContentsMargins(4, 4, 4, 4);
+        layout->setSpacing(4);
+
+        classFilter_ = new QLineEdit(body);
+        classFilter_->setObjectName(QStringLiteral("classBrowserFilter"));
+        classFilter_->setPlaceholderText(tr("Filter classes..."));
+        classFilter_->setClearButtonEnabled(true);
+        layout->addWidget(classFilter_);
+
+        auto* splitter = new QSplitter(Qt::Vertical, body);
+        classList_ = new QListWidget(splitter);
+        classList_->setObjectName(QStringLiteral("classBrowserList"));
+        classList_->setUniformItemSizes(true);
+        classMembers_ = new QTreeWidget(splitter);
+        classMembers_->setObjectName(QStringLiteral("classBrowserMembers"));
+        classMembers_->setColumnCount(2);
+        classMembers_->setHeaderLabels({tr("Member"), tr("Kind")});
+        classMembers_->setUniformRowHeights(true);
+        classMembers_->setRootIsDecorated(false);
+        splitter->addWidget(classList_);
+        splitter->addWidget(classMembers_);
+        splitter->setStretchFactor(0, 1);
+        splitter->setStretchFactor(1, 2);
+        layout->addWidget(splitter, 1);
+
+        classDetail_ = new QLabel(body);
+        classDetail_->setObjectName(QStringLiteral("classBrowserDetail"));
+        classDetail_->setWordWrap(true);
+        classDetail_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        // The detail is a second line of information, not a headline: keep it
+        // subordinate to the member list instead of competing with it.
+        classDetail_->setStyleSheet(QStringLiteral("color: palette(mid);"));
+        layout->addWidget(classDetail_);
+
+        classBrowserDock_->setWidget(body);
+        addDockWidget(Qt::LeftDockWidgetArea, classBrowserDock_);
+        classBrowserDock_->hide();
+
+        // Filtering is display-time only: the server answer is cached whole,
+        // so typing a prefix never costs a round trip and never reorders.
+        connect(classFilter_, &QLineEdit::textChanged, this, [this] {
+            classList_->clear();
+            const QString needle = classFilter_->text().trimmed();
+            for (int i = 0; i < classTypes_.size(); ++i) {
+                const auto& type = classTypes_.at(i);
+                if (!needle.isEmpty()
+                    && !type.name.contains(needle, Qt::CaseInsensitive)) {
+                    continue;
+                }
+                auto* row = new QListWidgetItem(
+                    QStringLiteral("%1  %2").arg(symbolKindLabel(type.kind),
+                                                 type.name),
+                    classList_);
+                row->setData(Qt::UserRole, i);
+            }
+            if (classList_->count() > 0) {
+                classList_->setCurrentRow(0);
+            } else {
+                classMembers_->clear();
+                classDetail_->clear();
+            }
+        });
+
+        connect(classList_, &QListWidget::currentItemChanged, this,
+                [this](QListWidgetItem* current) {
+            classMembers_->clear();
+            if (current == nullptr) {
+                classDetail_->clear();
+                return;
+            }
+            const int index = current->data(Qt::UserRole).toInt();
+            if (index < 0 || index >= classTypes_.size()) {
+                classDetail_->clear();
+                return;
+            }
+            const auto& type = classTypes_.at(index);
+            QString detail = type.detail;
+            if (!type.baseClasses.isEmpty()) {
+                detail += tr("  |  inherits %1").arg(type.baseClasses);
+            }
+            detail += tr("  |  %n member(s)", nullptr, int(type.members.size()));
+            classDetail_->setText(detail);
+            for (const auto& member : type.members) {
+                auto* row = new QTreeWidgetItem(classMembers_);
+                row->setText(0, member.name);
+                row->setText(1, symbolKindLabel(member.kind));
+                // Keep the detail as the tooltip: it is the full signature,
+                // which is too wide for a column but exactly what you want
+                // when hovering a name you do not recognise.
+                if (!member.detail.isEmpty()) {
+                    row->setToolTip(0, member.detail);
+                }
+                row->setData(0, Qt::UserRole, member.line);
+                row->setData(0, Qt::UserRole + 1, member.column);
+            }
+            if (type.members.isEmpty()) {
+                auto* none = new QTreeWidgetItem(classMembers_);
+                none->setText(0, tr("(no members)"));
+                none->setDisabled(true);
+            }
+        });
+
+        // A double click is a navigation intent; a single click is a reading
+        // intent. Navigating on selection would fight the person scrolling.
+        connect(classMembers_, &QTreeWidget::itemDoubleClicked, this,
+                [this](QTreeWidgetItem* item, int) {
+            if (item == nullptr) {
+                return;
+            }
+            jumpToClassBrowserItem(item->data(0, Qt::UserRole).toInt(),
+                                   item->data(0, Qt::UserRole + 1).toInt());
+        });
+        connect(classList_, &QListWidget::itemDoubleClicked, this,
+                [this](QListWidgetItem* item) {
+            if (item == nullptr) {
+                return;
+            }
+            const int index = item->data(Qt::UserRole).toInt();
+            if (index < 0 || index >= classTypes_.size()) {
+                return;
+            }
+            const auto& type = classTypes_.at(index);
+            jumpToClassBrowserItem(type.line, type.column);
+        });
+    }
+
+    classBrowserDock_->show();
+    classBrowserDock_->raise();
+    CodeEditor* ed = currentEditor();
+    if (ed == nullptr || ed->lintPath().isEmpty()) {
+        classList_->clear();
+        classMembers_->clear();
+        classDetail_->setText(
+            tr("Open a C++ file: the class list is built by the language server."));
+        return;
+    }
+    requestClassBrowser(ed->lintPath());
+}
+
+void MainWindow::requestClassBrowser(const QString& filePath)
+{
+    if (lsp_ == nullptr || !lsp_->isRunning() || filePath.isEmpty() || !isCppLikeFile(filePath)) {
+        return;
+    }
+    if (CodeEditor* ed = currentEditor(); ed != nullptr && ed->lintPath() == filePath) {
+        // Same reason as the outline: the lint didChange is debounced, so the
+        // server would otherwise answer about the text before the last edit.
+        lsp_->changeDocument(filePath, ed->toPlainText());
+    }
+    const int requestId = lsp_->requestRaw(
+        QStringLiteral("textDocument/documentSymbol"),
+        QJsonObject{{QStringLiteral("textDocument"),
+                     QJsonObject{{QStringLiteral("uri"),
+                                  LightCpp::App::LanguageServerClient::toFileUri(
+                                      filePath)}}}},
+        LightCpp::App::LspResponse::Kind::DocumentSymbols);
+    if (requestId > 0) {
+        classBrowserRequestId_ = requestId;
+        classBrowserFilePath_ = filePath;
+    }
+}
+
+void MainWindow::applyClassBrowser(const QString& filePath,
+                                   const QJsonValue& result)
+{
+    if (filePath != classBrowserFilePath_) {
+        return;  // an answer about a document that is no longer the subject
+    }
+    classTypes_ = LightCpp::Workbench::Lsp::buildClassView(result);
+    if (classFilter_ != nullptr) {
+        // Re-run the filter so the list reflects the new answer under the
+        // current search text rather than resetting what the user typed.
+        emit classFilter_->textChanged(classFilter_->text());
+    }
+    if (classTypes_.isEmpty()) {
+        classList_->clear();
+        classMembers_->clear();
+        classDetail_->setText(tr("No classes or structs in this file."));
+    }
+}
+
+void MainWindow::jumpToClassBrowserItem(int line, int column)
+{
+    CodeEditor* ed = currentEditor();
+    if (ed == nullptr || line < 0) {
+        return;
+    }
+    QTextCursor cursor = ed->textCursor();
+    const QTextBlock block = ed->document()->findBlockByNumber(line);
+    if (!block.isValid()) {
+        return;
+    }
+    cursor.setPosition(block.position() + qBound(0, column, block.length() - 1));
+    ed->setTextCursor(cursor);
+    ed->centerCursor();
+    ed->setFocus();
+}
+
+// --- hover tooltip ---------------------------------------------------------
+
+namespace {
+
+/// HTML-escape one line, keeping a monospace font for the signature itself.
+QString escapedForTooltip(const QString& text)
+{
+    return text.toHtmlEscaped();
+}
+
+/// True when every code block the answer carries is a comment, i.e. the
+/// server answered with documentation and no declaration.
+bool codeBlocksOnlyComments(const LightCpp::Workbench::Lsp::HoverInfo& hover)
+{
+    if (hover.codeBlocks.isEmpty()) {
+        return false;
+    }
+    for (const auto& block : hover.codeBlocks) {
+        const QString trimmed = block.second.trimmed();
+        if (!trimmed.startsWith(QLatin1String("//"))
+            && !trimmed.startsWith(QLatin1String("/*"))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
+QString MainWindow::formatHoverTooltip(
+    const LightCpp::Workbench::Lsp::HoverInfo& hover) const
+{
+    // The tooltip has two jobs and they want different presentation: the
+    // signature is code and belongs in monospace with the type called out;
+    // the documentation is prose and belongs readable. Concatenating the raw
+    // Markdown (which is what a naive implementation does) shows the user
+    // literal asterisks and backticks.
+    QString html = QStringLiteral("<div style=\'font-family:sans-serif\'>");
+
+    const QString signature = hover.primaryCode();
+    if (!signature.isEmpty()) {
+        html += QStringLiteral(
+            "<div style=\'font-family:monospace;font-size:12px\'>%1</div>")
+                    .arg(escapedForTooltip(signature));
+    }
+
+    // The type hint: only when the answer is a declaration with a name we
+    // can strip, because a wrong hint teaches the wrong thing.
+    QString name;
+    if (CodeEditor* ed = currentEditor()) {
+        QTextCursor cursor = ed->textCursor();
+        cursor.select(QTextCursor::WordUnderCursor);
+        if (cursor.hasSelection()) {
+            name = cursor.selectedText();
+        }
+    }
+    const LightCpp::Workbench::Lsp::TypeHint hint =
+        LightCpp::Workbench::Lsp::typeHintFromHover(hover, name);
+    if (hint.isValid()) {
+        html += QStringLiteral(
+            "<div style=\'margin-top:4px\'><i>type:</i> "
+            "<span style=\'font-family:monospace\'>%1</span></div>")
+                    .arg(escapedForTooltip(hint.type));
+    }
+
+    // The documentation, when the server sent any. Everything after the
+    // first blank line is treated as prose: that is where clangd puts the
+    // comment, and treating it as Markdown would show the `*` of a `/**` in
+    // the middle of a sentence.
+    const int split = hover.markdown.indexOf(QStringLiteral("\n\n"));
+    QString documentation = split >= 0 ? hover.markdown.mid(split).trimmed()
+                                       : QString();
+    if (documentation.isEmpty() && hover.hasDocumentation()
+        && codeBlocksOnlyComments(hover)) {
+        documentation = hover.markdown;
+    }
+    if (!documentation.isEmpty()) {
+        const int limit = 800;
+        if (documentation.size() > limit) {
+            documentation = documentation.left(limit) + QStringLiteral("...");
+        }
+        html += QStringLiteral(
+            "<div style=\'margin-top:6px;max-width:520px\'>%1</div>")
+                    .arg(escapedForTooltip(documentation).replace(
+                        QStringLiteral("\n"), QStringLiteral("<br>")));
+    }
+    html += QStringLiteral("</div>");
+    return html;
+}
+
+// --- call graph ------------------------------------------------------------
+
+namespace {
+
+/// How deep the walk goes. Depth 1 is "what this calls", depth 2 is "what
+/// they call" — beyond that the graph stops being readable long before it
+/// stops being expensive.
+constexpr int kCallGraphDepth = 2;
+/// A hard ceiling on nodes. clangd answers one call site at a time, so a
+/// function that happens to be called from two hundred places would
+/// otherwise generate two hundred follow-up requests nobody asked for.
+constexpr int kCallGraphNodeLimit = 120;
+
+/// One walk in progress: the graph, the nodes still waiting for an answer,
+/// the requests already counted, and how deep each node still may expand.
+struct CallGraphWalk {
+    LightCpp::Workbench::Lsp::CallGraph graph;
+    QString rootKey;
+    /// Request id -> the item it asked about (echoed back verbatim).
+    QHash<int, QJsonObject> inFlight;
+    /// The depth still available below each node key.
+    QHash<QString, int> remainingDepth;
+    /// Requests whose answer has not arrived yet.
+    int pending = 0;
+    /// A node was dropped because the graph hit the ceiling.
+    bool truncated = false;
+};
+
+/// The name the graph is titled by: the root function's.
+QString graphTitleOf(const LightCpp::Workbench::Lsp::CallGraph& graph,
+                    const QString& rootKey)
+{
+    const int index = graph.indexOf(rootKey);
+    return index >= 0 ? graph.nodes.at(index).name : QStringLiteral("calls");
+}
+
+QString formatNodeLocation(const LightCpp::Workbench::Lsp::CallGraphNode& node)
+{
+    if (node.file.isEmpty()) {
+        return {};
+    }
+    return QStringLiteral("%1:%2")
+        .arg(QFileInfo(node.file).fileName())
+        .arg(node.line + 1);
+}
+
+}  // namespace
+
+void MainWindow::showCallGraph()
+{
+    auto* ed = currentEditor();
+    if (ed == nullptr || lsp_ == nullptr || !lsp_->isRunning()) {
+        statusBar()->showMessage(tr("Call graph needs the language server"), 4000);
+        return;
+    }
+    const QString path = ed->lintPath();
+    if (path.isEmpty() || !isCppLikeFile(path)) {
+        statusBar()->showMessage(tr("Call graph needs a C++ file"), 4000);
+        return;
+    }
+    lsp_->changeDocument(path, ed->toPlainText());
+    const QTextCursor cursor = ed->textCursor();
+    if (lsp_->requestCallHierarchy(path, cursor.blockNumber(),
+                                   cursor.positionInBlock())
+        <= 0) {
+        return;
+    }
+
+    auto* dialog = new QDialog(this);
+    dialog->setWindowTitle(tr("Call Graph"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->resize(760, 580);
+    auto* layout = new QVBoxLayout(dialog);
+
+    auto* summary = new QLabel(tr("Walking the call graph..."), dialog);
+    summary->setWordWrap(true);
+    layout->addWidget(summary);
+
+    auto* tree = new QTreeWidget(dialog);
+    tree->setHeaderLabels({tr("Call"), tr("Location")});
+    tree->setUniformRowHeights(true);
+    tree->setRootIsDecorated(true);
+    layout->addWidget(tree, 1);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+    auto* copyDot = buttons->addButton(tr("Copy DOT"),
+                                       QDialogButtonBox::ActionRole);
+    auto* saveDot = buttons->addButton(tr("Save DOT..."),
+                                       QDialogButtonBox::ActionRole);
+    copyDot->setObjectName(QStringLiteral("callGraphCopyDot"));
+    saveDot->setObjectName(QStringLiteral("callGraphSaveDot"));
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
+    layout->addWidget(buttons);
+
+    // Everything below hangs off `walk`, which the dialog owns: closing the
+    // dialog drops the connections, and the answers that arrive afterwards
+    // are ignored rather than crashing on freed widgets.
+    auto* walk = new CallGraphWalk();
+    auto* state = new QObject(dialog);
+    state->setProperty("walk", QVariant::fromValue<qulonglong>(
+                                   reinterpret_cast<qulonglong>(walk)));
+    connect(dialog, &QObject::destroyed, [walk] { delete walk; });
+
+    auto rebuild = [tree, summary, walk, dialog](bool finished) {
+        const auto& graph = walk->graph;
+        tree->clear();
+        if (graph.isEmpty()) {
+            if (finished) {
+                summary->setText(tr("Nothing was found to call."));
+            }
+            return;
+        }
+        if (finished) {
+            QString text = tr("%n function(s) in this call graph%1.",
+                              nullptr, int(graph.nodes.size()))
+                               .arg(graph.hasCycleFrom(walk->rootKey)
+                                        ? tr(", including a cycle")
+                                        : QString());
+            if (walk->truncated) {
+                text += tr("  Truncated at %1 functions.").arg(kCallGraphNodeLimit);
+            }
+            summary->setText(text);
+            dialog->setWindowTitle(tr("Call Graph — %1")
+                                       .arg(graphTitleOf(graph, walk->rootKey)));
+        } else {
+            summary->setText(tr("Walking the call graph... %n function(s) so far",
+                                nullptr, int(graph.nodes.size())));
+        }
+
+        const int rootIndex = graph.indexOf(walk->rootKey);
+        if (rootIndex < 0) {
+            return;
+        }
+        QSet<int> drawn;
+        std::function<void(QTreeWidgetItem*, int, int)> addChildren =
+            [&](QTreeWidgetItem* parentRow, int nodeIndex, int depth) {
+                if (depth > kCallGraphDepth) {
+                    return;
+                }
+                for (const auto& edge : graph.edges) {
+                    if (edge.first != nodeIndex) {
+                        continue;
+                    }
+                    const auto& child = graph.nodes.at(edge.second);
+                    auto* row = new QTreeWidgetItem(parentRow);
+                    row->setText(1, formatNodeLocation(child));
+                    row->setData(0, Qt::UserRole, child.file);
+                    row->setData(0, Qt::UserRole + 1, child.line);
+                    if (drawn.contains(edge.second)) {
+                        // Already drawn above: name it instead of repeating
+                        // the subtree. That is what stops a cycle from
+                        // becoming an infinite tree.
+                        row->setText(0, child.name + tr("  [see above]"));
+                        continue;
+                    }
+                    drawn.insert(edge.second);
+                    row->setText(0, child.name);
+                    addChildren(row, edge.second, depth + 1);
+                }
+            };
+        const auto& rootNode = graph.nodes.at(rootIndex);
+        auto* rootRow = new QTreeWidgetItem(tree);
+        rootRow->setText(0, rootNode.name);
+        rootRow->setText(1, formatNodeLocation(rootNode));
+        rootRow->setData(0, Qt::UserRole, rootNode.file);
+        rootRow->setData(0, Qt::UserRole + 1, rootNode.line);
+        drawn.insert(rootIndex);
+        addChildren(rootRow, rootIndex, 0);
+        tree->expandToDepth(1);
+    };
+
+    auto finishIfDone = [rebuild, walk, copyDot, saveDot] {
+        if (walk->pending > 0) {
+            return;
+        }
+        rebuild(true);
+        copyDot->setEnabled(!walk->graph.isEmpty());
+        saveDot->setEnabled(!walk->graph.isEmpty());
+    };
+    copyDot->setEnabled(false);
+    saveDot->setEnabled(false);
+
+    connect(copyDot, &QPushButton::clicked, this, [this, walk] {
+        QGuiApplication::clipboard()->setText(
+            walk->graph.toDot(graphTitleOf(walk->graph, walk->rootKey)));
+        statusBar()->showMessage(tr("Call graph copied as Graphviz DOT"), 3000);
+    });
+    connect(saveDot, &QPushButton::clicked, this, [this, walk] {
+        const QString suggested =
+            QDir(QFileInfo(walk->graph.nodes.isEmpty()
+                               ? QString()
+                               : walk->graph.nodes.first().file)
+                     .absolutePath())
+                .filePath(graphTitleOf(walk->graph, walk->rootKey) + QStringLiteral(".dot"));
+        const QString target = QFileDialog::getSaveFileName(
+            this, tr("Save Call Graph"), suggested,
+            tr("Graphviz DOT (*.dot);;All files (*)"));
+        if (target.isEmpty()) {
+            return;
+        }
+        QSaveFile file(target);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            statusBar()->showMessage(
+                tr("Cannot write %1").arg(target), 5000);
+            return;
+        }
+        file.write(walk->graph.toDot(graphTitleOf(walk->graph, walk->rootKey))
+                       .toUtf8());
+        if (file.commit()) {
+            statusBar()->showMessage(tr("Saved %1").arg(target), 4000);
+        }
+    });
+
+    connect(tree, &QTreeWidget::itemDoubleClicked, this,
+            [this](QTreeWidgetItem* item, int) {
+        if (item == nullptr) {
+            return;
+        }
+        const QString target = item->data(0, Qt::UserRole).toString();
+        if (target.isEmpty()) {
+            return;
+        }
+        if (openFileInTab(target) != nullptr) {
+            gotoLine(item->data(0, Qt::UserRole + 1).toInt());
+        }
+    });
+
+    connect(lsp_, &LightCpp::App::LanguageServerClient::rawResponseReady, state,
+            [this, walk, rebuild, finishIfDone, state](
+                int requestId, const QString& method, const QJsonValue& result) {
+        if (method == QLatin1String("textDocument/prepareCallHierarchy")) {
+            const QList<LightCpp::Workbench::Lsp::HierarchyItem> items =
+                LightCpp::Workbench::Lsp::parseHierarchyItems(result);
+            if (items.isEmpty()) {
+                walk->pending = 0;
+                rebuild(true);
+                return;
+            }
+            const auto& root = items.first();
+            walk->rootKey = LightCpp::Workbench::Lsp::nodeKey(root);
+            walk->graph.addNode(root);
+            walk->remainingDepth.insert(walk->rootKey, kCallGraphDepth);
+            const QJsonObject raw = result.toArray().first().toObject();
+            walk->inFlight.insert(lsp_->requestOutgoingCalls(raw), raw);
+            ++walk->pending;
+            state->setProperty("started", true);
+            return;
+        }
+        if (method != QLatin1String("callHierarchy/outgoingCalls")
+            || !walk->inFlight.contains(requestId)) {
+            return;
+        }
+        const QJsonObject asked = walk->inFlight.take(requestId);
+        --walk->pending;
+
+        const QList<LightCpp::Workbench::Lsp::HierarchyItem> caller =
+            LightCpp::Workbench::Lsp::parseHierarchyItems(
+                QJsonArray{asked});
+        const int depthLeft = caller.isEmpty() || walk->rootKey.isEmpty()
+                                  ? 0
+                                  : walk->remainingDepth.value(
+                                        LightCpp::Workbench::Lsp::nodeKey(
+                                            caller.first()), 0);
+        for (const auto& edge :
+             LightCpp::Workbench::Lsp::parseCallEdges(result)) {
+            if (caller.isEmpty()) {
+                break;
+            }
+            walk->graph.addCall(caller.first(), edge.item);
+            const QString childKey = LightCpp::Workbench::Lsp::nodeKey(edge.item);
+            if (walk->remainingDepth.contains(childKey)) {
+                continue;  // already expanded, or already on the queue
+            }
+            if (depthLeft - 1 <= 0) {
+                walk->remainingDepth.insert(childKey, 0);
+                continue;
+            }
+            if (walk->graph.nodes.size() >= kCallGraphNodeLimit) {
+                walk->truncated = true;
+                walk->remainingDepth.insert(childKey, 0);
+                continue;
+            }
+            walk->remainingDepth.insert(childKey, depthLeft - 1);
+            QJsonObject raw;
+            raw.insert(QStringLiteral("name"), edge.item.name);
+            raw.insert(QStringLiteral("kind"), edge.item.kind);
+            raw.insert(QStringLiteral("uri"), edge.item.uri);
+            raw.insert(QStringLiteral("detail"), edge.item.detail);
+            raw.insert(QStringLiteral("data"), edge.item.data);
+            QJsonObject range;
+            range.insert(QStringLiteral("start"),
+                         QJsonObject{{QStringLiteral("line"),
+                                      edge.item.selectionRange.startLine},
+                                     {QStringLiteral("character"),
+                                      edge.item.selectionRange.startColumn}});
+            range.insert(QStringLiteral("end"),
+                         QJsonObject{{QStringLiteral("line"),
+                                      edge.item.selectionRange.endLine},
+                                     {QStringLiteral("character"),
+                                      edge.item.selectionRange.endColumn}});
+            raw.insert(QStringLiteral("range"), range);
+            raw.insert(QStringLiteral("selectionRange"), range);
+            walk->inFlight.insert(lsp_->requestOutgoingCalls(raw), raw);
+            ++walk->pending;
+        }
+        if (walk->pending == 0) {
+            finishIfDone();
+        } else {
+            rebuild(false);
+        }
+    });
+
+    dialog->show();
+}
+
 void MainWindow::requestOutline()
 {
     CodeEditor* ed = currentEditor();
@@ -4283,6 +7217,69 @@ void MainWindow::requestOutline()
     if (reqId > 0) {
         latestOutlineRequestId_ = reqId;
     }
+    // The outline and the semantic colours are refreshed together: both are
+    // answers about the buffer that was just pushed, and asking twice on two
+    // different triggers would double the traffic for no extra accuracy.
+    requestSemanticTokens();
+}
+
+void MainWindow::requestSemanticTokens()
+{
+    CodeEditor* ed = currentEditor();
+    if (ed == nullptr || !lsp_->isRunning()) {
+        return;
+    }
+    if (lsp_->semanticTokenLegend().isEmpty()) {
+        // The server has no semanticTokensProvider: keep the lexical colours
+        // rather than sending requests that will be refused.
+        return;
+    }
+    if (!ed->semanticHighlightingEnabled()) {
+        ed->clearSemanticSpans();
+        return;
+    }
+    const QString lintPath = ed->lintPath();
+    if (lintPath.isEmpty() || !isCppLikeFile(lintPath)) {
+        return;
+    }
+    const int reqId = lsp_->requestSemanticTokens(lintPath);
+    if (reqId > 0) {
+        latestSemanticTokensRequestId_ = reqId;
+        semanticTokensFilePath_ = lintPath;
+    }
+}
+
+void MainWindow::applySemanticTokens(const QString& filePath,
+                                     const QJsonValue& result)
+{
+    CodeEditor* ed = currentEditor();
+    if (ed == nullptr || ed->lintPath() != filePath) {
+        return;  // the answer describes a tab that is no longer active
+    }
+    const QJsonArray data = result.toObject().value(QStringLiteral("data")).toArray();
+    QString error;
+    const QList<LightCpp::Workbench::Lsp::SemanticToken> tokens =
+        LightCpp::Workbench::Lsp::decodeSemanticTokens(data, &error);
+    if (!error.isEmpty()) {
+        // A malformed stream would paint the wrong span in the wrong colour;
+        // dropping the whole answer leaves the lexical colours in place, which
+        // is a readable document rather than a corrupt one.
+        appendLanguageServerLog(tr("Semantic highlighting ignored: %1").arg(error));
+        return;
+    }
+    const LightCpp::Workbench::Lsp::SemanticLegend& legend =
+        lsp_->semanticTokenLegend();
+    QList<CodeEditor::SemanticSpan> spans;
+    spans.reserve(tokens.size());
+    for (const auto& token : tokens) {
+        CodeEditor::SemanticSpan span;
+        span.line = token.line;
+        span.column = token.column;
+        span.length = token.length;
+        span.role = LightCpp::Workbench::Lsp::roleFor(legend.typeName(token.type));
+        spans.append(span);
+    }
+    ed->setSemanticSpans(spans);
 }
 
 void MainWindow::applyOutlineSymbols(
@@ -4722,35 +7719,25 @@ QString MainWindow::tabTitleFor(const CodeEditor* editor) const
 CodeEditor* MainWindow::createEditorTab(const QString& title)
 {
     auto* editor = new CodeEditor(this);
-    // Highlighting comes from a language plugin, not from the IDE: `cpp-base`
-    // claims the C/C++ extensions. An unsaved buffer is looked up as
-    // "untitled.cpp" because this is a C/C++ IDE and a new file is a C++ file
-    // until the user saves it under another name — at which point setFilePath()
-    // re-runs this lookup and colouring follows the real extension. With no
-    // provider installed the editor is plain text, which is the intended
-    // degradation now that the IDE core carries no keyword table.
-    editor->setHighlighterFactory(
-        [this](QTextDocument* document, const QString& path)
-            -> QSyntaxHighlighter* {
-            if (pluginManager_ == nullptr) {
-                return nullptr;
-            }
-            const QString lookup = path.isEmpty()
-                                       ? QStringLiteral("untitled.cpp")
-                                       : path;
-            auto* provider = pluginManager_->highlighterFor(lookup);
-            return provider != nullptr
-                       ? provider->createHighlighter(document)
-                       : nullptr;
-        });
     // The settings' fonts.editor choice applies to every editor created from
     // now on; the toolbar-font path goes through applyPreferences().
     if (!editorFont_.family().isEmpty()) {
         editor->setEditorFont(editorFont_);
     }
+    // A plugin's theme has to reach tabs opened after it ran, not just the
+    // ones that existed at the time — otherwise the colours would silently
+    // apply to "the editors that happened to be open".
+    if (!syntaxColors_.isEmpty()) {
+        editor->setSyntaxColors(syntaxColors_);
+    }
+    if (editorBackground_.isValid() || editorForeground_.isValid()) {
+        editor->setEditorColors(editorBackground_, editorForeground_);
+    }
     editor->setLongLinesWrap(longLinesWrap_);
     editor->setShowWhitespaces(editorsShowWhitespaces_);
     editor->setShowIndentGuides(editorsShowIndentGuides_);
+    editor->setSyntaxHighlightEnabled(editorsSyntaxHighlight_);
+    editor->setSemanticHighlightingEnabled(editorsSemanticHighlight_);
     connect(editor, &QPlainTextEdit::cursorPositionChanged,
             this, &MainWindow::onCursorPositionChanged);
     // The tab's modification dot follows the document's modified flag, not
@@ -4846,6 +7833,36 @@ CodeEditor* MainWindow::createEditorTab(const QString& title)
         }
     });
 
+    // Hovering an identifier asks the server what it is. Two spec rows hang
+    // off this one answer (the type hint and the doc-comment preview), which
+    // is why the tooltip renders the signature and the comment differently
+    // instead of dumping the raw Markdown.
+    connect(editor, &CodeEditor::hoverRequested,
+            this, [this, edPtr](int line, int column, const QPoint& globalPos) {
+        CodeEditor* ed = edPtr;
+        if (ed == nullptr || lsp_ == nullptr || !lsp_->isRunning()) {
+            return;
+        }
+        const QString lintPath = ed->lintPath();
+        if (lintPath.isEmpty() || !isCppLikeFile(lintPath)) {
+            return;
+        }
+        if (!clangdHoverEnabled_ || fileExceeds(lintPath, largeFileParseMB_)) {
+            return;
+        }
+        // No changeDocument here: hover is on the mouse's schedule, not the
+        // keyboard's, and pushing the whole buffer on every mouse rest would
+        // make moving the mouse across a large file feel like typing.
+        const int reqId = lsp_->requestHover(lintPath, line, column);
+        if (reqId <= 0) {
+            return;
+        }
+        // The answer is routed by position, not by editor: the mouse may
+        // have left this editor by the time the server replies, and a tooltip
+        // for the wrong buffer is worse than none.
+        pendingHovers_.insert(reqId, {edPtr, globalPos});
+    });
+
     // `(` / `,` inside a call asks for signature help. Same push-text-first
     // contract; the answer is shown as a tooltip anchored at the caret of
     // the editor that asked, guarded by the newest-request id.
@@ -4884,6 +7901,16 @@ CodeEditor* MainWindow::openFileInTab(const QString& path)
                 return ed;
             }
         }
+    }
+
+    // A binary, a log or an image is better shown than edited. The check runs
+    // before the text read because reading a binary as text is exactly the
+    // failure it prevents (a mangled buffer that a save would write back).
+    QWidget* viewer = openInViewer(path);
+    if (viewer != nullptr) {
+        tabWidget_->setCurrentWidget(viewer);
+        noteRecentFile(path);
+        return nullptr;
     }
 
     // Use LightCppText::readDetectedTextFile to detect encoding and convert.
@@ -5249,10 +8276,6 @@ void MainWindow::noteEncodingGuess(CodeEditor* editor,
 void MainWindow::onSyntaxCheckToggled(bool enabled)
 {
     if (enabled) {
-        // Re-derive the launch first: the engine may have changed since the
-        // last start (a new kit, a different settings page), and starting
-        // with a stale program would run the previous engine.
-        configureLanguageServer();
         lsp_->start();
         appendLanguageServerLog(
             tr("Starting language server: %1").arg(lsp_->serverPath()));
@@ -5344,35 +8367,24 @@ void MainWindow::processCompilerLogLine(const QString& line)
     if (text.isEmpty()) {
         return;
     }
-    // The grammar belongs to the toolchain, so the plugin that wraps the
-    // compiler owns it: cpp-base answers "is this line a diagnostic?". With
-    // no parser installed (cpp-base disabled) the line stays plain output —
-    // the same honest degradation as losing syntax highlighting.
-    using LightCpp::Plugin::DiagnosticsParser;
-    DiagnosticsParser* parser = pluginManager_ != nullptr
-                                    ? pluginManager_->diagnosticsParserFor(
-                                          QStringLiteral("cpp"))
-                                    : nullptr;
-    if (parser == nullptr) {
-        return;
-    }
-    LightCpp::Plugin::PluginDiagnostic parsed;
-    if (!parser->parseLine(text, &parsed)) {
+    const std::optional<LightCpp::Project::CompilerDiagnostic> parsed =
+        LightCpp::Project::parseCompilerDiagnostic(text.toStdString());
+    if (!parsed.has_value()) {
         return;
     }
 
     ProblemEntry entry;
-    entry.severity = parsed.severity == 2 ? 2 : 1;
-    entry.message = parsed.message;
-    entry.line = parsed.line;
-    entry.column = parsed.column;
-    if (!parsed.file.isEmpty()) {
+    entry.severity = parsed->severity == 2 ? 2 : 1;
+    entry.message = QString::fromStdString(parsed->message);
+    entry.line = parsed->line;
+    entry.column = parsed->column;
+    if (!parsed->file.empty()) {
         // The compiler prints absolute paths for single-file compiles, but
         // build systems often print paths relative to the step's working
         // directory — resolve those so entries (and editor markers) always
         // point at a real file.
-        entry.filePath =
-            QDir(currentBuildWorkingDir_).absoluteFilePath(parsed.file);
+        entry.filePath = QDir(currentBuildWorkingDir_).absoluteFilePath(
+            QString::fromStdString(parsed->file));
     }
     // Entries without a location (driver errors) keep an empty filePath and
     // are listed under the "Build" group without navigation.
@@ -5496,81 +8508,6 @@ void MainWindow::onFormatDocument()
         outputPanel_->appendBuildOutput(tr("No active file to format."));
         return;
     }
-    // Single-file policy from lightcpp.1.md §2: the server's own formatter
-    // first, the standalone tool only when it cannot answer. Both produce the
-    // same style — the difference is that clangd already has the file parsed.
-    if (tryFormatWithLanguageServer(ed)) {
-        return;
-    }
-    formatWithClangFormat(ed);
-}
-
-bool MainWindow::tryFormatWithLanguageServer(CodeEditor* ed)
-{
-    if (ed == nullptr || lsp_ == nullptr || !lsp_->isRunning()) {
-        return false;
-    }
-    const QString path = ed->lintPath();
-    // The server formats documents it has been told about; didOpen happens
-    // for C/C++ buffers only, so anything else goes to clang-format.
-    if (!isCppLikeFile(path)) {
-        return false;
-    }
-    // 4 spaces matches the editor's own tab stop (CodeEditor sets it once,
-    // from the font); sending the real value keeps clangd's output stable
-    // when it re-indents continuation lines.
-    const int id = lsp_->requestFormatting(path, 4, true);
-    if (id == 0) {
-        // The document is not open on the server (server restarted since the
-        // tab was created). clang-format can still do the job.
-        return false;
-    }
-    latestLspFormatRequest_ = id;
-    formatTarget_ = ed;
-    statusBar()->showMessage(tr("Formatting %1...").arg(tabTitleFor(ed)), 2000);
-    return true;
-}
-
-void MainWindow::onLspFormattingReady(
-    int requestId, const QString& filePath,
-    const QList<LightCpp::App::LspTextEdit>& edits)
-{
-    Q_UNUSED(filePath);
-    if (requestId != latestLspFormatRequest_) {
-        return;
-    }
-    latestLspFormatRequest_ = 0;
-    CodeEditor* ed = formatTarget_;
-    if (ed == nullptr) {
-        return;
-    }
-    if (edits.isEmpty()) {
-        // No edits: either the file was already formatted or this clangd was
-        // built without the clang-format library. Falling back is cheap and
-        // correct in the first case, so prefer the tool over guessing — but
-        // only when it exists, otherwise the user gets a "not found" error
-        // for a file that was in fact formatted.
-        if (formattingAvailable()) {
-            formatWithClangFormat(ed);
-        } else {
-            statusBar()->showMessage(
-                tr("%1 was already formatted").arg(tabTitleFor(ed)), 4000);
-        }
-        return;
-    }
-
-    int skipped = 0;
-    const int applied = applyWorkspaceEdits(edits, &skipped);
-    if (applied == 0) {
-        statusBar()->showMessage(
-            tr("Formatting produced no applicable edit"), 4000);
-        return;
-    }
-    statusBar()->showMessage(tr("Formatted %1").arg(tabTitleFor(ed)), 4000);
-}
-
-void MainWindow::formatWithClangFormat(CodeEditor* ed)
-{
     if (formatter_ == nullptr) {
         formatter_ = new LightCpp::App::CodeFormatter(this);
         connect(formatter_, &LightCpp::App::CodeFormatter::formatted, this,
@@ -5578,8 +8515,7 @@ void MainWindow::formatWithClangFormat(CodeEditor* ed)
         connect(formatter_, &LightCpp::App::CodeFormatter::failed, this,
                 &MainWindow::onFormatFailed);
     }
-    applyFormatterProvider();
-    if (!formattingAvailable()) {
+    if (!LightCpp::App::CodeFormatter::isAvailable()) {
         const QString message = missingFormatterMessage();
         outputPanel_->showChannel(OutputPanel::ChannelBuild);
         outputPanel_->appendBuildOutput(message);
@@ -5654,8 +8590,7 @@ void MainWindow::formatFolder(const QString& dir)
             tr("Format folder: %1 is not a directory.").arg(dir));
         return;
     }
-    applyFormatterProvider();
-    if (!formattingAvailable()) {
+    if (!LightCpp::App::CodeFormatter::isAvailable()) {
         const QString message = missingFormatterMessage();
         outputPanel_->appendBuildOutput(message);
         statusBar()->showMessage(message, 6000);
@@ -5711,10 +8646,6 @@ void MainWindow::formatFolder(const QString& dir)
                 this, &MainWindow::onBatchProgress);
         connect(batchFormatter_, &LightCpp::App::BatchFormatter::finished,
                 this, &MainWindow::onBatchFinished);
-        // The object did not exist when applyFormatterProvider() ran at the
-        // top of this function, so it has no plugin yet. Without this call the
-        // batch would start with a null provider and fail every file.
-        applyFormatterProvider();
     }
 
     batchFormattedPaths_.clear();
@@ -5907,10 +8838,7 @@ void MainWindow::openFolder(const QString& dir)
     outputPanel_->showChannel(OutputPanel::ChannelBuild);
     outputPanel_->appendBuildOutput(tr("Opened folder: %1").arg(dir));
 
-    // The plugin manager decides what counts as a descriptor: a folder
-    // holding a format no installed plugin can open is an ordinary folder,
-    // which is what the user sees when they disable that plugin.
-    const auto descriptor = LightCpp::Project::projectFileIn(dir, pluginManager_);
+    const auto descriptor = LightCpp::Project::projectFileIn(dir);
     if (!descriptor.has_value()) {
         // Moving to a folder that is not a project leaves the previous project
         // behind: Build would otherwise keep building something the user has
@@ -5933,8 +8861,8 @@ void MainWindow::openFolder(const QString& dir)
     }
 
     // Passing showInExplorer: the descriptor's directory is the project root,
-    // which is the folder worth showing — and a descriptor always lives in
-    // its own project's folder, so a project ends up rooted where it starts.
+    // which is the folder worth showing — and for a .dev it is the same
+    // directory, so a project always ends up rooted at its own folder.
     openProjectFile(descriptor->filePath, true);
 }
 
@@ -5951,9 +8879,7 @@ void MainWindow::onOpenProject()
     }
     QStringList allPatterns{QStringLiteral("CMakeLists.txt")};
     for (const QString& filter : pluginFilters) {
-        // "Dev-C++ (*.dev)" → "*.dev", folded into the combined line. The
-        // filter text belongs to the plugin, so this parses whatever shape it
-        // chose rather than assuming a format.
+        // "Dev-C++ (*.dev)" → "*.dev", folded into the combined line.
         const qsizetype open = filter.indexOf(QLatin1Char('('));
         const qsizetype close = filter.lastIndexOf(QLatin1Char(')'));
         if (open >= 0 && close > open) {
@@ -5993,8 +8919,9 @@ void MainWindow::clearProjectState()
     // closing the project they opened inside it.
     const QString root = projectRootDirectory();
     projectKind_ = ProjectKind::None;
-    hasPluginProject_ = false;
-    pluginSummary_ = {};
+    cmakeProject_.reset();
+    hasDevProject_ = false;
+    devSummary_ = {};
     projectPath_.clear();
     lastProjectExe_.clear();
     setWindowTitle(QStringLiteral("LightC++"));
@@ -6012,31 +8939,22 @@ void MainWindow::clearProjectState()
 
 void MainWindow::onConfigureProject()
 {
-    outputPanel_->showChannel(OutputPanel::ChannelBuild);
-    if (projectKind_ == ProjectKind::None) {
-        outputPanel_->appendBuildOutput(tr("No project is open."));
-        return;
-    }
-    // Configure is a backend capability, not a CMake special case: a format
-    // that has nothing to configure answers with an empty list and gets told
-    // so, and a format that does configure gets its own command line.
-    LightCpp::Plugin::ProjectBackend* backend =
-        hasPluginProject_ && pluginManager_ != nullptr
-            ? pluginManager_->backendFor(pluginSummary_.filePath)
-            : nullptr;
-    if (backend == nullptr) {
+    if (projectKind_ != ProjectKind::CMake || !cmakeProject_.has_value()) {
+        outputPanel_->showChannel(OutputPanel::ChannelBuild);
         outputPanel_->appendBuildOutput(
-            tr("The plugin that opened this project is no longer loaded — "
-               "cannot configure."));
+            tr("Only a CMake project needs configuring — a .dev project is "
+               "configured by the file itself."));
         return;
     }
-    projectSteps_ = toProjectSteps(backend->configureSteps(makeBuildRequest()));
-    if (projectSteps_.isEmpty()) {
-        outputPanel_->appendBuildOutput(
-            tr("%1 is configured by its own descriptor — nothing to do.")
-                .arg(projectDisplayName()));
-        return;
-    }
+    const LightCpp::Project::BuildConfiguration config = buildConfiguration();
+    const LightCpp::Project::CMakeProject& project = *cmakeProject_;
+    projectSteps_ = {ProjectStep{
+        QStringLiteral("cmake"),
+        LightCpp::Project::configureArguments(project, config),
+        LightCpp::Project::buildDirectory(project, config),
+        tr("Configuring %1 [%2]").arg(project.sourceDir,
+                                      LightCpp::Project::toString(config)),
+    }};
     startProjectBuildSteps();
 }
 
@@ -6055,12 +8973,22 @@ void MainWindow::onRunProject()
         outputPanel_->appendBuildOutput(tr("No project is open."));
         return;
     }
-    // Ask the backend rather than trusting a remembered path: the user may
-    // have built outside the IDE, or switched configuration in between. Every
-    // format answers the same question — "which binary does this
-    // configuration produce?" — including CMake, which used to answer it here.
-    if (hasPluginProject_ && pluginManager_ != nullptr) {
-        if (auto* backend = pluginManager_->backendFor(pluginSummary_.filePath)) {
+    // Ask the build tree rather than trusting a remembered path: the user may
+    // have built outside the IDE, or switched configuration in between.
+    if (projectKind_ == ProjectKind::CMake && cmakeProject_.has_value()) {
+        const QString tree = LightCpp::Project::buildDirectory(*cmakeProject_,
+                                                               buildConfiguration());
+        if (const QString preferred =
+                LightCpp::Project::preferredExecutable(tree);
+            !preferred.isEmpty()) {
+            lastProjectExe_ = preferred;
+        }
+    } else if (projectKind_ == ProjectKind::DevCpp && hasDevProject_
+               && pluginManager_ != nullptr) {
+        // The backend knows the selected configuration's output layout (Qt
+        // Debug/Release directories, Cargo profiles, ...). Ask it instead of
+        // holding on to the snapshot taken at open time.
+        if (auto* backend = pluginManager_->backendFor(devSummary_.filePath)) {
             const QString resolved = backend->outputPath(currentBuildConfigurationName());
             if (!resolved.isEmpty()) {
                 lastProjectExe_ = resolved;
@@ -6080,10 +9008,10 @@ void MainWindow::onRunProject()
     // the user expects. Compiled binaries run next to their output.
     QStringList arguments;
     QString workDir = QFileInfo(target).absolutePath();
-    if (projectKind_ == ProjectKind::Plugin && hasPluginProject_) {
-        arguments = pluginSummary_.runArguments;
-        if (!pluginSummary_.projectDir.isEmpty()) {
-            workDir = pluginSummary_.projectDir;
+    if (projectKind_ == ProjectKind::DevCpp && hasDevProject_) {
+        arguments = devSummary_.runArguments;
+        if (!devSummary_.projectDir.isEmpty()) {
+            workDir = devSummary_.projectDir;
         }
     }
     startProgram(target, workDir, arguments);
@@ -6091,9 +9019,12 @@ void MainWindow::onRunProject()
 
 QString MainWindow::projectRunTarget() const
 {
-    if (projectKind_ == ProjectKind::Plugin && hasPluginProject_) {
-        return pluginSummary_.runProgram.isEmpty() ? lastProjectExe_
-                                                   : pluginSummary_.runProgram;
+    if (projectKind_ == ProjectKind::CMake) {
+        return lastProjectExe_;
+    }
+    if (projectKind_ == ProjectKind::DevCpp && hasDevProject_) {
+        return devSummary_.runProgram.isEmpty() ? lastProjectExe_
+                                                : devSummary_.runProgram;
     }
     return {};
 }
@@ -6109,10 +9040,24 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
 
     outputPanel_->showChannel(OutputPanel::ChannelBuild);
 
-    {
-        // Every format — CMake included — belongs to a project backend
-        // plugin. The first backend that claims the file owns it; the IDE core
-        // knows no concrete format at all any more.
+    if (info.fileName().compare(QStringLiteral("CMakeLists.txt"),
+                                Qt::CaseInsensitive) == 0) {
+        auto project = LightCpp::Project::CMakeProject{info.absolutePath()};
+        cmakeProject_ = project;
+        hasDevProject_ = false;
+        devSummary_ = {};
+        projectKind_ = ProjectKind::CMake;
+        projectPath_ = info.absoluteFilePath();
+        lastProjectExe_.clear();
+        outputPanel_->appendBuildOutput(
+            tr("CMake project opened: %1").arg(project.sourceDir));
+        outputPanel_->appendBuildOutput(
+            tr("Build trees: %1/<Debug|Release> (selected by the toolbar)")
+                .arg(LightCpp::Project::buildDirectory(project, buildConfiguration())));
+    } else {
+        // Everything that is not a CMakeLists.txt belongs to a project
+        // backend plugin. The first backend that claims the file owns it —
+        // the IDE core knows no other concrete format itself.
         LightCpp::Plugin::ProjectBackend* backend =
             pluginManager_ == nullptr
                 ? nullptr
@@ -6132,9 +9077,10 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
                 tr("Cannot read %1: %2").arg(path, error));
             return;
         }
-        pluginSummary_ = summary;
-        hasPluginProject_ = true;
-        projectKind_ = ProjectKind::Plugin;
+        devSummary_ = summary;
+        hasDevProject_ = true;
+        cmakeProject_.reset();
+        projectKind_ = ProjectKind::DevCpp;
         projectPath_ = info.absoluteFilePath();
         lastProjectExe_ = summary.outputPath;
         // The format that claimed the file names the banner; every backend
@@ -6171,11 +9117,21 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
     syncSettingsOverlays();
 }
 
+QString MainWindow::buildDirectoryPath() const
+{
+    if (projectKind_ == ProjectKind::CMake && cmakeProject_.has_value()) {
+        return LightCpp::Project::buildDirectory(*cmakeProject_, buildConfiguration());
+    }
+    return {};
+}
+
 QString MainWindow::projectRootDirectory() const
 {
-    if (projectKind_ == ProjectKind::Plugin && hasPluginProject_
-        && !pluginSummary_.projectDir.isEmpty()) {
-        return pluginSummary_.projectDir;
+    if (projectKind_ == ProjectKind::CMake && cmakeProject_.has_value()) {
+        return cmakeProject_->sourceDir;
+    }
+    if (projectKind_ == ProjectKind::DevCpp && hasDevProject_) {
+        return devSummary_.projectDir;
     }
     return projectPath_.isEmpty() ? QString() : QFileInfo(projectPath_).absolutePath();
 }
@@ -6186,8 +9142,11 @@ QString MainWindow::projectDisplayName() const
         return {};
     }
     const QFileInfo info(projectPath_);
-    if (hasPluginProject_ && !pluginSummary_.name.isEmpty()) {
-        return pluginSummary_.name;
+    if (projectKind_ == ProjectKind::CMake) {
+        return info.absolutePath();
+    }
+    if (hasDevProject_ && !devSummary_.name.isEmpty()) {
+        return devSummary_.name;
     }
     return info.fileName();
 }
@@ -6196,21 +9155,62 @@ QList<MainWindow::ProjectStep> MainWindow::projectBuildSteps()
 {
     outputPanel_->showChannel(OutputPanel::ChannelBuild);
 
-    // One path for every format, including CMake. The backend decides what to
-    // run — and whether a configure step is needed at all — while the IDE only
-    // resolves the kit's tools and reports what came back. Before this, CMake
-    // took a parallel road and the generic path was only ever exercised by
-    // plugins, so the two drifted.
-    if (projectKind_ == ProjectKind::Plugin && hasPluginProject_) {
+    const LightCpp::Project::BuildConfiguration config = buildConfiguration();
+
+    if (projectKind_ == ProjectKind::CMake && cmakeProject_.has_value()) {
+        const LightCpp::Project::CMakeProject& project = *cmakeProject_;
+        QList<ProjectStep> steps;
+        // The active kit's cmake when it names one, else whatever is on
+        // PATH. The kit's buildToolArgs.cmake are appended to the configure
+        // step only — they configure the build tree; the build step's shape
+        // stays the project's own.
+        QString cmakeProgram = QStringLiteral("cmake");
+        QStringList extraConfigureArgs;
+        if (const auto kit = activeKit(); kit.has_value()) {
+            const QString kitCmake =
+                kit->buildTools.value(QStringLiteral("cmake"));
+            if (!kitCmake.isEmpty() && QFileInfo::exists(kitCmake)) {
+                cmakeProgram = kitCmake;
+            }
+            extraConfigureArgs =
+                settings_
+                    ->effectiveBuildConfig(*kit, currentBuildConfigurationName())
+                    .buildToolArgs.value(QStringLiteral("cmake"));
+        }
+        // Configure only when this configuration's tree does not exist yet.
+        // Re-running it would overwrite the cache the user may have edited.
+        if (!LightCpp::Project::isConfigured(project, config)) {
+            steps.append(ProjectStep{
+                cmakeProgram,
+                LightCpp::Project::configureArguments(project, config)
+                    + extraConfigureArgs,
+                LightCpp::Project::buildDirectory(project, config),
+                tr("Configuring %1 [%2]").arg(project.sourceDir,
+                                              LightCpp::Project::toString(config)),
+            });
+        }
+        steps.append(ProjectStep{
+            cmakeProgram,
+            LightCpp::Project::buildArguments(project, config),
+            project.sourceDir,
+            tr("Building [%1]").arg(LightCpp::Project::toString(config)),
+        });
+        return steps;
+    }
+
+    if (projectKind_ == ProjectKind::DevCpp && hasDevProject_) {
+        // The backend parsed the file when it was opened; it answers with
+        // the steps itself (custom makefile, or one compiler invocation over
+        // the whole unit list). The IDE only resolves the tools.
         LightCpp::Plugin::ProjectBackend* backend =
             pluginManager_ == nullptr
                 ? nullptr
-                : pluginManager_->backendFor(pluginSummary_.filePath);
+                : pluginManager_->backendFor(devSummary_.filePath);
         if (backend == nullptr) {
             outputPanel_->appendBuildOutput(
                 tr("The plugin that opened %1 is no longer loaded — cannot "
                    "build.")
-                    .arg(pluginSummary_.filePath));
+                    .arg(devSummary_.filePath));
             return {};
         }
         QList<ProjectStep> steps =
@@ -6222,7 +9222,7 @@ QList<MainWindow::ProjectStep> MainWindow::projectBuildSteps()
             outputPanel_->appendBuildOutput(
                 tr("No build steps for %1 — the required build tools are "
                    "missing. See the Plugins channel for details.")
-                    .arg(pluginSummary_.filePath));
+                    .arg(devSummary_.filePath));
         }
         return steps;
     }
@@ -6373,10 +9373,13 @@ void MainWindow::finishProjectBuild(bool succeeded, int exitCode)
         outputPanel_->appendBuildOutput(tr("--- Project build succeeded ---"));
         // Resolve what to run. The build tree is the authority: the IDE may not
         // have been the one that produced the binary.
-        if (hasPluginProject_) {
-            lastProjectExe_ = pluginSummary_.outputPath;
+        if (projectKind_ == ProjectKind::CMake && cmakeProject_.has_value()) {
+            lastProjectExe_ = LightCpp::Project::preferredExecutable(
+                LightCpp::Project::buildDirectory(*cmakeProject_, buildConfiguration()));
+        } else if (hasDevProject_) {
+            lastProjectExe_ = devSummary_.outputPath;
             if (pluginManager_ != nullptr) {
-                if (auto* backend = pluginManager_->backendFor(pluginSummary_.filePath)) {
+                if (auto* backend = pluginManager_->backendFor(devSummary_.filePath)) {
                     const QString resolved =
                         backend->outputPath(currentBuildConfigurationName());
                     if (!resolved.isEmpty()) {
@@ -6406,15 +9409,13 @@ void MainWindow::updateProjectActions()
     // A library project (static/dynamic) has a build output but nothing to
     // run; a backend says so with producesExecutable, and Run stays off even
     // after the output appears on disk.
-    const bool runnable = hasPluginProject_ && pluginSummary_.producesExecutable;
+    const bool runnable = projectKind_ == ProjectKind::CMake
+                          || (hasDevProject_ && devSummary_.producesExecutable);
     const QString runTarget = projectRunTarget();
     const bool hasRunTarget = hasProject && runnable && !runTarget.isEmpty()
                               && QFileInfo::exists(runTarget);
     if (actConfigureProject_ != nullptr) {
-        // Configure is offered whenever a backend is loaded for this project:
-        // whether it has anything to do is the backend's answer, not a format
-        // the IDE recognises.
-        actConfigureProject_->setEnabled(hasPluginProject_);
+        actConfigureProject_->setEnabled(projectKind_ == ProjectKind::CMake);
     }
     if (actBuildProject_ != nullptr) {
         actBuildProject_->setEnabled(hasProject);
@@ -6435,9 +9436,11 @@ void MainWindow::updateProjectActions()
 // ---------------------------------------------------------------------------
 QString MainWindow::gitWorkingDirectory() const
 {
-    if (projectKind_ == ProjectKind::Plugin && hasPluginProject_
-        && !pluginSummary_.projectDir.isEmpty()) {
-        return pluginSummary_.projectDir;
+    if (projectKind_ == ProjectKind::CMake && cmakeProject_.has_value()) {
+        return cmakeProject_->sourceDir;
+    }
+    if (projectKind_ == ProjectKind::DevCpp && hasDevProject_) {
+        return devSummary_.projectDir;
     }
     // An open Explorer folder is the session's working set, and it wins
     // over a stray editor tab: after browsing to a non-repository folder
@@ -6488,6 +9491,1136 @@ void MainWindow::syncGitWorkingDirectory()
     }
     git_->setWorkingDirectory(dir);
     git_->refreshStatus();
+}
+
+
+// ---------------------------------------------------------------------------
+// Blame
+// ---------------------------------------------------------------------------
+
+void MainWindow::showBlameForActiveFile()
+{
+    CodeEditor* ed = currentEditor();
+    if (ed == nullptr || ed->filePath().isEmpty() || git_ == nullptr) {
+        statusBar()->showMessage(tr("Blame needs a saved file in a repository"), 4000);
+        return;
+    }
+    const QString path = ed->filePath();
+    const QString relative = QDir(git_->workingDirectory())
+                                 .relativeFilePath(path)
+                                 .replace(QLatin1Char('\\'), QLatin1Char('/'));
+    if (relative.startsWith(QLatin1String(".."))) {
+        statusBar()->showMessage(
+            tr("Blame: this file is outside the repository"), 4000);
+        return;
+    }
+
+    // --porcelain is the only blame format with a stable shape; the default
+    // is human-readable and re-parses differently between git versions.
+    git_->runForResult(
+        LightCpp::Workbench::Git::Commands::blame(relative, 0, 0),
+        tr("git blame"),
+        [this, relative](const QString& text, int exitCode) {
+        outputPanel_->showChannel(OutputPanel::ChannelGit);
+        outputPanel_->appendGitOutput(tr("--- git blame %1 ---").arg(relative));
+        if (exitCode != 0) {
+            outputPanel_->appendGitOutput(text);
+            return;
+        }
+        const QList<LightCpp::Workbench::Git::BlameLine> lines =
+            LightCpp::Workbench::Git::parseBlame(text, true);
+        // The same parse feeds the gutter: a column beside the code is where
+        // "who wrote this line" is actually asked, and the log stays as the
+        // transcript for a repository nobody has a tab open in.
+        if (CodeEditor* editor = currentEditor();
+            editor != nullptr
+            && QFileInfo(editor->filePath()) == QFileInfo(git_->workingDirectory() + QLatin1Char('/') + relative)) {
+            editor->setBlame(LightCpp::Workbench::Git::BlameLookup(lines));
+        }
+        const QList<LightCpp::Workbench::Git::BlameBlock> blocks =
+            LightCpp::Workbench::Git::groupBlame(lines);
+        if (blocks.isEmpty()) {
+            outputPanel_->appendGitOutput(tr("(no blame information)"));
+            return;
+        }
+        // One row per block, not per line: a 4000-line file usually has a few
+        // dozen blocks, and repeating the author on every line is what makes
+        // a blame view unreadable.
+        int width = 0;
+        for (const auto& block : blocks) {
+            width = qMax(width, block.author.size());
+        }
+        for (const auto& block : blocks) {
+            outputPanel_->appendGitOutput(
+                QStringLiteral("%1 %2 %3  %4")
+                    .arg(block.shortSha.leftJustified(9),
+                         block.author.leftJustified(qMin(width, 24)),
+                         block.date.left(10),
+                         block.summary));
+        }
+    });
+}
+
+void MainWindow::clearBlameGutters()
+{
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (auto* editor = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+            editor->setBlame(LightCpp::Workbench::Git::BlameLookup{});
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Conflict resolution
+// ---------------------------------------------------------------------------
+
+void MainWindow::openConflictResolution(const QString& path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        statusBar()->showMessage(tr("Cannot open %1").arg(path), 4000);
+        return;
+    }
+    const QString text = QString::fromUtf8(file.readAll());
+    file.close();
+
+    const LightCpp::Workbench::Git::MergeFile merge =
+        LightCpp::Workbench::Git::parseConflictFile(text);
+    if (!merge.hasConflicts) {
+        statusBar()->showMessage(
+            tr("%1 has no conflict markers").arg(QFileInfo(path).fileName()), 4000);
+        return;
+    }
+
+    // A small dialog: one row per hunk with the three texts and a choice.
+    // A full three-pane editor is the right end state, but the decision a
+    // merge needs is exactly this one, and getting the decision right matters
+    // more than the layout around it.
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Resolve conflicts — %1").arg(QFileInfo(path).fileName()));
+    dialog.resize(760, 520);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* hint = new QLabel(
+        tr("%1 conflicting hunk(s). Pick the text to keep for each one.")
+            .arg(merge.hunks.size()),
+        &dialog);
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+
+    struct Choice {
+        QComboBox* combo = nullptr;
+    };
+    QList<Choice> choices;
+    auto* scroll = new QScrollArea(&dialog);
+    scroll->setWidgetResizable(true);
+    auto* body = new QWidget(scroll);
+    auto* bodyLayout = new QVBoxLayout(body);
+    for (int i = 0; i < merge.hunks.size(); ++i) {
+        const auto& hunk = merge.hunks.at(i);
+        auto* group = new QGroupBox(
+            tr("Hunk %1 (line %2)").arg(i + 1).arg(hunk.startLine + 1), body);
+        auto* groupLayout = new QVBoxLayout(group);
+        auto* ours = new QPlainTextEdit(hunk.ourLines.join(QLatin1Char('\n')), group);
+        auto* theirs = new QPlainTextEdit(hunk.theirLines.join(QLatin1Char('\n')), group);
+        for (QPlainTextEdit* view : {ours, theirs}) {
+            view->setReadOnly(true);
+            view->setMaximumHeight(120);
+            view->setLineWrapMode(QPlainTextEdit::NoWrap);
+        }
+        groupLayout->addWidget(new QLabel(
+            tr("Ours (%1)").arg(hunk.oursLabel.isEmpty() ? tr("HEAD") : hunk.oursLabel),
+            group));
+        groupLayout->addWidget(ours);
+        groupLayout->addWidget(new QLabel(
+            tr("Theirs (%1)").arg(hunk.theirsLabel.isEmpty() ? tr("incoming")
+                                                             : hunk.theirsLabel),
+            group));
+        groupLayout->addWidget(theirs);
+
+        auto* combo = new QComboBox(group);
+        combo->addItem(tr("Ours"), int(LightCpp::Workbench::Git::MergeChoice::Ours));
+        combo->addItem(tr("Theirs"), int(LightCpp::Workbench::Git::MergeChoice::Theirs));
+        combo->addItem(tr("Both (ours first)"),
+                       int(LightCpp::Workbench::Git::MergeChoice::Both));
+        combo->addItem(tr("Both (theirs first)"),
+                       int(LightCpp::Workbench::Git::MergeChoice::BothReversed));
+        if (hunk.hasBase) {
+            combo->addItem(tr("Base"), int(LightCpp::Workbench::Git::MergeChoice::Base));
+        }
+        groupLayout->addWidget(combo);
+        choices.append(Choice{combo});
+        bodyLayout->addWidget(group);
+    }
+    bodyLayout->addStretch(1);
+    scroll->setWidget(body);
+    layout->addWidget(scroll, 1);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel,
+                                         &dialog);
+    // "Save" here means "write the resolved file", not "keep a copy": the file
+    // stays plain text and stays versioned by git.
+    buttons->button(QDialogButtonBox::Save)->setText(tr("Write resolved file"));
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        if (!QFile::exists(path)) {
+            return;
+        }
+        QString resolved = merge.prefix.join(merge.newline);
+        if (!merge.prefix.isEmpty()) {
+            resolved += merge.newline;
+        }
+        for (int i = 0; i < merge.hunks.size(); ++i) {
+            const auto choice = static_cast<LightCpp::Workbench::Git::MergeChoice>(
+                choices.at(i).combo->currentData().toInt());
+            const QStringList kept =
+                LightCpp::Workbench::Git::resolveHunk(merge.hunks.at(i), choice);
+            if (!kept.isEmpty()) {
+                resolved += kept.join(merge.newline) + merge.newline;
+            }
+            if (i < merge.betweenTexts.size() && !merge.betweenTexts.at(i).isEmpty()) {
+                resolved += merge.betweenTexts.at(i) + merge.newline;
+            }
+        }
+        if (!merge.suffix.isEmpty()) {
+            resolved += merge.suffix.join(merge.newline);
+            resolved += merge.newline;
+        }
+        QSaveFile out(path);
+        if (!out.open(QIODevice::WriteOnly)) {
+            return;
+        }
+        out.write(resolved.toUtf8());
+        out.commit();
+        dialog.accept();
+    });
+    layout->addWidget(buttons);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        // Re-open (or reload) the tab so the editor shows the resolved file
+        // rather than the markers it was holding in memory.
+        // Reopening the file through the normal path reloads it into the
+        // existing tab (openFileInTab focuses a tab that is already open) and
+        // refreshes the editor's "text on disk" baseline, which a plain
+        // setPlainText() would leave stale.
+        openFileInTab(path);
+        statusBar()->showMessage(
+            tr("Wrote the resolved %1 — stage it when it compiles")
+                .arg(QFileInfo(path).fileName()),
+            6000);
+    }
+}
+
+
+// ---------------------------------------------------------------------------
+// Package manager
+// ---------------------------------------------------------------------------
+
+
+// ---------------------------------------------------------------------------
+// Hex / log / image viewers
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// A viewer tab: one read-only widget with a small header. Deliberately not a
+/// CodeEditor — a hex dump is not a document to edit, and pretending it is
+/// would put a caret and a save button on content that must not be saved.
+class ViewerTab : public QWidget {
+public:
+    ViewerTab(const QString& title, QWidget* content, QWidget* parent = nullptr)
+        : QWidget(parent)
+    {
+        setObjectName(title);
+        auto* layout = new QVBoxLayout(this);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(0);
+        auto* bar = new QWidget(this);
+        bar->setObjectName(QStringLiteral("viewerHeader"));
+        auto* barLayout = new QHBoxLayout(bar);
+        barLayout->setContentsMargins(8, 4, 8, 4);
+        title_ = new QLabel(title, bar);
+        title_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        barLayout->addWidget(title_, 1);
+        layout->addWidget(bar);
+        layout->addWidget(content, 1);
+    }
+
+    void setTitle(const QString& title)
+    {
+        setObjectName(title);
+        title_->setText(title);
+        title_->setToolTip(title);
+    }
+
+private:
+    QLabel* title_ = nullptr;
+};
+
+/// Cap on what a viewer reads: a 2 GB coredump would otherwise be loaded to
+/// be shown, and the first megabyte is where the answer always is.
+constexpr qint64 kViewerByteLimit = 8 * 1024 * 1024;
+
+}  // namespace
+
+QWidget* MainWindow::openInViewer(const QString& path)
+{
+    namespace Viewer = LightCpp::Workbench::Viewer;
+
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return nullptr;
+    }
+    const QByteArray head = file.read(4096);
+    const Viewer::BinaryKind kind = Viewer::sniffBytes(head);
+    const bool isImage = Viewer::isImageKind(kind);
+
+    // A log is text that *says* it is a log: level tags, or the usual
+    // timestamp shapes, on a good share of its lines. A single "[ERROR]" in
+    // prose is not enough.
+    bool looksLikeLog = false;
+    if (kind == Viewer::BinaryKind::Text) {
+        const QByteArray sample = file.peek(qMin<qint64>(256 * 1024, file.size()));
+        const QList<Viewer::LogLine> lines =
+            Viewer::parseLog(QString::fromUtf8(sample));
+        int tagged = 0;
+        for (const auto& line : lines) {
+            if (line.level != Viewer::Level::Unknown && !line.timestamp.isEmpty()) {
+                ++tagged;
+            }
+        }
+        looksLikeLog = lines.size() >= 4 && tagged * 3 >= lines.size();
+    }
+    const bool hexView = !isImage && kind != Viewer::BinaryKind::Text;
+    if (!isImage && !looksLikeLog && !hexView) {
+        file.close();
+        return nullptr;  // ordinary text: the editor is the right viewer
+    }
+
+    if (isImage) {
+        file.close();
+        auto* view = new QLabel(this);
+        view->setAlignment(Qt::AlignCenter);
+        QPixmap pixmap;
+        // The size cap matters here too: a 30000x30000 PNG is a memory bomb.
+        QImageReader reader(path);
+        reader.setAutoTransform(true);
+        if (reader.canRead()) {
+            QSize target = reader.size();
+            if (target.isValid() && (target.width() > 4096 || target.height() > 4096)) {
+                target.scale(4096, 4096, Qt::KeepAspectRatio);
+                reader.setScaledSize(target);
+            }
+            pixmap = QPixmap::fromImage(reader.read());
+        }
+        if (pixmap.isNull()) {
+            view->setText(tr("Cannot display %1: %2")
+                              .arg(QFileInfo(path).fileName(),
+                                   reader.errorString()));
+        } else {
+            view->setPixmap(pixmap);
+        }
+        view->setObjectName(QStringLiteral("imageViewer"));
+        auto* tab = new ViewerTab(QFileInfo(path).fileName(), view, this);
+        tabWidget_->addTab(tab, QFileInfo(path).fileName());
+        return tab;
+    }
+
+    file.seek(0);
+    const QByteArray bytes = file.read(kViewerByteLimit);
+    const bool truncated = file.size() > bytes.size();
+    file.close();
+
+    if (looksLikeLog) {
+        const QList<Viewer::LogLine> lines =
+            Viewer::parseLog(QString::fromUtf8(bytes));
+        auto* view = new QPlainTextEdit(this);
+        view->setReadOnly(true);
+        view->setLineWrapMode(QPlainTextEdit::NoWrap);
+        view->setObjectName(QStringLiteral("logViewer"));
+        // Formatting per line, not per document: the point of the viewer is
+        // that the eye finds the errors, and a coloured line is how.
+        for (const auto& line : lines) {
+            QTextCharFormat format;
+            switch (line.level) {
+            case Viewer::Level::Error:
+            case Viewer::Level::Critical:
+                format.setForeground(QColor(0xC0, 0x20, 0x20));
+                break;
+            case Viewer::Level::Warning:
+                format.setForeground(QColor(0xB0, 0x70, 0x00));
+                break;
+            case Viewer::Level::Debug:
+                format.setForeground(QColor(0x80, 0x80, 0x80));
+                break;
+            default:
+                break;
+            }
+            QTextCursor cursor(view->document());
+            cursor.movePosition(QTextCursor::End);
+            if (cursor.position() > 0) {
+                cursor.insertBlock();
+            }
+            cursor.insertText(line.text, format);
+        }
+        const Viewer::LevelCounts counts = Viewer::countLevels(lines);
+        auto* tab = new ViewerTab(QFileInfo(path).fileName(), view, this);
+        tab->setTitle(tr("%1 — %2")
+                          .arg(QFileInfo(path).fileName(),
+                               Viewer::describeCounts(counts)));
+        tabWidget_->addTab(tab, QFileInfo(path).fileName());
+        return tab;
+    }
+
+    // Hex: the offsets are absolute (row * bytesPerRow), so a truncated read
+    // still reports the real file offsets rather than restarting at zero.
+    auto* view = new QPlainTextEdit(this);
+    view->setReadOnly(true);
+    view->setLineWrapMode(QPlainTextEdit::NoWrap);
+    view->setObjectName(QStringLiteral("hexViewer"));
+    view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    view->setPlainText(Viewer::hexDumpText(bytes, 0, 16));
+    auto* tab = new ViewerTab(
+        tr("%1 — %2 bytes%3")
+            .arg(QFileInfo(path).fileName())
+            .arg(QFileInfo(path).size())
+            .arg(truncated ? tr(" (showing the first %1)").arg(bytes.size())
+                           : QString()),
+        view, this);
+    tabWidget_->addTab(tab, QFileInfo(path).fileName());
+    return tab;
+}
+
+
+// ---------------------------------------------------------------------------
+// Debugger symbol layer
+// ---------------------------------------------------------------------------
+
+LightCpp::Workbench::Debug::SymbolSettings MainWindow::symbolSettings() const
+{
+    using LightCpp::Workbench::Debug::PathMapping;
+    using LightCpp::Workbench::Debug::SymbolSettings;
+
+    SymbolSettings settings;
+    const LightCpp::Settings::Preferences prefs = settings_->preferences();
+    settings.prettyPrinting = prefs.debugger.prettyPrinting;
+    settings.showEnumerators = prefs.debugger.showEnumerators;
+    settings.dynamicType = prefs.debugger.dynamicType;
+
+    // The settings store alternating from/to entries; the model wants pairs.
+    // A dangling `from` is dropped rather than paired with an empty `to`,
+    // which would rewrite every path under the source root onto the root
+    // itself — a mapping that "works" and points at the wrong files.
+    const QStringList& flat = prefs.debugger.sourceMappings;
+    for (qsizetype i = 0; i + 1 < flat.size(); i += 2) {
+        PathMapping mapping;
+        mapping.from = flat.at(i).trimmed();
+        mapping.to = flat.at(i + 1).trimmed();
+        if (mapping.isValid() && settings.sourceMappings.size() < SymbolSettings::kMaxMappings) {
+            settings.sourceMappings.append(mapping);
+        }
+    }
+    for (const QString& path : prefs.debugger.symbolSearchPaths) {
+        if (!path.trimmed().isEmpty()
+            && settings.symbolSearchPaths.size() < SymbolSettings::kMaxPaths) {
+            settings.symbolSearchPaths.append(path.trimmed());
+        }
+    }
+    for (const QString& path : prefs.debugger.natvisFiles) {
+        if (!path.trimmed().isEmpty() && settings.natvisFiles.size() < SymbolSettings::kMaxPaths) {
+            settings.natvisFiles.append(path.trimmed());
+        }
+    }
+    return settings;
+}
+
+void MainWindow::applySymbolSettings()
+{
+    if (debugger_ == nullptr) {
+        return;
+    }
+    using LightCpp::Workbench::Debug::Backend;
+    const LightCpp::App::DebuggerController::Backend raw = debugger_->backend();
+    Backend backend = Backend::Unknown;
+    switch (raw) {
+    case LightCpp::App::DebuggerController::Backend::Gdb:
+        backend = Backend::Gdb;
+        break;
+    case LightCpp::App::DebuggerController::Backend::Lldb:
+        backend = Backend::Lldb;
+        break;
+    case LightCpp::App::DebuggerController::Backend::Cdb:
+        backend = Backend::Cdb;
+        break;
+    case LightCpp::App::DebuggerController::Backend::Unknown:
+        break;
+    }
+    if (backend == Backend::Unknown) {
+        return;
+    }
+    LightCpp::Workbench::Debug::SymbolSettings settings = symbolSettings();
+    // natvis is loaded in precedence order, not list order: the last file
+    // loaded owns the type, so the user's file has to come after the
+    // toolchain's or their visualiser is silently ignored. Origin is decided
+    // here because only the IDE knows which list an entry came from.
+    QList<LightCpp::Workbench::Debug::NatvisCandidate> candidates;
+    for (const QString& path : settings.natvisFiles) {
+        LightCpp::Workbench::Debug::NatvisCandidate candidate;
+        candidate.path = path;
+        candidate.origin = LightCpp::Workbench::Debug::NatvisOrigin::User;
+        QFile file(path);
+        if (file.open(QIODevice::ReadOnly)) {
+            candidate.types = LightCpp::Workbench::Debug::natvisTypesIn(
+                QString::fromUtf8(file.readAll()));
+        }
+        candidates.append(candidate);
+    }
+    const QList<LightCpp::Workbench::Debug::NatvisFile> ordered =
+        LightCpp::Workbench::Debug::orderNatvis(candidates);
+    settings.natvisFiles.clear();
+    for (const auto& file : ordered) {
+        settings.natvisFiles.append(file.path);
+    }
+    const auto conflicts = LightCpp::Workbench::Debug::natvisConflicts(candidates);
+    for (const auto& conflict : conflicts) {
+        outputPanel_->appendDebugOutput(
+            tr("natvis: %1 is defined in %2 — the last one wins")
+                .arg(conflict.first, conflict.second.join(QStringLiteral(", "))));
+    }
+    const QStringList commands =
+        LightCpp::Workbench::Debug::startupCommands(backend, settings);
+    if (commands.isEmpty()) {
+        return;
+    }
+    outputPanel_->appendDebugOutput(
+        tr("--- symbol settings (%1) ---")
+            .arg(LightCpp::Workbench::Debug::backendName(backend)));
+    outputPanel_->appendDebugOutput(
+        LightCpp::Workbench::Debug::describe(settings));
+    // Through the controller, so the single owner of the process is still the
+    // only thing writing to it, and the commands land in the log in order.
+    debugger_->sendCommands(commands);
+}
+
+void MainWindow::showDebugSymbolSettings()
+{
+    using LightCpp::Workbench::Debug::PathMapping;
+    using namespace LightCpp::Workbench;
+
+    const LightCpp::Settings::Preferences prefs = settings_->preferences();
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Debugger Symbol Settings"));
+    dialog.resize(700, 560);
+    auto* layout = new QVBoxLayout(&dialog);
+
+    auto* pretty = new QCheckBox(
+        tr("Pretty-print containers and smart pointers"), &dialog);
+    pretty->setToolTip(tr(
+        "Off: a std::vector prints as its internal pointers.\n"
+        "On: it prints as {1, 2, 3}."));
+    pretty->setChecked(prefs.debugger.prettyPrinting);
+    layout->addWidget(pretty);
+
+    auto* enumerators = new QCheckBox(tr("Show enumerators by name"), &dialog);
+    enumerators->setToolTip(tr("Print Color::Red rather than 1."));
+    enumerators->setChecked(prefs.debugger.showEnumerators);
+    layout->addWidget(enumerators);
+
+    auto* dynamicType = new QCheckBox(
+        tr("Resolve dynamic types of polymorphic objects"), &dialog);
+    dynamicType->setToolTip(tr(
+        "A Base* pointing at a Derived prints its Derived members.\n"
+        "Costs a lookup per frame."));
+    dynamicType->setChecked(prefs.debugger.dynamicType);
+    layout->addWidget(dynamicType);
+
+    // Source mappings: the pair is the whole point, so it is edited as one
+    // row. A list of single paths would let the two halves of a rule drift
+    // apart, which is the failure this replaces.
+    auto* mappingGroup = new QGroupBox(tr("Source path mapping"), &dialog);
+    auto* mappingLayout = new QVBoxLayout(mappingGroup);
+    auto* mappingHint = new QLabel(
+        tr("For binaries built elsewhere: what the debug info says → where the "
+           "file is on this machine."),
+        mappingGroup);
+    mappingHint->setWordWrap(true);
+    mappingLayout->addWidget(mappingHint);
+    auto* mappingTree = new QTreeWidget(mappingGroup);
+    mappingTree->setObjectName(QStringLiteral("debugSourceMappings"));
+    mappingTree->setHeaderLabels({tr("Debug info says"), tr("Real path")});
+    mappingTree->setRootIsDecorated(false);
+    mappingTree->setUniformRowHeights(true);
+    const QStringList& flat = prefs.debugger.sourceMappings;
+    for (qsizetype i = 0; i + 1 < flat.size(); i += 2) {
+        auto* item = new QTreeWidgetItem(mappingTree);
+        item->setText(0, flat.at(i));
+        item->setText(1, flat.at(i + 1));
+        item->setFlags(item->flags() | Qt::ItemIsEditable);
+    }
+    mappingLayout->addWidget(mappingTree, 1);
+    auto* mappingButtons = new QHBoxLayout();
+    auto* addMapping = new QPushButton(tr("Add"), mappingGroup);
+    auto* removeMapping = new QPushButton(tr("Remove"), mappingGroup);
+    mappingButtons->addWidget(addMapping);
+    mappingButtons->addWidget(removeMapping);
+    mappingButtons->addStretch(1);
+    mappingLayout->addLayout(mappingButtons);
+    connect(addMapping, &QPushButton::clicked, mappingGroup, [mappingTree] {
+        auto* item = new QTreeWidgetItem(mappingTree);
+        item->setFlags(item->flags() | Qt::ItemIsEditable);
+        mappingTree->editItem(item, 0);
+    });
+    connect(removeMapping, &QPushButton::clicked, mappingGroup, [mappingTree] {
+        delete mappingTree->currentItem();
+    });
+    layout->addWidget(mappingGroup, 1);
+
+    // Symbol search paths and natvis: one path per line. A file dialog per
+    // row would be slower than pasting a list for the case these exist for
+    // (a build server's symbol directory).
+    auto* pathsGroup = new QGroupBox(tr("Extra symbol locations"), &dialog);
+    auto* pathsLayout = new QVBoxLayout(pathsGroup);
+    pathsLayout->addWidget(new QLabel(
+        tr("Directories searched for separate debug information (.debug / .pdb), "
+           "one per line:"), pathsGroup));
+    auto* symbolPaths = new QPlainTextEdit(
+        prefs.debugger.symbolSearchPaths.join(QLatin1Char('\n')), pathsGroup);
+    symbolPaths->setMaximumHeight(80);
+    pathsLayout->addWidget(symbolPaths);
+    pathsLayout->addWidget(new QLabel(
+        tr("natvis visualiser files (cdb only), one per line:"), pathsGroup));
+    auto* natvis = new QPlainTextEdit(
+        prefs.debugger.natvisFiles.join(QLatin1Char('\n')), pathsGroup);
+    natvis->setMaximumHeight(80);
+    pathsLayout->addWidget(natvis);
+    layout->addWidget(pathsGroup, 1);
+
+    auto* summary = new QLabel(&dialog);
+    summary->setWordWrap(true);
+    summary->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    layout->addWidget(summary);
+
+    auto* buttons = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        LightCpp::Settings::Preferences updated = prefs;
+        updated.debugger.prettyPrinting = pretty->isChecked();
+        updated.debugger.showEnumerators = enumerators->isChecked();
+        updated.debugger.dynamicType = dynamicType->isChecked();
+        updated.debugger.sourceMappings.clear();
+        for (int i = 0; i < mappingTree->topLevelItemCount(); ++i) {
+            const QTreeWidgetItem* item = mappingTree->topLevelItem(i);
+            const QString from = item->text(0).trimmed();
+            const QString to = item->text(1).trimmed();
+            if (from.isEmpty() || to.isEmpty()) {
+                continue;  // half a rule: drop it rather than store it
+            }
+            updated.debugger.sourceMappings << from << to;
+        }
+        const auto lines = [](const QPlainTextEdit* edit) {
+            QStringList out;
+            for (const QString& line : edit->toPlainText().split(QLatin1Char('\n'))) {
+                if (!line.trimmed().isEmpty()) {
+                    out.append(line.trimmed());
+                }
+            }
+            return out;
+        };
+        updated.debugger.symbolSearchPaths = lines(symbolPaths);
+        updated.debugger.natvisFiles = lines(natvis);
+
+        // Serialise the whole preferences document with the new values (that
+        // is what keeps the JSON shape in one place) and take only the
+        // "debugger" subtree out of it — the rest of the file may hold keys
+        // this build does not model, and writing them back would either drop
+        // them or resurrect stale values.
+        const QJsonObject full =
+            LightCpp::Settings::toJson(updated);
+        const QJsonObject debuggerSection =
+            full.value(QStringLiteral("debugger")).toObject();
+        if (!persistPreferenceSection(QStringLiteral("debugger"), debuggerSection)) {
+            QMessageBox::warning(
+                this, tr("Debugger Symbol Settings"),
+                tr("Could not write the settings file."));
+        }
+        dialog.accept();
+    });
+    layout->addWidget(buttons);
+
+    // The summary is generated from the model, not written by hand, so the
+    // dialog cannot describe behaviour the commands do not implement.
+    summary->setText(Debug::describe(symbolSettings()));
+
+    if (dialog.exec() == QDialog::Accepted) {
+        statusBar()->showMessage(
+            tr("Symbol settings saved — they apply at the next session start"),
+            5000);
+    }
+}
+
+// --- external tools (§九 tool.external) ------------------------------------
+
+namespace {
+
+namespace ExtTools = LightCpp::Workbench::ExternalTools;
+
+/// Which shell a template will be expanded for on this host.
+ExtTools::Shell hostShell()
+{
+#ifdef Q_OS_WIN
+    return ExtTools::Shell::Windows;
+#else
+    return ExtTools::Shell::Posix;
+#endif
+}
+
+/// The editor's selection, or the whole line when nothing is selected. A tool
+/// that greps for `${selection}` is nearly always pointed at what the user
+/// highlighted; falling back to the line means a bare caret still runs.
+QString selectionForTool(CodeEditor* editor)
+{
+    if (editor == nullptr) {
+        return {};
+    }
+    const QTextCursor cursor = editor->textCursor();
+    if (cursor.hasSelection()) {
+        return cursor.selectedText();
+    }
+    const QTextBlock block = cursor.block();
+    return block.isValid() ? block.text() : QString();
+}
+
+}  // namespace
+
+void MainWindow::rebuildExternalToolMenu()
+{
+    if (externalToolsMenu_ == nullptr) {
+        return;
+    }
+    externalToolsMenu_->clear();
+    const QList<LightCpp::Settings::ExternalTool>& tools =
+        settings_->preferences().externalTools;
+    for (int i = 0; i < tools.size(); ++i) {
+        const auto& tool = tools.at(i);
+        auto* action = externalToolsMenu_->addAction(tool.name);
+        action->setObjectName(QStringLiteral("actionExternalTool_%1").arg(tool.id));
+        // The full command line as the tooltip: the menu entry has to stay
+        // one line, but the user needs to see what will actually run.
+        action->setStatusTip(ExtTools::describe(tool.command, tool.arguments, 200));
+        action->setToolTip(action->statusTip());
+        action->setEnabled(!tool.command.trimmed().isEmpty());
+        connect(action, &QAction::triggered, this,
+                [this, i] { runExternalTool(i); });
+    }
+    if (!tools.isEmpty()) {
+        externalToolsMenu_->addSeparator();
+    }
+    externalToolsMenu_->addAction(actManageExternalTools_);
+}
+
+void MainWindow::runExternalTool(int index)
+{
+    const QList<LightCpp::Settings::ExternalTool> tools =
+        settings_->preferences().externalTools;
+    if (index < 0 || index >= tools.size()) {
+        return;
+    }
+    const LightCpp::Settings::ExternalTool tool = tools.at(index);
+    CodeEditor* ed = currentEditor();
+    ExtTools::Context context;
+    context.file = ed != nullptr ? ed->filePath() : QString();
+    context.projectRoot = projectRootDirectory();
+    context.buildDir = buildDirectoryPath();
+    context.selection = selectionForTool(ed);
+
+    QStringList missing;
+    const QString command =
+        ExtTools::quoteForShell(tool.command.trimmed(), hostShell());
+    const QString arguments =
+        ExtTools::expand(tool.arguments, context, hostShell(), &missing);
+    if (!missing.isEmpty()) {
+        // Refusing beats running: `grep "" file` is not an error message a
+        // user can act on, and a silently empty argument list can mean the
+        // command does something destructive.
+        statusBar()->showMessage(
+            tr("%1 needs %2, which is not available here.")
+                .arg(tool.name, missing.join(QStringLiteral(", "))),
+            6000);
+        return;
+    }
+
+    if (tool.confirmBeforeRun) {
+        const auto answer = QMessageBox::question(
+            this, tr("Run %1").arg(tool.name),
+            tr("%1?\n\nWorking directory: %2")
+                .arg(ExtTools::describe(tool.command, arguments, 300),
+                     ExtTools::workingDirectoryFor(tool.workingDirectory, context,
+                                                   hostShell())));
+        if (answer != QMessageBox::Yes) {
+            return;
+        }
+    }
+
+    auto* process = new QProcess(this);
+    process->setProgram(tool.command.trimmed());
+    // The template is a shell fragment by design (`&&`, redirection, pipes),
+    // so it is handed to the shell as one string rather than split on spaces.
+    process->setArguments({arguments});
+#ifdef Q_OS_WIN
+    process->setNativeArguments(arguments);
+    process->setProgram(QStringLiteral("cmd.exe"));
+    process->setArguments({QStringLiteral("/c"), tool.command.trimmed()});
+#endif
+    const QString workingDirectory =
+        ExtTools::workingDirectoryFor(tool.workingDirectory, context, hostShell());
+    if (!workingDirectory.isEmpty()) {
+        process->setWorkingDirectory(workingDirectory);
+    }
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, process] {
+        outputPanel_->appendProgramOutput(QString::fromLocal8Bit(
+            process->readAllStandardOutput()));
+    });
+    connect(process, &QProcess::readyReadStandardError, this, [this, process] {
+        outputPanel_->appendProgramOutput(QString::fromLocal8Bit(
+            process->readAllStandardError()));
+    });
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this, [this, process, tool](int exitCode, QProcess::ExitStatus status) {
+        outputPanel_->appendProgramOutput(
+            status == QProcess::NormalExit
+                ? tr("[%1 finished, exit %2]").arg(tool.name).arg(exitCode)
+                : tr("[%1 crashed]").arg(tool.name));
+        process->deleteLater();
+    });
+    connect(process, &QProcess::errorOccurred, this,
+            [this, process, tool](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            outputPanel_->appendProgramOutput(
+                tr("[%1 could not start: %2]").arg(tool.name, process->errorString()));
+            process->deleteLater();
+        }
+    });
+    outputPanel_->appendProgramOutput(
+        tr("$ %1 %2").arg(tool.command, arguments).trimmed());
+    process->start();
+}
+
+void MainWindow::showExternalToolsDialog()
+{
+    namespace ExtTools = LightCpp::Workbench::ExternalTools;
+
+    // A local copy: the dialog may be cancelled, and a half-edited list must
+    // not reach the settings store.
+    QList<LightCpp::Settings::ExternalTool> tools =
+        settings_->preferences().externalTools;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("External Tools"));
+    auto* layout = new QVBoxLayout(&dialog);
+
+    auto* list = new QListWidget(&dialog);
+    list->setObjectName(QStringLiteral("externalToolsList"));
+    for (const auto& tool : tools) {
+        auto* row = new QListWidgetItem(tool.name, list);
+        row->setToolTip(ExtTools::describe(tool.command, tool.arguments, 200));
+    }
+    layout->addWidget(list, 1);
+
+    auto* editorBox = new QGroupBox(tr("Selected tool"), &dialog);
+    auto* form = new QFormLayout(editorBox);
+    auto* nameEdit = new QLineEdit(editorBox);
+    auto* commandEdit = new QLineEdit(editorBox);
+    auto* argumentsEdit = new QLineEdit(editorBox);
+    auto* workDirEdit = new QLineEdit(editorBox);
+    auto* captureCheck = new QCheckBox(tr("Capture output in the Output panel"), editorBox);
+    auto* confirmCheck = new QCheckBox(tr("Ask before running"), editorBox);
+    argumentsEdit->setPlaceholderText(
+        tr("--dry-run ${file}   (placeholders listed below)"));
+    form->addRow(tr("Name:"), nameEdit);
+    form->addRow(tr("Command:"), commandEdit);
+    form->addRow(tr("Arguments:"), argumentsEdit);
+    form->addRow(tr("Working directory:"), workDirEdit);
+    form->addRow(QString(), captureCheck);
+    form->addRow(QString(), confirmCheck);
+    auto* help = new QLabel(
+        tr("Placeholders: %1").arg(ExtTools::placeholderNames().join(QStringLiteral("  "))),
+        editorBox);
+    help->setWordWrap(true);
+    form->addRow(QString(), help);
+    layout->addWidget(editorBox);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel,
+                                         &dialog);
+    auto* addButton = buttons->addButton(tr("Add"), QDialogButtonBox::ActionRole);
+    auto* removeButton = buttons->addButton(tr("Remove"), QDialogButtonBox::ActionRole);
+    layout->addWidget(buttons);
+
+    // Loading a row into the form and reading it back is the only way the
+    // dialog and the list can disagree — so both directions go through these
+    // two lambdas and nothing else touches the widgets.
+    auto loadRow = [&](int index) {
+        const bool valid = index >= 0 && index < tools.size();
+        editorBox->setEnabled(valid);
+        if (!valid) {
+            nameEdit->clear();
+            commandEdit->clear();
+            argumentsEdit->clear();
+            workDirEdit->clear();
+            return;
+        }
+        const auto& tool = tools.at(index);
+        nameEdit->setText(tool.name);
+        commandEdit->setText(tool.command);
+        argumentsEdit->setText(tool.arguments);
+        workDirEdit->setText(tool.workingDirectory);
+        captureCheck->setChecked(tool.captureOutput);
+        confirmCheck->setChecked(tool.confirmBeforeRun);
+    };
+    auto storeRow = [&](int index) {
+        if (index < 0 || index >= tools.size()) {
+            return;
+        }
+        auto& tool = tools[index];
+        tool.name = nameEdit->text().trimmed();
+        tool.command = commandEdit->text().trimmed();
+        tool.arguments = argumentsEdit->text();
+        tool.workingDirectory = workDirEdit->text().trimmed();
+        tool.captureOutput = captureCheck->isChecked();
+        tool.confirmBeforeRun = confirmCheck->isChecked();
+        if (tool.name.isEmpty()) {
+            tool.name = tool.command;
+        }
+        if (auto* row = list->item(index)) {
+            row->setText(tool.name);
+            row->setToolTip(ExtTools::describe(tool.command, tool.arguments, 200));
+        }
+    };
+
+    connect(list, &QListWidget::currentRowChanged, &dialog, [&](int row) {
+        loadRow(row);
+    });
+    connect(addButton, &QPushButton::clicked, &dialog, [&] {
+        LightCpp::Settings::ExternalTool tool;
+        QStringList existing;
+        for (const auto& item : tools) {
+            existing << item.id;
+        }
+        tool.id = ExtTools::makeId(tr("New tool"), existing);
+        tool.name = tr("New tool");
+        tool.command.clear();
+        tools.append(tool);
+        list->addItem(tool.name);
+        list->setCurrentRow(list->count() - 1);
+        commandEdit->setFocus();
+    });
+    connect(removeButton, &QPushButton::clicked, &dialog, [&] {
+        const int row = list->currentRow();
+        if (row < 0) {
+            return;
+        }
+        tools.removeAt(row);
+        delete list->takeItem(row);
+        loadRow(qMin(row, list->count() - 1));
+    });
+    // Every keystroke updates the model: there is no OK/Cancel pair for the
+    // fields, only for the dialog, so an edit must not be lost by clicking
+    // another row first.
+    for (QLineEdit* edit : {nameEdit, commandEdit, argumentsEdit, workDirEdit}) {
+        connect(edit, &QLineEdit::textChanged, &dialog, [&, edit] {
+            Q_UNUSED(edit)
+            storeRow(list->currentRow());
+        });
+    }
+    for (QCheckBox* box : {captureCheck, confirmCheck}) {
+        connect(box, &QCheckBox::toggled, &dialog, [&, box] {
+            Q_UNUSED(box)
+            storeRow(list->currentRow());
+        });
+    }
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        // A tool with no command cannot run; dropping it on save is kinder
+        // than saving an entry that silently does nothing.
+        QJsonArray written;
+        for (const auto& tool : tools) {
+            if (tool.command.trimmed().isEmpty()) {
+                continue;
+            }
+            written.append(QJsonObject{
+                {QStringLiteral("id"), tool.id},
+                {QStringLiteral("name"), tool.name},
+                {QStringLiteral("command"), tool.command},
+                {QStringLiteral("arguments"), tool.arguments},
+                {QStringLiteral("workingDirectory"), tool.workingDirectory},
+                {QStringLiteral("captureOutput"), tool.captureOutput},
+                {QStringLiteral("confirmBeforeRun"), tool.confirmBeforeRun},
+            });
+        }
+        persistPreferenceSection(QStringLiteral("externalTools"), written);
+        dialog.accept();
+    });
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (list->count() > 0) {
+        list->setCurrentRow(0);
+    } else {
+        loadRow(-1);
+    }
+    dialog.exec();
+    rebuildExternalToolMenu();
+}
+
+void MainWindow::showPackageManager()
+{
+    namespace Pkg = LightCpp::Workbench::Pkg;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Package Manager"));
+    dialog.resize(820, 560);
+    auto* layout = new QVBoxLayout(&dialog);
+
+    auto* top = new QHBoxLayout();
+    top->addWidget(new QLabel(tr("Manager:"), &dialog));
+    auto* managerCombo = new QComboBox(&dialog);
+    managerCombo->setObjectName(QStringLiteral("packageManagerCombo"));
+    const QList<Pkg::Manager> managers{
+        Pkg::Manager::Vcpkg, Pkg::Manager::Conan, Pkg::Manager::Hunter,
+        Pkg::Manager::Apt,   Pkg::Manager::Brew,  Pkg::Manager::Winget};
+    for (const Pkg::Manager manager : managers) {
+        managerCombo->addItem(Pkg::managerName(manager), int(manager));
+    }
+    top->addWidget(managerCombo);
+    top->addWidget(new QLabel(tr("Package:"), &dialog));
+    auto* nameEdit = new QLineEdit(&dialog);
+    nameEdit->setObjectName(QStringLiteral("packageNameEdit"));
+    nameEdit->setPlaceholderText(tr("fmt"));
+    top->addWidget(nameEdit, 1);
+    auto* searchButton = new QPushButton(tr("Search"), &dialog);
+    auto* installButton = new QPushButton(tr("Install"), &dialog);
+    auto* removeButton = new QPushButton(tr("Remove"), &dialog);
+    top->addWidget(searchButton);
+    top->addWidget(installButton);
+    top->addWidget(removeButton);
+    layout->addLayout(top);
+
+    // The triplet only means something for vcpkg; it is shown, not hidden,
+    // because that is where the user finds the CMake flag it has to match.
+    auto* tripletRow = new QHBoxLayout();
+    tripletRow->addWidget(new QLabel(tr("Triplet:"), &dialog));
+    auto* tripletEdit = new QLineEdit(Pkg::hostTriplet(), &dialog);
+    tripletRow->addWidget(tripletEdit, 1);
+    tripletRow->addWidget(new QLabel(tr("CMake:"), &dialog));
+    auto* cmakeFlag = new QLineEdit(&dialog);
+    cmakeFlag->setReadOnly(true);
+    tripletRow->addWidget(cmakeFlag, 2);
+    layout->addLayout(tripletRow);
+
+    auto* output = new QPlainTextEdit(&dialog);
+    output->setReadOnly(true);
+    output->setLineWrapMode(QPlainTextEdit::NoWrap);
+    output->setObjectName(QStringLiteral("packageManagerOutput"));
+    layout->addWidget(output, 1);
+
+    auto* hint = new QLabel(&dialog);
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+
+    // The tool's own directory is the working directory for every command, so
+    // a relative manifest path resolves where the user expects.
+    const auto runTool = [this, output](const QString& program,
+                                        const QStringList& arguments) {
+        if (program.isEmpty()) {
+            return;
+        }
+        auto* process = new QProcess(output);
+        process->setProcessChannelMode(QProcess::MergedChannels);
+        output->appendPlainText(QStringLiteral("$ %1 %2")
+                                    .arg(program, arguments.join(QLatin1Char(' '))));
+        QObject::connect(process,
+                         QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+                         output, [process, output](int code, QProcess::ExitStatus status) {
+            const QString text = QString::fromLocal8Bit(process->readAll());
+            if (!text.trimmed().isEmpty()) {
+                output->appendPlainText(text.trimmed());
+            }
+            if (code != 0 || status != QProcess::NormalExit) {
+                output->appendPlainText(
+                    QStringLiteral("(exit %1)").arg(code));
+            }
+            process->deleteLater();
+        });
+        QObject::connect(process, &QProcess::errorOccurred, output,
+                         [process, output](QProcess::ProcessError) {
+            output->appendPlainText(process->errorString());
+            process->deleteLater();
+        });
+        process->start(program, arguments);
+    };
+
+    const auto refreshFlag = [managerCombo, cmakeFlag, tripletEdit] {
+        const auto manager = static_cast<Pkg::Manager>(
+            managerCombo->currentData().toInt());
+        const QStringList flags = Pkg::cmakeIntegrationArguments(
+            manager, QString(), tripletEdit->text().trimmed());
+        cmakeFlag->setText(flags.join(QLatin1Char(' ')));
+        cmakeFlag->setToolTip(Pkg::integrationHint(
+            manager, QString(), tripletEdit->text().trimmed()));
+    };
+    connect(managerCombo, &QComboBox::currentIndexChanged, &dialog,
+            [refreshFlag, hint, managerCombo](int) {
+        refreshFlag();
+        const auto manager = static_cast<Pkg::Manager>(
+            managerCombo->currentData().toInt());
+        hint->setText(Pkg::integrationHint(manager, QString(),
+                                           Pkg::hostTriplet()));
+    });
+    refreshFlag();
+    hint->setText(Pkg::integrationHint(
+        Pkg::Manager::Vcpkg, QString(), Pkg::hostTriplet()));
+
+    connect(searchButton, &QPushButton::clicked, &dialog,
+            [=, this] {
+        const auto manager = static_cast<Pkg::Manager>(
+            managerCombo->currentData().toInt());
+        // Hunter is a CMake module with no CLI at all; saying so is better
+        // than starting a process named "hunter" that does not exist.
+        if (Pkg::versionArguments(manager).isEmpty()) {
+            output->appendPlainText(
+                tr("%1 has no command-line tool — add it in CMakeLists.txt.")
+                    .arg(Pkg::managerName(manager)));
+            return;
+        }
+        runTool(Pkg::managerName(manager),
+                Pkg::searchArguments(manager, nameEdit->text().trimmed()));
+    });
+    connect(installButton, &QPushButton::clicked, &dialog,
+            [=, this] {
+        const auto manager = static_cast<Pkg::Manager>(
+            managerCombo->currentData().toInt());
+        if (nameEdit->text().trimmed().isEmpty()) {
+            return;
+        }
+        runTool(Pkg::managerName(manager),
+                Pkg::installArguments(manager, nameEdit->text().trimmed(),
+                                      QString(), tripletEdit->text().trimmed()));
+        refreshFlag();
+    });
+    connect(removeButton, &QPushButton::clicked, &dialog,
+            [=, this] {
+        const auto manager = static_cast<Pkg::Manager>(
+            managerCombo->currentData().toInt());
+        if (nameEdit->text().trimmed().isEmpty()) {
+            return;
+        }
+        runTool(Pkg::managerName(manager),
+                Pkg::removeArguments(manager, nameEdit->text().trimmed()));
+    });
+
+    dialog.exec();
 }
 
 void MainWindow::onGitRefresh()
@@ -6545,6 +10678,7 @@ void MainWindow::onGitStatusReady(const LightCpp::Project::GitStatusSummary& sum
     statusGit_->show();
     statusGit_->setText(summary.label());
     statusGit_->setToolTip(LightCpp::Project::describeGitStatus(summary));
+    refreshGitPanel(summary);
     showGitStatus(summary, gitStatusWantsFileList_);
     gitStatusWantsFileList_ = false;
 }
@@ -6666,6 +10800,211 @@ void MainWindow::showGitDiff(bool staged)
     git_->run(args, staged ? tr("git diff --staged") : tr("git diff"));
 }
 
+namespace {
+
+/// The item-data role that carries the changed character spans of a diff
+/// cell. A QTreeWidgetItem can only paint one background per cell, so the
+/// character-level highlight has to be drawn by the delegate — this role is
+/// how the spans get from the model to it.
+constexpr int kInlineSpanRole = Qt::UserRole + 41;
+
+/// A role payload holding a span list. QVariant has no list-of-struct
+/// conversion, so the spans are flattened to (start, length) pairs and
+/// rebuilt by the delegate.
+QList<int> spanListToVariant(const QList<LightCpp::Workbench::Git::InlineSpan>& spans)
+{
+    QList<int> flat;
+    flat.reserve(spans.size() * 2);
+    for (const auto& span : spans) {
+        flat.append(span.start);
+        flat.append(span.length);
+    }
+    return flat;
+}
+
+/// Paints a diff cell: the text, then the character-level highlight on top of
+/// whatever background the row already has. A cell without spans is painted by
+/// the base class, so a context row costs nothing extra.
+class SideBySideDelegate : public QStyledItemDelegate {
+public:
+    explicit SideBySideDelegate(QObject* parent) : QStyledItemDelegate(parent) {}
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option,
+               const QModelIndex& index) const override
+    {
+        QStyledItemDelegate::paint(painter, option, index);
+        const QVariant payload = index.data(kInlineSpanRole);
+        if (!payload.isValid()) {
+            return;
+        }
+        const QList<int> flat = payload.value<QList<int>>();
+        if (flat.size() < 2) {
+            return;
+        }
+        const QString text = index.data(Qt::DisplayRole).toString();
+        if (text.isEmpty()) {
+            return;
+        }
+        QStyleOptionViewItem opt = option;
+        initStyleOption(&opt, index);
+        const QWidget* widget = opt.widget;
+        QStyle* style = widget != nullptr ? widget->style() : QApplication::style();
+        const QRect textRect =
+            style->subElementRect(QStyle::SE_ItemViewItemText, &opt, widget)
+                .adjusted(opt.fontMetrics.horizontalAdvance(QLatin1Char(' ')), 0, 0, 0);
+
+        QColor highlight(0x8a, 0x28, 0x28);
+        if (index.column() == 3) {
+            highlight = QColor(0x28, 0x7a, 0x38);
+        }
+        highlight.setAlpha(200);
+
+        painter->save();
+        painter->setClipRect(textRect);
+        const QFontMetrics metrics = opt.fontMetrics;
+        for (qsizetype i = 0; i + 1 < flat.size(); i += 2) {
+            const int start = std::clamp(flat.at(i), 0, int(text.size()));
+            const int length = std::max(0, flat.at(i + 1));
+            if (length == 0) {
+                continue;
+            }
+            const int left = textRect.left() + metrics.horizontalAdvance(text.left(start));
+            const int width =
+                metrics.horizontalAdvance(text.mid(start, length));
+            painter->fillRect(QRect(left, textRect.top(), std::max(width, 2),
+                                    textRect.height()),
+                              highlight);
+            // Redraw the characters over the highlight: filling over the text
+            // would leave the change invisible exactly where it matters.
+            painter->setPen(opt.palette.color(QPalette::Text));
+            painter->drawText(QRect(left, textRect.top(), width, textRect.height()),
+                              Qt::AlignLeft | Qt::AlignVCenter, text.mid(start, length));
+        }
+        painter->restore();
+    }
+};
+
+}  // namespace
+
+void MainWindow::showSideBySideDiff(bool staged)
+{
+    CodeEditor* editor = currentEditor();
+    if (editor == nullptr || editor->filePath().isEmpty() || git_ == nullptr) {
+        outputPanel_->showChannel(OutputPanel::ChannelGit);
+        outputPanel_->appendGitOutput(
+            tr("--- Side-by-side diff needs a saved file in a repository ---"));
+        return;
+    }
+    const QString file = editor->filePath();
+    const QString relative = QDir(git_->workingDirectory())
+                                 .relativeFilePath(file)
+                                 .replace(QLatin1Char('\\'), QLatin1Char('/'));
+    if (relative.startsWith(QLatin1String(".."))) {
+        outputPanel_->showChannel(OutputPanel::ChannelGit);
+        outputPanel_->appendGitOutput(tr("--- %1 is outside the repository ---").arg(file));
+        return;
+    }
+    QStringList args{QStringLiteral("diff"), QStringLiteral("-U3")};
+    if (staged) {
+        args << QStringLiteral("--staged");
+    }
+    args << QStringLiteral("--") << relative;
+    git_->runForResult(args, tr("git diff"), [this, relative](const QString& text, int exitCode) {
+        if (exitCode != 0) {
+            outputPanel_->showChannel(OutputPanel::ChannelGit);
+            outputPanel_->appendGitOutput(text);
+            return;
+        }
+        const QList<LightCpp::Workbench::Git::DiffFile> files =
+            LightCpp::Workbench::Git::parseUnifiedDiff(text);
+        if (files.isEmpty() || files.first().hunks.isEmpty()) {
+            statusBar()->showMessage(
+                tr("%1 has no differences to show").arg(relative), 4000);
+            return;
+        }
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("sideBySideDiffDialog"));
+        dialog.setWindowTitle(tr("Diff — %1").arg(relative));
+        dialog.resize(1100, 700);
+        auto* layout = new QVBoxLayout(&dialog);
+        auto* summary = new QLabel(&dialog);
+        int added = 0;
+        int removed = 0;
+        for (const auto& file : files) {
+            added += file.added;
+            removed += file.removed;
+        }
+        summary->setText(tr("%1 file(s), %2 hunk(s), +%3 / -%4")
+                             .arg(files.size())
+                             .arg(files.first().hunks.size())
+                             .arg(added)
+                             .arg(removed));
+        layout->addWidget(summary);
+
+        auto* tree = new QTreeWidget(&dialog);
+        tree->setObjectName(QStringLiteral("sideBySideDiffTree"));
+        tree->setRootIsDecorated(false);
+        tree->setUniformRowHeights(true);
+        tree->setAlternatingRowColors(true);
+        tree->setColumnCount(4);
+        tree->setHeaderLabels({tr("Left"), QString(), QString(), tr("Right")});
+        tree->setColumnWidth(0, 40);
+        tree->setColumnWidth(1, 500);
+        tree->setColumnWidth(2, 40);
+        tree->setColumnWidth(3, 500);
+
+        const QList<LightCpp::Workbench::Git::SideBySideRow> rows =
+            LightCpp::Workbench::Git::alignDiff(files);
+        for (const auto& row : rows) {
+            auto* item = new QTreeWidgetItem(tree);
+            item->setText(0, row.oldLine > 0 ? QString::number(row.oldLine) : QString());
+            item->setText(1, row.left);
+            item->setText(2, row.newLine > 0 ? QString::number(row.newLine) : QString());
+            item->setText(3, row.right);
+            if (row.gap) {
+                item->setText(1, QString(QChar(0x22EF)));
+                item->setFirstColumnSpanned(false);
+                continue;
+            }
+            const QColor removedTint(0x4a, 0x1f, 0x1f);
+            const QColor addedTint(0x1f, 0x40, 0x24);
+            const QColor removedStrong(0x8a, 0x28, 0x28);
+            const QColor addedStrong(0x28, 0x7a, 0x38);
+            if (row.leftChanged) {
+                item->setBackground(1, removedTint);
+            }
+            if (row.rightChanged) {
+                item->setBackground(3, addedTint);
+            }
+            if (row.leftChanged && row.rightChanged) {
+                // The whole reason the alignment exists: a line that changed
+                // by one character should highlight that character, not the
+                // line. Without this a typo fix reads as a rewrite.
+                QList<LightCpp::Workbench::Git::InlineSpan> leftSpans;
+                QList<LightCpp::Workbench::Git::InlineSpan> rightSpans;
+                LightCpp::Workbench::Git::inlineDiff(row.left, row.right, &leftSpans,
+                                                     &rightSpans);
+                if (!leftSpans.isEmpty()) {
+                    item->setData(1, kInlineSpanRole,
+                                  QVariant::fromValue(spanListToVariant(leftSpans)));
+                }
+                if (!rightSpans.isEmpty()) {
+                    item->setData(3, kInlineSpanRole,
+                                  QVariant::fromValue(spanListToVariant(rightSpans)));
+                }
+            }
+        }
+        tree->setItemDelegate(new SideBySideDelegate(tree));
+        layout->addWidget(tree, 1);
+
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        layout->addWidget(buttons);
+        dialog.exec();
+    });
+}
+
 void MainWindow::onGitInit()
 {
     if (inRepository_) {
@@ -6686,6 +11025,166 @@ void MainWindow::onGitInit()
     git_->run({QStringLiteral("init")}, QStringLiteral("git init"));
 }
 
+void MainWindow::showCloneDialog()
+{
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("cloneRepositoryDialog"));
+    dialog.setWindowTitle(tr("Clone Repository"));
+    auto* layout = new QVBoxLayout(&dialog);
+
+    auto* form = new QFormLayout;
+    auto* urlEdit = new QLineEdit(&dialog);
+    urlEdit->setObjectName(QStringLiteral("cloneUrl"));
+    urlEdit->setPlaceholderText(QStringLiteral("https://github.com/user/repo.git"));
+    // A URL pasted from a browser is often a *page* URL; the ".git" guess is
+    // what makes the common paste work rather than failing with git's own
+    // "repository not found".
+    form->addRow(tr("Repository URL"), urlEdit);
+
+    auto* destinationEdit = new QLineEdit(&dialog);
+    destinationEdit->setObjectName(QStringLiteral("cloneDestination"));
+    auto* browse = new QPushButton(tr("Browse..."), &dialog);
+    auto* destinationRow = new QWidget(&dialog);
+    auto* destinationLayout = new QHBoxLayout(destinationRow);
+    destinationLayout->setContentsMargins(0, 0, 0, 0);
+    destinationLayout->addWidget(destinationEdit, 1);
+    destinationLayout->addWidget(browse);
+    form->addRow(tr("Destination"), destinationRow);
+
+    auto* depthSpin = new QSpinBox(&dialog);
+    depthSpin->setObjectName(QStringLiteral("cloneDepth"));
+    depthSpin->setRange(0, 10000);
+    depthSpin->setSpecialValueText(tr("Full history"));
+    depthSpin->setValue(0);
+    form->addRow(tr("Depth"), depthSpin);
+
+    auto* singleBranch = new QCheckBox(tr("Only the default branch"), &dialog);
+    singleBranch->setObjectName(QStringLiteral("cloneSingleBranch"));
+    form->addRow(QString(), singleBranch);
+
+    auto* submodules = new QCheckBox(tr("Initialise submodules"), &dialog);
+    submodules->setObjectName(QStringLiteral("cloneSubmodules"));
+    form->addRow(QString(), submodules);
+    layout->addLayout(form);
+
+    auto* okButton = new QPushButton(tr("Clone"), &dialog);
+    okButton->setDefault(true);
+    auto* cancelButton = new QPushButton(tr("Cancel"), &dialog);
+    auto* buttons = new QDialogButtonBox(&dialog);
+    buttons->addButton(okButton, QDialogButtonBox::AcceptRole);
+    buttons->addButton(cancelButton, QDialogButtonBox::RejectRole);
+    layout->addWidget(buttons);
+
+    connect(browse, &QPushButton::clicked, &dialog, [&] {
+        const QString chosen = QFileDialog::getExistingDirectory(
+            &dialog, tr("Where to clone into"));
+        if (!chosen.isEmpty()) {
+            destinationEdit->setProperty("userChosen", true);
+            destinationEdit->setText(chosen);
+        }
+    });
+    connect(urlEdit, &QLineEdit::textChanged, &dialog, [&](const QString& text) {
+        // Propose "<parent>/<repo name>" as the destination, but never over a
+        // directory the user picked themselves — rewriting a chosen path on
+        // every keystroke is help that has to be undone.
+        if (destinationEdit->property("userChosen").toBool()) {
+            return;
+        }
+        QString name = text.trimmed();
+        while (name.endsWith(QLatin1Char('/'))) {
+            name.chop(1);
+        }
+        const qsizetype slash = name.lastIndexOf(QLatin1Char('/'));
+        if (slash >= 0) {
+            name = name.mid(slash + 1);
+        }
+        if (name.endsWith(QLatin1String(".git"))) {
+            name.chop(4);
+        }
+        const QString parent = gitWorkingDirectory();
+        destinationEdit->setText(name.isEmpty() || parent.isEmpty()
+                                     ? QString()
+                                     : QDir(parent).absoluteFilePath(name));
+    });
+    connect(destinationEdit, &QLineEdit::textEdited, &dialog, [&] {
+        destinationEdit->setProperty("userChosen", true);
+    });
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(okButton, &QPushButton::clicked, &dialog, [&] {
+        if (urlEdit->text().trimmed().isEmpty()) {
+            urlEdit->setFocus();
+            return;
+        }
+        dialog.accept();
+    });
+
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    const QString url = urlEdit->text().trimmed();
+    const QString destination = destinationEdit->text().trimmed();
+    if (git_ == nullptr) {
+        return;
+    }
+    // Clone runs in the destination's *parent*, because git creates the
+    // directory itself and refuses an existing non-empty one.
+    const QFileInfo destinationInfo(destination);
+    git_->setWorkingDirectory(destination.isEmpty()
+                                  ? gitWorkingDirectory()
+                                  : destinationInfo.absolutePath());
+    if (destination.isEmpty()) {
+        outputPanel_->showChannel(OutputPanel::ChannelGit);
+        outputPanel_->appendGitOutput(
+            tr("--- Choose a destination for the clone ---"));
+        return;
+    }
+    outputPanel_->showChannel(OutputPanel::ChannelGit);
+    outputPanel_->appendGitOutput(tr("--- git clone %1 ---").arg(url));
+    git_->runForResult(
+        LightCpp::Workbench::Git::Commands::clone(url, destination, depthSpin->value(),
+                                                  singleBranch->isChecked(),
+                                                  submodules->isChecked()),
+        tr("git clone"),
+        [this, destination](const QString& text, int exitCode) {
+            if (exitCode != 0) {
+                outputPanel_->appendGitOutput(text);
+                statusBar()->showMessage(tr("Clone failed"), 4000);
+                return;
+            }
+            // Opening the new working copy is the point of cloning from an
+            // IDE; leaving the user to File ▸ Open afterwards would make the
+            // successful case look like a no-op.
+            openFolder(destination);
+        });
+}
+
+void MainWindow::onMarkdownPreview()
+{
+    CodeEditor* editor = currentEditor();
+    if (editor == nullptr) {
+        outputPanel_->showChannel(OutputPanel::ChannelBuild);
+        outputPanel_->appendBuildOutput(tr("No file is open to preview."));
+        return;
+    }
+    const QString path = editor->filePath();
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    if (suffix != QLatin1String("md") && suffix != QLatin1String("markdown")
+        && suffix != QLatin1String("rst")) {
+        outputPanel_->showChannel(OutputPanel::ChannelBuild);
+        outputPanel_->appendBuildOutput(
+            tr("%1 is not a Markdown or reStructuredText file.").arg(
+                path.isEmpty() ? tr("The active buffer") : QFileInfo(path).fileName()));
+        return;
+    }
+    // Render the buffer, not the file on disk: the user wants to see what
+    // they just typed, and an unsaved preview is the whole point of a
+    // side-by-side Markdown editor.
+    const QString text = editor->toPlainText();
+    const bool dark = palette().color(QPalette::Window).lightness() < 128;
+    MarkdownPreviewDialog dialog(path, text, dark, this);
+    dialog.exec();
+}
+
 void MainWindow::onLintTimerTimeout()
 {
     auto* ed = pendingLintEditor_;
@@ -6702,6 +11201,10 @@ void MainWindow::onLintTimerTimeout()
     // The buffer just changed on the server side — refresh the outline in
     // the same round trip (cheap; clangd reuses the parsed AST).
     requestOutline();
+    if (classBrowserDock_ != nullptr && classBrowserDock_->isVisible()
+        && currentEditor() == ed) {
+        requestClassBrowser(lintPath);
+    }
 }
 
 void MainWindow::scheduleLint(CodeEditor* editor)
@@ -7221,8 +11724,9 @@ void MainWindow::onStopProgram()
 {
     const bool programRunning = runner_ != nullptr
         && runner_->state() != QProcess::NotRunning;
-    const bool terminalRunning = terminalRunner_ != nullptr
-        && terminalRunner_->state() != QProcess::NotRunning;
+    const bool terminalRunning = ptySessionRunning()
+        || (terminalRunner_ != nullptr
+            && terminalRunner_->state() != QProcess::NotRunning);
     if (!programRunning && !terminalRunning) {
         return;
     }
@@ -7258,7 +11762,13 @@ void MainWindow::onStopProgram()
         // the program, and terminating the shell does not touch it. Stopping
         // the tree first is what makes "stopped" true.
         stopTerminalProgram();
-        terminalRunner_->kill();
+        if (ptySessionRunning()) {
+            // A pty session ends the way a closed window does: SIGHUP to the
+            // session, which is what lets a program with a trap clean up.
+            closeTerminalSession();
+        } else if (terminalRunner_ != nullptr) {
+            terminalRunner_->kill();
+        }
     }
 }
 
@@ -7313,6 +11823,89 @@ QProcess* MainWindow::ensureProgramRunner()
     return runner_;
 }
 
+TerminalWidget* MainWindow::ensureTerminalWidget(const QString& title)
+{
+    if (terminalWidget_ != nullptr) {
+        return terminalWidget_;
+    }
+    terminalWidget_ = new TerminalWidget(title, outputPanel_);
+    terminalWidget_->setObjectName(QStringLiteral("terminalScreen"));
+    // Keys leave the grid already encoded for a terminal (CR for Enter,
+    // CSI sequences for the arrows, ^C for Ctrl+C). Writing those bytes
+    // verbatim is what lets the shell's own line editor — and a
+    // full-screen program like vim — behave the way they do in a real
+    // terminal: on Windows QProcess pipes binary through a CRT stream, so
+    // CR must be in the byte stream rather than relying on a newline
+    // translation that is not there.
+    connect(terminalWidget_, &TerminalWidget::bytesTyped, this,
+            [this](const QByteArray& bytes) {
+                if (bytes.isEmpty()) {
+                    return;
+                }
+                // A pty session receives the keys as the bytes a keyboard
+                // would send: that is what lets the shell's own line editor
+                // and a full-screen program like vim react to them.
+                if (ptySessionRunning()) {
+                    ptySession_->write(bytes);
+                    return;
+                }
+                if (terminalRunner_ == nullptr
+                    || terminalRunner_->state() == QProcess::NotRunning
+                    || bytes.isEmpty()) {
+                    return;
+                }
+                terminalRunner_->write(bytes);
+            });
+    connect(terminalWidget_, &TerminalWidget::commandEntered, this,
+            [this](const QString& text) {
+                const QString trimmed = text.trimmed();
+                if (trimmed.isEmpty()) {
+                    return;
+                }
+                // Consecutive repeats collapse: pressing Up in a shell that
+                // already remembers the line should not double the entry.
+                if (terminalHistory_.isEmpty() || terminalHistory_.last() != trimmed) {
+                    terminalHistory_.append(trimmed);
+                    while (terminalHistory_.size() > 200) {
+                        terminalHistory_.removeFirst();
+                    }
+                }
+                terminalHistoryCursor_ = -1;
+            });
+    connect(terminalWidget_, &TerminalWidget::gridResized, this,
+            [this](int columns, int rows) {
+                if (!ptySessionRunning()) {
+                    return;
+                }
+                // Both calls are cheap; the ioctl is what makes the kernel
+                // raise SIGWINCH, so the child does not have to poll.
+                ptySession_->resize(columns, rows);
+            });
+    connect(terminalWidget_, &TerminalWidget::titleChanged, this,
+            [this](const QString& newTitle) {
+                if (terminalChannel_ < 0 || newTitle.isEmpty()) {
+                    return;
+                }
+                // The drop-down entry follows the shell the way a tab in a
+                // terminal emulator follows `vim`: that title is the only
+                // thing that says what the session is *doing*.
+                outputPanel_->setChannelTitle(terminalChannel_, newTitle);
+            });
+    outputPanel_->setTerminalScreen(terminalWidget_);
+    return terminalWidget_;
+}
+
+void MainWindow::feedTerminalGrid(const QString& text)
+{
+    if (terminalWidget_ == nullptr) {
+        // No grid means no session ever opened one; the transcript is then
+        // the honest destination rather than a dropped byte.
+        outputPanel_->appendTerminalOutput(text);
+        return;
+    }
+    terminalWidget_->feed(text.toUtf8());
+}
+
 QProcess* MainWindow::ensureTerminalRunner()
 {
     if (terminalRunner_ == nullptr) {
@@ -7331,7 +11924,7 @@ QProcess* MainWindow::ensureTerminalRunner()
             const QString text = terminalStreamDecoder_.decode(
                 terminalRunner_->readAllStandardOutput());
             if (!text.isEmpty()) {
-                outputPanel_->appendTerminalOutput(text);
+                feedTerminalGrid(text);
             }
         });
         connect(terminalRunner_, &QProcess::started, this, [this] {
@@ -7341,6 +11934,10 @@ QProcess* MainWindow::ensureTerminalRunner()
                 [this](QProcess::ProcessError e) {
             if (terminalRunner_ == nullptr) return;
             if (e == QProcess::FailedToStart) {
+                if (terminalWidget_ != nullptr) {
+                    terminalWidget_->setExitedWithError(
+                        tr("Failed to start the terminal"));
+                }
                 outputPanel_->appendTerminalOutput(
                     tr("Failed to start the terminal.\n"));
                 outputPanel_->setTerminalInputEnabled(false);
@@ -7355,7 +11952,13 @@ QProcess* MainWindow::ensureTerminalRunner()
             // mid-character leaves behind.
             const QString tail = terminalStreamDecoder_.flush();
             if (!tail.isEmpty()) {
-                outputPanel_->appendTerminalOutput(tail);
+                feedTerminalGrid(tail);
+            }
+            // The grid says "exited" in its own status strip, where the
+            // user is looking; the transcript keeps the banner because a
+            // transcript is what it is for.
+            if (terminalWidget_ != nullptr) {
+                terminalWidget_->setExited(status == QProcess::NormalExit ? code : -1);
             }
             outputPanel_->appendTerminalOutput(
                 status == QProcess::NormalExit
@@ -7478,12 +12081,21 @@ void MainWindow::pollTerminalProgram()
 
 void MainWindow::stopTerminalProgram()
 {
-    if (terminalRunner_ == nullptr) {
+    // Which process heads the tree differs between the two sessions: the pty
+    // shell is a QProcess-free child of the IDE, the pipe shell is not. The
+    // tree walk is the same once the root is known, and the root is the one
+    // that answers "what did that shell start".
+    unsigned long root = 0;
+    if (ptySessionRunning()) {
+        root = static_cast<unsigned long>(ptySession_->processId());
+    } else if (terminalRunner_ != nullptr) {
+        root = static_cast<unsigned long>(terminalRunner_->processId());
+    }
+    if (root == 0) {
         return;
     }
     const QStringList stayed = LightCpp::App::stopProcessTree(
-        LightCpp::App::snapshotProcesses(),
-        static_cast<unsigned long>(terminalRunner_->processId()));
+        LightCpp::App::snapshotProcesses(), root);
     if (stayed.isEmpty()) {
         return;
     }
@@ -7607,6 +12219,103 @@ QString MainWindow::resolveConsolePauser(const QString& exePath) const
     return found;
 }
 
+bool MainWindow::ptySessionRunning() const
+{
+    return ptySession_ != nullptr && ptySession_->isRunning();
+}
+
+void MainWindow::closeTerminalSession()
+{
+    if (ptySession_ == nullptr) {
+        return;
+    }
+    // Handlers first: the session calls them from a queued relay, and the
+    // grid they write into must not be reached after this returns.
+    ptySession_->setDataHandler({});
+    ptySession_->setFinishHandler({});
+    ptySession_->setFailureHandler({});
+    // The destructor stops the child and joins the reader; there is nothing
+    // left to do by hand.
+    ptySession_.reset();
+    ptyPending_.clear();
+}
+
+bool MainWindow::startTerminalSession(const QString& program,
+                                      const QStringList& arguments,
+                                      const QString& workDir,
+                                      const QProcessEnvironment& env)
+{
+    using LightCpp::Workbench::Terminal::PtyCommand;
+    using LightCpp::Workbench::Terminal::PtyProcess;
+
+    if (!PtyProcess::isSupported()) {
+        return false;
+    }
+    closeTerminalSession();
+
+    PtyCommand command;
+    command.program = program;
+    command.arguments = arguments;
+    command.workingDirectory = workDir;
+    // The environment the rest of the IDE just built (the toolchain's bin
+    // directory on PATH, first) is the one the user's program must see.
+    if (!env.isEmpty()) {
+        command.environment.clear();
+        const QStringList names = env.keys();
+        for (const QString& name : names) {
+            command.environment.append(name + QLatin1Char('=') + env.value(name));
+        }
+    }
+
+    const QSize cells = terminalWidget_ != nullptr ? terminalWidget_->gridSize()
+                                                   : QSize(80, 24);
+    auto session = std::make_unique<PtyProcess>();
+    PtyProcess* raw = session.get();
+
+    raw->setDataHandler([this](const QByteArray& chunk) {
+        // Decode across chunk boundaries: an escape sequence or a multi-byte
+        // character can be split by the pty, and decoding each half on its own
+        // prints a replacement glyph where the program expected a cursor move.
+        ptyPending_ += chunk;
+        const QString text = terminalStreamDecoder_.decode(ptyPending_);
+        ptyPending_.clear();
+        if (!text.isEmpty()) {
+            feedTerminalGrid(text);
+        }
+    });
+    raw->setFinishHandler([this](int code) {
+        const QString tail = terminalStreamDecoder_.flush();
+        if (!tail.isEmpty()) {
+            feedTerminalGrid(tail);
+        }
+        if (terminalWidget_ != nullptr) {
+            terminalWidget_->setExited(code);
+        }
+        outputPanel_->appendTerminalOutput(
+            code < 0 ? tr("\n--- Terminal ended on signal %1 ---\n").arg(-code)
+                     : tr("\n--- Terminal exited with code %1 ---\n").arg(code));
+        outputPanel_->setTerminalInputEnabled(false);
+        updateRunActionStates();
+    });
+    raw->setFailureHandler([this](const QString& reason) {
+        if (terminalWidget_ != nullptr) {
+            terminalWidget_->setExitedWithError(reason);
+        }
+        outputPanel_->appendTerminalOutput(reason + QLatin1Char('\n'));
+        outputPanel_->setTerminalInputEnabled(false);
+        updateRunActionStates();
+    });
+
+    if (!raw->start(command, cells.width(), cells.height())) {
+        outputPanel_->appendTerminalOutput(raw->lastError() + QLatin1Char('\n'));
+        return false;
+    }
+    ptySession_ = std::move(session);
+    ptyPending_.clear();
+    outputPanel_->setTerminalInputEnabled(true);
+    return true;
+}
+
 void MainWindow::startInTerminal(const QString& exePath, const QString& workDir,
                                  const QStringList& arguments)
 {
@@ -7649,8 +12358,9 @@ void MainWindow::startInTerminal(const QString& exePath, const QString& workDir,
         // no line reassembly — so an unfinished prompt such as "D:\>" shows
         // up exactly the way a real console prints it, including the one
         // after the program exits.
-        const bool shellUp = terminalRunner_ != nullptr
-            && terminalRunner_->state() != QProcess::NotRunning;
+        const bool shellUp = ptySessionRunning()
+            || (terminalRunner_ != nullptr
+                && terminalRunner_->state() != QProcess::NotRunning);
         // Only a live *program* blocks a run: the shell (cmd /k, pwsh …)
         // intentionally outlives the program, and typing the program path
         // again into the same session is the natural rerun.
@@ -7659,7 +12369,9 @@ void MainWindow::startInTerminal(const QString& exePath, const QString& workDir,
                 tr("A program is already running in the terminal.\n"));
             return;
         }
-        if (!shellUp) {
+        const bool reopen = !shellUp && !ptySessionRunning();
+        ensureTerminalWidget(terminalLabel);
+        if (reopen) {
             terminalChannel_ = outputPanel_->openTerminalChannel(terminalLabel);
         } else {
             // Reusing the session: keep the previous output visible.
@@ -7687,6 +12399,38 @@ void MainWindow::startInTerminal(const QString& exePath, const QString& workDir,
         const QString firstInput =
             LightCpp::App::TerminalLaunch::programCommandLine(exePath, needsCallOperator,
                                                               arguments);
+        // On a host with a pty there is only one honest way to run a shell:
+        // in a pty, so the program it starts sees isatty() true, gets
+        // SIGWINCH when the grid is resized, and stops on Ctrl+C because the
+        // terminal delivers a signal rather than a byte into a buffer.
+        if (LightCpp::Workbench::Terminal::PtyProcess::isSupported()
+            && (ptySessionRunning() || !shellUp)) {
+            if (!ptySessionRunning()) {
+                if (!startTerminalSession(program, args, workDir, env)) {
+                    // The pty could not be opened; the pipe is still a
+                    // terminal the user can type into, so fall through to it
+                    // rather than leaving the channel dead.
+                    outputPanel_->appendTerminalOutput(
+                        tr("--- Falling back to a pipe session ---\n"));
+                } else {
+                    outputPanel_->appendTerminalOutput(
+                        tr("--- Running in %1: %2 ---\n")
+                            .arg(terminalLabel, QFileInfo(exePath).absoluteFilePath()));
+                    startTerminalProgramWatch(exePath);
+                    ptySession_->write(firstInput.toLocal8Bit() + QByteArray("\r\n"));
+                    updateRunActionStates();
+                    return;
+                }
+            } else {
+                outputPanel_->appendTerminalOutput(
+                    tr("--- Running in %1: %2 ---\n")
+                        .arg(terminalLabel, QFileInfo(exePath).absoluteFilePath()));
+                startTerminalProgramWatch(exePath);
+                ptySession_->write(firstInput.toLocal8Bit() + QByteArray("\r\n"));
+                updateRunActionStates();
+                return;
+            }
+        }
         runner->setProcessEnvironment(env);
         runner->setWorkingDirectory(workDir);
         outputPanel_->appendTerminalOutput(
@@ -7776,15 +12520,8 @@ void MainWindow::updateRunActionStates()
     if (actRun_)        actRun_->setEnabled(!building && !runningForRerun);
     if (actStopRun_)    actStopRun_->setEnabled(running);
     if (actDebugStart_) actDebugStart_->setEnabled(!debugging && !running);
-    // Attaching needs nothing built and nothing running from us — that is the
-    // whole point of attaching.
-    if (actDebugAttach_) actDebugAttach_->setEnabled(!debugging);
     if (actDebugStop_)  actDebugStop_->setEnabled(debugging);
-    // Continue means "the target is stopped, let it go"; Pause means the
-    // opposite. Offering both at once is how a toolbar lies about state.
-    const bool paused = debugging && debugger_->isPaused();
-    if (actDebugContinue_) actDebugContinue_->setEnabled(paused);
-    if (actDebugPause_)    actDebugPause_->setEnabled(debugging && !paused);
+    if (actDebugContinue_) actDebugContinue_->setEnabled(debugging);
     if (actDebugStepOver_) actDebugStepOver_->setEnabled(debugging);
     if (actDebugStepInto_) actDebugStepInto_->setEnabled(debugging);
     if (actDebugStepOut_)  actDebugStepOut_->setEnabled(debugging);
@@ -7805,16 +12542,31 @@ void MainWindow::onToggleBreakpoint()
     const QString key = path + QLatin1Char(':') + QString::number(line);
     if (breakpointKeys_.contains(key)) {
         breakpointKeys_.remove(key);
+        // The model is what the panel shows and what the next session replays;
+        // the controller is the live session. Both are updated, in that order.
+        if (const auto* existing = breakpoints_.findLine(path, line)) {
+            breakpoints_.remove(existing->id);
+        }
         if (debugger_ != nullptr) {
             debugger_->removeBreakpoint({path, line});
         }
     } else {
         breakpointKeys_.insert(key);
+        if (breakpoints_.findLine(path, line) == nullptr) {
+            LightCpp::App::Debug::Breakpoint bp;
+            bp.kind = LightCpp::App::Debug::BreakpointKind::Line;
+            bp.file = path;
+            bp.line = line;
+            breakpoints_.add(bp);
+        }
         if (debugger_ != nullptr) {
             debugger_->addBreakpoint({path, line});
         }
     }
     syncBreakpointMarkers();
+    if (debugPanel_ != nullptr) {
+        debugPanel_->refreshBreakpoints();
+    }
 }
 
 void MainWindow::syncBreakpointMarkers()
@@ -7858,168 +12610,29 @@ void MainWindow::onStartDebugging()
         return;
     }
     debugger_->setDebuggerPath(debugger);
-    // How to start it is the plugin's answer, not the host's: gdb needs MI
-    // mode, cdb needs -lines, lldb needs neither, and that table belongs with
-    // whoever claims to support debuggers.
-    debugger_->setLaunchArguments(debuggerLaunchArguments(debugger));
-    // Which dialect is set from the profile the selected binary belongs to,
-    // not from the file name again: identifyDebugger() is the plugin's answer.
-    const QString profileId =
-        pluginManager_ != nullptr ? pluginManager_->identifyDebugger(debugger)
-                                  : QString();
-    inspector_->setDialect(
-        pluginManager_ != nullptr && !profileId.isEmpty()
-            ? pluginManager_->debuggerDialectFor(profileId)
-            : nullptr);
-    if (debugView_ != nullptr) {
-        debugView_->clearSession();
-        debugView_->setNotice(inspector_->hasDialect()
-                                  ? QString()
-                                  : tr("This debugger's plugin has no "
-                                       "inspection dialect: variables, stack "
-                                       "and registers are unavailable."));
-    }
-    inspector_->setCurrentThread(0);
-    inspector_->setCurrentFrame(-1);
 
+    // The model is the session's breakpoint list: it carries the eight kinds,
+    // the conditions and the ignore counts that the controller's own
+    // file:line list cannot express. Fall back to the gutter keys only when
+    // the model is empty, which is the state of a session started before any
+    // model entry existed.
     QList<LightCpp::App::DebugBreakpoint> breakpoints;
-    breakpoints.reserve(breakpointKeys_.size());
-    for (const QString& key : std::as_const(breakpointKeys_)) {
-        const qsizetype sep = key.lastIndexOf(QLatin1Char(':'));
-        if (sep > 0) {
-            breakpoints.append({key.left(sep), key.mid(sep + 1).toInt()});
+    if (!breakpoints_.isEmpty()) {
+        for (const LightCpp::App::Debug::Breakpoint& bp : breakpoints_.enabledItems()) {
+            if (bp.kind == LightCpp::App::Debug::BreakpointKind::Line && !bp.file.isEmpty()) {
+                breakpoints.append({bp.file, bp.line});
+            }
+        }
+    } else {
+        breakpoints.reserve(breakpointKeys_.size());
+        for (const QString& key : std::as_const(breakpointKeys_)) {
+            const qsizetype sep = key.lastIndexOf(QLatin1Char(':'));
+            if (sep > 0) {
+                breakpoints.append({key.left(sep), key.mid(sep + 1).toInt()});
+            }
         }
     }
     debugger_->start(exe, QFileInfo(exe).absolutePath(), breakpoints);
-    updateRunActionStates();
-}
-
-void MainWindow::showDebugLogWindow()
-{
-    if (debugLogWindow_ == nullptr) {
-        debugLogWindow_ = new LightCpp::App::DebugLogWindow(this);
-        // Saving is a window-manager-ish policy, so the window asks and the
-        // main window answers: it owns the file dialogs and the status bar.
-        connect(debugLogWindow_, &LightCpp::App::DebugLogWindow::saveRequested,
-                this, [this] {
-                    const QString suggested =
-                        QDir(QDir::homePath())
-                            .filePath(QStringLiteral("lightcpp-debug.log"));
-                    const QString path = QFileDialog::getSaveFileName(
-                        this, tr("Save Debug Console"), suggested,
-                        tr("Log files (*.log *.txt);;All files (*)"));
-                    if (path.isEmpty()) {
-                        return;
-                    }
-                    QFile file(path);
-                    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-                        outputPanel_->appendDebugOutput(
-                            tr("Cannot write %1").arg(QDir::toNativeSeparators(path)));
-                        return;
-                    }
-                    QTextStream out(&file);
-                    out << debugLogWindow_->allText() << Qt::endl;
-                    // The visible filter is a view choice, not a save choice:
-                    // the file gets everything, so a filter typed to find one
-                    // line does not silently truncate the log.
-                    outputPanel_->appendDebugOutput(
-                        tr("Debug console saved to %1")
-                            .arg(QDir::toNativeSeparators(path)));
-                });
-        // Existing lines (a session may already be running) are copied in.
-        if (debugger_ != nullptr) {
-            debugLogWindow_->appendLog(
-                tr("--- Debug console opened; earlier session lines are in the "
-                   "Debug output channel ---"));
-        }
-    }
-    debugLogWindow_->show();
-    debugLogWindow_->raise();
-    debugLogWindow_->activateWindow();
-}
-
-void MainWindow::onAttachDebugging()
-{
-    if (debugger_ == nullptr || debugger_->isRunning()) {
-        return;
-    }
-    const QString path = resolveDebuggerPath();
-    if (path.isEmpty()) {
-        outputPanel_->appendDebugOutput(
-            tr("No debugger found. Set one in the active kit or install "
-               "GDB/LLDB (or the Windows SDK cdb debugger for MSVC kits)."));
-        outputPanel_->showChannel(OutputPanel::ChannelDebug);
-        return;
-    }
-    const QString profileId =
-        pluginManager_ != nullptr ? pluginManager_->identifyDebugger(path)
-                                  : QString();
-    if (profileId.isEmpty()) {
-        outputPanel_->appendDebugOutput(
-            tr("%1 is not a debugger any loaded plugin knows.")
-                .arg(QDir::toNativeSeparators(path)));
-        outputPanel_->showChannel(OutputPanel::ChannelDebug);
-        return;
-    }
-
-    LightCpp::App::AttachDialog dialog(this);
-    // Pre-fill with whatever was last built: attaching to our own program is
-    // the common case, and a Core usually sits next to its binary.
-    const QString lastExe =
-        lastProjectExe_.isEmpty() ? lastBuildExe_ : lastProjectExe_;
-    if (!lastExe.isEmpty()) {
-        dialog.setExecutable(lastExe);
-    }
-    if (dialog.exec() != QDialog::Accepted) {
-        return;
-    }
-
-    LightCpp::Plugin::DebuggerDialect::AttachRequest request;
-    switch (dialog.kind()) {
-    case LightCpp::App::AttachDialog::Kind::Process:
-        request.kind = LightCpp::Plugin::DebuggerDialect::AttachRequest::Kind::Process;
-        break;
-    case LightCpp::App::AttachDialog::Kind::Core:
-        request.kind = LightCpp::Plugin::DebuggerDialect::AttachRequest::Kind::Core;
-        break;
-    case LightCpp::App::AttachDialog::Kind::Remote:
-        request.kind = LightCpp::Plugin::DebuggerDialect::AttachRequest::Kind::Remote;
-        break;
-    }
-    request.target = dialog.target();
-    request.executable = dialog.executable();
-
-    const LightCpp::Plugin::DebuggerDialect::AttachPlan plan =
-        pluginManager_->debuggerAttachPlan(profileId, request);
-    if (plan.startCommands.isEmpty()) {
-        outputPanel_->appendDebugOutput(
-            tr("Cannot attach: %1")
-                .arg(plan.reason.isEmpty() ? tr("no plan from the plugin")
-                                           : plan.reason));
-        outputPanel_->showChannel(OutputPanel::ChannelDebug);
-        return;
-    }
-
-    debugger_->setDebuggerPath(path);
-    debugger_->setLaunchArguments(debuggerLaunchArguments(path));
-    inspector_->setDialect(pluginManager_->debuggerDialectFor(profileId));
-    inspector_->setCurrentThread(0);
-    inspector_->setCurrentFrame(-1);
-    if (debugView_ != nullptr) {
-        debugView_->clearSession();
-    }
-
-    // A core has nothing to resume; a live process should keep running once
-    // attached, which is what the user expects after "attach".
-    const bool resume = request.kind != LightCpp::Plugin::DebuggerDialect::AttachRequest::Kind::Core;
-    const QString workDir = request.executable.isEmpty()
-                                ? QString()
-                                : QFileInfo(request.executable).absolutePath();
-    const QString exe = request.executable.isEmpty() ? request.target
-                                                     : request.executable;
-    outputPanel_->appendDebugOutput(
-        tr("--- attaching with %1 ---").arg(debugger_->backendName()));
-    debugger_->startAttached(exe, workDir, plan.startCommands, resume);
     updateRunActionStates();
 }
 
@@ -8033,30 +12646,10 @@ void MainWindow::onStopDebugging()
 
 void MainWindow::onDebuggerStopped()
 {
+    if (debugPanel_ != nullptr) {
+        debugPanel_->sessionEnded();
+    }
     updateRunActionStates();
-    if (debugView_ != nullptr) {
-        // The values on screen belong to a process that no longer exists;
-        // leaving them there would read as "still paused here".
-        debugView_->clearSession();
-    }
-}
-
-void MainWindow::refreshDebugInspection()
-{
-    if (inspector_ == nullptr || debugger_ == nullptr
-        || !debugger_->isRunning()) {
-        return;
-    }
-    if (!inspector_->hasDialect()) {
-        // A debugger plugin without a dialect is still usable — stepping and
-        // breakpoints work — it just has nothing to say about the target.
-        return;
-    }
-    // Locals carry the stack in the same answer, so one round trip refreshes
-    // two tabs. Registers and threads are asked right after: the inspector
-    // serialises them, so each question waits for its own answer instead of
-    // interleaving with the previous one.
-    inspector_->requestLocals();
 }
 
 void MainWindow::onDebugPaused(const QString& file, int line)
@@ -8068,6 +12661,9 @@ void MainWindow::onDebugPaused(const QString& file, int line)
     if (!file.isEmpty() && line >= 0) {
         jumpToLocation(file, line, 0);
     }
+    if (debugPanel_ != nullptr) {
+        debugPanel_->sessionStoppedAt(file, line);
+    }
     // Pause/step states re-enable the stepping actions implicitly — they are
     // enabled for the whole session and the debugger itself ignores stepping
     // while the target runs.
@@ -8075,8 +12671,7 @@ void MainWindow::onDebugPaused(const QString& file, int line)
 
 QString MainWindow::resolveDebuggerPath() const
 {
-    // 1) The active kit's debugger field. An explicit path is the user's
-    // decision, so it outranks anything discovered.
+    // 1) The active kit's debugger field.
     if (const auto kit = activeKit(); kit.has_value()
         && !kit->debugger.isEmpty()) {
         const QFileInfo debuggerInfo(kit->debugger);
@@ -8084,72 +12679,53 @@ QString MainWindow::resolveDebuggerPath() const
             return debuggerInfo.absoluteFilePath();
         }
     }
-
-    // 2) Discovery is the cpp-base plugin's job: which debuggers exist, what
-    // they are called, and where to look. The host only supplies the
-    // directories it knows about — the kit's bin folder, the clang that is
-    // already configured, the IDE's own directory — and lets the plugin pick.
-    if (pluginManager_ != nullptr) {
-        QStringList directories;
-        if (const auto kit = activeKit(); kit.has_value()
-            && !kit->cppCompiler.isEmpty()) {
-            // MSYS2 / MinGW: gdb.exe lives next to g++.exe.
-            directories << QFileInfo(kit->cppCompiler).absolutePath();
-        }
-        const QString clangdPath = settings_->clangdPath();
-        if (!clangdPath.isEmpty()) {
-            directories << QFileInfo(clangdPath).absolutePath();
-        }
-        directories << QCoreApplication::applicationDirPath();
-#ifdef Q_OS_WIN
-        // MSVC kits: the Windows SDK debuggers, read from the same KitsRoot10
-        // registry value the MSVC toolchain detection uses.
-        QSettings kitsRoot(
-            QStringLiteral("HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots"),
-            QSettings::NativeFormat);
-        const QString kitsDir =
-            kitsRoot.value(QStringLiteral("KitsRoot10")).toString();
-        if (!kitsDir.isEmpty()) {
-            directories << QDir(kitsDir).filePath(QStringLiteral("Debuggers/x64"));
-        }
-#endif
-        if (activeKitIsMsvc()) {
-            // Only cdb understands MSVC symbols; an unrelated GDB would open
-            // the binary and report nothing useful.
-            return pluginManager_->resolveDebugger(QStringLiteral("cdb"),
-                                                   directories);
-        }
-        for (const LightCpp::Plugin::DebuggerProfile& profile :
-             pluginManager_->debuggerProfiles()) {
-            const QString found =
-                pluginManager_->resolveDebugger(profile.id, directories);
-            if (!found.isEmpty()) {
-                return found;
+    // 2) The active kit's compiler directory (MSYS2: gdb.exe lives next to
+    // g++.exe).
+    if (const auto kit = activeKit(); kit.has_value()
+        && !kit->cppCompiler.isEmpty()) {
+        const QString bin = QFileInfo(kit->cppCompiler).absolutePath();
+        for (const QString& name : {QStringLiteral("gdb"),
+                                    QStringLiteral("gdb.exe"),
+                                    QStringLiteral("lldb"),
+                                    QStringLiteral("lldb.exe")}) {
+            const QString candidate = QDir(bin).filePath(name);
+            const QFileInfo candidateInfo(candidate);
+            if (candidateInfo.isFile() && candidateInfo.isExecutable()) {
+                return candidateInfo.absoluteFilePath();
             }
         }
     }
-
-    // No plugin, no debugger: "debug support ships with cpp-base" is only
-    // true if disabling that plugin actually removes the capability.
-    return QString();
-}
-
-QStringList MainWindow::debuggerLaunchArguments(const QString& program) const
-{
-    if (pluginManager_ == nullptr || program.isEmpty()) {
-        return {};
-    }
-    const QString id = pluginManager_->identifyDebugger(program);
-    if (id.isEmpty()) {
-        return {};
-    }
-    for (const LightCpp::Plugin::DebuggerProfile& profile :
-         pluginManager_->debuggerProfiles()) {
-        if (profile.id.compare(id, Qt::CaseInsensitive) == 0) {
-            return profile.launchArguments;
+#ifdef Q_OS_WIN
+    // 3) MSVC kits: the Windows SDK debuggers (cdb.exe), read from the same
+    // KitsRoot10 registry value the MSVC toolchain detection uses.
+    QSettings kitsRoot(
+        QStringLiteral("HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots"),
+        QSettings::NativeFormat);
+    const QString kitsDir = kitsRoot.value(QStringLiteral("KitsRoot10")).toString();
+    if (!kitsDir.isEmpty()) {
+        const QString candidate =
+            QDir(kitsDir).filePath(QStringLiteral("Debuggers/x64/cdb.exe"));
+        const QFileInfo candidateInfo(candidate);
+        if (candidateInfo.isFile() && candidateInfo.isExecutable()) {
+            return candidateInfo.absoluteFilePath();
         }
     }
-    return {};
+#endif
+    if (activeKitIsMsvc()) {
+        return {};  // never launch an unrelated GDB/LLDB against an MSVC kit
+    }
+    // GDB and LLDB may be installed independently of the compiler directory
+    // (especially on macOS, where LLDB ships with the developer tools).
+    for (const QString& name : {QStringLiteral("gdb"),
+                                QStringLiteral("gdb.exe"),
+                                QStringLiteral("lldb"),
+                                QStringLiteral("lldb.exe")}) {
+        const QString found = QStandardPaths::findExecutable(name);
+        if (!found.isEmpty()) {
+            return found;
+        }
+    }
+    return QString();
 }
 
 void MainWindow::onMsvcDetected(const LightCpp::App::Msvc::Toolchain& toolchain)
@@ -8180,16 +12756,16 @@ void MainWindow::onMsvcDetected(const LightCpp::App::Msvc::Toolchain& toolchain)
 
 void MainWindow::applyToolchainHeaders()
 {
-    // Only MSVC needs saying: the server's own defaults already are the MSYS2
-    // GCC headers, which is what both MinGW toolchains compile against.
+    // Only MSVC needs saying: clangd's own defaults already are the MSYS2 GCC
+    // headers, which is what both MinGW toolchains compile against.
     LightCpp::App::ToolchainHeaders headers;
     if (activeKitIsMsvc() && msvcToolchain_.isValid()) {
         headers = LightCpp::App::Msvc::clangdHeaders(msvcToolchain_);
     }
-    if (headers == toolchainHeaders_) {
-        return;  // GCC and Clang both mean "leave the server alone"
+    if (headers == lsp_->toolchainHeaders()) {
+        return;  // GCC and Clang both mean "leave clangd alone"
     }
-    toolchainHeaders_ = headers;
+    lsp_->setToolchainHeaders(headers);
 
     // The libclang engine parses in-process: give it the same include
     // paths as a compile_flags.txt would carry (-target, -isystem, extra
@@ -8207,11 +12783,8 @@ void MainWindow::applyToolchainHeaders()
         libClang_->setCompilerArgs(args);
     }
 
-    // The server reads its include paths once, when it starts, so one that is
+    // clangd reads its include paths once, when it starts, so a server that is
     // already up keeps answering from the old ones until it is restarted.
-    // Re-derive the launch first: the flags that carry these headers are the
-    // plugin's, and they change together with the headers.
-    configureLanguageServer();
     if (!lsp_->isRunning()) {
         return;
     }
@@ -8424,142 +12997,39 @@ bool MainWindow::scheduleCompletionRetry()
     return true;
 }
 
-QString MainWindow::languageServerToolPath(const QString& engine) const
+QString MainWindow::resolveCompletionServerPath(const QString& backend) const
 {
     // clangd keeps its existing resolution: whatever defaults.clangdPath
     // names (or the built-in fallback the settings store computes).
     const QString clangdPath = settings_->clangdPath();
-    if (engine.compare(QLatin1String("ccls"), Qt::CaseInsensitive) != 0) {
+    if (backend != QStringLiteral("ccls")) {
         return clangdPath;
     }
-    // ccls is usually installed into the same bin directory as clangd — that
-    // is how the LLVM/LLVM-MinGW packs ship — so look there before giving up.
-    const QStringList names = {QStringLiteral("ccls"),
-                               QStringLiteral("ccls.exe")};
+    const QStringList executableNames = {
+        QStringLiteral("ccls"), QStringLiteral("ccls.exe")
+    };
+    QStringList candidates;
+    // ccls usually sits in the same toolchain directory as clangd.
     if (!clangdPath.isEmpty()) {
-        const QDir bin = QFileInfo(clangdPath).absoluteDir();
-        for (const QString& name : names) {
-            const QString candidate = bin.filePath(name);
-            if (QFileInfo(candidate).isExecutable()) {
-                return candidate;
-            }
+        const QString bin = QFileInfo(clangdPath).absolutePath();
+        for (const QString& name : executableNames) {
+            candidates << QDir(bin).filePath(name);
         }
     }
-    for (const QString& name : names) {
-        const QString candidate =
-            QDir(QCoreApplication::applicationDirPath()).filePath(name);
-        if (QFileInfo(candidate).isExecutable()) {
-            return candidate;
+    for (const QString& name : executableNames) {
+        candidates << QDir(QCoreApplication::applicationDirPath()).filePath(name);
+        const QString onPath = QStandardPaths::findExecutable(name);
+        if (!onPath.isEmpty()) {
+            return onPath;
         }
     }
-    // Nothing configured and nothing adjacent. Returning empty (rather than a
-    // bare "ccls") hands the PATH search to the plugin, which is where the
-    // engine's own default belongs.
-    return {};
-}
-
-bool MainWindow::configureLanguageServer()
-{
-    if (pluginManager_ == nullptr) {
-        // Plugins load after the first applyPreferences(); nothing to ask yet.
-        return false;
-    }
-    // libclang is an in-process engine, not a language server: when it answers
-    // completion, syntax checking still runs on clangd, which is the default.
-    const QString engine =
-        completionBackend_.compare(QLatin1String("ccls"),
-                                   Qt::CaseInsensitive) == 0
-            ? QStringLiteral("ccls")
-            : QStringLiteral("clangd");
-
-    // Route by the file the user is looking at, falling back to a C/C++
-    // pattern when no tab is open: the engine is a C/C++ engine, so that is
-    // what the question means before there is a document.
-    QString path = activeEditorPath();
-    if (path.isEmpty()) {
-        path = QStringLiteral("untitled.cpp");
-    }
-
-    // The root the server is started against: the open project, else the
-    // process's working directory. Needed even when no engine claims the file.
-    QString rootPath = projectRootDirectory();
-    if (rootPath.isEmpty()) {
-        rootPath = QDir::currentPath();
-    }
-
-    LightCpp::Plugin::LanguageServerContext context;
-    context.rootPath = rootPath;
-    context.filePath = path;
-    context.toolPath = languageServerToolPath(engine);
-    context.projectDatabaseDirectory =
-        LightCpp::App::CompileDatabase::findProjectDirectory(rootPath);
-    // The same headers libclang gets: the toolchain's own flags, in the order
-    // a compiler wants them. The plugin decides how to pass them on (clangd: a
-    // generated flags file; ccls: --init JSON).
-    QStringList arguments;
-    if (!toolchainHeaders_.target.isEmpty()) {
-        arguments << QStringLiteral("-target") << toolchainHeaders_.target;
-    }
-    for (const QString& include : toolchainHeaders_.includeDirs) {
-        arguments << QStringLiteral("-isystem") << include;
-    }
-    arguments.append(toolchainHeaders_.extraFlags);
-    context.toolchainArguments = arguments;
-    context.scratchDirectory = QDir(QDir::tempPath())
-                                   .filePath(QStringLiteral("lightcpp-lsp/%1")
-                                                 .arg(engine));
-    if (!clangdFallbackStyle_.isEmpty()) {
-        context.settings.insert(QStringLiteral("fallbackStyle"),
-                                clangdFallbackStyle_);
-    }
-    // The plugin's own switches travel as plain settings rather than as host
-    // flags: clangd's flags are the plugin's business, and ccls would ignore
-    // this key entirely.
-    context.settings.insert(QStringLiteral("tidy"),
-                            pluginPrefsSnapshot().clangd.tidy);
-
-    LightCpp::Plugin::LanguageServerLaunch launch;
-    LightCpp::Plugin::LanguageServerProvider* provider =
-        pluginManager_->languageServerFor(path, engine);
-    if (provider != nullptr) {
-        launch = provider->launch(context);
-        // The preferred engine's plugin can be loaded while its executable is
-        // not installed (ccls is optional). Asking again without a preference
-        // returns an engine whose isAvailable() is true, so the fallback is a
-        // real substitution rather than "pick the same plugin once more".
-        if (!launch.isValid()
-            && provider->id().compare(engine, Qt::CaseInsensitive) == 0) {
-            if (LightCpp::Plugin::LanguageServerProvider* fallback =
-                    pluginManager_->languageServerFor(path, QString());
-                fallback != nullptr && fallback != provider) {
-                LightCpp::Plugin::LanguageServerLaunch candidate =
-                    fallback->launch(context);
-                if (candidate.isValid()) {
-                    launch = candidate;
-                }
-            }
+    for (const QString& candidate : candidates) {
+        const QFileInfo info(candidate);
+        if (info.isFile() && info.isExecutable()) {
+            return info.absoluteFilePath();
         }
     }
-
-    const LightCpp::Plugin::LanguageServerLaunch previous = lsp_->launch();
-    const bool rootChanged = lsp_->rootPath() != rootPath;
-    const bool changed = rootChanged || previous.id != launch.id
-                         || previous.program != launch.program
-                         || previous.arguments != launch.arguments
-                         || previous.initializationOptions
-                                != launch.initializationOptions;
-    lsp_->setLaunch(launch);
-    lsp_->setRootPath(rootPath);
-
-    // The plugin's notes explain the launch without the host having to know
-    // what a flag means: which .clang-format was found, whether tidy is on.
-    // Only on a real change — this runs on every preference application.
-    if (changed) {
-        for (const QString& note : launch.notes) {
-            appendLanguageServerLog(note);
-        }
-    }
-    return changed;
+    return QStringLiteral("ccls");
 }
 
 QStringList MainWindow::resolveLibClangPaths() const
@@ -8643,154 +13113,6 @@ void MainWindow::loadSettings()
     }
 }
 
-void MainWindow::applyFormatterProvider()
-{
-    // "x.cpp" is a probe, not a file: formatterFor() routes by file pattern,
-    // and every C/C++ name resolves to the same provider.
-    auto* provider = pluginManager_ != nullptr
-                         ? pluginManager_->formatterFor(QStringLiteral("x.cpp"))
-                         : nullptr;
-    LightCpp::Plugin::FormatOptions options;
-    if (settings_ != nullptr) {
-        options.toolPath = settings_->clangFormatPath();
-    }
-    options.fallbackStyle = clangFormatFallbackStyle_;
-    // Both objects may not exist yet (Format is created on first use); the
-    // callers create them before calling this, and the null checks keep the
-    // early applyPreferences() during construction harmless.
-    if (formatter_ != nullptr) {
-        formatter_->setCommandProvider(provider);
-        formatter_->setFormatOptions(options);
-    }
-    if (batchFormatter_ != nullptr) {
-        batchFormatter_->setCommandProvider(provider);
-        batchFormatter_->setFormatOptions(options);
-    }
-}
-
-bool MainWindow::formattingAvailable() const
-{
-    if (pluginManager_ == nullptr) {
-        return false;
-    }
-    auto* provider = pluginManager_->formatterFor(QStringLiteral("x.cpp"));
-    if (provider == nullptr) {
-        return false;
-    }
-    LightCpp::Plugin::FormatOptions options;
-    if (settings_ != nullptr) {
-        options.toolPath = settings_->clangFormatPath();
-    }
-    options.fallbackStyle = clangFormatFallbackStyle_;
-    return provider->isAvailable(options);
-}
-
-void MainWindow::configureTestExplorer()
-{
-    if (testExplorer_ == nullptr || pluginManager_ == nullptr) {
-        return;
-    }
-    QList<QPair<QString, QString>> frameworks;
-    for (const LightCpp::Plugin::TestFrameworkProvider* provider :
-         pluginManager_->testFrameworks()) {
-        frameworks.append({provider->id(), provider->label()});
-    }
-    testExplorer_->setFrameworks(frameworks);
-
-    // Read from the same place the rest of the IDE's state lives: the
-    // portable config directory. QSettings would put this in
-    // ~/.config/LightCpp instead, which is neither where the output panel
-    // says settings live nor where a user editing config by hand would look.
-    //
-    // restoreSetup() is one call on purpose: restoring field by field used
-    // to persist the not-yet-restored executable (an empty string) over the
-    // value being read, so the path survived only until the next launch.
-    const QJsonObject saved = readTestSetup();
-    testExplorer_->restoreSetup(
-        saved.value(QStringLiteral("framework")).toString(),
-        saved.value(QStringLiteral("executable")).toString(),
-        saved.value(QStringLiteral("timeoutMs")).toInt(120000));
-    applyTestSetup();
-
-    if (frameworks.isEmpty()) {
-        testExplorer_->appendLog(
-            tr("(no test framework adapter is loaded — install gtest, catch2, "
-               "boost-test or ctest from the Plugins panel)"));
-        return;
-    }
-    testExplorer_->appendLog(
-        tr("(%1 test framework adapter(s) available)").arg(frameworks.size()));
-}
-
-void MainWindow::applyTestSetup()
-{
-    if (testController_ == nullptr || testExplorer_ == nullptr) {
-        return;
-    }
-    const LightCpp::Plugin::TestFrameworkProvider* provider = nullptr;
-    if (pluginManager_ != nullptr) {
-        provider = pluginManager_->testFramework(testExplorer_->currentFramework());
-    }
-    testController_->setProvider(provider);
-    testController_->setExecutable(testExplorer_->executable());
-    testController_->setWorkingDirectory(testExplorer_->workingDirectory());
-    testController_->setTimeoutMs(testExplorer_->timeoutMs());
-}
-
-void MainWindow::showTestsPanel()
-{
-    if (sideTabs_ != nullptr && testExplorer_ != nullptr) {
-        sideTabs_->setCurrentWidget(testExplorer_);
-    }
-}
-
-void MainWindow::loadCoverageReport()
-{
-    const QString path = QFileDialog::getOpenFileName(
-        this, tr("Open a coverage report"), QString(),
-        tr("Coverage reports (*.info *.gcov *.txt);;All files (*)"));
-    if (path.isEmpty()) {
-        return;
-    }
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        outputPanel_->appendBuildOutput(
-            tr("Cannot read %1: %2").arg(path, file.errorString()));
-        return;
-    }
-    const QString text = QString::fromUtf8(file.readAll());
-    if (pluginManager_ == nullptr) {
-        return;
-    }
-    // The reader is chosen by the file's syntax, not its name: a .gcov file
-    // is named after its source and an lcov report is whatever the caller
-    // called it.
-    const LightCpp::Plugin::CoverageProvider* provider =
-        pluginManager_->coverageProviderFor(text);
-    if (provider == nullptr) {
-        testExplorer_->appendLog(
-            tr("(no loaded plugin recognises the coverage format of %1)")
-                .arg(QDir::toNativeSeparators(path)));
-        return;
-    }
-    const LightCpp::Plugin::CoverageReport report = provider->parse(text);
-    testExplorer_->setCoverage(report);
-    if (report.isEmpty()) {
-        testExplorer_->appendLog(
-            tr("(%1 produced no line coverage — was it built with "
-               "--coverage?)")
-                .arg(QDir::toNativeSeparators(path)));
-        return;
-    }
-    testExplorer_->appendLog(
-        tr("(%1: %2% of %3 lines covered in %4 file(s), format %5)")
-            .arg(QDir::toNativeSeparators(path))
-            .arg(report.percent(), 0, 'f', 1)
-            .arg(report.totalLines)
-            .arg(report.files.size())
-            .arg(report.format));
-}
-
 void MainWindow::applyPreferences()
 {
     const LightCpp::Settings::Preferences prefs = settings_->preferences();
@@ -8830,12 +13152,16 @@ void MainWindow::applyPreferences()
             }
         }
     }
+    QFont outputFont;
     if (prefs.outputFont.isValid()) {
-        QFont font(prefs.outputFont.family);
-        font.setPointSizeF(prefs.outputFont.size);
-        outputPanel_->setOutputFont(font);
-    } else {
-        outputPanel_->setOutputFont(QFont());
+        outputFont = QFont(prefs.outputFont.family);
+        outputFont.setPointSizeF(prefs.outputFont.size);
+    }
+    outputPanel_->setOutputFont(outputFont);
+    if (terminalWidget_ != nullptr && !outputFont.family().isEmpty()) {
+        // The grid and the log must share a font: a terminal rendered in a
+        // proportional face stops lining up after the first wide character.
+        terminalWidget_->setTerminalFont(outputFont);
     }
 
     // --- files ----------------------------------------------------------
@@ -8878,17 +13204,18 @@ void MainWindow::applyPreferences()
     clangdCompletionEnabled_ = prefs.clangd.completion;
     clangdDiagnosticsEnabled_ = prefs.clangd.diagnostics;
     clangdNavigationEnabled_ = prefs.clangd.indexing;
+    // Hover is documentation, not navigation — but it is the same clangd
+    // process, so it goes dark when diagnostics do (the preference group
+    // that governs what the server is asked for at all).
+    clangdHoverEnabled_ = prefs.clangd.diagnostics;
     // A kit's own clangdFallbackStyle wins over the global preference.
     QString clangdStyle = prefs.clangd.fallbackStyle;
     if (const auto kit = activeKit();
         kit.has_value() && !kit->clangdFallbackStyle.isEmpty()) {
         clangdStyle = kit->clangdFallbackStyle;
     }
-    // Recorded, not applied to the client: the client no longer knows what a
-    // fallback style is. configureLanguageServer() hands it to the plugin,
-    // which decides whether it becomes --fallback-style or nothing at all.
-    // Deferred to the backend section below, where the engine choice is known.
-    clangdFallbackStyle_ = clangdStyle;
+    lsp_->setFallbackStyle(clangdStyle);
+    lsp_->setServerPath(settings_->clangdPath());
 
     // --- run ----------------------------------------------------------------
     // run.output: "consolePauser" runs the program in its own console via
@@ -8975,13 +13302,13 @@ void MainWindow::applyPreferences()
             && completionBackend_ != QStringLiteral("ccls")) {
             completionBackend_ = QStringLiteral("clangd");
         }
-        // The plugin names the server (executable, flags, init options); this
-        // call only collects the host's half of the context. It returns
-        // whether the answer differs from what the client already holds —
-        // that difference, not a path comparison, is what says a restart is
-        // needed, because a flag-only change (a new fallback style) is just
-        // as real as a new executable.
-        const bool serverChanged = configureLanguageServer();
+        const QString serverPath = resolveCompletionServerPath(completionBackend_);
+        // Compare BEFORE overwriting: the running process is still the old
+        // server, and that difference is what says a restart is needed.
+        const bool serverChanged = lsp_->serverPath() != serverPath;
+        if (serverChanged) {
+            lsp_->setServerPath(serverPath);
+        }
         // A language-server backend is useless while the process is down —
         // most visibly when coming back from libclang with syntax check off,
         // which left completion silently answering nothing. Bring it up (and
@@ -8996,14 +13323,9 @@ void MainWindow::applyPreferences()
             }
         }
         if (serverChanged) {
-            const QString program = lsp_->launch().program;
             appendServerProcessLog(
-                program.isEmpty()
-                    ? tr("No %1 language server is available — completion "
-                         "and syntax checking stay off until it is installed")
-                          .arg(completionBackend_)
-                    : tr("Language server: %1")
-                          .arg(QDir::toNativeSeparators(program)));
+                tr("Language server: %1")
+                    .arg(QDir::toNativeSeparators(serverPath)));
         }
     }
 
@@ -9019,7 +13341,14 @@ void MainWindow::applyPreferences()
     actFormat_->setEnabled(clangFormatEnabled_);
     actFormatFolder_->setEnabled(clangFormatEnabled_);
     actFormatProject_->setEnabled(clangFormatEnabled_);
-    applyFormatterProvider();
+    if (formatter_ != nullptr) {
+        formatter_->setToolPath(settings_->clangFormatPath());
+        formatter_->setFallbackStyle(clangFormatFallbackStyle_);
+    }
+    if (batchFormatter_ != nullptr) {
+        batchFormatter_->setToolPath(settings_->clangFormatPath());
+        batchFormatter_->setFallbackStyle(clangFormatFallbackStyle_);
+    }
 
     // --- tool paths --------------------------------------------------------
     git_->setToolPath(resolvedGitPath());
@@ -9091,6 +13420,9 @@ void MainWindow::onReloadSettings()
 void MainWindow::onSettings()
 {
     LightCpp::App::SettingsDialog dialog(this);
+    // The dialog is built here, long after any plugin loaded. Apply the text
+    // maps now, before exec(), so a language pack can translate it.
+    applyPluginWidgetTexts(&dialog);
     dialog.setBaseDirectory(
         LightCpp::Settings::SettingsStore::baseConfigDirectory());
     const QString overlay = overlayConfigDirectory();

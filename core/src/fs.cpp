@@ -31,6 +31,23 @@ std::string normalizeSlashes(std::string path) {
     return path;
 }
 
+/// 去掉多余的尾随 "/." 与重复分隔符：`/a/b/.` -> `/a/b`。
+/// 只做纯字符串层面的收尾，不解析 `..`（那会改变语义，也不是本函数该管的事）。
+std::string trimDotSegments(std::string path) {
+    if (path.empty()) {
+        return path;
+    }
+    // 反复剥掉尾部 "/."。
+    while (path.size() > 2 && path.compare(path.size() - 2, 2, "/.") == 0) {
+        path.erase(path.size() - 2);
+    }
+    if (path.size() > 1 && path.back() == '/' && path[path.size() - 2] != ':') {
+        path.pop_back();
+    }
+    // 根目录别被削成空串。
+    return path.empty() ? std::string("/") : path;
+}
+
 }  // namespace
 
 char separator() {
@@ -55,24 +72,24 @@ std::string join(const std::string& a, const std::string& b) {
 }
 
 std::string absolute(const std::string& path) {
-    if (path.empty()) {
+    if (path.empty() || path == ".") {
         return currentDirectory();
     }
 #ifdef _WIN32
     char buffer[MAX_PATH];
     if (_fullpath(buffer, path.c_str(), MAX_PATH) != nullptr) {
-        return buffer;
+        return trimDotSegments(normalizeSlashes(buffer));
     }
     return path;
 #else
     if (path[0] == '/') {
-        return path;
+        return trimDotSegments(path);
     }
     char buffer[4096];
     if (getcwd(buffer, sizeof(buffer)) == nullptr) {
         return path;
     }
-    return join(buffer, path);
+    return trimDotSegments(join(buffer, path));
 #endif
 }
 

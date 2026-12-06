@@ -37,6 +37,11 @@ public:
     void findNext();
     void findPrev();
 
+    /// The current contents of the find field (empty while closed).
+    [[nodiscard]] QString searchText() const;
+    /// Put `text` in the find field without running a search.
+    void setSearchText(const QString& text);
+
 signals:
     void closed();
 

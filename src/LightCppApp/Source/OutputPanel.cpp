@@ -2,6 +2,8 @@
 
 #include "LightCpp/App/OutputPanel.hpp"
 
+#include "LightCpp/App/TerminalWidget.hpp"
+
 #include <QColor>
 #include <QComboBox>
 #include <QFileInfo>
@@ -260,6 +262,101 @@ void OutputPanel::appendPluginOutput(const QString& text)
     pluginLog_->appendPlainText(text);
 }
 
+// ---------------------------------------------------------------------------
+// Plugin-owned log channels
+// ---------------------------------------------------------------------------
+
+bool OutputPanel::hasLogChannel(const QString& id) const
+{
+    return logChannels_.contains(id);
+}
+
+bool OutputPanel::openLogChannel(const QString& id, const QString& title)
+{
+    if (id.isEmpty() || logChannels_.contains(id)) {
+        return false;
+    }
+    // A plain read-only log, like the server channels — no input row: a
+    // plugin's channel is somewhere to read, not somewhere to type.
+    auto* view = makeLogView(this);
+    view->setPlaceholderText(tr("Nothing logged yet."));
+    // The stack owns the widget from here on; the hash only remembers which
+    // one belongs to which id.
+    stack_->addWidget(view);
+    channelCombo_->addItem(title);
+    logChannels_.insert(id, view);
+    return true;
+}
+
+void OutputPanel::appendLogChannelOutput(const QString& id, const QString& text)
+{
+    const auto it = logChannels_.constFind(id);
+    if (it != logChannels_.constEnd()) {
+        it.value()->appendPlainText(text);
+    }
+}
+
+void OutputPanel::clearLogChannel(const QString& id)
+{
+    const auto it = logChannels_.constFind(id);
+    if (it != logChannels_.constEnd()) {
+        it.value()->clear();
+    }
+}
+
+void OutputPanel::showLogChannel(const QString& id)
+{
+    const auto it = logChannels_.constFind(id);
+    if (it == logChannels_.constEnd()) {
+        return;
+    }
+    const int index = stack_->indexOf(it.value());
+    if (index < 0) {
+        return;
+    }
+    stack_->setCurrentIndex(index);
+    if (channelCombo_->currentIndex() != index) {
+        QSignalBlocker blocker(channelCombo_);
+        channelCombo_->setCurrentIndex(index);
+    }
+}
+
+QString OutputPanel::logChannelText(const QString& id) const
+{
+    const auto it = logChannels_.constFind(id);
+    return it == logChannels_.constEnd() ? QString() : it.value()->toPlainText();
+}
+
+void OutputPanel::setLogChannelText(const QString& id, const QString& text)
+{
+    const auto it = logChannels_.constFind(id);
+    if (it != logChannels_.constEnd()) {
+        it.value()->setPlainText(text);
+    }
+}
+
+bool OutputPanel::closeLogChannel(const QString& id)
+{
+    const auto it = logChannels_.constFind(id);
+    if (it == logChannels_.constEnd()) {
+        return false;
+    }
+    // Take the pointer out before touching the hash: remove() invalidates the
+    // iterator, and reading it.value() afterwards reads freed memory.
+    QPlainTextEdit* view = it.value();
+    const int index = stack_->indexOf(view);
+    logChannels_.remove(id);
+    if (index >= 0) {
+        // Both lists have to lose the entry: dropping only the combo item
+        // would leave the drop-down one entry short of the stack, so every
+        // later selection would show the wrong page.
+        stack_->removeWidget(view);
+        channelCombo_->removeItem(index);
+    }
+    delete view;
+    return true;
+}
+
 int OutputPanel::openTerminalChannel(const QString& title, bool resetBuffer)
 {
     if (terminalLog_ == nullptr) {
@@ -267,7 +364,7 @@ int OutputPanel::openTerminalChannel(const QString& title, bool resetBuffer)
         // new drop-down entry at the end of the fixed channels.
         terminalLog_ = makeLogView(this);
         terminalLog_->setPlaceholderText(tr("No terminal session yet."));
-        auto* page = makeInputLogPage(
+            auto* page = makeInputLogPage(
             terminalLog_, &terminalInput_,
             tr("Type a shell command here, press Enter to send (enabled while "
                "the terminal runs)"),
@@ -275,6 +372,18 @@ int OutputPanel::openTerminalChannel(const QString& title, bool resetBuffer)
             &terminalInputRow_);
         terminalChannel_ = stack_->addWidget(page);
         channelCombo_->addItem(title);
+        if (terminal_ == nullptr) {
+            // A screen model installed *before* the first session lives in
+            // the page itself: swapping it in later would need a second
+            // stack entry and a second drop-down item for the same channel.
+            if (auto* layout = qobject_cast<QVBoxLayout*>(page->layout())) {
+                layout->insertWidget(0, terminal_, 1);
+                terminalLog_->setVisible(false);
+                if (terminalInputRow_ != nullptr) {
+                    terminalInputRow_->setVisible(false);
+                }
+            }
+        }
     } else {
         // A later session reuses the channel: fresh title, and a fresh
         // buffer unless the caller is reusing a still-live session whose
@@ -325,6 +434,44 @@ void OutputPanel::appendTerminalOutput(const QString& text)
         // Stale maximum after an insert would clamp this; setting the value we
         // read keeps the lines the user is looking at under the viewport.
         bar->setValue(previousScroll);
+    }
+}
+
+void OutputPanel::setTerminalScreen(TerminalWidget* terminal)
+{
+    terminal_ = terminal;
+    if (terminal_ == nullptr) {
+        return;
+    }
+    // The terminal widget has no input field of its own: keys go straight to
+    // the PTY. The generic input row would then be a second, wrong way to
+    // type into the same shell, so it is hidden while a screen is attached.
+    if (terminalInputRow_ != nullptr) {
+        terminalInputRow_->setVisible(false);
+    }
+    if (terminalChannel_ >= 0) {
+        // The channel already exists: it was built around a transcript, so
+        // the grid replaces the transcript *in that page* rather than in a
+        // page of its own.
+        QWidget* page = stack_->widget(terminalChannel_);
+        if (page != nullptr && terminal_->parentWidget() != page) {
+            if (auto* layout = qobject_cast<QVBoxLayout*>(page->layout())) {
+                layout->insertWidget(0, terminal_, 1);
+            }
+        }
+        if (terminalLog_ != nullptr) {
+            terminalLog_->setVisible(false);
+        }
+    }
+}
+
+void OutputPanel::setChannelTitle(int channel, const QString& title)
+{
+    if (channel < 0 || channel >= channelCombo_->count() || title.isEmpty()) {
+        return;
+    }
+    if (channelCombo_->itemText(channel) != title) {
+        channelCombo_->setItemText(channel, title);
     }
 }
 
@@ -391,6 +538,12 @@ void OutputPanel::setOutputFont(const QFont& font)
     if (terminalLog_ != nullptr) {
         terminalLog_->setFont(font);
     }
+    // Plugin channels too: leaving one out is exactly the "mostly works" case
+    // the comment above warns about, and a plugin cannot fix it itself.
+    for (auto it = logChannels_.constBegin(); it != logChannels_.constEnd();
+         ++it) {
+        it.value()->setFont(font);
+    }
     problems_->setFont(font);
     compilerProblems_->setFont(font);
 }
@@ -419,6 +572,14 @@ void OutputPanel::clearOutput()
     default:
         if (stack_->currentIndex() == terminalChannel_) {
             terminalLog_->clear();
+        } else if (QPlainTextEdit* view =
+                       stack_->currentWidget()
+                           ? qobject_cast<QPlainTextEdit*>(stack_->currentWidget())
+                           : nullptr;
+                   view != nullptr && logChannels_.values().contains(view)) {
+            // A plugin channel is showing: the Clear button has to empty the
+            // page the user is looking at, or it silently does nothing.
+            view->clear();
         } else {
             setProblems({});
         }

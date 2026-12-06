@@ -345,13 +345,27 @@ QJsonObject toJson(const Preferences& prefs)
     performance.insert(QStringLiteral("largeFile"), largeFile);
     object.insert(QStringLiteral("performance"), performance);
 
+    // The debugger block sits next to "performance" rather than inside
+    // "languageService": the debugger is not a language service, and grouping
+    // it there is how it ended up with nowhere to live at all.
+    QJsonObject debugger;
+    debugger.insert(QStringLiteral("prettyPrinting"), prefs.debugger.prettyPrinting);
+    debugger.insert(QStringLiteral("showEnumerators"), prefs.debugger.showEnumerators);
+    debugger.insert(QStringLiteral("dynamicType"), prefs.debugger.dynamicType);
+    debugger.insert(QStringLiteral("sourceMappings"),
+                    fromStringList(prefs.debugger.sourceMappings));
+    debugger.insert(QStringLiteral("symbolSearchPaths"),
+                    fromStringList(prefs.debugger.symbolSearchPaths));
+    debugger.insert(QStringLiteral("natvisFiles"),
+                    fromStringList(prefs.debugger.natvisFiles));
+    object.insert(QStringLiteral("debugger"), debugger);
+
     QJsonObject languageService;
     QJsonObject clangd;
     clangd.insert(QStringLiteral("enabledByDefault"), prefs.clangd.enabledByDefault);
     clangd.insert(QStringLiteral("completion"), prefs.clangd.completion);
     clangd.insert(QStringLiteral("diagnostics"), prefs.clangd.diagnostics);
     clangd.insert(QStringLiteral("indexing"), prefs.clangd.indexing);
-    clangd.insert(QStringLiteral("tidy"), prefs.clangd.tidy);
     clangd.insert(QStringLiteral("fallbackStyle"), prefs.clangd.fallbackStyle);
     languageService.insert(QStringLiteral("clangd"), clangd);
     QJsonObject completion;
@@ -383,6 +397,23 @@ QJsonObject toJson(const Preferences& prefs)
     }
     run.insert(QStringLiteral("terminals"), terminals);
     object.insert(QStringLiteral("run"), run);
+
+    // The user's own tools get their own top-level key rather than living
+    // inside "run": the two are edited by different dialogs, and a section
+    // that one dialog owns can be rewritten without touching the other's.
+    QJsonArray tools;
+    for (const ExternalTool& tool : prefs.externalTools) {
+        tools.append(QJsonObject{
+            {QStringLiteral("id"), tool.id},
+            {QStringLiteral("name"), tool.name},
+            {QStringLiteral("command"), tool.command},
+            {QStringLiteral("arguments"), tool.arguments},
+            {QStringLiteral("workingDirectory"), tool.workingDirectory},
+            {QStringLiteral("captureOutput"), tool.captureOutput},
+            {QStringLiteral("confirmBeforeRun"), tool.confirmBeforeRun},
+        });
+    }
+    object.insert(QStringLiteral("externalTools"), tools);
 
     QJsonArray disabled;
     for (const QString& path : prefs.disabledPlugins) {
@@ -573,6 +604,23 @@ void fromJson(const QJsonObject& object, Preferences& out)
         readStringList(general, "recentFiles", out.recentFiles);
     }
 
+    const QJsonValue debuggerValue = object.value(QLatin1String("debugger"));
+    if (debuggerValue.isObject()) {
+        const QJsonObject debugger = debuggerValue.toObject();
+        readBool(debugger, "prettyPrinting", out.debugger.prettyPrinting);
+        readBool(debugger, "showEnumerators", out.debugger.showEnumerators);
+        readBool(debugger, "dynamicType", out.debugger.dynamicType);
+        readStringList(debugger, "sourceMappings", out.debugger.sourceMappings);
+        readStringList(debugger, "symbolSearchPaths", out.debugger.symbolSearchPaths);
+        readStringList(debugger, "natvisFiles", out.debugger.natvisFiles);
+        // A from without its to is half a rule; dropping the tail is better
+        // than pairing it with an empty path, which would rewrite everything
+        // under the source root to the root itself.
+        if (out.debugger.sourceMappings.size() % 2 != 0) {
+            out.debugger.sourceMappings.removeLast();
+        }
+    }
+
     const QJsonValue shortcutsValue = object.value(QLatin1String("shortcuts"));
     if (shortcutsValue.isObject()) {
         const QJsonObject shortcuts = shortcutsValue.toObject();
@@ -603,7 +651,6 @@ void fromJson(const QJsonObject& object, Preferences& out)
             readBool(clangd, "completion", out.clangd.completion);
             readBool(clangd, "diagnostics", out.clangd.diagnostics);
             readBool(clangd, "indexing", out.clangd.indexing);
-            readBool(clangd, "tidy", out.clangd.tidy);
             readOptionalString(clangd, "fallbackStyle", out.clangd.fallbackStyle);
         }
         const QJsonValue completionValue = language.value(QLatin1String("completion"));
@@ -656,6 +703,41 @@ void fromJson(const QJsonObject& object, Preferences& out)
                         out.terminals.append(parsed);
                     }
                 }
+            }
+        }
+    }
+
+    // External tools have no seeded defaults, so an absent key simply means
+    // "none yet" — unlike terminals, there is nothing to preserve.
+    out.externalTools.clear();
+    {
+        const QJsonValue toolsValue = object.value(QLatin1String("externalTools"));
+        if (toolsValue.isArray()) {
+            QStringList seenIds;
+            for (const QJsonValue& item : toolsValue.toArray()) {
+                if (!item.isObject()) {
+                    continue;
+                }
+                const QJsonObject tool = item.toObject();
+                ExternalTool parsed;
+                readString(tool, "id", parsed.id);
+                readString(tool, "name", parsed.name);
+                readString(tool, "command", parsed.command);
+                readString(tool, "arguments", parsed.arguments);
+                readString(tool, "workingDirectory", parsed.workingDirectory);
+                readBool(tool, "captureOutput", parsed.captureOutput);
+                readBool(tool, "confirmBeforeRun", parsed.confirmBeforeRun);
+                // A tool with no command cannot run, and a duplicate id would
+                // make "which one did I just run" unanswerable.
+                if (parsed.command.trimmed().isEmpty() || parsed.id.isEmpty()
+                    || seenIds.contains(parsed.id)) {
+                    continue;
+                }
+                seenIds.append(parsed.id);
+                if (parsed.name.isEmpty()) {
+                    parsed.name = parsed.command;
+                }
+                out.externalTools.append(parsed);
             }
         }
     }

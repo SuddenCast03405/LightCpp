@@ -3,13 +3,13 @@
   "id": "catch2",
   "name": "Catch2",
   "nameZh": "Catch2",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "tooling",
   "description": "Catch2 适配器：按标签过滤、解析断言失败位置。",
   "dependencies": {
-    "test-core": "^0.1.0"
+    "test-core": "^0.2.0"
   },
   "capabilitySets": [
     "test.framework"

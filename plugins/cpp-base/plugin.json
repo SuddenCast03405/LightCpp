@@ -3,7 +3,7 @@
   "id": "cpp-base",
   "name": "C/C++ Base",
   "nameZh": "C/C++ 基础",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "core",
@@ -63,50 +63,7 @@
     ],
     "debugSupport": {
       "provider": "cpp-base",
-      "requiresDebuggerPlugin": true,
-      "debuggerPlugins": [
-        "gdb",
-        "lldb",
-        "cdb",
-        "vs-debugger"
-      ],
-      "description": "调试功能的底层依赖。具体调试器由 gdb / lldb / cdb / vs-debugger 插件以 DebuggerSupportProvider 贡献；未安装任何调试器插件时 IDE 不提供调试。"
-    },
-    "syntaxHighlighters": [
-      {
-        "id": "cpp",
-        "language": "cpp",
-        "patterns": [
-          "*.c",
-          "*.cc",
-          "*.cpp",
-          "*.cxx",
-          "*.c++",
-          "*.h",
-          "*.hh",
-          "*.hpp",
-          "*.hxx",
-          "*.h++",
-          "*.inl",
-          "*.ipp",
-          "*.tpp"
-        ],
-        "implementation": "CppBasePlugin"
-      }
-    ],
-    "diagnosticsParsers": [
-      {
-        "id": "cpp",
-        "language": "cpp",
-        "grammars": [
-          "gnu",
-          "clang",
-          "msvc",
-          "driver",
-          "buildToolSummary"
-        ],
-        "implementation": "CppBasePlugin"
-      }
-    ]
+      "requiresDebuggerPlugin": true
+    }
   }
 }

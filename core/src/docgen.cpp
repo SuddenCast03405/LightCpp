@@ -10,7 +10,7 @@
 namespace lightcpp::docs {
 namespace {
 
-const char* kHeader = "<!-- 由 lightcpp-pm docs 生成，请勿手工编辑 -->\n";
+const char* kHeader = "<!-- 由 lightcpp-pm docs 生成，请勿手工编辑 -->\n\n";
 
 const std::vector<std::pair<Layer, const char*>> kLayerLabels = {
     {Layer::Core, "核心基础层"},
@@ -152,17 +152,26 @@ struct Target {
     std::string content;
 };
 
-std::vector<Target> targetsFor(const Repository& repo) {
+/// --out 的落点：空串表示 <repo>/docs；非空时按调用者的当前目录解析（与 shell 直觉一致）。
+std::string docsDirOf(const Repository& repo, const std::string& outDir) {
+    if (outDir.empty()) {
+        return fs::join(repo.root, "docs");
+    }
+    return fs::absolute(outDir);
+}
+
+std::vector<Target> targetsFor(const Repository& repo, const std::string& outDir) {
+    const std::string dir = docsDirOf(repo, outDir);
     return {
-        {fs::join(fs::join(repo.root, "docs"), "PLUGINS.md"), renderPlugins(repo)},
-        {fs::join(fs::join(repo.root, "docs"), "FEATURES.md"), renderFeatures(repo)},
+        {fs::join(dir, "PLUGINS.md"), renderPlugins(repo)},
+        {fs::join(dir, "FEATURES.md"), renderFeatures(repo)},
     };
 }
 
 }  // namespace
 
-bool upToDate(const Repository& repo, std::string* diffHint) {
-    for (const Target& target : targetsFor(repo)) {
+bool upToDate(const Repository& repo, const std::string& outDir, std::string* diffHint) {
+    for (const Target& target : targetsFor(repo, outDir)) {
         std::string disk;
         if (!fs::readFile(target.path, &disk)) {
             if (diffHint != nullptr) {
@@ -180,8 +189,15 @@ bool upToDate(const Repository& repo, std::string* diffHint) {
     return true;
 }
 
-bool write(const Repository& repo, std::string* error) {
-    for (const Target& target : targetsFor(repo)) {
+bool write(const Repository& repo, const std::string& outDir, std::string* error) {
+    for (const Target& target : targetsFor(repo, outDir)) {
+        const std::string dir = fs::parent(target.path);
+        if (!fs::isDirectory(dir) && !fs::makeDirectories(dir)) {
+            if (error != nullptr) {
+                *error = "无法创建目录 " + dir;
+            }
+            return false;
+        }
         if (!fs::writeFile(target.path, target.content)) {
             if (error != nullptr) {
                 *error = "无法写入 " + target.path;

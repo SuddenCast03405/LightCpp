@@ -63,9 +63,28 @@ class RealRepoTests(unittest.TestCase):
         cls.repo = pm.Repo(ROOT)
 
     def test_validate_clean(self):
+        # strict=True 也会保留 W003：它是"这个插件不适用于当前平台"的
+        # 事实陈述，不是待修的缺陷。其余任何警告都算不干净。
         problems = pm.validate(self.repo, strict=True)
         self.assertEqual([p for p in problems if p[0] == "error"], [])
-        self.assertEqual([p for p in problems if p[0] == "warning"], [])
+        self.assertEqual([p[1] for p in problems if p[0] == "warning" and p[1] != "W003"], [])
+
+    def test_validate_platform_filtering(self):
+        """W003 只针对"声明了平台但当前目标不在其中"的插件，换平台应当换名单。"""
+        def flagged(platform):
+            return {p[2].split(" ")[0]
+                    for p in pm.validate(self.repo, platform=platform) if p[1] == "W003"}
+
+        linux, win32, darwin = flagged("linux"), flagged("win32"), flagged("darwin")
+        # win32 专属插件在 win32 上不该被提示，在 linux 上必须被提示。
+        self.assertNotIn("wsl", win32)
+        self.assertIn("wsl", linux)
+        self.assertIn("wsl", darwin)
+        # darwin 专属插件反之。
+        self.assertIn("xcodebuild", linux)
+        self.assertNotIn("xcodebuild", darwin)
+        # 全平台插件永远不进名单。
+        self.assertNotIn("cpp-base", linux | win32 | darwin)
 
     def test_every_required_feature_covered(self):
         for s, f in self.repo.features():
@@ -128,11 +147,12 @@ class RealRepoTests(unittest.TestCase):
                              capture_output=True, text=True, check=True).stdout
         tracked = {Path(line).parts[1] for line in out.splitlines()
                    if line.endswith("plugin.json")}
-        # plugins/ also holds the compiled QPlugin source directories
-        # (DevCppPlugin/, MsvcPlugin/, Support/, lua/, ...) which carry no
-        # manifest of their own, so the invariant is scoped to directories
-        # that actually contain a plugin.json. A manifest directory swallowed
-        # by an ignore rule still shows up in on_disk and still fails here.
+        # plugins/ now holds manifests only. The compiled QPlugin sources moved
+        # to src/LightCppPlugins/ precisely so that this invariant can stay
+        # simple: every directory under plugins/ that exists on disk must carry
+        # a plugin.json, and every such directory must be tracked by git. A
+        # manifest directory swallowed by an ignore rule still shows up in
+        # on_disk and still fails here.
         on_disk = {p.name for p in (ROOT / "plugins").iterdir()
                    if p.is_dir() and (p / "plugin.json").is_file()}
         self.assertEqual(on_disk - tracked, set(), "存在未被 git 跟踪的插件目录")

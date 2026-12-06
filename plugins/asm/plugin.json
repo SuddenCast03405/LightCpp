@@ -3,7 +3,7 @@
   "id": "asm",
   "name": "Assembly Support",
   "nameZh": "汇编支持",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "language",

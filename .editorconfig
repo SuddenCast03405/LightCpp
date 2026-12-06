@@ -1,0 +1,70 @@
+# EditorConfig — 固化仓库现有的格式，避免编辑器各自发挥。
+#
+# 现状（实测 src/LightCppPlugin/Include/LightCpp/Plugin/Plugin.hpp、
+# src/LightCppApp/Source/MainWindow.cpp、src/LightCppLua/Source/LuaPluginHost.cpp、
+# tests/LightCppLuaTests/LuaPluginHostTests.cpp）：
+#   4 空格缩进、0 个 tab、LF 换行、UTF-8 无 BOM、文件末尾恰好一个换行。
+# JSON / YAML 是 2 空格。
+#
+# 与 .gitattributes 的关系：.gitattributes 决定 git 怎么存/检出，
+# 这里决定编辑器怎么写。两者必须一致，所以 *.patch 那一条要跟着
+# .gitattributes 的 `*.patch -text` 走 —— 那里的交付补丁是用 `git am` 逐字节
+# 应用的，被编辑器"顺手"规范化换行就会打不上。
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# C/C++ 源码与头文件 —— 项目主体，4 空格。
+[*.{c,cc,cpp,cxx,h,hh,hpp,hxx,inl,ipp}]
+indent_style = space
+indent_size = 4
+max_line_length = 100
+
+# CMake —— 顶层与各模块 CMakeLists.txt 用 4 空格。
+[{CMakeLists.txt,*.cmake}]
+indent_style = space
+indent_size = 4
+
+# JSON —— CMakePresets.json、插件清单等，实测 2 空格。
+[*.json]
+indent_size = 2
+
+# YAML —— .github/workflows/*.yml，实测 2 空格。
+[*.{yml,yaml}]
+indent_size = 2
+
+# Python —— tools/lightcpp_pm.py、tests/test_pm.py，4 空格。
+[*.py]
+indent_size = 4
+
+# Lua —— src/LightCppPlugins/lua/*.lua，脚本宿主。
+[*.lua]
+indent_style = space
+indent_size = 4
+
+# Shell / PowerShell —— CI 描述与 scripts/，.gitattributes 已固定 `*.sh text eol=lf`。
+[*.{sh,bash,ps1}]
+indent_style = space
+indent_size = 4
+
+# Markdown —— 不裁剪行尾空格（Markdown 的两个空格是硬换行）。
+[*.md]
+trim_trailing_whitespace = false
+
+# 交付补丁 —— .gitattributes 标了 `-text`，交给 `git am` 逐字节应用。
+# 这里必须放弃换行与尾随空白的"规范化"，否则补丁会被改写。
+[*.patch]
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+
+# 生成物与构建输出 —— 不要让编辑器去碰。
+[{Makefile,*.mak}]
+indent_style = tab

@@ -1,4 +1,4 @@
-<!-- 由 tools/lightcpp_pm.py docs 生成，请勿手工编辑 -->
+<!-- 由 lightcpp-pm docs 生成，请勿手工编辑 -->
 
 # 插件清单
 

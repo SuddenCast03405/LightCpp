@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(LightCpp
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "LightC++ - Lightweight C/C++ IDE"
     LANGUAGES C CXX)
 
@@ -11,6 +11,15 @@ project(LightCpp
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+# ---------------------------------------------------------------------------
+# Product version, single source of truth
+# ---------------------------------------------------------------------------
+# The desktop IDE and the plugin-ecosystem kernel (core/) ship as one product
+# version. C++ code reads it through LIGHTCPP_VERSION_STRING instead of
+# hard-coding the number, so the About box, the CLI --version output and the
+# build tree can never drift apart again.
+add_compile_definitions(LIGHTCPP_VERSION_STRING="${PROJECT_VERSION}")
 
 # Warnings are exposed as a linkable INTERFACE target instead of global
 # compile options, so third-party sources fetched by CPM are not affected.
@@ -124,6 +133,8 @@ endif()
 add_subdirectory(src/LightCppCore)
 add_subdirectory(src/LightCppText)
 add_subdirectory(src/LightCppProject)
+add_subdirectory(src/LightCppTesting)
+add_subdirectory(src/LightCppWorkbench)
 add_subdirectory(src/LightCppSettings)
 add_subdirectory(src/LightCppPlugin)
 add_subdirectory(src/LightCppLua)
@@ -131,14 +142,26 @@ add_subdirectory(src/LightCppApp)
 add_subdirectory(apps/LightCppEncodingCli)
 add_subdirectory(src/LightCppPlugins)
 
+# ---------------------------------------------------------------------------
+# Plugin-ecosystem kernel (core/)
+# ---------------------------------------------------------------------------
+# core/ describes itself in lightcpp.1.md terms (manifests, catalog, validator,
+# host) and is also usable on its own: `cmake -S core -B core/build`. Building
+# it here as well is what makes one configure+build+ctest cover the whole
+# product; without it the kernel was only reachable through a second, separate
+# CI workflow and `ctest` at the top level silently skipped its tests.
+option(LIGHTCPP_BUILD_KERNEL
+    "Build the plugin-ecosystem kernel (core/) and its tests in this tree" ON)
+if(LIGHTCPP_BUILD_KERNEL)
+    add_subdirectory(core)
+endif()
+
 if(BUILD_TESTING)
-    add_subdirectory(tests/CppBasePluginTests)
-    add_subdirectory(tests/ClangCorePluginTests)
-    add_subdirectory(tests/CMakePluginTests)
-    add_subdirectory(tests/CclsPluginTests)
     add_subdirectory(tests/LightCppCoreTests)
     add_subdirectory(tests/LightCppTextTests)
     add_subdirectory(tests/LightCppProjectTests)
+    add_subdirectory(tests/LightCppTestingTests)
+    add_subdirectory(tests/LightCppWorkbenchTests)
     add_subdirectory(tests/LightCppSettingsTests)
     add_subdirectory(tests/LightCppPluginTests)
     add_subdirectory(tests/LightCppLuaTests)

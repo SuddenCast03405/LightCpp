@@ -3,7 +3,7 @@
   "id": "hex-viewer",
   "name": "Hex Viewer",
   "nameZh": "Hex 查看器",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "tooling",

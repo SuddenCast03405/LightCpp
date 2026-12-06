@@ -47,27 +47,101 @@ QString alternationOf(QStringList words)
 
 }  // namespace
 
+namespace {
+
+/// The built-in palette: the dark theme this IDE ships with. Kept as a
+/// function rather than inline values so applyColors("") can restore it and
+/// so colorRoles() and the defaults cannot drift apart.
+const QHash<QString, QColor>& defaultColors()
+{
+    static const QHash<QString, QColor> colors = {
+        {QStringLiteral("keyword"), QColor(0xCF, 0x6A, 0x6A)},      // warm red
+        {QStringLiteral("type"), QColor(0x56, 0x9C, 0xD6)},         // blue
+        {QStringLiteral("string"), QColor(0x6A, 0x8B, 0x5B)},       // green
+        {QStringLiteral("comment"), QColor(0x80, 0x80, 0x80)},      // grey
+        {QStringLiteral("preprocessor"), QColor(0xC6, 0x86, 0x00)}, // gold
+        {QStringLiteral("number"), QColor(0x8F, 0x5C, 0xD6)},       // purple
+        {QStringLiteral("function"), QColor(0xDC, 0xD8, 0x4A)},     // yellow
+        {QStringLiteral("todo"), QColor(0xC8, 0x64, 0x00)},         // dark orange
+    };
+    return colors;
+}
+
+}  // namespace
+
+QStringList CppSyntaxHighlighter::colorRoles()
+{
+    return defaultColors().keys();
+}
+
+QHash<QString, QColor> CppSyntaxHighlighter::defaultColors()
+{
+    return ::defaultColors();
+}
+
 CppSyntaxHighlighter::CppSyntaxHighlighter(QTextDocument* parent)
     : QSyntaxHighlighter(parent)
 {
-    // --- Formats (dark theme) ---
-    keywordFormat_.setForeground(QColor(0xCF, 0x6A, 0x6A));  // warm red
+    colors_ = defaultColors();
+    buildAll();
+}
+
+void CppSyntaxHighlighter::applyColors(const QHash<QString, QColor>& colors)
+{
+    bool changed = false;
+    for (auto it = colors.constBegin(); it != colors.constEnd(); ++it) {
+        // Unknown roles are ignored, not rejected: a plugin may know a role
+        // this build does not, and that must not fail the whole call.
+        if (!colors_.contains(it.key())) {
+            continue;
+        }
+        if (!it.value().isValid() || colors_.value(it.key()) == it.value()) {
+            continue;
+        }
+        colors_.insert(it.key(), it.value());
+        changed = true;
+    }
+    if (!changed) {
+        return;
+    }
+    buildAll();
+    rehighlight();
+}
+
+void CppSyntaxHighlighter::buildAll()
+{
+    const auto colorOf = [this](const char* role) {
+        return colors_.value(QString::fromLatin1(role));
+    };
+
+    // --- Formats ---
+    rules_.clear();
+    wordClasses_.clear();
+
+    keywordFormat_ = QTextCharFormat();
+    keywordFormat_.setForeground(colorOf("keyword"));
     keywordFormat_.setFontWeight(QFont::Bold);
 
-    typeFormat_.setForeground(QColor(0x56, 0x9C, 0xD6));     // blue
+    typeFormat_ = QTextCharFormat();
+    typeFormat_.setForeground(colorOf("type"));
     typeFormat_.setFontWeight(QFont::Bold);
 
-    stringFormat_.setForeground(QColor(0x6A, 0x8B, 0x5B));    // green
+    stringFormat_ = QTextCharFormat();
+    stringFormat_.setForeground(colorOf("string"));
 
-    commentFormat_.setForeground(QColor(0x80, 0x80, 0x80));   // grey
+    commentFormat_ = QTextCharFormat();
+    commentFormat_.setForeground(colorOf("comment"));
     commentFormat_.setFontItalic(true);
 
-    preprocFormat_.setForeground(QColor(0xC6, 0x86, 0x00));   // gold
+    preprocFormat_ = QTextCharFormat();
+    preprocFormat_.setForeground(colorOf("preprocessor"));
     preprocFormat_.setFontWeight(QFont::Bold);
 
-    numberFormat_.setForeground(QColor(0x8F, 0x5C, 0xD6));    // purple
+    numberFormat_ = QTextCharFormat();
+    numberFormat_.setForeground(colorOf("number"));
 
-    funcFormat_.setForeground(QColor(0xDC, 0xD8, 0x4A));      // yellow
+    funcFormat_ = QTextCharFormat();
+    funcFormat_.setForeground(colorOf("function"));
 
     // --- Rules ---
     // Order is significant: a later setFormat() wins on an overlapping range,
@@ -162,7 +236,8 @@ CppSyntaxHighlighter::CppSyntaxHighlighter(QTextDocument* parent)
     // \b on both sides keeps it a marker token, not part of a word.
     todoRule_ = QRegularExpression(
         QStringLiteral(R"(\b(TODO|FIXME|XXX|HACK)\b)"));
-    todoFormat_.setForeground(QColor(0xC8, 0x64, 0x00));  // dark orange
+    todoFormat_ = QTextCharFormat();
+    todoFormat_.setForeground(colorOf("todo"));
     QFont todoFont;
     todoFont.setBold(true);
     todoFormat_.setFont(todoFont);

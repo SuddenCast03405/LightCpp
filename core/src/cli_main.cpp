@@ -24,7 +24,13 @@ namespace {
 
 using namespace lightcpp;
 
-const char* kVersion = "0.2.0";
+// 版本号由 CMake 从 project(VERSION) 注入，避免和 core/CMakeLists.txt 里
+// 的版本各写一份、改一处忘一处。独立构建（cmake -S core）时同样生效。
+#ifndef LIGHTC_PROJECT_VERSION
+#define LIGHTC_PROJECT_VERSION "0.0.0-unknown"
+#endif
+
+const char* kVersion = LIGHTC_PROJECT_VERSION;
 
 const std::vector<std::pair<Layer, const char*>> kLayerLabels = {
     {Layer::Core, "核心基础层"},
@@ -238,6 +244,15 @@ int cmdResolve(const Repository& repo, const Args& args) {
         rows.push_back({std::to_string(index++), step.id, layerLabel(p->layer), step.version, step.origin});
     }
     std::cout << text::renderTable({"#", "插件", "层级", "版本", "来源"}, rows);
+    std::size_t packs = 0;
+    for (const InstallStep& step : result.steps) {
+        const Plugin* p = repo.find(step.id);
+        if (p != nullptr && p->isPack()) {
+            ++packs;
+        }
+    }
+    std::cout << "\n共 " << result.steps.size() << " 个组件（" << packs << " 个扩展包，"
+              << result.steps.size() - packs << " 个插件）\n";
     for (const std::string& note : result.notes) {
         std::cout << "\n提示：" << note << "\n";
     }
@@ -485,7 +500,8 @@ int cmdCoverage(const Repository& repo) {
     }
     std::cout << text::renderTable({"功能域", "合计", "已实现目标", "规划中", "已知问题"}, rows);
     std::cout << "\n合计 " << repo.catalog.featureCount()
-              << " 条功能。规划中 / 已知问题项不计入 v0.1 验收范围。\n";
+              << " 条功能。规划中 / 已知问题项不计入 v0.2 验收范围；"
+              << "其余条目的「已覆盖」指有归属插件（清单声明），不代表引擎已实现。\n";
     return 0;
 }
 
@@ -513,9 +529,11 @@ int cmdEngines(const Repository& repo) {
 }
 
 int cmdDocs(const Repository& repo, const Args& args) {
+    const std::string outDir = args.get("--out");
+    const std::string shownDir = outDir.empty() ? std::string("docs") : outDir;
     if (args.has("--check")) {
         std::string hint;
-        if (!docs::upToDate(repo, &hint)) {
+        if (!docs::upToDate(repo, outDir, &hint)) {
             std::cerr << "文档与清单不一致：" << hint << "\n";
             return 1;
         }
@@ -523,20 +541,25 @@ int cmdDocs(const Repository& repo, const Args& args) {
         return 0;
     }
     std::string error;
-    if (!docs::write(repo, &error)) {
+    if (!docs::write(repo, outDir, &error)) {
         return fail(error);
     }
-    std::cout << "已生成 docs/PLUGINS.md 与 docs/FEATURES.md\n";
+    std::cout << "已生成 " << shownDir << "/PLUGINS.md 与 " << shownDir << "/FEATURES.md\n";
     return 0;
 }
 
 int cmdHost(const Repository& repo, const Args& args) {
     HostOptions options;
     options.pluginsDirectory = fs::join(repo.root, "plugins");
-    // 默认构建目录：与 CMake 输出保持一致；可用 --lib-dir 覆盖。
+    // 默认构建目录由 CMake 注入（LIGHTC_BUILD_LIB_DIR），独立构建与作为
+    // 根项目子目录构建都能找到自己的产物；--lib-dir 可覆盖。
     const std::string libDir = args.get("--lib-dir");
-    options.buildOutputDirectory =
-        libDir.empty() ? fs::join(fs::join(repo.root, "core/build/bin"), "plugins") : libDir;
+#ifdef LIGHTC_BUILD_LIB_DIR
+    const std::string defaultLibDir = LIGHTC_BUILD_LIB_DIR;
+#else
+    const std::string defaultLibDir = fs::join(fs::join(repo.root, "core/build/bin"), "plugins");
+#endif
+    options.buildOutputDirectory = libDir.empty() ? defaultLibDir : libDir;
     options.requireNative = args.has("--require-native");
     const std::string only = args.get("--only");
     if (!only.empty()) {

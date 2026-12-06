@@ -3,13 +3,13 @@
   "id": "boost-test",
   "name": "Boost.Test",
   "nameZh": "Boost.Test",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "tooling",
   "description": "Boost.Test 适配器：解析 boost 单元测试输出。",
   "dependencies": {
-    "test-core": "^0.1.0"
+    "test-core": "^0.2.0"
   },
   "capabilitySets": [
     "test.framework"

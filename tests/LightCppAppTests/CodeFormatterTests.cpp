@@ -11,16 +11,8 @@
 
 #include "LightCpp/App/CodeFormatter.hpp"
 
-// The formatter's command line is clang-core's answer now, so the stub that
-// stands in for it here is the real implementation rather than a hand-rolled
-// copy of its flags. What this suite still owns is the process state machine:
-// superseding, timeouts, and what happens with no plugin at all.
-#include "ClangFormatFormatter.hpp"
-#include "LightCpp/Plugin/LanguageSupport.hpp"
-
 #include <gtest/gtest.h>
 
-#include <QApplication>
 #include <QCoreApplication>
 #include <QEventLoop>
 #include <QList>
@@ -33,24 +25,14 @@
 #include <optional>
 
 using LightCpp::App::CodeFormatter;
-using LightCpp::Plugin::ClangCore::ClangFormatFormatter;
-using LightCpp::Plugin::FormatOptions;
 
 namespace {
 
 constexpr int kAnswerTimeoutMs = 8000;
 
-/// The real clang-core formatter, standing in for the plugin. Stateless, so
-/// one shared instance is enough.
-const ClangFormatFormatter& clangCore()
-{
-    static const ClangFormatFormatter formatter;
-    return formatter;
-}
-
 bool haveClangFormat()
 {
-    return clangCore().isAvailable(FormatOptions{});
+    return CodeFormatter::isAvailable();
 }
 
 /// Whether this host lets a process create its pipes at all.
@@ -63,7 +45,7 @@ bool haveClangFormat()
 /// a formatter fault that is not one.
 bool canSpawnProcesses()
 {
-    const QString tool = ClangFormatFormatter::resolveProgram(FormatOptions{});
+    const QString tool = CodeFormatter::toolPath();
     if (tool.isEmpty()) {
         return false;
     }
@@ -139,6 +121,55 @@ int waitForAnswer(CodeFormatter* formatter, QList<int>* refused)
 
 }  // namespace
 
+TEST(CodeFormatterArguments, NameTheStyleAndTheAssumedFile)
+{
+    const QStringList args = CodeFormatter::argumentsFor(QStringLiteral("a.cpp"));
+
+    EXPECT_TRUE(args.contains(QStringLiteral("-style=file")));
+    EXPECT_TRUE(args.contains(
+        QStringLiteral("--fallback-style=") + QString::fromLatin1(CodeFormatter::kFallbackStyle)));
+    EXPECT_TRUE(args.contains(QStringLiteral("--assume-filename=a.cpp")));
+}
+
+TEST(CodeFormatterArguments, OmitTheAssumedFileWhenTheBufferHasNone)
+{
+    const QStringList args = CodeFormatter::argumentsFor(QString());
+
+    for (const QString& arg : args) {
+        // toStdString(), not the QString itself: gtest prints through
+        // std::ostream, and Qt's own operator<< takes a QDebug.
+        EXPECT_FALSE(arg.startsWith(QStringLiteral("--assume-filename")))
+            << arg.toStdString();
+    }
+}
+
+TEST(CodeFormatterArguments, FileAsAFallbackStyleKeepsTheBuiltInOne)
+{
+    CodeFormatter formatter;
+    // "file" is what -style=file already does, so passing it on would be a
+    // no-op dressed up as a setting; the built-in preset stays in charge.
+    formatter.setFallbackStyle(QStringLiteral("file"));
+    EXPECT_EQ(formatter.resolvedFallbackStyle(),
+              QString::fromLatin1(CodeFormatter::kFallbackStyle));
+
+    formatter.setFallbackStyle(QStringLiteral("Google"));
+    EXPECT_EQ(formatter.resolvedFallbackStyle(), QStringLiteral("Google"));
+
+    formatter.setFallbackStyle(QString());
+    EXPECT_EQ(formatter.resolvedFallbackStyle(),
+              QString::fromLatin1(CodeFormatter::kFallbackStyle));
+}
+
+TEST(CodeFormatterArguments, ToolPathOverrideWinsOverTheBuiltInLocation)
+{
+    CodeFormatter formatter;
+    formatter.setToolPath(QStringLiteral("D:/tools/clang-format.exe"));
+    EXPECT_EQ(formatter.resolvedToolPath(), QStringLiteral("D:/tools/clang-format.exe"));
+
+    formatter.setToolPath(QString());
+    EXPECT_EQ(formatter.resolvedToolPath(), CodeFormatter::toolPath());
+}
+
 // ---------------------------------------------------------------------------
 // The process state machine
 // ---------------------------------------------------------------------------
@@ -149,7 +180,6 @@ TEST(CodeFormatterProcess, AnswersTheRequestThatSupersedesAnother)
         GTEST_SKIP() << blocker->toStdString();
     }
     CodeFormatter formatter;
-    formatter.setCommandProvider(&clangCore());
     QList<int> refused;
     QObject::connect(&formatter, &CodeFormatter::failed,
                      [&refused](int id, const QString&) { refused.append(id); });
@@ -177,7 +207,6 @@ TEST(CodeFormatterProcess, KeepsAnsweringAfterASupersede)
         GTEST_SKIP() << blocker->toStdString();
     }
     CodeFormatter formatter;
-    formatter.setCommandProvider(&clangCore());
     QList<int> refused;
     QObject::connect(&formatter, &CodeFormatter::failed,
                      [&refused](int id, const QString&) { refused.append(id); });
@@ -201,7 +230,6 @@ TEST(CodeFormatterProcess, FormatsTextWhenNothingIsInFlight)
         GTEST_SKIP() << blocker->toStdString();
     }
     CodeFormatter formatter;
-    formatter.setCommandProvider(&clangCore());
     QString formattedText;
     QObject::connect(&formatter, &CodeFormatter::formatted,
                      [&formattedText](int, const QString& result) {
@@ -218,42 +246,11 @@ TEST(CodeFormatterProcess, FormatsTextWhenNothingIsInFlight)
     EXPECT_FALSE(formattedText.contains(QStringLiteral("int   a")));
 }
 
-TEST(CodeFormatterProcess, RefusesClearlyWhenNoFormatterPluginIsLoaded)
-{
-    CodeFormatter formatter;  // no provider: the IDE no longer formats by itself
-    QString message;
-    QObject::connect(&formatter, &CodeFormatter::failed,
-                     [&message](int, const QString& why) { message = why; });
-
-    QEventLoop loop;
-    QObject::connect(&formatter, &CodeFormatter::failed, &loop,
-                     &QEventLoop::quit);
-    formatter.format(QStringLiteral("int a;\n"), QStringLiteral("a.cpp"));
-    // The refusal is queued, so it needs one event-loop turn; the timeout only
-    // guards against a regression that makes the call hang instead.
-    QTimer::singleShot(kAnswerTimeoutMs, &loop, &QEventLoop::quit);
-    loop.exec();
-
-    EXPECT_FALSE(message.isEmpty());
-    // The message must name the missing capability, not a missing binary: the
-    // user has to know that installing the plugin is the fix.
-    EXPECT_NE(message.indexOf(QStringLiteral("plugin")), -1) << message.toStdString();
-}
-
 int main(int argc, char** argv)
 {
-    // No display: a CI machine has none, and ctest's discovery pass runs this
-    // binary before any test environment is applied. Setting it here covers
-    // every caller — the build, `ctest`, and a person running the binary.
-    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) {
-        qputenv("QT_QPA_PLATFORM", "offscreen");
-    }
-    // A QApplication, not a QCoreApplication: DebugView is a widget and Qt
-    // refuses to build one without the application object being a
-    // QApplication. Everything else in the suite only needs the Core half, so
-    // the wider type costs nothing — and it must be *the* application object,
-    // because a second one created inside a test cannot coexist with this one.
-    QApplication app(argc, argv);
+    // A QCoreApplication, not a QApplication: these run headless and none of
+    // them may drag in the GUI stack.
+    QCoreApplication app(argc, argv);
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }

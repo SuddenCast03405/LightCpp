@@ -5,4 +5,4 @@ lightcpp_add_plugin(lightcpp_plugin_cpp_base
 target_link_libraries(lightcpp_plugin_cpp_base PRIVATE lightcpp_core lightcpp_warnings)
 target_compile_definitions(lightcpp_plugin_cpp_base PRIVATE
     LIGHTC_PLUGIN_ID="cpp-base"
-    LIGHTC_PLUGIN_VERSION="0.1.0")
+    LIGHTC_PLUGIN_VERSION="0.2.0")

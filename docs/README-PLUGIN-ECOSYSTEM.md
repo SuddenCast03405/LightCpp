@@ -19,17 +19,23 @@ python tools/lightcpp_pm.py graph --format mermaid        # 输出分层依赖�
 python tools/lightcpp_pm.py coverage                      # 功能覆盖统计
 python tools/lightcpp_pm.py engines                       # 互斥引擎组（clangd / ccls）
 python tools/lightcpp_pm.py docs --check                  # 检查生成文档是否过期
-python -m unittest discover -s tests -v                   # 25 个用例
+python tools/lightcpp_pm.py host                          # 加载原生插件，报告激活状态
+python -m unittest discover -s tests -v                   # 39 个用例
 ```
+
+Python 版与 C++ 版（`core/src/cli_main.cpp`）是平级的两个实现：10 个子命令的参数、
+输出、stderr 与退出码逐字节一致，`scripts/cli_parity.sh` 对拍 161 组调用。
+`host` 也不是占位——它用 `ctypes` 直接调插件的 C ABI（`lightcpp_plugin_entry`），
+所以原生加载这条路径有两份独立实现互相验证。
 
 `resolve` 的典型输出：
 
 ```
 | # | 插件       | 层级                    | 版本  | 来源                  |
-| 1 | cpp-base   | 核心基础层              | 0.1.0 | 由 cmake 引入         |
-| 2 | build-core | 项目与构建系统核心框架  | 0.1.0 | 由 cmake 引入         |
-| 3 | cmake      | 具体项目 / 构建系统支持 | 0.1.0 | 直接安装              |
-| 4 | ninja      | 具体项目 / 构建系统支持 | 0.1.0 | 自动连带安装（cmake） |
+| 1 | cpp-base   | 核心基础层              | 0.2.0 | 由 cmake 引入         |
+| 2 | build-core | 项目与构建系统核心框架  | 0.2.0 | 由 cmake 引入         |
+| 3 | cmake      | 具体项目 / 构建系统支持 | 0.2.0 | 直接安装              |
+| 4 | ninja      | 具体项目 / 构建系统支持 | 0.2.0 | 自动连带安装（cmake） |
 ```
 
 安装 CMake 自动带出 Ninja、装 Dev-C++ 项目自动带出 Make —— 这些规划里的条款不是注释，是被测试守住的规则。
@@ -75,21 +81,25 @@ graph TD
 | clangd 与 ccls 共存但互斥启用 | `contributes.lsp.exclusiveGroup`，`resolve` 提示运行时只启用其一 |
 | 单文件格式化走 clangd，项目级走 clang-format | `clang.format.single` / `clang.format.project` 两条功能登记 |
 | 汇编仅 x86 / Arm | `asm` 插件声明 `architectures`，并登记限制说明 |
-| 远程构建暂不支持 | 功能状态标为 `planned`，不计入 v0.1 验收 |
+| 远程构建暂不支持 | 功能状态标为 `planned`，不计入 v0.2 验收 |
 
 ## 已知限制与规划中项
 
-- **远程构建**：`planned`，v0.1 不提供入口。
-- **内置终端**：规划中即标注"目前有问题"，功能状态 `known-issue`，v0.1 以外部终端 + Shell 集成兜底。
+- **远程构建**：`planned`，v0.2 不提供入口。
+- **内置终端**：规划中即标注"目前有问题"，功能状态 `known-issue`，v0.2 以外部终端 + Shell 集成兜底。
 - **汇编**：仅 x86 系与 Arm 系，其他架构不提供高亮与编译。
-- **宿主体**：本仓库当前阶段只到"清单 + 工具链"，插件加载器、贡献点注册、UI 宿主在后续里程碑实现。
+- **宿主 UI**：原生加载器与贡献点注册已在 `core/src/host.cpp` 实现（`lightcpp-pm host` 可验证，
+  Python 版用 ctypes 走同一份 ABI），但把贡献点接到 IDE 界面（菜单、设置页、构建按钮）
+  仍属后续里程碑；`plugins/` 里也只登记声明，不代表对应的 clangd / ccls / git 引擎已经实现。
+- **IDE 功能完成度**：188 条功能中实现 93、骨架 58、声明 37（完成度约 65%），逐条证据见
+  [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md)。
 
 ## 路线图
 
 | 里程碑 | 内容 | 状态 |
 | --- | --- | --- |
-| v0.1 | 插件生态 SSOT：清单、功能目录、不变量、解析器、文档生成、CI | 本分支已完成 |
-| v0.2 | 插件宿主运行时：加载/激活、贡献点注册（languages / buildSystems / debuggers / lsp） | 计划中 |
+| v0.2 之前 | 插件生态 SSOT：清单、功能目录、不变量、解析器、文档生成、CI | 已完成 |
+| v0.2 | 插件宿主运行时：加载/激活、贡献点注册（languages / buildSystems / debuggers / lsp） | 已完成（0.2.0） |
 | v0.3 | 构建首个可用闭环：CMake + Ninja + compile_commands + clangd 索引 | 计划中 |
 | v0.4 | 调试闭环：GDB / LLDB DAP 适配，断点与变量视图 | 计划中 |
 | v0.5 | 市场与扩展包一键安装 | 计划中 |

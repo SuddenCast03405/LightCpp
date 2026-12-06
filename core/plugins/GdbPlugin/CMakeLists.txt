@@ -4,4 +4,4 @@ lightcpp_add_plugin(lightcpp_plugin_gdb
     SOURCES GdbPlugin.cpp GdbBreakpoints.cpp)
 target_compile_definitions(lightcpp_plugin_gdb PRIVATE
     LIGHTC_PLUGIN_ID="gdb"
-    LIGHTC_PLUGIN_VERSION="0.1.0")
+    LIGHTC_PLUGIN_VERSION="0.2.0")

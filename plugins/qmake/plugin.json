@@ -3,14 +3,14 @@
   "id": "qmake",
   "name": "Qt QMake",
   "nameZh": "Qt QMake",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "build-system",
   "description": "解析 .pro / .pri 工程文件并驱动 qmake 构建，是 Qt C++ Core 的构建基础。",
   "dependencies": {
-    "cpp-base": "^0.1.0",
-    "build-core": "^0.1.0"
+    "cpp-base": "^0.2.0",
+    "build-core": "^0.2.0"
   },
   "capabilitySets": [
     "lang.buildfile"

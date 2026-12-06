@@ -9,7 +9,7 @@
   "layer": "language",
   "description": "基于 clangd 的 LSP 引擎，内置 clang-format 与 clang-tidy。单文件格式化优先调用 clangd 内置能力，多文件 / 项目级格式化调用独立 clang-format；打开项目时自动发现 .clang-format / .clang-tidy 并提供轻量设置页。",
   "dependencies": {
-    "cpp-base": "^0.1.0"
+    "cpp-base": "^0.2.0"
   },
   "capabilitySets": [
     "lang.buildfile",
@@ -87,63 +87,6 @@
         "type": "string",
         "default": "",
         "description": "自定义 clang-tidy 路径（留空则查 PATH）"
-      }
-    ],
-    "formatters": [
-      {
-        "id": "clang-format",
-        "language": "cpp",
-        "patterns": [
-          "*.c",
-          "*.cc",
-          "*.cpp",
-          "*.cxx",
-          "*.c++",
-          "*.h",
-          "*.hh",
-          "*.hpp",
-          "*.hxx",
-          "*.h++",
-          "*.inl",
-          "*.ipp",
-          "*.tpp"
-        ],
-        "bufferCommand": [
-          "-style=file",
-          "--fallback-style=<style>",
-          "--assume-filename=<file>"
-        ],
-        "fileCommand": [
-          "-style=file",
-          "--fallback-style=<style>",
-          "-i",
-          "<file>"
-        ],
-        "implementation": "ClangCorePlugin"
-      }
-    ],
-    "languageServers": [
-      {
-        "id": "clangd",
-        "language": "cpp",
-        "executable": "clangd",
-        "patterns": [
-          "*.c",
-          "*.cc",
-          "*.cpp",
-          "*.cxx",
-          "*.c++",
-          "*.h",
-          "*.hh",
-          "*.hpp",
-          "*.hxx",
-          "*.h++",
-          "*.inl",
-          "*.ipp",
-          "*.tpp"
-        ],
-        "priority": 10,
-        "implementation": "ClangCorePlugin"
       }
     ]
   }
