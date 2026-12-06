@@ -99,6 +99,8 @@
 #include <QStatusBar>
 #include <QStyle>
 #include <QTabWidget>
+#include <QTabBar>
+#include <QTextEdit>
 #include <QTextBlock>
 #include <QTextDocument>
 #include <QTextCursor>
@@ -2160,6 +2162,16 @@ QAction* MainWindow::findNamedAction(const QString& id) const
     return nullptr;
 }
 
+QMenu* MainWindow::findNamedMenu(const QString& id) const
+{
+    for (QMenu* menu : findChildren<QMenu*>()) {
+        if (menu->objectName() == id) {
+            return menu;
+        }
+    }
+    return nullptr;
+}
+
 void MainWindow::log(const QString& message)
 {
     outputPanel_->appendPluginOutput(message);
@@ -2327,6 +2339,21 @@ void MainWindow::setActionVisible(const QString& id, bool visible)
         }
     }
     log(tr("Plugin: no action or menu named %1").arg(id));
+}
+
+bool MainWindow::actionVisible(const QString& id) const
+{
+    if (const QAction* action = findNamedAction(id)) {
+        // QAction visibility is its own flag; the window's shown state does
+        // not feed into it the way it does for QWidget.
+        return action->isVisible();
+    }
+    for (const QMenu* menu : findChildren<QMenu*>()) {
+        if (menu->objectName() == id) {
+            return menu->menuAction()->isVisible();
+        }
+    }
+    return true;
 }
 
 QHash<QString, QColor> MainWindow::syntaxColors() const
@@ -3230,6 +3257,29 @@ void MainWindow::closeOutputChannel(const QString& pluginName,
     pluginOutputChannels_.remove(key);
 }
 
+QString MainWindow::outputChannelContent(const QString& pluginName,
+                                         const QString& id) const
+{
+    const QString key = outputChannelKey(pluginName, id);
+    if (key.isEmpty() || outputPanel_ == nullptr
+        || !pluginOutputChannels_.contains(key)) {
+        return {};
+    }
+    return outputPanel_->logChannelText(key);
+}
+
+void MainWindow::setOutputChannelContent(const QString& pluginName,
+                                         const QString& id,
+                                         const QString& text)
+{
+    const QString key = outputChannelKey(pluginName, id);
+    if (key.isEmpty() || outputPanel_ == nullptr
+        || !pluginOutputChannels_.contains(key)) {
+        return;
+    }
+    outputPanel_->setLogChannelText(key, text);
+}
+
 // ---------------------------------------------------------------------------
 // Editor options
 // ---------------------------------------------------------------------------
@@ -3558,6 +3608,401 @@ void MainWindow::setToolBarActionOrder(const QStringList& ids)
     }
 }
 
+// --- structural UI ---------------------------------------------------------
+
+QString MainWindow::addMenu(const QString& pluginName, const QString& id,
+                            const QString& parentMenuId, const QString& title)
+{
+    if (pluginName.isEmpty() || id.isEmpty()) {
+        return {};
+    }
+    const QString name =
+        QStringLiteral("pluginMenu.%1.%2").arg(pluginName, id);
+    if (findNamedMenu(name) != nullptr) {
+        return name;  // idempotent: the same request twice adds one menu
+    }
+    auto* menu = new QMenu(title, this);
+    menu->setObjectName(name);
+    if (QMenu* parent = parentMenuId.isEmpty()
+                            ? nullptr
+                            : findNamedMenu(parentMenuId)) {
+        parent->addMenu(menu);
+    } else {
+        // Top-level, before Help (the same slot the Plugins menu uses).
+        const QList<QAction*> actions = menuBar()->actions();
+        if (!actions.isEmpty()) {
+            menuBar()->insertMenu(actions.last(), menu);
+        } else {
+            menuBar()->addMenu(menu);
+        }
+    }
+    pluginCreatedMenus_[pluginName].append(name);
+    return name;
+}
+
+bool MainWindow::addMenuItem(const QString& pluginName, const QString& menuId,
+                             const QString& id, const QString& label,
+                             const QString& shortcut,
+                             std::function<void()> callback)
+{
+    QMenu* menu = findNamedMenu(menuId);
+    if (menu == nullptr || pluginName.isEmpty() || id.isEmpty()) {
+        log(tr("Plugin: no menu named %1").arg(menuId));
+        return false;
+    }
+    auto* action = new QAction(label, menu);
+    action->setObjectName(
+        QStringLiteral("pluginCommand.%1.%2").arg(pluginName, id));
+    if (!shortcut.isEmpty()) {
+        action->setShortcut(QKeySequence(shortcut));
+        action->setToolTip(QStringLiteral("%1 (%2)").arg(label, shortcut));
+    }
+    connect(action, &QAction::triggered, this,
+            [callback = std::move(callback)] {
+                if (callback) {
+                    callback();
+                }
+            });
+    menu->addAction(action);
+    pluginCreatedActions_[pluginName].append(action->objectName());
+    return true;
+}
+
+bool MainWindow::addToolBarAction(const QString& pluginName, const QString& id,
+                                  const QString& label, const QString& iconFile,
+                                  std::function<void()> callback)
+{
+    if (mainToolBar_ == nullptr || pluginName.isEmpty() || id.isEmpty()) {
+        return false;
+    }
+    auto* action = new QAction(label, this);
+    action->setObjectName(
+        QStringLiteral("pluginToolBar.%1.%2").arg(pluginName, id));
+    if (!iconFile.isEmpty()) {
+        const QIcon icon(iconFile);
+        if (icon.isNull()) {
+            log(tr("Plugin: cannot read icon %1").arg(iconFile));
+        } else {
+            action->setIcon(icon);
+        }
+    }
+    if (!label.isEmpty()) {
+        action->setToolTip(label);
+    }
+    connect(action, &QAction::triggered, this,
+            [callback = std::move(callback)] {
+                if (callback) {
+                    callback();
+                }
+            });
+    mainToolBar_->addAction(action);
+    pluginCreatedActions_[pluginName].append(action->objectName());
+    return true;
+}
+
+QString MainWindow::addTextPanel(const QString& pluginName, const QString& id,
+                                 const QString& title, const QString& text)
+{
+    if (sideTabs_ == nullptr || pluginName.isEmpty() || id.isEmpty()) {
+        return {};
+    }
+    const QString name =
+        QStringLiteral("pluginPanel.%1.%2").arg(pluginName, id);
+    for (int i = 0; i < sideTabs_->count(); ++i) {
+        if (sideTabs_->widget(i) != nullptr
+            && sideTabs_->widget(i)->objectName() == name) {
+            setTextPanelText(name, text);
+            return name;
+        }
+    }
+    auto* page = new QTextEdit(sideTabs_);
+    page->setObjectName(name);
+    page->setReadOnly(true);
+    page->setPlainText(text);
+    const int index = sideTabs_->addTab(page, title);
+    sideTabs_->setTabToolTip(index, title);
+    sideTabs_->setCurrentIndex(index);
+    sideTabs_->setVisible(true);
+    pluginCreatedPanels_[pluginName].append(name);
+    return name;
+}
+
+bool MainWindow::setTextPanelText(const QString& panelId, const QString& text)
+{
+    if (sideTabs_ == nullptr) {
+        return false;
+    }
+    QString name = panelId;
+    const QString prefix = QStringLiteral("side.");
+    if (name.startsWith(prefix)) {
+        name = name.mid(prefix.size());
+    }
+    for (int i = 0; i < sideTabs_->count(); ++i) {
+        QWidget* page = sideTabs_->widget(i);
+        if (page != nullptr && page->objectName() == name) {
+            if (auto* edit = qobject_cast<QTextEdit*>(page)) {
+                edit->setPlainText(text);
+                return true;
+            }
+            return false;
+        }
+    }
+    return false;
+}
+
+bool MainWindow::addDialogText(const QString& pluginName,
+                               const QString& dialogId, const QString& text)
+{
+    if (pluginName.isEmpty() || dialogId.isEmpty()) {
+        return false;
+    }
+    pluginDialogTexts_[pluginName].append(PluginDialogText{dialogId, text});
+    return true;
+}
+
+void MainWindow::removePluginUi(const QString& pluginName)
+{
+    if (pluginName.isEmpty()) {
+        return;
+    }
+    for (const QString& name : pluginCreatedActions_.take(pluginName)) {
+        if (QAction* action = findNamedAction(name)) {
+            if (auto* menu = qobject_cast<QMenu*>(action->parent())) {
+                menu->removeAction(action);
+            } else if (mainToolBar_ != nullptr) {
+                mainToolBar_->removeAction(action);
+            }
+            pluginIconSnapshot_.remove(name);
+            action->deleteLater();
+        }
+    }
+    for (const QString& name : pluginCreatedPanels_.take(pluginName)) {
+        if (sideTabs_ == nullptr) {
+            break;
+        }
+        for (int i = 0; i < sideTabs_->count(); ++i) {
+            QWidget* page = sideTabs_->widget(i);
+            if (page != nullptr && page->objectName() == name) {
+                sideTabs_->removeTab(i);
+                page->deleteLater();
+                break;
+            }
+        }
+    }
+    for (const QString& name : pluginCreatedMenus_.take(pluginName)) {
+        if (QMenu* menu = findNamedMenu(name)) {
+            if (QAction* menuAction = menu->menuAction()) {
+                menuBar()->removeAction(menuAction);
+            }
+            menu->deleteLater();
+        }
+    }
+    pluginDialogTexts_.remove(pluginName);
+}
+
+// --- data views ------------------------------------------------------------
+
+QString MainWindow::projectTreeJson() const
+{
+    if (fileExplorer_ == nullptr || fileExplorer_->rootPath().isEmpty()) {
+        return QStringLiteral("{}");
+    }
+    QJsonObject root;
+    root.insert(QStringLiteral("root"), fileExplorer_->rootPath());
+    root.insert(QStringLiteral("name"),
+                QFileInfo(fileExplorer_->rootPath()).fileName());
+    return QString::fromUtf8(
+        QJsonDocument(root).toJson(QJsonDocument::Compact));
+}
+
+QString MainWindow::outlineJson() const
+{
+    QJsonArray entries;
+    for (const OutlineEntry& entry : outlineEntries_) {
+        QJsonObject object;
+        object.insert(QStringLiteral("name"), entry.name);
+        object.insert(QStringLiteral("detail"), entry.detail);
+        object.insert(QStringLiteral("kind"), entry.kind);
+        object.insert(QStringLiteral("line"), entry.line);
+        object.insert(QStringLiteral("endLine"), entry.endLine);
+        object.insert(QStringLiteral("depth"), entry.depth);
+        entries.append(object);
+    }
+    return QString::fromUtf8(
+        QJsonDocument(entries).toJson(QJsonDocument::Compact));
+}
+
+QString MainWindow::classBrowserJson() const
+{
+    QJsonArray types;
+    for (const LightCpp::Workbench::Lsp::ClassType& type : classTypes_) {
+        QJsonObject object;
+        object.insert(QStringLiteral("name"), type.name);
+        object.insert(QStringLiteral("detail"), type.detail);
+        object.insert(QStringLiteral("kind"), type.kind);
+        object.insert(QStringLiteral("line"), type.line);
+        QJsonArray members;
+        for (const LightCpp::Workbench::Lsp::ClassMember& member
+             : type.members) {
+            QJsonObject item;
+            item.insert(QStringLiteral("name"), member.name);
+            item.insert(QStringLiteral("detail"), member.detail);
+            item.insert(QStringLiteral("kind"), member.kind);
+            item.insert(QStringLiteral("line"), member.line);
+            item.insert(QStringLiteral("column"), member.column);
+            members.append(item);
+        }
+        object.insert(QStringLiteral("members"), members);
+        types.append(object);
+    }
+    return QString::fromUtf8(
+        QJsonDocument(types).toJson(QJsonDocument::Compact));
+}
+
+QStringList MainWindow::tabTitles() const
+{
+    QStringList titles;
+    if (tabWidget_ == nullptr) {
+        return titles;
+    }
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        titles.append(tabWidget_->tabText(i));
+    }
+    return titles;
+}
+
+bool MainWindow::setTabTitle(int index, const QString& title)
+{
+    if (tabWidget_ == nullptr || index < 0 || index >= tabWidget_->count()) {
+        return false;
+    }
+    tabWidget_->setTabText(index, title);
+    return true;
+}
+
+bool MainWindow::moveTab(int from, int to)
+{
+    if (tabWidget_ == nullptr || from < 0 || to < 0
+        || from >= tabWidget_->count() || to >= tabWidget_->count()) {
+        return false;
+    }
+    tabWidget_->tabBar()->moveTab(from, to);
+    return true;
+}
+
+QString MainWindow::completionStateJson() const
+{
+    QJsonObject state;
+    if (const CodeEditor* editor = currentEditor()) {
+        state.insert(QStringLiteral("visible"), editor->completionPopupVisible());
+        QJsonArray items;
+        for (const QString& label : editor->completionLabels()) {
+            QJsonObject item;
+            item.insert(QStringLiteral("label"), label);
+            items.append(item);
+        }
+        state.insert(QStringLiteral("items"), items);
+    } else {
+        state.insert(QStringLiteral("visible"), false);
+        state.insert(QStringLiteral("items"), QJsonArray());
+    }
+    return QString::fromUtf8(
+        QJsonDocument(state).toJson(QJsonDocument::Compact));
+}
+
+QString MainWindow::debuggerStateJson() const
+{
+    QJsonObject state;
+    state.insert(QStringLiteral("running"),
+                 debugger_ != nullptr && debugger_->isRunning());
+    state.insert(QStringLiteral("paused"),
+                 debugger_ != nullptr && debugger_->isPaused());
+    state.insert(QStringLiteral("backend"),
+                 debugger_ != nullptr ? debugger_->backendName() : QString());
+    state.insert(QStringLiteral("target"),
+                 debugger_ != nullptr ? debugger_->targetPath() : QString());
+    return QString::fromUtf8(
+        QJsonDocument(state).toJson(QJsonDocument::Compact));
+}
+
+bool MainWindow::findBarVisible() const
+{
+    return findBar_ != nullptr && findBar_->isVisible();
+}
+
+QString MainWindow::findQuery() const
+{
+    return findBar_ != nullptr ? findBar_->searchText() : QString();
+}
+
+bool MainWindow::setFindQuery(const QString& query)
+{
+    CodeEditor* editor = currentEditor();
+    if (editor == nullptr || findBar_ == nullptr) {
+        return false;
+    }
+    findBar_->openFor(editor, false);
+    findBar_->setSearchText(query);
+    return true;
+}
+
+QStringList MainWindow::breadcrumbs() const
+{
+    QStringList chain;
+    if (breadcrumbLayout_ == nullptr || breadcrumbBar_ == nullptr
+        || !breadcrumbBar_->isVisible()) {
+        return chain;
+    }
+    for (int i = 0; i < breadcrumbLayout_->count(); ++i) {
+        QLayoutItem* item = breadcrumbLayout_->itemAt(i);
+        if (item == nullptr) {
+            continue;
+        }
+        if (auto* button = qobject_cast<QToolButton*>(item->widget())) {
+            chain.append(button->text());
+        }
+    }
+    return chain;
+}
+
+QString MainWindow::activeEncoding() const
+{
+    return encodingCombo_ != nullptr ? encodingCombo_->currentText()
+                                     : QString();
+}
+
+bool MainWindow::setActiveEncoding(const QString& encoding)
+{
+    if (encodingCombo_ == nullptr || currentEditor() == nullptr) {
+        return false;
+    }
+    const int index = encodingCombo_->findText(encoding);
+    if (index < 0) {
+        return false;
+    }
+    encodingCombo_->setCurrentIndex(index);
+    return true;
+}
+
+QString MainWindow::activeLineEnding() const
+{
+    return eolCombo_ != nullptr ? eolCombo_->currentText() : QString();
+}
+
+bool MainWindow::setActiveLineEnding(const QString& lineEnding)
+{
+    if (eolCombo_ == nullptr || currentEditor() == nullptr) {
+        return false;
+    }
+    const int index = eolCombo_->findText(lineEnding);
+    if (index < 0) {
+        return false;
+    }
+    eolCombo_->setCurrentIndex(index);
+    return true;
+}
+
+
 // --- dialog text -----------------------------------------------------------
 
 bool MainWindow::setWidgetTexts(const QString& pluginName,
@@ -3589,7 +4034,42 @@ void MainWindow::removeWidgetTexts(const QString& pluginName)
 
 void MainWindow::applyPluginWidgetTexts(QWidget* root)
 {
-    if (root == nullptr || widgetTextOwners_.isEmpty()) {
+    if (root == nullptr) {
+        return;
+    }
+    // Dialog widgets a plugin registered are independent of the text map:
+    // a plugin may add a label without translating anything.
+    if (auto* layout = root->layout()) {
+        for (auto it = pluginDialogTexts_.constBegin();
+             it != pluginDialogTexts_.constEnd(); ++it) {
+            int index = 0;
+            for (const PluginDialogText& entry : it.value()) {
+                const QString dialogId = root->objectName().isEmpty()
+                                             ? root->windowTitle()
+                                             : root->objectName();
+                if (entry.dialogId != dialogId
+                    && entry.dialogId != QLatin1String("*")) {
+                    continue;
+                }
+                // applyPluginWidgetTexts() may run more than once per dialog
+                // (retranslation); reuse the label instead of appending one
+                // per pass.
+                const QString name = QStringLiteral("pluginDialogLabel.%1.%2")
+                                         .arg(it.key())
+                                         .arg(index);
+                if (auto* existing = root->findChild<QLabel*>(name)) {
+                    existing->setText(entry.text);
+                    ++index;
+                    continue;
+                }
+                auto* label = new QLabel(entry.text, root);
+                label->setObjectName(name);
+                layout->addWidget(label);
+                ++index;
+            }
+        }
+    }
+    if (widgetTextOwners_.isEmpty()) {
         return;
     }
     // Merge in submission order: the last plugin to submit a key wins, and
@@ -3680,8 +4160,43 @@ void MainWindow::registerCommand(const QString& pluginName, const QString& id,
         action->setToolTip(QStringLiteral("%1 (%2)").arg(label, shortcut));
     }
     connect(action, &QAction::triggered, this,
-            [callback = std::move(callback)] { callback(); });
+            [callback = std::move(callback)] {
+                if (callback) {
+                    callback();
+                }
+            });
     pluginsMenu_->addAction(action);
+}
+
+void MainWindow::registerCommandIn(const QString& pluginName,
+                                   const QString& menuId, const QString& id,
+                                   const QString& label,
+                                   const QString& shortcut,
+                                   std::function<void()> callback)
+{
+    QMenu* menu = findNamedMenu(menuId);
+    if (menu == nullptr) {
+        // An unknown target falls back to the Plugins menu rather than
+        // dropping the command: a script written for a menu this build does
+        // not have still gets a working entry.
+        registerCommand(pluginName, id, label, shortcut, std::move(callback));
+        return;
+    }
+    auto* action = new QAction(label, menu);
+    action->setObjectName(QStringLiteral("pluginCommand.%1.%2")
+                              .arg(pluginName, id));
+    if (!shortcut.isEmpty()) {
+        action->setShortcut(QKeySequence(shortcut));
+        action->setToolTip(QStringLiteral("%1 (%2)").arg(label, shortcut));
+    }
+    connect(action, &QAction::triggered, this,
+            [callback = std::move(callback)] {
+                if (callback) {
+                    callback();
+                }
+            });
+    menu->addAction(action);
+    pluginCreatedActions_[pluginName].append(action->objectName());
 }
 
 void MainWindow::removePluginCommands(const QString& pluginName)

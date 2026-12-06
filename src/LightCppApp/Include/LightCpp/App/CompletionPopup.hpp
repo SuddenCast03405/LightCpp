@@ -32,6 +32,10 @@ public:
     /// has no items.
     [[nodiscard]] const LspCompletionItem* selectedItem() const noexcept;
 
+    /// The labels of the items currently shown, in display order. Empty when
+    /// the popup is hidden.
+    [[nodiscard]] QStringList labels() const;
+
 signals:
     /// Emitted when the user accepts an item (Enter/Return or click).
     void itemAccepted(const LightCpp::App::LspCompletionItem& item);

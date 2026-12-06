@@ -1284,9 +1284,8 @@ ide.ui.setActionIcon("actionNew", "icons/new.svg")
 
 TEST(LuaPluginHost, HiddenActionsComeBackWhenThePluginIsShutDown)
 {
-    // Hiding is the one rewrite whose original value cannot be read back, so
-    // the journal restores the IDE default (visible). Without that, disabling
-    // a plugin would leave a hole in the menu until the next start.
+    // Visibility now has a getter, so the journal stores the real prior
+    // value and the replay restores that value rather than assuming visible.
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
     const QString path = writeScript(dir, QStringLiteral("hide.lua"),
@@ -1313,6 +1312,33 @@ ide.ui.setActionIcon("actionNew", "")
     // an empty path back: the original is a theme icon only the host holds.
     ASSERT_EQ(services.restoredIcons.size(), 1);
     EXPECT_EQ(services.restoredIcons.first(), QStringLiteral("actionNew"));
+}
+
+TEST(LuaPluginHost, ScriptsCanRestoreIconAndWithdrawDialogTextsOnDemand)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("undo.lua"),
+                                     QStringLiteral(R"(
+plugin = { name = "undo", version = "1.0" }
+ide.ui.restoreActionIcon("actionNew")
+ide.ui.setWidgetTexts({ ["Settings"] = "设置" })
+ide.ui.removeWidgetTexts()
+)"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    // The two bindings the language pack could not reach before: the icon
+    // restore runs immediately, and the dialog map can be withdrawn without
+    // waiting for shutdown.
+    EXPECT_EQ(services.restoredIcons.size(), 1);
+    EXPECT_EQ(services.restoredIcons.first(), QStringLiteral("actionNew"));
+    EXPECT_EQ(services.removedWidgetTextOwners.size(), 1);
+    EXPECT_EQ(services.removedWidgetTextOwners.first(), QStringLiteral("undo"));
+    EXPECT_TRUE(services.widgetTextOwners.isEmpty());
 }
 
 // --- appearance: theme colours and the editor font -------------------------

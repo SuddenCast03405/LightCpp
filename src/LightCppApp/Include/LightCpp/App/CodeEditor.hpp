@@ -257,6 +257,10 @@ public slots:
     void presentPopup(const QList<LightCpp::App::LspCompletionItem>& items);
     /// Hide the completion popup if it is visible.
     void dismissPopup();
+    /// Whether the completion popup is on screen.
+    [[nodiscard]] bool completionPopupVisible() const;
+    /// The labels the completion popup is showing, in display order.
+    [[nodiscard]] QStringList completionLabels() const;
     /// Show the signature-help tooltip (rich text) anchored at the caret.
     /// An empty string hides it.
     void showSignatureHelp(const QString& html);

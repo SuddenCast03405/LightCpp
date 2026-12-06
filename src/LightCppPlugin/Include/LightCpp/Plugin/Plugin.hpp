@@ -15,6 +15,7 @@
 #include <QString>
 #include <QStringList>
 #include <functional>
+#include <utility>
 
 class QAction;
 
@@ -99,6 +100,15 @@ public:
     {
         (void)id;
         (void)visible;
+    }
+    /// Whether an action (or a menu, when `id` names one) is currently
+    /// visible. Visibility has no QAction getter that distinguishes "hidden"
+    /// from "its window is not shown yet", so the host answers the question
+    /// the setters actually need: *is it hidden?*.
+    [[nodiscard]] virtual bool actionVisible(const QString& id) const
+    {
+        (void)id;
+        return true;
     }
     /// An action's keybinding in QKeySequence's portable text form
     /// ("Ctrl+S", "F5", "Ctrl+Shift+P"), or empty when it has none.
@@ -245,6 +255,24 @@ public:
         (void)pluginName;
         (void)id;
     }
+    /// The text a channel currently holds. Empty for an unknown channel.
+    [[nodiscard]] virtual QString outputChannelContent(const QString& pluginName,
+                                                       const QString& id) const
+    {
+        (void)pluginName;
+        (void)id;
+        return {};
+    }
+    /// Replace a channel's text. Used by the Lua host to put back what was
+    /// there before a script first wrote to it.
+    virtual void setOutputChannelContent(const QString& pluginName,
+                                         const QString& id,
+                                         const QString& text)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)text;
+    }
 
     // --- editor options -----------------------------------------------------
     //
@@ -353,6 +381,167 @@ public:
     virtual void setToolBarActionOrder(const QStringList& ids)
     {
         (void)ids;
+    }
+
+    // --- structural UI -------------------------------------------------------
+    //
+    // A plugin can not only rename what the IDE built; it can add its own
+    // entries. Everything created here is namespaced by plugin name and is
+    // removed by removePluginUi(), so a hot-unloaded script leaves nothing
+    // behind. The add* methods return the id the caller must pass back to the
+    // matching setter (empty means "not created").
+    //
+    // Menus and actions are ordinary QMenu / QAction objects with objectName
+    // set, so they show up in menuIds() / actionIds() and the existing text,
+    // icon, visibility and shortcut setters work on them too.
+
+    /// Create a menu. An empty `parentMenuId` makes it a top-level menu
+    /// (inserted before Help); otherwise it becomes a submenu of that menu.
+    /// Returns the new menu's objectName, or empty on failure.
+    virtual QString addMenu(const QString& pluginName, const QString& id,
+                            const QString& parentMenuId, const QString& title)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)parentMenuId;
+        (void)title;
+        return {};
+    }
+    /// Add one command entry to `menuId`. `id` must be unique within the
+    /// plugin. Returns false when the menu does not exist.
+    virtual bool addMenuItem(const QString& pluginName, const QString& menuId,
+                             const QString& id, const QString& label,
+                             const QString& shortcut,
+                             std::function<void()> callback)
+    {
+        (void)pluginName;
+        (void)menuId;
+        (void)id;
+        (void)label;
+        (void)shortcut;
+        (void)callback;
+        return false;
+    }
+    /// Add a button to the main tool bar. `iconFile` is a path relative to
+    /// the plugin's own directory (absolute paths work too); empty means a
+    /// text-only button.
+    virtual bool addToolBarAction(const QString& pluginName, const QString& id,
+                                  const QString& label, const QString& iconFile,
+                                  std::function<void()> callback)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)label;
+        (void)iconFile;
+        (void)callback;
+        return false;
+    }
+    /// Add a read-only text page to the left activity bar. Returns the page
+    /// id to pass to setTextPanelText(), or empty on failure.
+    virtual QString addTextPanel(const QString& pluginName, const QString& id,
+                                 const QString& title, const QString& text)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)title;
+        (void)text;
+        return {};
+    }
+    virtual bool setTextPanelText(const QString& panelId, const QString& text)
+    {
+        (void)panelId;
+        (void)text;
+        return false;
+    }
+    /// Add a label to a dialog the IDE opens later. Dialogs are stack-local,
+    /// so this is a registration, not an immediate change: `dialogId` is the
+    /// dialog's objectName ("settingsDialog" for the settings dialog), and
+    /// the label is appended when that dialog is next constructed.
+    virtual bool addDialogText(const QString& pluginName, const QString& dialogId,
+                               const QString& text)
+    {
+        (void)pluginName;
+        (void)dialogId;
+        (void)text;
+        return false;
+    }
+    /// Remove every menu, menu entry, tool-bar button, side page and dialog
+    /// text this plugin created. A plugin that can unload at run time (Lua)
+    /// calls this on the way out; idempotent.
+    virtual void removePluginUi(const QString& pluginName)
+    {
+        (void)pluginName;
+    }
+
+    // --- data views ----------------------------------------------------------
+    //
+    // The views below are read-only snapshots, as compact JSON text (the same
+    // representation the settings surface uses). They are deliberately not
+    // direct model pointers: a plugin gets a stable value, and a view that is
+    // empty or not built yet answers `{}` / `[]` instead of crashing.
+
+    /// The project explorer tree: `{"root": path, "name": name}`; `{}` when
+    /// no folder is open.
+    [[nodiscard]] virtual QString projectTreeJson() const { return {}; }
+    /// The active file's outline: an array of `{name, detail, kind, line,
+    /// endLine, depth}` objects; `[]` when there is no outline answer yet.
+    [[nodiscard]] virtual QString outlineJson() const { return {}; }
+    /// The class browser: an array of `{name, detail, kind, line, members:
+    /// [{name, detail, kind, line, column}]}` objects.
+    [[nodiscard]] virtual QString classBrowserJson() const { return {}; }
+    /// Every open tab's title, in tab order.
+    [[nodiscard]] virtual QStringList tabTitles() const { return {}; }
+    /// Rename one tab's title (the buffer's path is not changed). Refused for
+    /// an out-of-range index.
+    virtual bool setTabTitle(int index, const QString& title)
+    {
+        (void)index;
+        (void)title;
+        return false;
+    }
+    /// Move a tab from one position to another. Refused for an invalid index.
+    virtual bool moveTab(int from, int to)
+    {
+        (void)from;
+        (void)to;
+        return false;
+    }
+    /// The completion popup state: `{"visible": bool, "items": [{label,
+    /// detail, insertText}]}`; `{"visible": false, "items": []}` when closed.
+    [[nodiscard]] virtual QString completionStateJson() const { return {}; }
+    /// The debugger state: `{"running": bool, "paused": bool, "backend":
+    /// name, "target": path}`.
+    [[nodiscard]] virtual QString debuggerStateJson() const { return {}; }
+    /// Whether the find bar is currently open.
+    [[nodiscard]] virtual bool findBarVisible() const { return false; }
+    /// The find field's current text; empty when the bar is closed.
+    [[nodiscard]] virtual QString findQuery() const { return {}; }
+    /// Put `query` in the find field and open the bar (without running a
+    /// search). Refused when no editor is active.
+    virtual bool setFindQuery(const QString& query)
+    {
+        (void)query;
+        return false;
+    }
+    /// The caret's enclosing-symbol chain, outermost first. Empty when the
+    /// bar is hidden or the language server has not answered yet.
+    [[nodiscard]] virtual QStringList breadcrumbs() const { return {}; }
+    /// The active editor's encoding name (e.g. "UTF-8").
+    [[nodiscard]] virtual QString activeEncoding() const { return {}; }
+    /// Re-decode the active buffer with `encoding`. Refused for an unknown
+    /// name or when no editor is active.
+    virtual bool setActiveEncoding(const QString& encoding)
+    {
+        (void)encoding;
+        return false;
+    }
+    /// The active editor's line-ending name ("LF" / "CRLF").
+    [[nodiscard]] virtual QString activeLineEnding() const { return {}; }
+    /// Pick the active buffer's line ending. Refused for an unknown name.
+    virtual bool setActiveLineEnding(const QString& lineEnding)
+    {
+        (void)lineEnding;
+        return false;
     }
 
     // --- dialog text -------------------------------------------------------
@@ -533,6 +722,19 @@ public:
     virtual void registerCommand(const QString& pluginName, const QString& id,
                                  const QString& label, const QString& shortcut,
                                  std::function<void()> callback) = 0;
+    /// Register a command in a specific menu instead of the Plugins menu.
+    /// An empty or unknown `menuId` falls back to registerCommand(), so a
+    /// plugin written against an older host still loads.
+    virtual void registerCommandIn(const QString& pluginName,
+                                   const QString& menuId, const QString& id,
+                                   const QString& label,
+                                   const QString& shortcut,
+                                   std::function<void()> callback)
+    {
+        (void)menuId;
+        registerCommand(pluginName, id, label, shortcut,
+                        std::move(callback));
+    }
     /// Remove every command previously registered under `pluginName`.
     /// A plugin that fails to load or to initialize must call this: its
     /// callbacks point into memory that is about to be freed, and a menu
