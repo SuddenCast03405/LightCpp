@@ -154,6 +154,22 @@ public:
     [[nodiscard]] QStringList editorOptionNames() const override;
     [[nodiscard]] bool editorOption(const QString& name) const override;
     void setEditorOption(const QString& name, bool enabled) override;
+    [[nodiscard]] QStringList outputChannelIds() const override;
+    bool openOutputChannel(const QString& pluginName, const QString& id,
+                           const QString& title) override;
+    void appendOutput(const QString& pluginName, const QString& id,
+                      const QString& text) override;
+    void clearOutputChannel(const QString& pluginName,
+                            const QString& id) override;
+    void showOutputChannel(const QString& pluginName,
+                           const QString& id) override;
+    void closeOutputChannel(const QString& pluginName,
+                            const QString& id) override;
+    /// The channel key a plugin's id maps to, or an empty string when the
+    /// plugin name or id is empty. Keys are "<plugin>.<id>", so two plugins
+    /// cannot collide and neither can reach the IDE's own channels.
+    [[nodiscard]] static QString outputChannelKey(const QString& pluginName,
+                                                  const QString& id);
     /// The splitter behind a layout id, or nullptr.
     [[nodiscard]] QSplitter* splitterFor(const QString& id) const;
     /// The widget behind a status-bar item id, or nullptr. Built-in ids and
@@ -1197,6 +1213,10 @@ private:
     /// parent cannot tell whether it is still in the bar — only this can, and
     /// re-inserting without it would double-insert.
     QSet<QString> statusItemsHidden_;
+    /// Output channels plugins opened, by "<plugin>.<id>" key, with the title
+    /// they were given. The IDE's own ten channels are deliberately not in
+    /// here: this map is what keeps a plugin inside its own channels.
+    QHash<QString, QString> pluginOutputChannels_;
     /// Labels plugins added to the status bar, keyed "<plugin>.<id>".
     QHash<QString, QLabel*> pluginStatusItems_;
     /// Which side each plugin item was added to, so a hide/restore round trip

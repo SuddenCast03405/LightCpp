@@ -176,6 +176,10 @@ struct UiTextUndo {
     /// them, keyed by option name. One snapshot per option: flipping the same
     /// switch five times still only changed one thing.
     QHash<QString, bool> editorOptionsBefore;
+    /// Output channels this script opened, as "<plugin>.<id>" keys. Closed on
+    /// unload: unlike a text rewrite there is nothing to put back, and a
+    /// channel left behind would keep a dead plugin in the drop-down.
+    QStringList openedOutputChannels;
 
     void noteSetting(const QString& key, const QString& jsonBefore,
                      bool existedBefore)
@@ -340,6 +344,25 @@ public:
     UiTextUndo* undo;
 };
 
+/// `ide.output` — log channels of the plugin's own, alongside the shared
+/// Plugins channel that ide.log() writes to.
+class OutputApi {
+public:
+    OutputApi() : services(nullptr), undo(nullptr) {}
+    std::vector<std::string> channelIds() const;
+    bool openChannel(const std::string& id, const std::string& title);
+    void append(const std::string& id, const std::string& text);
+    void clearChannel(const std::string& id);
+    void showChannel(const std::string& id);
+    void closeChannel(const std::string& id);
+
+    ::LightCpp::Plugin::IdeServices* services;
+    /// Where the opened channels are journaled; owned by the plugin's Impl.
+    UiTextUndo* undo;
+    /// The script's own name — the namespace every channel id lives in.
+    QString pluginName;
+};
+
 class CommandApi {
 public:    CommandApi() : services(nullptr), sandbox(nullptr), active(true) {}
     /// Register one callback — a LUA_REGISTRYINDEX reference to a Lua
@@ -400,6 +423,7 @@ public:
     SettingsApi settings;
     StatusApi status;
     LayoutApi layout;
+    OutputApi output;
     /// What the script changed in the IDE's menus — undone on unload.
     UiTextUndo uiUndo;
 
@@ -433,6 +457,15 @@ public:
     {
         if (services == nullptr) {
             return;
+        }
+        // Channels the script opened go first: a channel left behind would
+        // keep a plugin the user just switched off in the drop-down, and
+        // there is nothing to "restore" for one — it did not exist before.
+        for (const QString& key : uiUndo.openedOutputChannels) {
+            const int dot = key.indexOf(QLatin1Char('.'));
+            if (dot > 0) {
+                services->closeOutputChannel(key.left(dot), key.mid(dot + 1));
+            }
         }
         // Reverse order: the rewrites chain, so unwinding them from the last
         // one back lands on the original value.
@@ -1000,6 +1033,15 @@ int luaSettingIsSet(lua_State* L)
     return 1;
 }
 
+int luaOutputChannelIds(lua_State* L)
+{
+    const std::vector<std::string> empty;
+    if (LuaPlugin::Impl* impl = implOf(L)) {
+        return pushIdArray(L, impl->output.channelIds());
+    }
+    return pushIdArray(L, empty);
+}
+
 int luaEditorOptionNames(lua_State* L)
 {
     const std::vector<std::string> empty;
@@ -1229,6 +1271,32 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                 .addFunction("setPanelVisible",
                              [impl](const std::string& id, bool visible) {
                                  impl->ui.setPanelVisible(id, visible);
+                             })
+            .endNamespace()
+            .beginNamespace("output")
+                .addFunction("channelIds",
+                             static_cast<lua_CFunction>(&luaOutputChannelIds))
+                .addFunction("openChannel",
+                             [impl](const std::string& id,
+                                    const std::string& title) {
+                                 return impl->output.openChannel(id, title);
+                             })
+                .addFunction("append",
+                             [impl](const std::string& id,
+                                    const std::string& text) {
+                                 impl->output.append(id, text);
+                             })
+                .addFunction("clearChannel",
+                             [impl](const std::string& id) {
+                                 impl->output.clearChannel(id);
+                             })
+                .addFunction("showChannel",
+                             [impl](const std::string& id) {
+                                 impl->output.showChannel(id);
+                             })
+                .addFunction("closeChannel",
+                             [impl](const std::string& id) {
+                                 impl->output.closeChannel(id);
                              })
             .endNamespace()
             .beginNamespace("settings")
@@ -1793,6 +1861,79 @@ void LayoutApi::setTabPosition(const std::string& position)
     services->setSidePanelTabPosition(QString::fromStdString(position));
 }
 
+// --- ide.output -------------------------------------------------------------
+
+std::vector<std::string> OutputApi::channelIds() const
+{
+    std::vector<std::string> result;
+    if (services == nullptr) {
+        return result;
+    }
+    const QStringList ids = services->outputChannelIds();
+    result.reserve(static_cast<size_t>(ids.size()));
+    for (const QString& id : ids) {
+        result.push_back(id.toStdString());
+    }
+    return result;
+}
+
+bool OutputApi::openChannel(const std::string& id, const std::string& title)
+{
+    if (services == nullptr) {
+        return false;
+    }
+    const QString channelId = QString::fromStdString(id);
+    if (!services->openOutputChannel(pluginName, channelId,
+                                     QString::fromStdString(title))) {
+        return false;
+    }
+    if (undo != nullptr) {
+        undo->openedOutputChannels.append(pluginName + QLatin1Char('.')
+                                          + channelId);
+    }
+    return true;
+}
+
+void OutputApi::append(const std::string& id, const std::string& text)
+{
+    if (services == nullptr) {
+        return;
+    }
+    services->appendOutput(pluginName, QString::fromStdString(id),
+                           QString::fromStdString(text));
+}
+
+void OutputApi::clearChannel(const std::string& id)
+{
+    if (services == nullptr) {
+        return;
+    }
+    services->clearOutputChannel(pluginName, QString::fromStdString(id));
+}
+
+void OutputApi::showChannel(const std::string& id)
+{
+    if (services == nullptr) {
+        return;
+    }
+    services->showOutputChannel(pluginName, QString::fromStdString(id));
+}
+
+void OutputApi::closeChannel(const std::string& id)
+{
+    if (services == nullptr) {
+        return;
+    }
+    const QString channelId = QString::fromStdString(id);
+    const QString key = pluginName + QLatin1Char('.') + channelId;
+    // Closing a channel the script opened means there is nothing left to
+    // unwind; the unload pass must not try to close it a second time.
+    if (undo != nullptr) {
+        undo->openedOutputChannels.removeAll(key);
+    }
+    services->closeOutputChannel(pluginName, channelId);
+}
+
 // --- ide.status -------------------------------------------------------------
 
 std::vector<std::string> StatusApi::itemIds() const
@@ -2084,6 +2225,9 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
     impl->status.pluginName = stem;
     impl->layout.services = services;
     impl->layout.undo = &impl->uiUndo;
+    impl->output.services = services;
+    impl->output.undo = &impl->uiUndo;
+    impl->output.pluginName = stem;
     impl->commands.services = services;
     impl->commands.sandbox = impl->sandbox.get();
     // Commands registered at load time carry the file name as their owner —

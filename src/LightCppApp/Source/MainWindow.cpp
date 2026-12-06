@@ -3132,6 +3132,100 @@ void MainWindow::removeStatusItem(const QString& pluginName, const QString& id)
 }
 
 // ---------------------------------------------------------------------------
+// Output channels
+// ---------------------------------------------------------------------------
+
+QString MainWindow::outputChannelKey(const QString& pluginName,
+                                     const QString& id)
+{
+    if (pluginName.isEmpty() || id.isEmpty()) {
+        return {};
+    }
+    return pluginName + QLatin1Char('.') + id;
+}
+
+QStringList MainWindow::outputChannelIds() const
+{
+    if (outputPanel_ == nullptr) {
+        return {};
+    }
+    // Only the plugin channels: the IDE's own ten are not reachable this way,
+    // and listing them here would invite a plugin to try.
+    return pluginOutputChannels_.keys();
+}
+
+bool MainWindow::openOutputChannel(const QString& pluginName,
+                                   const QString& id, const QString& title)
+{
+    const QString key = outputChannelKey(pluginName, id);
+    if (key.isEmpty() || outputPanel_ == nullptr) {
+        log(tr("Plugin: an output channel needs a plugin name and an id"));
+        return false;
+    }
+    if (pluginOutputChannels_.contains(key)) {
+        log(tr("Plugin: output channel %1 is already open").arg(key));
+        return false;
+    }
+    if (!outputPanel_->openLogChannel(key, title)) {
+        return false;
+    }
+    pluginOutputChannels_.insert(key, title);
+    return true;
+}
+
+void MainWindow::appendOutput(const QString& pluginName, const QString& id,
+                              const QString& text)
+{
+    const QString key = outputChannelKey(pluginName, id);
+    if (key.isEmpty() || outputPanel_ == nullptr) {
+        return;
+    }
+    // An unknown key is ignored rather than reported: a script that logs
+    // after closing its channel must not be able to take the IDE down.
+    if (!pluginOutputChannels_.contains(key)) {
+        return;
+    }
+    outputPanel_->appendLogChannelOutput(key, text);
+}
+
+void MainWindow::clearOutputChannel(const QString& pluginName,
+                                    const QString& id)
+{
+    const QString key = outputChannelKey(pluginName, id);
+    if (!key.isEmpty() && outputPanel_ != nullptr
+        && pluginOutputChannels_.contains(key)) {
+        outputPanel_->clearLogChannel(key);
+    }
+}
+
+void MainWindow::showOutputChannel(const QString& pluginName,
+                                   const QString& id)
+{
+    const QString key = outputChannelKey(pluginName, id);
+    if (!key.isEmpty() && outputPanel_ != nullptr
+        && pluginOutputChannels_.contains(key)) {
+        outputPanel_->showLogChannel(key);
+    }
+}
+
+void MainWindow::closeOutputChannel(const QString& pluginName,
+                                    const QString& id)
+{
+    const QString key = outputChannelKey(pluginName, id);
+    if (key.isEmpty() || outputPanel_ == nullptr) {
+        return;
+    }
+    if (!pluginOutputChannels_.contains(key)) {
+        // Not this plugin's channel — and the IDE's own channels are not
+        // reachable through this path at all.
+        log(tr("Plugin: no output channel named %1").arg(key));
+        return;
+    }
+    outputPanel_->closeLogChannel(key);
+    pluginOutputChannels_.remove(key);
+}
+
+// ---------------------------------------------------------------------------
 // Editor options
 // ---------------------------------------------------------------------------
 

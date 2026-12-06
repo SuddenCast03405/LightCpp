@@ -191,6 +191,61 @@ public:
         (void)visible;
     }
 
+    // --- output channels ----------------------------------------------------
+    //
+    // log() writes to the shared Plugins channel. A plugin with something to
+    // say at length — a build it drove, a test run — wants a channel of its
+    // own instead of interleaving with everyone else's lines, so it can open
+    // one and address it by id.
+    //
+    // Channels are namespaced by plugin name, exactly like the status-bar
+    // items, and a plugin can only touch its own: the IDE's ten fixed
+    // channels are not writable this way, so a plugin cannot forge build
+    // output or diagnostics.
+
+    /// The ids of the channels this plugin currently has open.
+    [[nodiscard]] virtual QStringList outputChannelIds() const { return {}; }
+    /// Open a channel titled `title`. Returns false when the id is empty or
+    /// already taken — a second open must not shadow the first.
+    virtual bool openOutputChannel(const QString& pluginName, const QString& id,
+                                   const QString& title)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)title;
+        return false;
+    }
+    /// Append a line to one of this plugin's channels. An unknown id is
+    /// ignored rather than an error: a script that logs after its channel was
+    /// closed should not take the IDE down.
+    virtual void appendOutput(const QString& pluginName, const QString& id,
+                              const QString& text)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)text;
+    }
+    /// Empty a channel, keeping it open.
+    virtual void clearOutputChannel(const QString& pluginName,
+                                    const QString& id)
+    {
+        (void)pluginName;
+        (void)id;
+    }
+    /// Bring a channel to the front of the output panel.
+    virtual void showOutputChannel(const QString& pluginName, const QString& id)
+    {
+        (void)pluginName;
+        (void)id;
+    }
+    /// Close a channel and remove its drop-down entry.
+    virtual void closeOutputChannel(const QString& pluginName,
+                                    const QString& id)
+    {
+        (void)pluginName;
+        (void)id;
+    }
+
     // --- editor options -----------------------------------------------------
     //
     // The per-editor display switches, applied to every open buffer and to

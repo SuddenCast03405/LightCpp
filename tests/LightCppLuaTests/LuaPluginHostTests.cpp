@@ -331,6 +331,71 @@ public:
             editorFg = foreground;
         }
     }
+    // --- output channels ---------------------------------------------------
+    QStringList outputChannels;
+    QHash<QString, QString> outputChannelTitles;
+    /// Every title ever given, so a check after close() can still see it.
+    QHash<QString, QString> outputChannelTitlesSeen;
+    QList<QString> appendedOutput;
+    QStringList clearedOutput;
+    QStringList shownOutput;
+    QStringList closedOutput;
+    [[nodiscard]] QStringList outputChannelIds() const override
+    {
+        return outputChannels;
+    }
+    bool openOutputChannel(const QString& pluginName, const QString& id,
+                           const QString& title) override
+    {
+        if (pluginName.isEmpty() || id.isEmpty()) {
+            return false;
+        }
+        const QString key = pluginName + QLatin1Char('.') + id;
+        if (outputChannels.contains(key)) {
+            return false;
+        }
+        outputChannels.append(key);
+        outputChannelTitles.insert(key, title);
+        outputChannelTitlesSeen.insert(key, title);
+        return true;
+    }
+    void appendOutput(const QString& pluginName, const QString& id,
+                      const QString& text) override
+    {
+        const QString key = pluginName + QLatin1Char('.') + id;
+        // Like the real host: writing to a channel that is not open is
+        // ignored, so a script logging after close() cannot take the IDE down.
+        if (!outputChannels.contains(key)) {
+            return;
+        }
+        appendedOutput.append(key + QLatin1Char('=') + text);
+    }
+    void clearOutputChannel(const QString& pluginName,
+                            const QString& id) override
+    {
+        const QString key = pluginName + QLatin1Char('.') + id;
+        if (outputChannels.contains(key)) {
+            clearedOutput.append(key);
+        }
+    }
+    void showOutputChannel(const QString& pluginName,
+                           const QString& id) override
+    {
+        const QString key = pluginName + QLatin1Char('.') + id;
+        if (outputChannels.contains(key)) {
+            shownOutput.append(key);
+        }
+    }
+    void closeOutputChannel(const QString& pluginName,
+                            const QString& id) override
+    {
+        const QString key = pluginName + QLatin1Char('.') + id;
+        closedOutput.append(key);
+        // The IDE's own channels are not in this list, and neither is another
+        // plugin's: closing them is refused.
+        outputChannels.removeAll(key);
+        outputChannelTitles.remove(key);
+    }
     // --- editor options ----------------------------------------------------
     QStringList editorOptions = {QStringLiteral("syntaxHighlighting"),
                                  QStringLiteral("semanticHighlighting"),
@@ -2028,4 +2093,93 @@ e.setOption("syntaxHighlighting", false)
         QStringLiteral("semanticHighlighting")));
     EXPECT_FALSE(services.editorOptionState.value(
         QStringLiteral("showWhitespaces")));
+}
+
+// ---------------------------------------------------------------------------
+// ide.output — log channels of the plugin's own
+// ---------------------------------------------------------------------------
+
+TEST(LuaPluginHost, OutputChannelsCanBeOpenedWrittenAndClosed)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("out.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "out", version = "1.0" }
+local o = ide.output
+ide.log("before=" .. #o.channelIds())
+ide.log("opened=" .. tostring(o.openChannel("build", "My Build")))
+ide.log("ids=" .. table.concat(o.channelIds(), "|"))
+-- A second open with the same id must not shadow the first.
+ide.log("again=" .. tostring(o.openChannel("build", "Other")))
+o.append("build", "compiling…")
+o.append("build", "done")
+o.clearChannel("build")
+o.showChannel("build")
+-- Writing to a channel that is not open is ignored, not an error.
+o.append("nope", "ignored")
+-- An empty id is refused.
+ide.log("empty=" .. tostring(o.openChannel("", "x")))
+ide.log("closed=" .. tostring(#o.channelIds()))
+o.closeChannel("build")
+ide.log("after=" .. #o.channelIds())
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("before=0")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("opened=true")));
+    // Namespaced by the plugin's file stem, like commands and status items.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("ids=out.build")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("again=false")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("empty=false")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("closed=1")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("after=0")));
+
+    EXPECT_EQ(services.outputChannelTitlesSeen.value(QStringLiteral("out.build")),
+              QStringLiteral("My Build"));
+    EXPECT_EQ(services.appendedOutput.size(), 2);
+    EXPECT_EQ(services.appendedOutput.first(),
+              QStringLiteral("out.build=compiling…"));
+    EXPECT_EQ(services.clearedOutput, QStringList{QStringLiteral("out.build")});
+    EXPECT_EQ(services.shownOutput, QStringList{QStringLiteral("out.build")});
+    // Writing to a channel that was never opened never reached the panel.
+    EXPECT_EQ(services.appendedOutput.size(), 2);
+    EXPECT_TRUE(services.outputChannels.isEmpty());
+}
+
+TEST(LuaPluginHost, UnloadingAPluginClosesTheChannelsItOpened)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("out_undo.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "outUndo", version = "1.0" }
+local o = ide.output
+o.openChannel("build", "My Build")
+o.openChannel("tests", "My Tests")
+-- Closing one of its own means there is nothing left for the unload to do.
+o.closeChannel("tests")
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+    EXPECT_EQ(services.outputChannels.size(), 1);
+
+    loaded.plugin->shutdown();
+
+    // A channel left behind would keep a plugin the user just switched off in
+    // the drop-down, so it is closed rather than restored.
+    EXPECT_TRUE(services.outputChannels.isEmpty());
+    // Only the one still open is closed on unload; the one the script closed
+    // itself is not closed twice.
+    // Keyed by the file stem, not the declared plugin.name — the same owner
+    // name commands and status items use.
+    EXPECT_EQ(services.closedOutput.count(QStringLiteral("out_undo.tests")), 1);
+    EXPECT_EQ(services.closedOutput.count(QStringLiteral("out_undo.build")), 1);
 }

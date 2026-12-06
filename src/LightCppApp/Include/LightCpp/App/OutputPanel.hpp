@@ -91,6 +91,28 @@ public:
     /// Append a line to the plugins channel (load messages and plugin
     /// command output routed through IdeServices::log).
     void appendPluginOutput(const QString& text);
+
+    // --- plugin-owned log channels -----------------------------------------
+    //
+    // A plugin gets its own channel behind a drop-down entry appended after
+    // the fixed ones. Channels are addressed by an opaque `id` rather than by
+    // index, because closing one shifts every entry after it — an index held
+    // by a caller would silently start pointing at a different channel.
+
+    /// Whether a channel with this id exists.
+    [[nodiscard]] bool hasLogChannel(const QString& id) const;
+    /// Open a plain log channel titled `title`. Returns false when the id is
+    /// empty or already taken — a second open must not shadow the first.
+    bool openLogChannel(const QString& id, const QString& title);
+    /// Append a line. An unknown id is ignored.
+    void appendLogChannelOutput(const QString& id, const QString& text);
+    /// Empty the channel, keeping it open. An unknown id is ignored.
+    void clearLogChannel(const QString& id);
+    /// Bring the channel to the front. An unknown id is ignored.
+    void showLogChannel(const QString& id);
+    /// Close the channel and remove its drop-down entry. Returns whether it
+    /// existed.
+    bool closeLogChannel(const QString& id);
     /// Open (or reuse) the embedded-terminal channel, titled after the
     /// selected terminal (e.g. "Windows Command Prompt") — the Windows
     /// Terminal style drop-down entry for one shell session. The log is
@@ -212,5 +234,9 @@ private:
     QLineEdit* terminalInput_ = nullptr;
     QWidget* terminalInputRow_ = nullptr;
     int terminalChannel_ = -1;  // stack/combo index once opened
+    /// Plugin-owned log channels by opaque id. The widget is the source of
+    /// truth for the position; the id survives the index shifting under it
+    /// when an earlier channel closes.
+    QHash<QString, QPlainTextEdit*> logChannels_;
     QTreeWidget* compilerProblems_;
 };
