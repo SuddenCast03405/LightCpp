@@ -137,6 +137,22 @@
 | 微软 Windows 拓展包（Base + VS Project + CDB + VS Debugger） | `msvc-pack` |
 | Qt C++ Extension Pack（不在 C++ 包内，按需安装） | `qt-pack` |
 
+## 扩展语言生态（Rust / Go）
+
+原规划以 C/C++ 为中心；Rust 与 Go 作为语言层扩展登记，复用 `build-core` 的构建调度，
+不引入 `cpp-base` 硬依赖。
+
+| 能力 | Rust 落地 | Go 落地 |
+| --- | --- | --- |
+| 语言与高亮 | `lang.rust`（`rust`） | `lang.go`（`go`） |
+| 项目后端 | `Cargo.toml` → `projectBackends: cargo` | `go.mod` / `go.work` → `projectBackends: go-modules` |
+| 构建与运行 | `build.rust`：build / check / run / test / bench / doc / clippy / fmt | `build.go`：build / run / test / bench / install / vet / generate / mod / fmt |
+| LSP | `rust-analyzer`（`rust.lsp`、`intel.rust`） | `gopls`（`go.lsp`、`intel.go`） |
+| 格式化 | `rustfmt`（`intel.rust.format`） | `gofmt`（`intel.go.format`） |
+| 测试 | `cargo test`（`test.rust`） | `go test`（`test.go`） |
+| 调试 | 复用 `lldb`（`rust.recommends.lldb.autoInstall`） | `delve`（`debug.go`） |
+| 扩展包 | `rust-pack` = rust + lldb + git + terminal | `go-pack` = go + git + terminal |
+
 ## 建模时的取舍
 
 1. **`qmake` 独立成插件**：规划中它既出现在"元构建系统"，又写在"Qt C++ Core（含 QMake）"里。

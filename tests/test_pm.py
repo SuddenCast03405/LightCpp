@@ -92,6 +92,24 @@ class RealRepoTests(unittest.TestCase):
         closure, _ = pm.resolve(self.repo, ["devcpp"])
         self.assertIn("make", closure)
 
+    def test_rust_and_go_reuse_build_core(self):
+        for pid in ("rust", "go"):
+            closure, _ = pm.resolve(self.repo, [pid])
+            self.assertIn(pid, closure)
+            self.assertIn("build-core", closure)
+            self.assertNotIn("cpp-base", self.repo.plugins[pid].get("dependencies", {}))
+        rust_closure, reason = pm.resolve(self.repo, ["rust"])
+        self.assertIn("lldb", rust_closure)
+        self.assertTrue(reason["lldb"].startswith("自动连带安装"))
+
+    def test_language_packs_include_ecosystem(self):
+        for pack, members in {
+            "rust-pack": {"rust", "lldb", "git", "terminal"},
+            "go-pack": {"go", "git", "terminal"},
+        }.items():
+            closure, _ = pm.resolve(self.repo, [pack])
+            self.assertTrue(members <= set(closure), f"{pack} 缺少 {members - set(closure)}")
+
     def test_install_order_respects_dependencies(self):
         for pid in self.repo.plugins:
             closure, _ = pm.resolve(self.repo, [pid])
@@ -116,8 +134,9 @@ class RealRepoTests(unittest.TestCase):
         groups = {}
         for p in self.repo.plugins.values():
             lsp = (p.get("contributes") or {}).get("lsp") or {}
-            if lsp:
-                groups.setdefault(lsp["exclusiveGroup"], []).append(lsp["engine"])
+            group = lsp.get("exclusiveGroup")
+            if group:
+                groups.setdefault(group, []).append(lsp["engine"])
         self.assertEqual(sorted(groups["cpp-lsp"]), ["ccls", "clangd"])
 
     def test_every_plugin_dir_is_tracked(self):

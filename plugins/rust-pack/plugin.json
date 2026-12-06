@@ -1,0 +1,22 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "rust-pack",
+  "name": "Rust Extension Pack",
+  "nameZh": "Rust 扩展包",
+  "version": "0.1.0",
+  "publisher": "lightcpp",
+  "kind": "pack",
+  "layer": "pack",
+  "description": "Rust 开发起步集合：语言与构建、LLDB 调试、Git 版本控制与终端集成，本身无业务逻辑，仅声明依赖。",
+  "dependencies": {
+    "rust": "^0.1.0",
+    "lldb": "^0.1.0",
+    "git": "^0.1.0",
+    "terminal": "^0.1.0"
+  },
+  "activation": [],
+  "tags": [
+    "language",
+    "rust"
+  ]
+}

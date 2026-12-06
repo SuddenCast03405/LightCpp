@@ -84,6 +84,29 @@
         "ccls"
       ],
       "description": "clangd 与 ccls 共存，但在同一项目中互斥启用"
+    },
+    {
+      "id": "rust-pack-members",
+      "type": "packMembers",
+      "pack": "rust-pack",
+      "members": [
+        "git",
+        "lldb",
+        "rust",
+        "terminal"
+      ],
+      "description": "Rust 扩展包成员与规划一致"
+    },
+    {
+      "id": "go-pack-members",
+      "type": "packMembers",
+      "pack": "go-pack",
+      "members": [
+        "git",
+        "go",
+        "terminal"
+      ],
+      "description": "Go 扩展包成员与规划一致"
     }
   ]
 }

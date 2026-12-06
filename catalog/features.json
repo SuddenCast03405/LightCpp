@@ -1499,6 +1499,486 @@
           "status": "required"
         }
       ]
+    },
+    {
+      "id": "lang.rust",
+      "domain": "lang",
+      "label": "Rust 语言支持",
+      "plugins": [
+        "rust"
+      ],
+      "features": [
+        {
+          "id": "lang.rust.highlight",
+          "label": "Rust 语法高亮",
+          "status": "required"
+        },
+        {
+          "id": "lang.rust.snippets",
+          "label": "Rust 代码片段与模板",
+          "status": "required"
+        },
+        {
+          "id": "lang.rust.outline",
+          "label": "Rust 代码大纲",
+          "status": "required"
+        },
+        {
+          "id": "lang.rust.doc",
+          "label": "rustdoc 注释与文档提示",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "build.rust",
+      "domain": "build",
+      "label": "Cargo 项目与构建",
+      "plugins": [
+        "rust"
+      ],
+      "features": [
+        {
+          "id": "build.rust.project",
+          "label": "Cargo.toml 项目识别",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.workspace",
+          "label": "Cargo workspace 多包管理",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.build",
+          "label": "cargo build",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.check",
+          "label": "cargo check",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.run",
+          "label": "cargo run",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.test",
+          "label": "cargo test",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.bench",
+          "label": "cargo bench",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.clean",
+          "label": "cargo clean",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.doc",
+          "label": "cargo doc",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.clippy",
+          "label": "cargo clippy",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.fmt",
+          "label": "cargo fmt",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.profile",
+          "label": "Debug / Release 构建配置",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.features",
+          "label": "features 与 --no-default-features",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.cross",
+          "label": "--target 交叉编译",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.target",
+          "label": "target 目录与产物定位",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "intel.rust",
+      "domain": "intel",
+      "label": "Rust 代码智能",
+      "plugins": [
+        "rust"
+      ],
+      "features": [
+        {
+          "id": "intel.rust.lsp",
+          "label": "rust-analyzer 语言服务器（stdio）",
+          "status": "required"
+        },
+        {
+          "id": "intel.rust.completion",
+          "label": "代码补全",
+          "status": "required"
+        },
+        {
+          "id": "intel.rust.hover",
+          "label": "悬停提示与类型信息",
+          "status": "required"
+        },
+        {
+          "id": "intel.rust.goto",
+          "label": "转到定义 / 实现",
+          "status": "required"
+        },
+        {
+          "id": "intel.rust.references",
+          "label": "查找引用",
+          "status": "required"
+        },
+        {
+          "id": "intel.rust.diagnostics",
+          "label": "实时诊断",
+          "status": "required"
+        },
+        {
+          "id": "intel.rust.rename",
+          "label": "重命名",
+          "status": "required"
+        },
+        {
+          "id": "intel.rust.codeaction",
+          "label": "快速修复",
+          "status": "required"
+        },
+        {
+          "id": "intel.rust.symbol",
+          "label": "工作区符号搜索",
+          "status": "required"
+        },
+        {
+          "id": "intel.rust.inlay",
+          "label": "inlay hints",
+          "status": "required"
+        },
+        {
+          "id": "intel.rust.macro",
+          "label": "宏展开",
+          "status": "required"
+        },
+        {
+          "id": "intel.rust.format",
+          "label": "rustfmt 格式化",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "test.rust",
+      "domain": "test",
+      "label": "Rust 测试",
+      "plugins": [
+        "rust"
+      ],
+      "features": [
+        {
+          "id": "test.rust.run",
+          "label": "cargo test 运行",
+          "status": "required"
+        },
+        {
+          "id": "test.rust.filter",
+          "label": "单个测试 / 过滤运行",
+          "status": "required"
+        },
+        {
+          "id": "test.rust.doc",
+          "label": "文档测试",
+          "status": "required"
+        },
+        {
+          "id": "test.rust.explorer",
+          "label": "测试列表",
+          "status": "required"
+        },
+        {
+          "id": "test.rust.bench",
+          "label": "基准测试",
+          "status": "required"
+        },
+        {
+          "id": "test.rust.coverage",
+          "label": "覆盖率（cargo llvm-cov）",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "lang.go",
+      "domain": "lang",
+      "label": "Go 语言支持",
+      "plugins": [
+        "go"
+      ],
+      "features": [
+        {
+          "id": "lang.go.highlight",
+          "label": "Go 语法高亮",
+          "status": "required"
+        },
+        {
+          "id": "lang.go.snippets",
+          "label": "Go 代码片段与模板",
+          "status": "required"
+        },
+        {
+          "id": "lang.go.outline",
+          "label": "Go 代码大纲",
+          "status": "required"
+        },
+        {
+          "id": "lang.go.doc",
+          "label": "godoc 注释与文档提示",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "build.go",
+      "domain": "build",
+      "label": "Go Modules 项目与构建",
+      "plugins": [
+        "go"
+      ],
+      "features": [
+        {
+          "id": "build.go.project",
+          "label": "go.mod 项目识别",
+          "status": "required"
+        },
+        {
+          "id": "build.go.workspace",
+          "label": "go.work 工作区",
+          "status": "required"
+        },
+        {
+          "id": "build.go.build",
+          "label": "go build",
+          "status": "required"
+        },
+        {
+          "id": "build.go.run",
+          "label": "go run",
+          "status": "required"
+        },
+        {
+          "id": "build.go.test",
+          "label": "go test",
+          "status": "required"
+        },
+        {
+          "id": "build.go.bench",
+          "label": "go test -bench",
+          "status": "required"
+        },
+        {
+          "id": "build.go.clean",
+          "label": "go clean",
+          "status": "required"
+        },
+        {
+          "id": "build.go.install",
+          "label": "go install",
+          "status": "required"
+        },
+        {
+          "id": "build.go.vet",
+          "label": "go vet",
+          "status": "required"
+        },
+        {
+          "id": "build.go.mod",
+          "label": "go mod tidy / download / vendor",
+          "status": "required"
+        },
+        {
+          "id": "build.go.generate",
+          "label": "go generate",
+          "status": "required"
+        },
+        {
+          "id": "build.go.fmt",
+          "label": "gofmt / go fmt",
+          "status": "required"
+        },
+        {
+          "id": "build.go.cross",
+          "label": "GOOS / GOARCH 交叉编译",
+          "status": "required"
+        },
+        {
+          "id": "build.go.tags",
+          "label": "build tags",
+          "status": "required"
+        },
+        {
+          "id": "build.go.env",
+          "label": "GOFLAGS / 环境变量配置",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "intel.go",
+      "domain": "intel",
+      "label": "Go 代码智能",
+      "plugins": [
+        "go"
+      ],
+      "features": [
+        {
+          "id": "intel.go.lsp",
+          "label": "gopls 语言服务器（stdio）",
+          "status": "required"
+        },
+        {
+          "id": "intel.go.completion",
+          "label": "代码补全",
+          "status": "required"
+        },
+        {
+          "id": "intel.go.hover",
+          "label": "悬停提示与类型信息",
+          "status": "required"
+        },
+        {
+          "id": "intel.go.goto",
+          "label": "转到定义 / 实现",
+          "status": "required"
+        },
+        {
+          "id": "intel.go.references",
+          "label": "查找引用",
+          "status": "required"
+        },
+        {
+          "id": "intel.go.diagnostics",
+          "label": "实时诊断",
+          "status": "required"
+        },
+        {
+          "id": "intel.go.rename",
+          "label": "重命名",
+          "status": "required"
+        },
+        {
+          "id": "intel.go.codeaction",
+          "label": "快速修复",
+          "status": "required"
+        },
+        {
+          "id": "intel.go.symbol",
+          "label": "工作区符号搜索",
+          "status": "required"
+        },
+        {
+          "id": "intel.go.inlay",
+          "label": "inlay hints",
+          "status": "required"
+        },
+        {
+          "id": "intel.go.format",
+          "label": "gofmt 格式化",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "test.go",
+      "domain": "test",
+      "label": "Go 测试",
+      "plugins": [
+        "go"
+      ],
+      "features": [
+        {
+          "id": "test.go.run",
+          "label": "go test 运行",
+          "status": "required"
+        },
+        {
+          "id": "test.go.filter",
+          "label": "单个测试 / -run 过滤",
+          "status": "required"
+        },
+        {
+          "id": "test.go.explorer",
+          "label": "测试列表",
+          "status": "required"
+        },
+        {
+          "id": "test.go.bench",
+          "label": "基准测试",
+          "status": "required"
+        },
+        {
+          "id": "test.go.cover",
+          "label": "覆盖率",
+          "status": "required"
+        },
+        {
+          "id": "test.go.race",
+          "label": "数据竞争检测",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "debug.go",
+      "domain": "debug",
+      "label": "Go 调试（Delve）",
+      "plugins": [
+        "go"
+      ],
+      "features": [
+        {
+          "id": "debug.go.delve",
+          "label": "Delve 调试后端（DAP）",
+          "status": "required"
+        },
+        {
+          "id": "debug.go.breakpoint",
+          "label": "断点",
+          "status": "required"
+        },
+        {
+          "id": "debug.go.variables",
+          "label": "变量与调用栈",
+          "status": "required"
+        },
+        {
+          "id": "debug.go.goroutines",
+          "label": "Goroutine 视图",
+          "status": "required"
+        },
+        {
+          "id": "debug.go.attach",
+          "label": "进程附加",
+          "status": "required"
+        }
+      ]
     }
   ]
 }

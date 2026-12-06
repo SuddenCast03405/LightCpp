@@ -1,0 +1,287 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "go",
+  "name": "Go",
+  "nameZh": "Go",
+  "version": "0.1.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "language",
+  "description": "Go 语言生态插件：Go 语法高亮、go.mod / go.work 项目后端与 go build/run/test/vet/generate 构建执行、gopls 语言服务器、gofmt 格式化、go vet 诊断解析、go test 测试适配与 Delve（DAP）调试后端。",
+  "dependencies": {
+    "build-core": "^0.1.0"
+  },
+  "capabilitySets": [
+    "lang.go",
+    "build.go",
+    "intel.go",
+    "test.go",
+    "debug.go"
+  ],
+  "activation": [
+    "onLanguage:go",
+    "workspaceContains:go.mod"
+  ],
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "go",
+        "extensions": [
+          ".go"
+        ]
+      }
+    ],
+    "syntaxHighlighters": [
+      {
+        "id": "go",
+        "language": "go",
+        "patterns": [
+          "*.go"
+        ],
+        "implementation": "GoPlugin"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "gc",
+        "label": "Go Compiler",
+        "kind": "toolchain"
+      },
+      {
+        "id": "go",
+        "label": "Go Toolchain",
+        "kind": "build-tool"
+      }
+    ],
+    "projectBackends": [
+      {
+        "id": "go-modules",
+        "label": "Go Modules",
+        "descriptors": [
+          "go.mod",
+          "go.work"
+        ],
+        "priority": 70,
+        "implementation": "GoPlugin"
+      }
+    ],
+    "buildSystems": [
+      {
+        "id": "go",
+        "label": "Go",
+        "buildFile": "go.mod",
+        "buildTool": "go"
+      }
+    ],
+    "lsp": {
+      "engine": "gopls",
+      "executable": "gopls",
+      "languageScope": [
+        "go"
+      ]
+    },
+    "languageServers": [
+      {
+        "id": "gopls",
+        "language": "go",
+        "executable": "gopls",
+        "patterns": [
+          "*.go"
+        ],
+        "priority": 10,
+        "implementation": "GoPlugin"
+      }
+    ],
+    "formatters": [
+      {
+        "id": "gofmt",
+        "language": "go",
+        "patterns": [
+          "*.go"
+        ],
+        "bufferCommand": [],
+        "fileCommand": [
+          "-w",
+          "<file>"
+        ],
+        "checkCommand": [
+          "-l",
+          "<file>"
+        ],
+        "implementation": "GoPlugin"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "go",
+        "language": "go",
+        "grammars": [
+          "go",
+          "go-vet"
+        ],
+        "implementation": "GoPlugin"
+      }
+    ],
+    "testFramework": {
+      "id": "go-test",
+      "label": "Go Test"
+    },
+    "debuggers": [
+      {
+        "type": "delve",
+        "label": "Delve",
+        "platforms": [
+          "linux",
+          "darwin",
+          "win32"
+        ],
+        "id": "delve",
+        "executables": [
+          "dlv",
+          "dlv.exe"
+        ],
+        "arguments": [
+          "dap"
+        ],
+        "priority": 100,
+        "implementation": "GoPlugin"
+      }
+    ],
+    "toolchain": [
+      "go",
+      "gofmt",
+      "gopls",
+      "dlv",
+      "goimports"
+    ],
+    "commands": [
+      {
+        "id": "go.build",
+        "title": "go build"
+      },
+      {
+        "id": "go.run",
+        "title": "go run"
+      },
+      {
+        "id": "go.test",
+        "title": "go test"
+      },
+      {
+        "id": "go.test.race",
+        "title": "go test -race"
+      },
+      {
+        "id": "go.bench",
+        "title": "go test -bench"
+      },
+      {
+        "id": "go.vet",
+        "title": "go vet"
+      },
+      {
+        "id": "go.generate",
+        "title": "go generate"
+      },
+      {
+        "id": "go.mod.tidy",
+        "title": "go mod tidy"
+      },
+      {
+        "id": "go.fmt",
+        "title": "gofmt"
+      },
+      {
+        "id": "go.clean",
+        "title": "go clean"
+      },
+      {
+        "id": "go.install",
+        "title": "go install"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.go.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 go 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.go.gopls.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 gopls 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.go.gofmt.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 gofmt 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.go.delve.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 dlv 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.go.goos",
+        "type": "string",
+        "default": "",
+        "description": "默认 GOOS（留空表示宿主平台）"
+      },
+      {
+        "key": "lightcpp.go.goarch",
+        "type": "string",
+        "default": "",
+        "description": "默认 GOARCH（留空表示宿主架构）"
+      },
+      {
+        "key": "lightcpp.go.buildTags",
+        "type": "string",
+        "default": "",
+        "description": "默认 build tags（逗号分隔）"
+      },
+      {
+        "key": "lightcpp.go.goflags",
+        "type": "string",
+        "default": "",
+        "description": "额外 GOFLAGS 环境变量"
+      },
+      {
+        "key": "lightcpp.go.vet.onSave",
+        "type": "boolean",
+        "default": false,
+        "description": "保存时运行 go vet"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "go.mod",
+        "language": "go"
+      },
+      {
+        "pattern": "go.sum",
+        "language": "go"
+      },
+      {
+        "pattern": "go.work",
+        "language": "go"
+      },
+      {
+        "pattern": "go.work.sum",
+        "language": "go"
+      }
+    ]
+  },
+  "tags": [
+    "language",
+    "go"
+  ]
+}

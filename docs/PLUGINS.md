@@ -2,7 +2,7 @@
 
 # 插件清单
 
-共 **47** 个组件：42 个插件，5 个扩展包。
+共 **51** 个组件：44 个插件，7 个扩展包。
 
 ## 核心基础层
 
@@ -40,6 +40,14 @@
 - 功能集：`lang.buildfile`, `clang.format`, `clang.tidy`, `clang.discovery`, `clang.settings`, `intel.core`, `intel.nav`, `analysis.engine`, `analysis.quality`
 - 平台：全平台
 
+### `go` — Go
+
+Go 语言生态插件：Go 语法高亮、go.mod / go.work 项目后端与 go build/run/test/vet/generate 构建执行、gopls 语言服务器、gofmt 格式化、go vet 诊断解析、go test 测试适配与 Delve（DAP）调试后端。
+
+- 依赖：`build-core`
+- 功能集：`lang.go`, `build.go`, `intel.go`, `test.go`, `debug.go`
+- 平台：linux, darwin, win32
+
 ### `qt-cpp-core` — Qt C++ Core
 
 Qt C++ 项目核心支持，内含 QMake 构建能力。
@@ -63,6 +71,15 @@ QML / JavaScript 语言支持与 Qt Quick 诊断。
 - 依赖：`cpp-base`
 - 功能集：`lang.ui`
 - 平台：全平台
+
+### `rust` — Rust
+
+Rust 语言生态插件：Rust 语法高亮、Cargo.toml 项目后端与 cargo build/check/run/test/bench/clippy/fmt 构建执行、rust-analyzer 语言服务器、rustfmt 格式化、rustc/cargo 诊断解析与 cargo test 测试适配；调试复用 LLDB/GDB 调试器插件。
+
+- 依赖：`build-core`
+- 功能集：`lang.rust`, `build.rust`, `intel.rust`, `test.rust`
+- 平台：linux, darwin, win32
+- 推荐：`lldb`（自动安装）
 
 ## 项目与构建系统核心框架
 
@@ -366,6 +383,13 @@ GNU 工具链组合：C/C++ Core + Make + GDB。
 - 依赖：`cpp-base`, `make`, `gdb`
 - 平台：全平台
 
+### `go-pack` — Go 扩展包
+
+Go 开发起步集合：语言与构建、gopls、gofmt、go test、Delve 调试、Git 版本控制与终端集成，本身无业务逻辑，仅声明依赖。
+
+- 依赖：`go`, `git`, `terminal`
+- 平台：全平台
+
 ### `llvm-pack` — LLVM 拓展包
 
 LLVM 工具链组合：C/C++ Base + Clang Core + Make + LLDB。
@@ -385,5 +409,12 @@ Windows 原生开发组合：C/C++ Base + Visual Studio Project + CDB/WinDbg + V
 Qt 生态组合，需用户按需手动安装（不包含在 C/C++ 扩展包内）。
 
 - 依赖：`qt-cpp-core`, `qt-cmake`, `qt-qml`, `qt-ui`
+- 平台：全平台
+
+### `rust-pack` — Rust 扩展包
+
+Rust 开发起步集合：语言与构建、LLDB 调试、Git 版本控制与终端集成，本身无业务逻辑，仅声明依赖。
+
+- 依赖：`rust`, `lldb`, `git`, `terminal`
 - 平台：全平台
 

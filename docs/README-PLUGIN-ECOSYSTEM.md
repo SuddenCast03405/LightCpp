@@ -4,7 +4,7 @@ LightCpp 是一个面向 C/C++ 的轻量级跨平台 IDE。本仓库先把 **插
 把 `lightcpp.1.md` 规划里的分层、依赖关系、功能清单和扩展包组合，转成机器可读的清单 + 一套能校验、能解析、能生成文档的工具。
 
 > 结论先说：规划不再是一份读完就放下的文档。`plugins/*/plugin.json` 与 `catalog/features.json` 是唯一事实源（SSOT），
-> 189 条功能、47 个组件都被结构化登记，任何"某功能没人实现""CMake 忘了装 Ninja""扩展包里混进了业务逻辑"
+> 267 条功能、51 个组件都被结构化登记，任何"某功能没人实现""CMake 忘了装 Ninja""扩展包里混进了业务逻辑"
 > 都会被 `lightcpp-pm validate` 直接判红。
 
 ## 快速开始
@@ -19,7 +19,7 @@ python tools/lightcpp_pm.py graph --format mermaid        # 输出分层依赖�
 python tools/lightcpp_pm.py coverage                      # 功能覆盖统计
 python tools/lightcpp_pm.py engines                       # 互斥引擎组（clangd / ccls）
 python tools/lightcpp_pm.py docs --check                  # 检查生成文档是否过期
-python -m unittest discover -s tests -v                   # 25 个用例
+python -m unittest discover -s tests -v                   # 40 个用例
 ```
 
 `resolve` 的典型输出：
@@ -39,7 +39,7 @@ python -m unittest discover -s tests -v                   # 25 个用例
 | 路径 | 作用 |
 | --- | --- |
 | `plugins/<id>/plugin.json` | 插件清单：层级、强依赖、推荐/自动安装、功能集、贡献点、激活事件 |
-| `catalog/features.json` | 189 条功能目录，按 12 个域、40 个功能集组织，标注归属插件与状态 |
+| `catalog/features.json` | 267 条功能目录，按 12 个域、49 个功能集组织，标注归属插件与状态 |
 | `catalog/invariants.json` | 规划中的硬性条款（如"Dev-C++ 强依赖 Make""CMake 连带 Ninja"），逐条自动校验 |
 | `schemas/plugin.schema.json` | 插件清单的 JSON Schema |
 | `tools/lightcpp_pm.py` | 校验 / 解析 / 依赖图 / 功能矩阵 / 文档生成 |
@@ -50,8 +50,8 @@ python -m unittest discover -s tests -v                   # 25 个用例
 
 ```mermaid
 graph TD
-  pack["扩展包<br/>C/C++ / GNU / LLVM / Windows / Qt"] --> lang
-  lang["语言层<br/>Clang Core（clangd）· ccls"] --> core
+  pack["扩展包<br/>C/C++ / GNU / LLVM / Windows / Qt / Rust / Go"] --> lang
+  lang["语言层<br/>Clang Core（clangd）· ccls · Rust · Go"] --> core
   frame["框架层<br/>项目与构建系统核心"] --> core
   bs["构建系统层<br/>CMake · Meson · QMake · Bazel<br/>Make · Ninja · VS Project · Dev-C++ · xcodebuild<br/>compile_commands · 自定义命令"] --> frame
   dbg["调试器<br/>GDB · LLDB · CDB · VS Debugger"] --> core
@@ -59,7 +59,7 @@ graph TD
 ```
 
 - **核心层** 只有 `cpp-base`：语法高亮 + 编译器接入 + 调试底层，是整个生态的强依赖。
-- **语言层** 是 `clang-core`（clangd 引擎）与 `ccls`：二者共存但同一项目互斥启用。
+- **语言层** 是 `clang-core`（clangd 引擎）与 `ccls`：二者共存但同一项目互斥启用；`rust` 与 `go` 各自提供语言、项目后端、构建、LSP、格式化与测试，只依赖 `build-core`，与 C/C++ 基础解耦。
 - **框架层** 是 `build-core`：项目模型、任务调度、配置/工具链/执行/诊断/高级特性全部由它定义，具体行为取决于当前激活的构建系统插件。
 - **构建系统层** 全部强依赖 `cpp-base` + `build-core`。
 - **扩展包** 零业务逻辑，只声明依赖。

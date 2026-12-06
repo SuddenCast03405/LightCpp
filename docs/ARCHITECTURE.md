@@ -8,7 +8,7 @@
 ```
 扩展包 (pack)                 ← 只声明依赖，无业务逻辑
     │
-    ├── 语言层 (language)      clang-core / ccls / qt-qml / qt-ui / asm
+    ├── 语言层 (language)      clang-core / ccls / rust / go / qt-qml / qt-ui / asm
     ├── 框架层 (build-framework) build-core
     ├── 构建系统层 (build-system) cmake / meson / qmake / bazel / make / ninja
     │                            vs-project / devcpp / xcodebuild
@@ -29,6 +29,7 @@
 | `cmake` / `meson` 必须自动连带安装 `ninja` | `cmake-pulls-ninja` / `meson-pulls-ninja` |
 | `cpp-extension-pack` 成员固定（含 ninja） | `cpp-pack-members` |
 | `qt-pack` 成员固定 | `qt-pack-members` |
+| `rust-pack` / `go-pack` 成员固定 | `rust-pack-members` / `go-pack-members` |
 | clangd 与 ccls 属于同一互斥组 | `lsp-engine-exclusive` |
 
 ## 2. 核心层：只有 `cpp-base`
@@ -65,7 +66,13 @@
 
 ## 3. 语言层：clangd 与 ccls 共存但互斥
 
-两套 LSP 实现都声明 `contributes.lsp.exclusiveGroup = "cpp-lsp"`：
+语言层不只服务 C/C++：`rust` 与 `go` 是独立语言生态插件，各自提供
+`languages` / `syntaxHighlighters` / `projectBackends` / `buildSystems` /
+`languageServers` / `formatters` / `diagnosticsParsers` / `testFramework`，并分别以
+`rust-analyzer`、`gopls` 作为 LSP 引擎。二者只硬依赖 `build-core` 以复用构建调度，
+不依赖 `cpp-base` —— 这也是“语言层不强制 C/C++ 基础”的边界示例。
+
+C/C++ 的两套 LSP 实现都声明 `contributes.lsp.exclusiveGroup = "cpp-lsp"`：
 
 | 插件 | engine | 可执行文件 |
 | --- | --- | --- |
@@ -342,6 +349,8 @@ natvis 可视化器只归 CDB / VS Debugger；日志断点在 CDB 与 VS Debugge
 | `llvm-pack` | cpp-base, clang-core, make, lldb |
 | `msvc-pack` | cpp-base, vs-project, cdb, vs-debugger |
 | `qt-pack` | qt-cpp-core, qt-cmake, qt-qml, qt-ui |
+| `rust-pack` | rust, lldb, git, terminal |
+| `go-pack` | go, git, terminal |
 
 **Qt 生态刻意不进入 `cpp-extension-pack`**：Qt 相关插件按规划属于"特定生态插件"，需用户按需手动安装。
 

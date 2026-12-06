@@ -15,6 +15,8 @@ add_subdirectory(CppBasePlugin)
 add_subdirectory(ClangCorePlugin)
 add_subdirectory(GdbPlugin)
 add_subdirectory(TestCorePlugin)
+add_subdirectory(RustPlugin)
+add_subdirectory(GoPlugin)
 
 foreach(_system IN ITEMS CMakePlugin MesonPlugin MakePlugin NinjaPlugin)
     add_subdirectory(${_system})
