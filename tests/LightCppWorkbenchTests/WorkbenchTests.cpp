@@ -8,6 +8,8 @@
 
 #include <gtest/gtest.h>
 
+#include <QFileInfo>
+
 #include "LightCpp/Workbench/AnalysisReport.hpp"
 #include "LightCpp/Workbench/GitModel.hpp"
 #include "LightCpp/Workbench/MarkupRender.hpp"
@@ -655,7 +657,11 @@ TEST(QtFiles, AQrcResolvesPrefixesAndAliases)
         "</RCC>\n");
     const QrcFile resources = parseQrc(xml, QStringLiteral("/proj/res.qrc"));
     ASSERT_EQ(resources.resources.size(), 2);
-    EXPECT_EQ(resources.resources.at(0).absolutePath, QStringLiteral("/proj/images/open.png"));
+    // The project path is made absolute by the parser; on Windows that adds a
+    // drive letter ("D:/proj"), so derive the expectation the same way.
+    EXPECT_EQ(resources.resources.at(0).absolutePath,
+              QFileInfo(QStringLiteral("/proj/res.qrc")).absolutePath()
+                  + QStringLiteral("/images/open.png"));
     EXPECT_EQ(resources.resourcePath(resources.resources.at(0)),
               QStringLiteral(":/icons/open.png"));
     EXPECT_EQ(resources.resourcePath(resources.resources.at(1)),

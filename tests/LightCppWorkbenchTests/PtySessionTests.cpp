@@ -54,12 +54,18 @@ TEST(PtyCommand, DefaultTermIsTheOneTheRendererKnows)
 
 TEST(PtySessionShells, TheUsersShellComesFirstWhenItExists)
 {
+#ifndef _WIN32
     const QString bash = QStringLiteral("/bin/sh");
     ASSERT_TRUE(QFileInfo(bash).isExecutable());
     const QStringList shells = candidateShells(false, bash.toLocal8Bit());
     ASSERT_FALSE(shells.isEmpty());
     EXPECT_EQ(shells.first(), bash)
         << "a user who set $SHELL asked for that shell, not for our favourite";
+#else
+    // POSIX shell paths (/bin/sh) do not exist as Windows filesystem paths;
+    // the pty terminal is POSIX-only, so there is nothing to assert here.
+    GTEST_SKIP() << "no POSIX shell paths on Windows";
+#endif
 }
 
 TEST(PtySessionShells, AStaleShellInTheEnvironmentIsIgnored)

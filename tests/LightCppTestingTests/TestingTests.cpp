@@ -11,6 +11,8 @@
 
 #include <gtest/gtest.h>
 
+#include <QFileInfo>
+
 #include "LightCpp/Testing/CoverageReport.hpp"
 #include "LightCpp/Testing/TestModel.hpp"
 #include "LightCpp/Testing/TestRunner.hpp"
@@ -393,7 +395,10 @@ TEST(TestRunner, AnExecutablePlanRunsInItsOwnDirectory)
                                         QStringLiteral("/tmp/build/app_tests"),
                                         QString());
     EXPECT_EQ(plan.program, QStringLiteral("/tmp/build/app_tests"));
-    EXPECT_EQ(plan.workingDirectory, QStringLiteral("/tmp/build"));
+    // workingDirectory is derived from the executable's absolute path, which on
+    // Windows gains a drive letter ("D:/tmp/build").
+    EXPECT_EQ(plan.workingDirectory,
+              QFileInfo(QStringLiteral("/tmp/build/app_tests")).absolutePath());
     EXPECT_TRUE(plan.arguments.isEmpty());
 }
 
