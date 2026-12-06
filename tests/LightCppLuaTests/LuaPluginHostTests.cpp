@@ -14,6 +14,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QKeySequence>
 #include <QTemporaryDir>
 #include <QTextStream>
 
@@ -240,6 +241,49 @@ public:
         QString id;
         bool visible;
     };
+    QHash<QString, QString> shortcuts = {
+        {QStringLiteral("actionNew"), QStringLiteral("Ctrl+N")},
+    };
+    QHash<QString, QString> toolTips = {
+        {QStringLiteral("actionNew"), QStringLiteral("New file")},
+    };
+    /// Ids passed to setActionShortcut(), in order, so a refusal is visible.
+    QStringList shortcutCalls;
+    [[nodiscard]] QString actionShortcut(const QString& id) const override
+    {
+        return shortcuts.value(id);
+    }
+    void setActionShortcut(const QString& id, const QString& sequence) override
+    {
+        shortcutCalls.append(id);
+        // Like the real host: an unparsable sequence is refused, because Qt
+        // accepts it and silently binds nothing.
+        const QKeySequence parsed(sequence);
+        if (!sequence.isEmpty() && parsed.isEmpty()) {
+            return;
+        }
+        if (shortcuts.contains(id)) {
+            shortcuts.insert(id, parsed.toString(QKeySequence::PortableText));
+        }
+    }
+    [[nodiscard]] QString actionToolTip(const QString& id) const override
+    {
+        return toolTips.value(id);
+    }
+    void setActionToolTip(const QString& id, const QString& text) override
+    {
+        if (!toolTips.contains(id)) {
+            return;
+        }
+        // Like QAction: an empty tooltip is "unset", so Qt regenerates one
+        // from the action's own text — with the mnemonic '&' stripped, and
+        // without the shortcut appended.
+        if (text.isEmpty()) {
+            toolTips.insert(id, actionNewText.remove(QLatin1Char('&')));
+            return;
+        }
+        toolTips.insert(id, text);
+    }
     QList<IconCall> icons;
     QList<VisibleCall> visibilities;
     /// Ids passed to restoreActionIcon(), in order.
@@ -1797,4 +1841,75 @@ l.setTabPosition("north")
     EXPECT_EQ(services.layoutSizesState.value(QStringLiteral("outer")),
               (QList<int>{600, 190}));
     EXPECT_EQ(services.tabPosition, QStringLiteral("west"));
+}
+
+// ---------------------------------------------------------------------------
+// ide.ui.actionShortcut / actionToolTip — keybindings and tooltips
+// ---------------------------------------------------------------------------
+
+TEST(LuaPluginHost, ActionShortcutsAndToolTipsAreReadableAndWritable)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("keys.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "keys", version = "1.0" }
+local ui = ide.ui
+ide.log("before=" .. ui.actionShortcut("actionNew"))
+ide.log("tipBefore=" .. ui.actionToolTip("actionNew"))
+ide.log("unknown=" .. tostring(ui.actionShortcut("nope")))
+ui.setActionShortcut("actionNew", "Ctrl+Alt+N")
+ide.log("after=" .. ui.actionShortcut("actionNew"))
+ui.setActionToolTip("actionNew", "新建文件")
+ide.log("tipAfter=" .. ui.actionToolTip("actionNew"))
+-- An empty sequence removes the binding.
+ui.setActionShortcut("actionNew", "")
+ide.log("cleared=[" .. ui.actionShortcut("actionNew") .. "]")
+-- Nonsense is refused rather than accepted as a silent no-op.
+ui.setActionShortcut("actionNew", "not a key sequence")
+ide.log("stillCleared=[" .. ui.actionShortcut("actionNew") .. "]")
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("before=Ctrl+N")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("tipBefore=New file")));
+    // An unknown action reads as the empty string, not nil.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("unknown=")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("after=Ctrl+Alt+N")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("tipAfter=新建文件")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("cleared=[]")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("stillCleared=[]")));
+}
+
+TEST(LuaPluginHost, UnloadingAPluginHandsTheKeybindingsBack)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("keys_undo.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "keysUndo", version = "1.0" }
+local ui = ide.ui
+ui.setActionShortcut("actionNew", "Ctrl+Alt+N")
+ui.setActionShortcut("actionNew", "Ctrl+Alt+M")
+ui.setActionToolTip("actionNew", "translated")
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+    EXPECT_EQ(services.shortcuts.value(QStringLiteral("actionNew")),
+              QStringLiteral("Ctrl+Alt+M"));
+
+    loaded.plugin->shutdown();
+
+    // Two rebinds unwind back through both, landing on the original.
+    EXPECT_EQ(services.shortcuts.value(QStringLiteral("actionNew")),
+              QStringLiteral("Ctrl+N"));
+    EXPECT_EQ(services.toolTips.value(QStringLiteral("actionNew")),
+              QStringLiteral("New file"));
 }

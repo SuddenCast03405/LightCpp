@@ -2096,6 +2096,55 @@ void MainWindow::appendLibClangLog(const QString& text)
     outputPanel_->appendLibClangOutput(text);
 }
 
+QString MainWindow::actionShortcut(const QString& id) const
+{
+    const QAction* action = findNamedAction(id);
+    return action != nullptr ? action->shortcut().toString(QKeySequence::PortableText)
+                             : QString();
+}
+
+void MainWindow::setActionShortcut(const QString& id, const QString& sequence)
+{
+    QAction* action = findNamedAction(id);
+    if (action == nullptr) {
+        log(tr("Plugin: no action named %1").arg(id));
+        return;
+    }
+    if (sequence.isEmpty()) {
+        action->setShortcut(QKeySequence());
+        return;
+    }
+    const QKeySequence parsed(sequence);
+    // isEmpty() is not the test it looks like: QKeySequence("nonsense") and
+    // QKeySequence("Ctrl+") both parse to a one-key sequence that serialises
+    // back to nothing, so accepting them would look like a successful rebind
+    // that silently bound no key. Only a sequence that round-trips is real.
+    if (parsed.isEmpty()
+        || parsed.toString(QKeySequence::PortableText).isEmpty()) {
+        log(tr("Plugin: %1 is not a key sequence").arg(sequence));
+        return;
+    }
+    action->setShortcut(parsed);
+}
+
+QString MainWindow::actionToolTip(const QString& id) const
+{
+    const QAction* action = findNamedAction(id);
+    return action != nullptr ? action->toolTip() : QString();
+}
+
+void MainWindow::setActionToolTip(const QString& id, const QString& text)
+{
+    // An empty `text` does not clear the tooltip: QAction treats an empty one
+    // as unset and regenerates it from the action's text and shortcut. That is
+    // Qt's behaviour, not something to paper over — the interface says so.
+    if (QAction* action = findNamedAction(id)) {
+        action->setToolTip(text);
+    } else {
+        log(tr("Plugin: no action named %1").arg(id));
+    }
+}
+
 QAction* MainWindow::findNamedAction(const QString& id) const
 {
     for (QAction* action : findChildren<QAction*>()) {

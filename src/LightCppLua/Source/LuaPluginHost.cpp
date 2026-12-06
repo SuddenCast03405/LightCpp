@@ -100,6 +100,10 @@ struct UiTextUndo {
     };
     QList<Entry> menuTitles;
     QList<Entry> actionTexts;
+    /// Keybindings and tooltips, journaled the same way as the texts: every
+    /// rewrite, so two scripts rebinding one action unwind back through both.
+    QList<Entry> actionShortcuts;
+    QList<Entry> actionToolTips;
     QList<VisualEntry> visuals;
     /// The full syntax table as it was before this plugin first recoloured
     /// anything. One snapshot, not one per role: the table is restored as a
@@ -199,6 +203,14 @@ struct UiTextUndo {
     {
         actionTexts.append(Entry{id, original});
     }
+    void noteActionShortcut(const QString& id, const QString& original)
+    {
+        actionShortcuts.append(Entry{id, original});
+    }
+    void noteActionToolTip(const QString& id, const QString& original)
+    {
+        actionToolTips.append(Entry{id, original});
+    }
     void noteIcon(const QString& id)
     {
         visuals.append(
@@ -229,6 +241,12 @@ public:
     /// so a disabled plugin leaves no half-styled UI behind.
     void setActionIcon(const std::string& id, const std::string& iconFile);
     void setActionVisible(const std::string& id, bool visible);
+    /// Keybinding and tooltip. Journaled in the same undo journal as the
+    /// texts, so a disabled plugin hands the keys back.
+    std::string actionShortcut(const std::string& id) const;
+    void setActionShortcut(const std::string& id, const std::string& sequence);
+    std::string actionToolTip(const std::string& id) const;
+    void setActionToolTip(const std::string& id, const std::string& text);
     /// The syntax table, and the setter for it. Only the roles the host knows
     /// are offered; a script may pass more and they are ignored.
     QHash<QString, QColor> syntaxColors() const;
@@ -427,6 +445,14 @@ public:
         for (auto it = uiUndo.actionTexts.crbegin();
              it != uiUndo.actionTexts.crend(); ++it) {
             services->setActionText(it->id, it->text);
+        }
+        for (auto it = uiUndo.actionShortcuts.crbegin();
+             it != uiUndo.actionShortcuts.crend(); ++it) {
+            services->setActionShortcut(it->id, it->text);
+        }
+        for (auto it = uiUndo.actionToolTips.crbegin();
+             it != uiUndo.actionToolTips.crend(); ++it) {
+            services->setActionToolTip(it->id, it->text);
         }
         // Theme and font last: they are the whole-document rewrites, and the
         // per-id ones above are cheap to redo if this ever needed replaying.
@@ -1133,6 +1159,24 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                              [impl](const std::string& id, bool visible) {
                                  impl->ui.setActionVisible(id, visible);
                              })
+                .addFunction("actionShortcut",
+                             [impl](const std::string& id) {
+                                 return impl->ui.actionShortcut(id);
+                             })
+                .addFunction("setActionShortcut",
+                             [impl](const std::string& id,
+                                    const std::string& sequence) {
+                                 impl->ui.setActionShortcut(id, sequence);
+                             })
+                .addFunction("actionToolTip",
+                             [impl](const std::string& id) {
+                                 return impl->ui.actionToolTip(id);
+                             })
+                .addFunction("setActionToolTip",
+                             [impl](const std::string& id,
+                                    const std::string& text) {
+                                 impl->ui.setActionToolTip(id, text);
+                             })
                 // Enumeration. Registered as a plain Lua C function (not a
                 // LuaBridge lambda) because LuaBridge3 has no std::vector
                 // converter and a C function may push a table and return its
@@ -1501,6 +1545,49 @@ void UiApi::setPanelVisible(const std::string& id, bool visible)
         undo->hiddenPanels.append(UiTextUndo::Entry{key, QString()});
     }
     services->setPanelVisible(key, visible);
+}
+
+std::string UiApi::actionShortcut(const std::string& id) const
+{
+    return services != nullptr
+               ? services->actionShortcut(QString::fromStdString(id))
+                     .toStdString()
+               : std::string();
+}
+
+void UiApi::setActionShortcut(const std::string& id,
+                              const std::string& sequence)
+{
+    if (services == nullptr) {
+        return;
+    }
+    const QString actionId = QString::fromStdString(id);
+    if (undo != nullptr) {
+        // Journaled before the write, and every time: a chain of rebinds has
+        // to unwind back through all of them.
+        undo->noteActionShortcut(actionId, services->actionShortcut(actionId));
+    }
+    services->setActionShortcut(actionId, QString::fromStdString(sequence));
+}
+
+std::string UiApi::actionToolTip(const std::string& id) const
+{
+    return services != nullptr
+               ? services->actionToolTip(QString::fromStdString(id))
+                     .toStdString()
+               : std::string();
+}
+
+void UiApi::setActionToolTip(const std::string& id, const std::string& text)
+{
+    if (services == nullptr) {
+        return;
+    }
+    const QString actionId = QString::fromStdString(id);
+    if (undo != nullptr) {
+        undo->noteActionToolTip(actionId, services->actionToolTip(actionId));
+    }
+    services->setActionToolTip(actionId, QString::fromStdString(text));
 }
 
 void UiApi::setActionVisible(const std::string& id, bool visible)

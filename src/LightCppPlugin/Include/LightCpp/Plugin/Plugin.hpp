@@ -81,8 +81,7 @@ public:
     /// Set an action's icon from a path relative to the plugin's own
     /// directory (`iconFile` may also be absolute). An empty or unreadable
     /// file clears the icon.
-    virtual void setActionIcon(const QString& id, const QString& iconFile)
-    {
+    virtual void setActionIcon(const QString& id, const QString& iconFile)    {
         (void)id;
         (void)iconFile;
     }
@@ -100,6 +99,42 @@ public:
     {
         (void)id;
         (void)visible;
+    }
+    /// An action's keybinding in QKeySequence's portable text form
+    /// ("Ctrl+S", "F5", "Ctrl+Shift+P"), or empty when it has none.
+    [[nodiscard]] virtual QString actionShortcut(const QString& id) const
+    {
+        (void)id;
+        return {};
+    }
+    /// Rebind an action. An empty `sequence` removes the binding; an
+    /// unparsable one is refused and reported, because Qt would otherwise
+    /// accept it and silently bind nothing.
+    ///
+    /// A sequence another action already uses is *not* refused — Qt resolves
+    /// an ambiguous shortcut by which widget has focus, and the IDE has no
+    /// better answer to give than that. A plugin that wants to be sure it
+    /// did not steal a binding should check actionIds() and their shortcuts.
+    virtual void setActionShortcut(const QString& id, const QString& sequence)
+    {
+        (void)id;
+        (void)sequence;
+    }
+    /// An action's tooltip, and the setter for it.
+    ///
+    /// An empty string does not blank the tooltip: Qt treats an empty one as
+    /// "not set" and regenerates it from the action's text and shortcut, so
+    /// a plugin that clears a tooltip gets the IDE's own generated tip back
+    /// rather than none at all. Read it back to see what the user will see.
+    [[nodiscard]] virtual QString actionToolTip(const QString& id) const
+    {
+        (void)id;
+        return {};
+    }
+    virtual void setActionToolTip(const QString& id, const QString& text)
+    {
+        (void)id;
+        (void)text;
     }
 
     // --- appearance ---------------------------------------------------------

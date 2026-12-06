@@ -112,6 +112,10 @@ public:
     void setActionIcon(const QString& id, const QString& iconFile) override;
     void restoreActionIcon(const QString& id) override;
     void setActionVisible(const QString& id, bool visible) override;
+    [[nodiscard]] QString actionShortcut(const QString& id) const override;
+    void setActionShortcut(const QString& id, const QString& sequence) override;
+    [[nodiscard]] QString actionToolTip(const QString& id) const override;
+    void setActionToolTip(const QString& id, const QString& text) override;
     [[nodiscard]] QHash<QString, QColor> syntaxColors() const override;
     void setSyntaxColors(const QHash<QString, QColor>& colors) override;
     [[nodiscard]] QString editorFontFamily() const override;
