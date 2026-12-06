@@ -103,8 +103,14 @@ Command planAction(const std::string& action, const std::string& projectDir,
         return pipCommand(python, {"freeze"});
     }
     if (step == "test" || step == "unittest") {
-        return Command{python, testArguments(python, target, testFilter, step == "unittest", false),
-                       {}};
+        std::vector<std::string> arguments =
+            testArguments(python, target, testFilter, step == "unittest", false);
+        // testArguments 为独立调用保留了解释器前缀；作为 Command 的 arguments 时
+        // 解释器已经是 program，必须去掉，否则会变成 python3 python3 -m pytest。
+        if (!arguments.empty() && arguments.front() == python) {
+            arguments.erase(arguments.begin());
+        }
+        return Command{python, arguments, {}};
     }
 
     // run：脚本或模块，projectDir 只用于提示宿主工作目录。
@@ -147,7 +153,10 @@ std::vector<std::string> testArguments(const std::string& interpreter, const std
         arguments.insert(arguments.end(), {"-k", filter});
     }
     if (coverage) {
-        arguments.push_back("--cov");
+        // unittest 没有 --cov；覆盖率只对 pytest 追加。
+        if (!unittest) {
+            arguments.push_back("--cov");
+        }
     }
     return arguments;
 }

@@ -2,11 +2,27 @@
 
 namespace lightcpp::build {
 
-bool detect(const SystemSpec& spec, const std::string& directory) {
-    if (spec.buildFile.empty()) {
-        return false;
+namespace {
+
+std::string firstWithSuffix(const std::string& directory, const std::string& suffix) {
+    if (suffix.empty()) {
+        return {};
     }
-    return fs::isRegularFile(fs::join(directory, spec.buildFile));
+    for (const std::string& name : fs::listDirectory(directory)) {
+        if (fs::extension(name) == suffix) {
+            return fs::join(directory, name);
+        }
+    }
+    return {};
+}
+
+}  // namespace
+
+bool detect(const SystemSpec& spec, const std::string& directory) {
+    if (!spec.buildFile.empty() && fs::isRegularFile(fs::join(directory, spec.buildFile))) {
+        return true;
+    }
+    return !firstWithSuffix(directory, spec.descriptorSuffix).empty();
 }
 
 std::vector<Command> plan(const SystemSpec& spec, const std::string& sourceDir,
@@ -22,6 +38,8 @@ std::vector<Command> plan(const SystemSpec& spec, const std::string& sourceDir,
                                    "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"};
         } else if (spec.configureTool == "meson") {
             configure.arguments = {"setup", buildDir, sourceDir};
+        } else if (spec.configureTool == "qmake") {
+            configure.arguments = {"-o", fs::join(buildDir, "Makefile"), sourceDir};
         }
         commands.push_back(configure);
     }
@@ -39,8 +57,19 @@ std::vector<Command> plan(const SystemSpec& spec, const std::string& sourceDir,
         }
     } else if (spec.buildTool == "meson") {
         build.arguments = {"compile", "-C", buildDir};
+    } else if (spec.buildTool == "bazel") {
+        build.arguments = {"build", "//..."};
+    } else if (spec.buildTool == "msbuild") {
+        const std::string solution = firstWithSuffix(sourceDir, ".sln");
+        build.arguments = {solution.empty() ? sourceDir : solution};
+    } else if (spec.buildTool == "xcodebuild") {
+        const std::string project = firstWithSuffix(sourceDir, ".xcodeproj");
+        build.arguments = {"-project", project.empty() ? sourceDir : project};
     }
-    commands.push_back(build);
+    // compile-commands / 自定义命令没有可推导的构建工具，plan 只返回空列表。
+    if (!spec.buildTool.empty()) {
+        commands.push_back(build);
+    }
 
     if (install && spec.supportsInstall) {
         Command step{spec.buildTool, {}};

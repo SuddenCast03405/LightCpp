@@ -9,6 +9,7 @@ int activate(const LightCppApi* api) {
     using lightcpp::plugin::registerOne;
 
     const char* const languages[] = {"ini", "properties", "editorconfig"};
+    const char* const syntaxHighlighters[] = {"ini", "properties", "editorconfig"};
     const char* const compilers[] = {"ini-parser", "editorconfig-checker"};
     const char* const formatters[] = {"ini-format"};
     const char* const diagnostics[] = {"ini"};
@@ -17,17 +18,23 @@ int activate(const LightCppApi* api) {
     if (registerList(api, LIGHTC_PLUGIN_ID, "languages", languages) != 0) {
         return 1;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "compilers", compilers) != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "syntaxHighlighters", syntaxHighlighters) != 0) {
         return 2;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "formatters", formatters) != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "compilers", compilers) != 0) {
         return 3;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "diagnosticsParsers", diagnostics) != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "formatters", formatters) != 0) {
         return 4;
     }
-    if (registerOne(api, LIGHTC_PLUGIN_ID, "lsp", "ini-language-server") != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "diagnosticsParsers", diagnostics) != 0) {
         return 5;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "lsp", "ini-language-server") != 0) {
+        return 6;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "languageServers", "ini-language-server") != 0) {
+        return 7;
     }
     return registerList(api, LIGHTC_PLUGIN_ID, "toolchain", toolchain);
 }

@@ -79,7 +79,7 @@ Command planAction(const std::string& action, const std::string& sourceDir,
         }
     } else {
         command.arguments.push_back(step);
-        command.arguments.push_back(packages);
+        // go 的 flag 解析在第一个非 flag 参数处停止；-o / -tags / -p 必须排在包路径之前。
         if (step == "build" && !output.empty()) {
             command.arguments.insert(command.arguments.end(), {"-o", output});
         }
@@ -89,6 +89,7 @@ Command planAction(const std::string& action, const std::string& sourceDir,
         if (jobs > 0 && (step == "build" || step == "install")) {
             command.arguments.insert(command.arguments.end(), {"-p", std::to_string(jobs)});
         }
+        command.arguments.push_back(packages);
     }
 
     appendEnvironment(command, goos, goarch, goflags, gotoolchain);
@@ -133,7 +134,7 @@ std::vector<std::string> formatArguments(const std::string& file, bool check) {
 
 std::vector<std::string> testArguments(const std::string& pattern, const std::string& filter,
                                        bool race, bool cover) {
-    std::vector<std::string> arguments{"test", pattern.empty() ? std::string("./...") : pattern};
+    std::vector<std::string> arguments{"test"};
     if (!filter.empty()) {
         arguments.insert(arguments.end(), {"-run", filter});
     }
@@ -143,6 +144,7 @@ std::vector<std::string> testArguments(const std::string& pattern, const std::st
     if (cover) {
         arguments.push_back("-cover");
     }
+    arguments.push_back(pattern.empty() ? std::string("./...") : pattern);
     return arguments;
 }
 

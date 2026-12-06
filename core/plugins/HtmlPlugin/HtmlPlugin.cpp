@@ -12,6 +12,7 @@ int activate(const LightCppApi* api) {
     using lightcpp::plugin::registerOne;
 
     const char* const languages[] = {"html"};
+    const char* const syntaxHighlighters[] = {"html"};
     const char* const compilers[] = {"html-validate", "prettier-html-compiler"};
     const char* const formatters[] = {"prettier-html"};
     const char* const diagnostics[] = {"html"};
@@ -21,20 +22,29 @@ int activate(const LightCppApi* api) {
     if (registerList(api, LIGHTC_PLUGIN_ID, "languages", languages) != 0) {
         return 1;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "compilers", compilers) != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "syntaxHighlighters", syntaxHighlighters) != 0) {
         return 2;
     }
-    if (registerOne(api, LIGHTC_PLUGIN_ID, "buildSystems", "html") != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "compilers", compilers) != 0) {
         return 3;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "formatters", formatters) != 0) {
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "projectBackends", "static-html") != 0) {
         return 4;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "diagnosticsParsers", diagnostics) != 0) {
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "buildSystems", "html") != 0) {
         return 5;
     }
-    if (registerOne(api, LIGHTC_PLUGIN_ID, "lsp", "vscode-html-language-server") != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "formatters", formatters) != 0) {
         return 6;
+    }
+    if (registerList(api, LIGHTC_PLUGIN_ID, "diagnosticsParsers", diagnostics) != 0) {
+        return 7;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "lsp", "vscode-html-language-server") != 0) {
+        return 8;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "languageServers", "vscode-html-language-server") != 0) {
+        return 9;
     }
     return registerList(api, LIGHTC_PLUGIN_ID, "toolchain", toolchain);
 }

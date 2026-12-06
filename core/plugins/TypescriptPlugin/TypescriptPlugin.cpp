@@ -9,6 +9,7 @@ int activate(const LightCppApi* api) {
     using lightcpp::plugin::registerOne;
 
     const char* const languages[] = {"typescript"};
+    const char* const syntaxHighlighters[] = {"typescript"};
     const char* const compilers[] = {"tsc", "swc", "ts-node", "eslint-ts", "prettier-ts-compiler"};
     const char* const buildSystems[] = {"tsc", "swc", "ts-node"};
     const char* const formatters[] = {"prettier-ts", "eslint-ts-fix"};
@@ -21,26 +22,39 @@ int activate(const LightCppApi* api) {
     if (registerList(api, LIGHTC_PLUGIN_ID, "languages", languages) != 0) {
         return 1;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "compilers", compilers) != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "syntaxHighlighters", syntaxHighlighters) != 0) {
         return 2;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "buildSystems", buildSystems) != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "compilers", compilers) != 0) {
         return 3;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "formatters", formatters) != 0) {
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "projectBackends", "ts-project") != 0) {
         return 4;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "diagnosticsParsers", diagnostics) != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "buildSystems", buildSystems) != 0) {
         return 5;
     }
-    if (registerOne(api, LIGHTC_PLUGIN_ID, "lsp", "typescript-language-server-ts") != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "formatters", formatters) != 0) {
         return 6;
     }
-    if (registerOne(api, LIGHTC_PLUGIN_ID, "testExplorer", "vitest") != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "diagnosticsParsers", diagnostics) != 0) {
         return 7;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "debuggers", debuggers) != 0) {
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "lsp", "typescript-language-server-ts") != 0) {
         return 8;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "languageServers",
+                    "typescript-language-server-ts") != 0) {
+        return 9;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "testFramework", "vitest") != 0) {
+        return 10;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "testExplorer", "vitest") != 0) {
+        return 11;
+    }
+    if (registerList(api, LIGHTC_PLUGIN_ID, "debuggers", debuggers) != 0) {
+        return 12;
     }
     return registerList(api, LIGHTC_PLUGIN_ID, "toolchain", toolchain);
 }

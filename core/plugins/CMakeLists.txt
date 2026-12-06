@@ -31,3 +31,6 @@ add_subdirectory(IniPlugin)
 foreach(_system IN ITEMS CMakePlugin MesonPlugin MakePlugin NinjaPlugin)
     add_subdirectory(${_system})
 endforeach()
+
+# 只注册贡献点、不携带额外逻辑的插件（调试器 / 构建系统 / 测试框架 / 包管理器）。
+add_subdirectory(RegistrationPlugins)

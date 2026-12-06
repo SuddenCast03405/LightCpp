@@ -9,6 +9,8 @@ namespace {
 
 const char* const kLanguages[] = {"c", "cpp"};
 const char* const kCompilers[] = {"libclang", "gcc", "llvm", "msvc"};
+const char* const kSyntaxHighlighters[] = {"cpp"};
+const char* const kDiagnosticsParsers[] = {"cpp"};
 
 int activate(const LightCppApi* api) {
     using lightcpp::plugin::registerList;
@@ -17,6 +19,12 @@ int activate(const LightCppApi* api) {
     }
     if (registerList(api, LIGHTC_PLUGIN_ID, "compilers", kCompilers) != 0) {
         return 2;
+    }
+    if (registerList(api, LIGHTC_PLUGIN_ID, "syntaxHighlighters", kSyntaxHighlighters) != 0) {
+        return 3;
+    }
+    if (registerList(api, LIGHTC_PLUGIN_ID, "diagnosticsParsers", kDiagnosticsParsers) != 0) {
+        return 4;
     }
     return 0;
 }

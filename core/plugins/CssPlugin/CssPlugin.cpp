@@ -9,6 +9,7 @@ int activate(const LightCppApi* api) {
     using lightcpp::plugin::registerOne;
 
     const char* const languages[] = {"css", "scss", "less"};
+    const char* const syntaxHighlighters[] = {"css", "scss", "less"};
     const char* const compilers[] = {"sass", "lessc", "postcss", "stylelint"};
     const char* const formatters[] = {"prettier-css"};
     const char* const diagnostics[] = {"css"};
@@ -18,20 +19,26 @@ int activate(const LightCppApi* api) {
     if (registerList(api, LIGHTC_PLUGIN_ID, "languages", languages) != 0) {
         return 1;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "compilers", compilers) != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "syntaxHighlighters", syntaxHighlighters) != 0) {
         return 2;
     }
-    if (registerOne(api, LIGHTC_PLUGIN_ID, "buildSystems", "css") != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "compilers", compilers) != 0) {
         return 3;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "formatters", formatters) != 0) {
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "buildSystems", "css") != 0) {
         return 4;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "diagnosticsParsers", diagnostics) != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "formatters", formatters) != 0) {
         return 5;
     }
-    if (registerOne(api, LIGHTC_PLUGIN_ID, "lsp", "vscode-css-language-server") != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "diagnosticsParsers", diagnostics) != 0) {
         return 6;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "lsp", "vscode-css-language-server") != 0) {
+        return 7;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "languageServers", "vscode-css-language-server") != 0) {
+        return 8;
     }
     return registerList(api, LIGHTC_PLUGIN_ID, "toolchain", toolchain);
 }

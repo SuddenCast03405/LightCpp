@@ -23,13 +23,15 @@ struct Command {
 /// 构建系统描述。新增构建系统只需在 BuildSystemFactory.cpp 里补一条。
 struct SystemSpec {
     std::string id;
-    /// 探测工程根目录用的特征文件名；空表示不探测。
+    /// 探测工程根目录用的特征文件名；空表示不按固定文件名探测。
     std::string buildFile;
     /// 配置阶段工具名；空表示无需独立配置阶段。
     std::string configureTool;
     /// 构建阶段工具名。
     std::string buildTool;
     bool supportsInstall = false;
+    /// 目录中出现该后缀的条目也算命中（如 .pro / .sln / .dev / .xcodeproj）。
+    std::string descriptorSuffix;
 };
 
 /// 目录中是否存在该构建系统的特征文件。

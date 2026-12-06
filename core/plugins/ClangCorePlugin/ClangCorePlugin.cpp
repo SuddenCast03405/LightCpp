@@ -8,11 +8,20 @@
 namespace {
 
 int activate(const LightCppApi* api) {
-    if (lightcpp::plugin::registerOne(api, LIGHTC_PLUGIN_ID, "lsp", "clangd") != 0) {
+    using lightcpp::plugin::registerList;
+    using lightcpp::plugin::registerOne;
+
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "lsp", "clangd") != 0) {
         return 1;
     }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "languageServers", "clangd") != 0) {
+        return 2;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "formatters", "clang-format") != 0) {
+        return 3;
+    }
     const char* const tools[] = {"clang-format", "clang-tidy", "clang"};
-    return lightcpp::plugin::registerList(api, LIGHTC_PLUGIN_ID, "toolchain", tools);
+    return registerList(api, LIGHTC_PLUGIN_ID, "toolchain", tools);
 }
 
 }  // namespace

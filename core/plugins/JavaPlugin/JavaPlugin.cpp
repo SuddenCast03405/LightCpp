@@ -13,6 +13,7 @@ int activate(const LightCppApi* api) {
     using lightcpp::plugin::registerOne;
 
     const char* const languages[] = {"java"};
+    const char* const syntaxHighlighters[] = {"java"};
     const char* const compilers[] = {"javac", "ecj"};
     const char* const systems[] = {"maven", "gradle", "ant"};
     const char* const toolchain[] = {"java",   "javac", "mvn",  "gradle",
@@ -21,20 +22,38 @@ int activate(const LightCppApi* api) {
     if (registerList(api, LIGHTC_PLUGIN_ID, "languages", languages) != 0) {
         return 1;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "compilers", compilers) != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "syntaxHighlighters", syntaxHighlighters) != 0) {
         return 2;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "buildSystems", systems) != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "compilers", compilers) != 0) {
         return 3;
     }
-    if (registerOne(api, LIGHTC_PLUGIN_ID, "lsp", "jdtls") != 0) {
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "projectBackends", "java") != 0) {
         return 4;
     }
-    if (registerOne(api, LIGHTC_PLUGIN_ID, "testExplorer", "junit") != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "buildSystems", systems) != 0) {
         return 5;
     }
-    if (registerOne(api, LIGHTC_PLUGIN_ID, "debuggers", "jdi") != 0) {
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "lsp", "jdtls") != 0) {
         return 6;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "languageServers", "jdtls") != 0) {
+        return 7;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "formatters", "google-java-format") != 0) {
+        return 8;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "diagnosticsParsers", "java") != 0) {
+        return 9;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "testFramework", "junit") != 0) {
+        return 10;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "testExplorer", "junit") != 0) {
+        return 11;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "debuggers", "jdi") != 0) {
+        return 12;
     }
     return registerList(api, LIGHTC_PLUGIN_ID, "toolchain", toolchain);
 }

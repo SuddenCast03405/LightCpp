@@ -13,23 +13,42 @@ int activate(const LightCppApi* api) {
     using lightcpp::plugin::registerOne;
 
     const char* const languages[] = {"zig"};
+    const char* const syntaxHighlighters[] = {"zig"};
     const char* const compilers[] = {"zig"};
     const char* const toolchain[] = {"zig", "zls"};
 
     if (registerList(api, LIGHTC_PLUGIN_ID, "languages", languages) != 0) {
         return 1;
     }
-    if (registerList(api, LIGHTC_PLUGIN_ID, "compilers", compilers) != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "syntaxHighlighters", syntaxHighlighters) != 0) {
         return 2;
     }
-    if (registerOne(api, LIGHTC_PLUGIN_ID, "buildSystems", "zig") != 0) {
+    if (registerList(api, LIGHTC_PLUGIN_ID, "compilers", compilers) != 0) {
         return 3;
     }
-    if (registerOne(api, LIGHTC_PLUGIN_ID, "lsp", "zls") != 0) {
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "projectBackends", "zig") != 0) {
         return 4;
     }
-    if (registerOne(api, LIGHTC_PLUGIN_ID, "testExplorer", "zig-test") != 0) {
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "buildSystems", "zig") != 0) {
         return 5;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "lsp", "zls") != 0) {
+        return 6;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "languageServers", "zls") != 0) {
+        return 7;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "formatters", "zig-fmt") != 0) {
+        return 8;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "diagnosticsParsers", "zig") != 0) {
+        return 9;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "testFramework", "zig-test") != 0) {
+        return 10;
+    }
+    if (registerOne(api, LIGHTC_PLUGIN_ID, "testExplorer", "zig-test") != 0) {
+        return 11;
     }
     return registerList(api, LIGHTC_PLUGIN_ID, "toolchain", toolchain);
 }
