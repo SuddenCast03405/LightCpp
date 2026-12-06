@@ -53,6 +53,7 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QCheckBox>
 #include <QGroupBox>
 #include <QPlainTextEdit>
@@ -2837,6 +2838,246 @@ bool MainWindow::writeOwnPreferencesDocument(
     }
     applyPreferences();
     return true;
+}
+
+// ---------------------------------------------------------------------------
+// Status bar
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// The status-bar items the IDE itself owns, by the id a plugin addresses
+/// them with. Kept as one table so the id list, the widget lookup and the
+/// "which side does it belong on" question cannot drift apart.
+struct BuiltinStatusItem {
+    const char* id;
+    bool permanent;
+};
+
+constexpr BuiltinStatusItem kBuiltinStatusItems[] = {
+    {"file", false},      // stretchable left side
+    {"language", true},
+    {"cursor", true},
+    {"git", true},
+    {"eol", true},
+    {"encoding", true},
+};
+
+}  // namespace
+
+QWidget* MainWindow::builtinStatusItem(const QString& id) const
+{
+    if (id == QLatin1String("file")) {
+        return statusFile_;
+    }
+    if (id == QLatin1String("language")) {
+        return statusLanguage_;
+    }
+    if (id == QLatin1String("cursor")) {
+        return statusCursor_;
+    }
+    if (id == QLatin1String("git")) {
+        return statusGit_;
+    }
+    if (id == QLatin1String("eol")) {
+        return eolCombo_;
+    }
+    if (id == QLatin1String("encoding")) {
+        return encodingCombo_;
+    }
+    return nullptr;
+}
+
+QWidget* MainWindow::statusItemWidget(const QString& id) const
+{
+    if (QWidget* builtin = builtinStatusItem(id)) {
+        return builtin;
+    }
+    const auto it = pluginStatusItems_.constFind(id);
+    return it == pluginStatusItems_.constEnd() ? nullptr : it.value();
+}
+
+bool MainWindow::statusItemIsPermanent(const QString& id) const
+{
+    for (const BuiltinStatusItem& item : kBuiltinStatusItems) {
+        if (id == QLatin1String(item.id)) {
+            return item.permanent;
+        }
+    }
+    return pluginStatusItemPermanent_.value(id, true);
+}
+
+bool MainWindow::statusBarVisible() const
+{
+    const QStatusBar* bar = statusBar();
+    return bar != nullptr && bar->isVisible();
+}
+
+void MainWindow::setStatusBarVisible(bool visible)
+{
+    if (QStatusBar* bar = statusBar()) {
+        bar->setVisible(visible);
+    }
+}
+
+QString MainWindow::statusMessage() const
+{
+    const QStatusBar* bar = statusBar();
+    return bar != nullptr ? bar->currentMessage() : QString();
+}
+
+void MainWindow::showStatusMessage(const QString& text, int timeoutMs)
+{
+    if (QStatusBar* bar = statusBar()) {
+        bar->showMessage(text, timeoutMs);
+    }
+}
+
+void MainWindow::clearStatusMessage()
+{
+    if (QStatusBar* bar = statusBar()) {
+        bar->clearMessage();
+    }
+}
+
+QStringList MainWindow::statusItemIds() const
+{
+    QStringList ids;
+    for (const BuiltinStatusItem& item : kBuiltinStatusItems) {
+        // The git slot only exists while a repository reports in; offering it
+        // when it is not in the bar would let a plugin "show" something that
+        // is not there to show.
+        if (QLatin1String(item.id) == QLatin1String("git")
+            && !gitSlotInserted_) {
+            continue;
+        }
+        ids.append(QLatin1String(item.id));
+    }
+    ids.append(pluginStatusItems_.keys());
+    ids.sort();
+    return ids;
+}
+
+QString MainWindow::statusItemText(const QString& id) const
+{
+    const QWidget* widget = statusItemWidget(id);
+    if (const auto* label = qobject_cast<const QLabel*>(widget)) {
+        return label->text();
+    }
+    if (const auto* combo = qobject_cast<const QComboBox*>(widget)) {
+        return combo->currentText();
+    }
+    return {};
+}
+
+void MainWindow::setStatusItemText(const QString& id, const QString& text)
+{
+    QWidget* widget = statusItemWidget(id);
+    if (widget == nullptr) {
+        log(tr("Plugin: no status bar item named %1").arg(id));
+        return;
+    }
+    auto* label = qobject_cast<QLabel*>(widget);
+    if (label == nullptr) {
+        // The drop-downs show a choice the user made; overwriting it would
+        // fight the selection rather than restyle anything.
+        log(tr("Plugin: status bar item %1 is not writable").arg(id));
+        return;
+    }
+    label->setText(text);
+}
+
+bool MainWindow::statusItemVisible(const QString& id) const
+{
+    if (statusItemWidget(id) == nullptr) {
+        return false;
+    }
+    return !statusItemsHidden_.contains(id);
+}
+
+void MainWindow::setStatusItemVisible(const QString& id, bool visible)
+{
+    QWidget* widget = statusItemWidget(id);
+    if (widget == nullptr) {
+        log(tr("Plugin: no status bar item named %1").arg(id));
+        return;
+    }
+    const bool hidden = statusItemsHidden_.contains(id);
+    if (visible == !hidden) {
+        return;  // already in the requested state; do not double-insert
+    }
+    QStatusBar* bar = statusBar();
+    if (bar == nullptr) {
+        return;
+    }
+    if (visible) {
+        // Back to the side it came from: a permanent item re-inserted with
+        // addWidget() would move to the left and take stretch away from the
+        // file label.
+        if (statusItemIsPermanent(id)) {
+            bar->addPermanentWidget(widget);
+        } else {
+            bar->addWidget(widget, 3);
+        }
+        statusItemsHidden_.remove(id);
+        widget->show();
+        return;
+    }
+    // Remove rather than hide: a hidden permanent widget leaves its separator
+    // behind, which is why the git slot is inserted and removed too.
+    bar->removeWidget(widget);
+    statusItemsHidden_.insert(id);
+    widget->hide();
+}
+
+bool MainWindow::addStatusItem(const QString& pluginName, const QString& id,
+                               const QString& text, bool permanent)
+{
+    if (pluginName.isEmpty() || id.isEmpty()) {
+        log(tr("Plugin: a status bar item needs a plugin name and an id"));
+        return false;
+    }
+    const QString key = pluginName + QLatin1Char('.') + id;
+    if (statusItemWidget(key) != nullptr) {
+        log(tr("Plugin: status bar item %1 already exists").arg(key));
+        return false;
+    }
+    QStatusBar* bar = statusBar();
+    if (bar == nullptr) {
+        return false;
+    }
+    auto* label = new QLabel(text, this);
+    label->setObjectName(QStringLiteral("statusItem.%1").arg(key));
+    if (permanent) {
+        bar->addPermanentWidget(label);
+    } else {
+        bar->addWidget(label, 3);
+    }
+    pluginStatusItems_.insert(key, label);
+    pluginStatusItemPermanent_.insert(key, permanent);
+    return true;
+}
+
+void MainWindow::removeStatusItem(const QString& pluginName, const QString& id)
+{
+    const QString key = pluginName + QLatin1Char('.') + id;
+    const auto it = pluginStatusItems_.constFind(key);
+    if (it == pluginStatusItems_.constEnd()) {
+        // Not this plugin's item: leaving the IDE's own slots alone is the
+        // whole point of namespacing the key.
+        log(tr("Plugin: no status bar item named %1").arg(key));
+        return;
+    }
+    // Take the pointer out before touching the hash: remove() invalidates the
+    // iterator, and reading it.value() afterwards reads freed memory.
+    QLabel* label = it.value();
+    if (QStatusBar* bar = statusBar()) {
+        bar->removeWidget(label);
+    }
+    statusItemsHidden_.remove(key);
+    pluginStatusItemPermanent_.remove(key);
+    pluginStatusItems_.remove(key);
+    delete label;
 }
 
 void MainWindow::registerCommand(const QString& pluginName, const QString& id,

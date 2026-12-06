@@ -129,6 +129,29 @@ public:
     [[nodiscard]] bool settingIsSet(const QString& key) const override;
     bool setSettingValue(const QString& key, const QString& jsonValue) override;
     bool clearSettingValue(const QString& key) override;
+    [[nodiscard]] bool statusBarVisible() const override;
+    void setStatusBarVisible(bool visible) override;
+    [[nodiscard]] QString statusMessage() const override;
+    void showStatusMessage(const QString& text, int timeoutMs) override;
+    void clearStatusMessage() override;
+    [[nodiscard]] QStringList statusItemIds() const override;
+    [[nodiscard]] QString statusItemText(const QString& id) const override;
+    void setStatusItemText(const QString& id, const QString& text) override;
+    [[nodiscard]] bool statusItemVisible(const QString& id) const override;
+    void setStatusItemVisible(const QString& id, bool visible) override;
+    bool addStatusItem(const QString& pluginName, const QString& id,
+                       const QString& text, bool permanent) override;
+    void removeStatusItem(const QString& pluginName, const QString& id) override;
+    /// The widget behind a status-bar item id, or nullptr. Built-in ids and
+    /// plugin-added ones ("<plugin>.<id>") both resolve here.
+    [[nodiscard]] QWidget* statusItemWidget(const QString& id) const;
+    /// Whether an item belongs on the right-hand permanent side. Decides
+    /// which add* call puts a removed item back where it was.
+    [[nodiscard]] bool statusItemIsPermanent(const QString& id) const;
+    /// The bar's own item for an id, ignoring plugin-added ones. Used by the
+    /// setters, which a plugin may only aim at what it owns or what the IDE
+    /// already had.
+    [[nodiscard]] QWidget* builtinStatusItem(const QString& id) const;
     /// The preferences document the IDE itself writes, as one object; false
     /// when the file holds none (which means "this layer states nothing").
     [[nodiscard]] bool readOwnPreferencesDocument(QJsonObject& out) const;
@@ -1149,6 +1172,16 @@ private:
     /// only way to undo setActionIcon() is to have kept the original here.
     /// An entry is added on the first rewrite and dropped on restore.
     QHash<QString, QIcon> pluginIconSnapshot_;
+    /// Status-bar items a plugin hid, by id. The bar's own bookkeeping rather
+    /// than the widget's: removeWidget() does not reparent, so a widget's
+    /// parent cannot tell whether it is still in the bar — only this can, and
+    /// re-inserting without it would double-insert.
+    QSet<QString> statusItemsHidden_;
+    /// Labels plugins added to the status bar, keyed "<plugin>.<id>".
+    QHash<QString, QLabel*> pluginStatusItems_;
+    /// Which side each plugin item was added to, so a hide/restore round trip
+    /// puts it back where the plugin asked for it.
+    QHash<QString, bool> pluginStatusItemPermanent_;
     /// Syntax colours a plugin installed, role -> colour. Kept here, not only
     /// in the editors, because a tab opened after the plugin ran must inherit
     /// them too; empty means "the highlighter's built-in table".

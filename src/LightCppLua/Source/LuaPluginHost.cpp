@@ -134,6 +134,28 @@ struct UiTextUndo {
     QList<SettingEntry> settings;
     QSet<QString> settingKeysSeen;
 
+    /// Status-bar rewrites, journaled like every other UI change.
+    struct StatusItemEntry {
+        QString id;
+        QString text;
+    };
+    QList<StatusItemEntry> statusItemTexts;
+    /// Items the script took out of the bar. Idempotent per id: hiding the
+    /// same item twice must not journal two restores that fight each other.
+    QList<StatusItemEntry> hiddenStatusItems;
+    QSet<QString> hiddenStatusItemIds;
+    /// Items the script added, by namespaced id — removed on unload.
+    QStringList addedStatusItems;
+    /// The bar's own visibility before the script first changed it.
+    bool statusBarVisibleBefore = true;
+    bool haveStatusBarSnapshot = false;
+    /// The last transient message the script showed. A message with a timeout
+    /// expires on its own and needs no undo; one shown with timeout 0 would
+    /// sit there forever, so unloading clears it — but only if it is still the
+    /// text this script wrote, because the IDE's own commands share the line.
+    QString lastStatusMessage;
+    bool haveStatusMessage = false;
+
     void noteSetting(const QString& key, const QString& jsonBefore,
                      bool existedBefore)
     {
@@ -142,6 +164,23 @@ struct UiTextUndo {
         }
         settingKeysSeen.insert(key);
         settings.append(SettingEntry{key, jsonBefore, existedBefore});
+    }
+
+    void noteStatusItemText(const QString& id, const QString& original)
+    {
+        statusItemTexts.append(StatusItemEntry{id, original});
+    }
+    void noteStatusItemHidden(const QString& id)
+    {
+        if (hiddenStatusItemIds.contains(id)) {
+            return;
+        }
+        hiddenStatusItemIds.insert(id);
+        hiddenStatusItems.append(StatusItemEntry{id, QString()});
+    }
+    void noteStatusItemAdded(const QString& id)
+    {
+        addedStatusItems.append(id);
     }
 
     void noteMenuTitle(const QString& id, const QString& original)
@@ -222,6 +261,33 @@ public:
     UiTextUndo* undo;
 };
 
+/// `ide.status` — the status bar: its transient message, its addressable
+/// items, and the bar itself.
+class StatusApi {
+public:
+    StatusApi() : services(nullptr), undo(nullptr) {}
+    std::vector<std::string> itemIds() const;
+    std::string itemText(const std::string& id) const;
+    void setItemText(const std::string& id, const std::string& text);
+    bool itemVisible(const std::string& id) const;
+    void setItemVisible(const std::string& id, bool visible);
+    bool barVisible() const;
+    void setBarVisible(bool visible);
+    std::string message() const;
+    void show(const std::string& text, int timeoutMs);
+    void clear();
+    bool addItem(const std::string& id, const std::string& text,
+                 bool permanent);
+    void removeItem(const std::string& id);
+
+    ::LightCpp::Plugin::IdeServices* services;
+    /// Where the rewrites are journaled; owned by the plugin's Impl.
+    UiTextUndo* undo;
+    /// The script's own name, prefixed onto every item id it adds so two
+    /// plugins cannot fight over one slot.
+    QString pluginName;
+};
+
 class CommandApi {
 public:    CommandApi() : services(nullptr), sandbox(nullptr), active(true) {}
     /// Register one callback — a LUA_REGISTRYINDEX reference to a Lua
@@ -280,6 +346,7 @@ public:
     CommandApi commands;
     SnippetApi snippets;
     SettingsApi settings;
+    StatusApi status;
     /// What the script changed in the IDE's menus — undone on unload.
     UiTextUndo uiUndo;
 
@@ -366,6 +433,33 @@ public:
             } else {
                 services->clearSettingValue(it->key);
             }
+        }
+        // The status bar unwinds in the opposite order to the way it was
+        // built: what the script added goes first, so an item it both added
+        // and restyled cannot be styled after it is gone.
+        for (const QString& id : uiUndo.addedStatusItems) {
+            const int dot = id.indexOf(QLatin1Char('.'));
+            if (dot > 0) {
+                services->removeStatusItem(id.left(dot), id.mid(dot + 1));
+            }
+        }
+        for (auto it = uiUndo.statusItemTexts.crbegin();
+             it != uiUndo.statusItemTexts.crend(); ++it) {
+            services->setStatusItemText(it->id, it->text);
+        }
+        for (const UiTextUndo::StatusItemEntry& item :
+             uiUndo.hiddenStatusItems) {
+            services->setStatusItemVisible(item.id, true);
+        }
+        if (uiUndo.haveStatusBarSnapshot) {
+            services->setStatusBarVisible(uiUndo.statusBarVisibleBefore);
+        }
+        // Only when the line still says what this script wrote: the IDE's own
+        // commands share it, and clearing a message a user action just set
+        // would be worse than leaving a stale one.
+        if (uiUndo.haveStatusMessage
+            && services->statusMessage() == uiUndo.lastStatusMessage) {
+            services->clearStatusMessage();
         }
         uiUndo = UiTextUndo();
     }
@@ -832,6 +926,46 @@ int luaSettingIsSet(lua_State* L)
     return 1;
 }
 
+int luaStatusItemIds(lua_State* L)
+{
+    const std::vector<std::string> empty;
+    if (LuaPlugin::Impl* impl = implOf(L)) {
+        return pushIdArray(L, impl->status.itemIds());
+    }
+    return pushIdArray(L, empty);
+}
+
+/// `ide.status.addItem(id, text [, permanent])` -> the item's full id, or nil.
+///
+/// The host namespaces the id with the plugin's name so two scripts cannot
+/// fight over one slot, which means the id a script passes in is not the id
+/// it has to address afterwards. Handing the real one back is the only way a
+/// script can restyle or remove its own item later without guessing at its
+/// own file name. `permanent` defaults to true — the right-hand indicator
+/// side is where a plugin's status usually belongs.
+int luaStatusAddItem(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    const char* id = luaL_checkstring(L, 1);
+    const char* text = luaL_optstring(L, 2, "");
+    const bool permanent =
+        lua_isnoneornil(L, 3) ? true : (lua_toboolean(L, 3) != 0);
+    if (impl == nullptr) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const std::string full =
+        impl->status.addItem(id, text, permanent)
+            ? impl->status.pluginName.toStdString() + "." + id
+            : std::string();
+    if (full.empty()) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushlstring(L, full.data(), full.size());
+    return 1;
+}
+
 /// Builds the whitelisted `ide` table for one state. The lambdas capture the
 /// plugin's Impl: it is heap-allocated and outlives the Lua state (the state
 /// is closed in releaseState(), before Impl itself goes away), so the pointer
@@ -943,6 +1077,46 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                 .addFunction("set", static_cast<lua_CFunction>(&luaSettingSet))
                 .addFunction("clear", static_cast<lua_CFunction>(&luaSettingClear))
                 .addFunction("isSet", static_cast<lua_CFunction>(&luaSettingIsSet))
+            .endNamespace()
+            .beginNamespace("status")
+                .addFunction("itemIds",
+                             static_cast<lua_CFunction>(&luaStatusItemIds))
+                .addFunction("itemText",
+                             [impl](const std::string& id) {
+                                 return impl->status.itemText(id);
+                             })
+                .addFunction("setItemText",
+                             [impl](const std::string& id,
+                                    const std::string& text) {
+                                 impl->status.setItemText(id, text);
+                             })
+                .addFunction("itemVisible",
+                             [impl](const std::string& id) {
+                                 return impl->status.itemVisible(id);
+                             })
+                .addFunction("setItemVisible",
+                             [impl](const std::string& id, bool visible) {
+                                 impl->status.setItemVisible(id, visible);
+                             })
+                .addFunction("barVisible",
+                             [impl] { return impl->status.barVisible(); })
+                .addFunction("setBarVisible",
+                             [impl](bool visible) {
+                                 impl->status.setBarVisible(visible);
+                             })
+                .addFunction("message",
+                             [impl] { return impl->status.message(); })
+                .addFunction("show",
+                             [impl](const std::string& text, int timeoutMs) {
+                                 impl->status.show(text, timeoutMs);
+                             })
+                .addFunction("clear", [impl] { impl->status.clear(); })
+                .addFunction("addItem",
+                             static_cast<lua_CFunction>(&luaStatusAddItem))
+                .addFunction("removeItem",
+                             [impl](const std::string& id) {
+                                 impl->status.removeItem(id);
+                             })
             .endNamespace()
             .beginNamespace("commands")
                 .addFunction("register",
@@ -1302,6 +1476,144 @@ bool SettingsApi::clear(const std::string& key)
     return services->clearSettingValue(settingKey);
 }
 
+// --- ide.status -------------------------------------------------------------
+
+std::vector<std::string> StatusApi::itemIds() const
+{
+    std::vector<std::string> result;
+    if (services == nullptr) {
+        return result;
+    }
+    const QStringList ids = services->statusItemIds();
+    result.reserve(static_cast<size_t>(ids.size()));
+    for (const QString& id : ids) {
+        result.push_back(id.toStdString());
+    }
+    return result;
+}
+
+std::string StatusApi::itemText(const std::string& id) const
+{
+    return services != nullptr
+               ? services->statusItemText(QString::fromStdString(id))
+                     .toStdString()
+               : std::string();
+}
+
+void StatusApi::setItemText(const std::string& id, const std::string& text)
+{
+    if (services == nullptr) {
+        return;
+    }
+    const QString itemId = QString::fromStdString(id);
+    // Journaled before the write, and every time: two scripts restyling the
+    // same item must unwind back through both, like the menu titles.
+    if (undo != nullptr) {
+        undo->noteStatusItemText(itemId, services->statusItemText(itemId));
+    }
+    services->setStatusItemText(itemId, QString::fromStdString(text));
+}
+
+bool StatusApi::itemVisible(const std::string& id) const
+{
+    return services != nullptr
+           && services->statusItemVisible(QString::fromStdString(id));
+}
+
+void StatusApi::setItemVisible(const std::string& id, bool visible)
+{
+    if (services == nullptr) {
+        return;
+    }
+    const QString itemId = QString::fromStdString(id);
+    if (undo != nullptr && !visible) {
+        // Only hiding is journaled: a plugin that shows something the user
+        // had hidden would otherwise have its "restore" re-hide it.
+        undo->noteStatusItemHidden(itemId);
+    }
+    services->setStatusItemVisible(itemId, visible);
+}
+
+bool StatusApi::barVisible() const
+{
+    return services != nullptr && services->statusBarVisible();
+}
+
+void StatusApi::setBarVisible(bool visible)
+{
+    if (services == nullptr) {
+        return;
+    }
+    if (undo != nullptr && !undo->haveStatusBarSnapshot) {
+        undo->statusBarVisibleBefore = services->statusBarVisible();
+        undo->haveStatusBarSnapshot = true;
+    }
+    services->setStatusBarVisible(visible);
+}
+
+std::string StatusApi::message() const
+{
+    return services != nullptr ? services->statusMessage().toStdString()
+                               : std::string();
+}
+
+void StatusApi::show(const std::string& text, int timeoutMs)
+{
+    if (services == nullptr) {
+        return;
+    }
+    const QString message = QString::fromStdString(text);
+    if (undo != nullptr) {
+        undo->lastStatusMessage = message;
+        undo->haveStatusMessage = true;
+    }
+    services->showStatusMessage(message, timeoutMs);
+}
+
+void StatusApi::clear()
+{
+    if (services == nullptr) {
+        return;
+    }
+    // A script clearing its own message has nothing left to undo.
+    if (undo != nullptr) {
+        undo->haveStatusMessage = false;
+    }
+    services->clearStatusMessage();
+}
+
+bool StatusApi::addItem(const std::string& id, const std::string& text,
+                        bool permanent)
+{
+    if (services == nullptr) {
+        return false;
+    }
+    const QString itemId = QString::fromStdString(id);
+    if (!services->addStatusItem(pluginName, itemId,
+                                 QString::fromStdString(text), permanent)) {
+        return false;
+    }
+    if (undo != nullptr) {
+        undo->noteStatusItemAdded(pluginName + QLatin1Char('.') + itemId);
+    }
+    return true;
+}
+
+void StatusApi::removeItem(const std::string& id)
+{
+    if (services == nullptr) {
+        return;
+    }
+    const QString itemId = QString::fromStdString(id);
+    const QString key = pluginName + QLatin1Char('.') + itemId;
+    // Removing something the script added means there is nothing to restore;
+    // the unload pass must not try to remove it a second time.
+    if (undo != nullptr) {
+        undo->addedStatusItems.removeAll(key);
+    }
+    services->removeStatusItem(pluginName, itemId);
+}
+
 void CommandApi::registerInternal(const std::string& shortcut,
                                   const std::string& id, const std::string& label,
                                   int callbackRef)
@@ -1450,6 +1762,9 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
     impl->ui.scriptDir = info.absolutePath();
     impl->settings.services = services;
     impl->settings.undo = &impl->uiUndo;
+    impl->status.services = services;
+    impl->status.undo = &impl->uiUndo;
+    impl->status.pluginName = stem;
     impl->commands.services = services;
     impl->commands.sandbox = impl->sandbox.get();
     // Commands registered at load time carry the file name as their owner —

@@ -17,6 +17,7 @@
 #include <QTemporaryDir>
 #include <QTextStream>
 
+#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -390,6 +391,93 @@ public:
         clearedSettings.append(key);
         stubRemoveAtPath(ownLayer, path);
         return true;
+    }
+    // --- status bar -------------------------------------------------------
+    struct StatusCall {
+        QString id;
+        bool visible;
+    };
+    QStringList statusIds = {QStringLiteral("file"), QStringLiteral("cursor"),
+                             QStringLiteral("encoding")};
+    QHash<QString, QString> statusTexts = {
+        {QStringLiteral("file"), QStringLiteral("main.cpp")},
+        {QStringLiteral("cursor"), QStringLiteral("Ln 1, Col 1")},
+        {QStringLiteral("encoding"), QStringLiteral("UTF-8")},
+    };
+    /// Ids the host refuses to write: the drop-downs show a choice the user
+    /// made, so overwriting the text would fight the selection.
+    QStringList unwritableStatusIds = {QStringLiteral("encoding")};
+    QHash<QString, bool> statusVisibility = {
+        {QStringLiteral("file"), true},
+        {QStringLiteral("cursor"), true},
+        {QStringLiteral("encoding"), true},
+    };
+    QList<StatusCall> statusVisibilityCalls;
+    QStringList addedStatusItems;
+    QStringList removedStatusItems;
+    QString currentMessage;
+    bool barVisible = true;
+
+    [[nodiscard]] bool statusBarVisible() const override { return barVisible; }
+    void setStatusBarVisible(bool visible) override { barVisible = visible; }
+    [[nodiscard]] QString statusMessage() const override { return currentMessage; }
+    void showStatusMessage(const QString& text, int) override
+    {
+        currentMessage = text;
+    }
+    void clearStatusMessage() override { currentMessage.clear(); }
+    [[nodiscard]] QStringList statusItemIds() const override { return statusIds; }
+    [[nodiscard]] QString statusItemText(const QString& id) const override
+    {
+        return statusTexts.value(id);
+    }
+    void setStatusItemText(const QString& id, const QString& text) override
+    {
+        // Like the real host: a drop-down is not writable, and an unknown id
+        // is ignored rather than created.
+        if (statusTexts.contains(id)
+            && !unwritableStatusIds.contains(id)) {
+            statusTexts.insert(id, text);
+        }
+    }
+    [[nodiscard]] bool statusItemVisible(const QString& id) const override
+    {
+        return statusVisibility.value(id, false);
+    }
+    void setStatusItemVisible(const QString& id, bool visible) override
+    {
+        statusVisibilityCalls.append(StatusCall{id, visible});
+        if (statusVisibility.contains(id)) {
+            statusVisibility.insert(id, visible);
+        }
+    }
+    bool addStatusItem(const QString& pluginName, const QString& id,
+                       const QString& text, bool) override
+    {
+        if (pluginName.isEmpty() || id.isEmpty()) {
+            return false;
+        }
+        const QString key = pluginName + QLatin1Char('.') + id;
+        if (statusTexts.contains(key)) {
+            return false;
+        }
+        statusIds.append(key);
+        statusTexts.insert(key, text);
+        statusVisibility.insert(key, true);
+        addedStatusItems.append(key);
+        return true;
+    }
+    void removeStatusItem(const QString& pluginName, const QString& id) override
+    {
+        const QString key = pluginName + QLatin1Char('.') + id;
+        removedStatusItems.append(key);
+        if (!addedStatusItems.contains(key)) {
+            return;  // not this plugin's item; the host leaves it alone
+        }
+        addedStatusItems.removeAll(key);
+        statusIds.removeAll(key);
+        statusTexts.remove(key);
+        statusVisibility.remove(key);
     }
     void registerCommand(const QString&, const QString& id, const QString&,
                          const QString&,
@@ -1340,4 +1428,189 @@ s.set("general.autoSaveSeconds", 20)
     EXPECT_EQ(services.view().value(QStringLiteral("general")).toObject()
                   .value(QStringLiteral("autoSaveSeconds")).toInt(),
               30);
+}
+
+// ---------------------------------------------------------------------------
+// ide.status — the status bar
+// ---------------------------------------------------------------------------
+
+TEST(LuaPluginHost, StatusBarMessageAndItemsAreReadable)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("status_read.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "statusRead", version = "1.0" }
+local s = ide.status
+local ids = s.itemIds()
+table.sort(ids)
+ide.log("ids=" .. table.concat(ids, "|"))
+ide.log("file=" .. s.itemText("file"))
+ide.log("cursor=" .. s.itemText("cursor"))
+ide.log("visible=" .. tostring(s.itemVisible("cursor")))
+ide.log("bar=" .. tostring(s.barVisible()))
+ide.log("message=" .. tostring(s.message()))
+ide.log("unknown=" .. tostring(s.itemText("nope")))
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_TRUE(services.logs.contains(
+        QStringLiteral("ids=cursor|encoding|file")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("file=main.cpp")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("cursor=Ln 1, Col 1")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("visible=true")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("bar=true")));
+    // No message was ever shown: an empty string, not nil, so a script can
+    // concatenate it without a guard.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("message=")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("unknown=")));
+}
+
+TEST(LuaPluginHost, StatusBarMessageCanBeShownAndCleared)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("status_msg.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "statusMsg", version = "1.0" }
+local s = ide.status
+s.show("building…", 3000)
+ide.log("after=" .. s.message())
+s.clear()
+ide.log("cleared=" .. s.message())
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("after=building…")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("cleared=")));
+}
+
+TEST(LuaPluginHost, StatusItemsCanBeRestyledHiddenAndAdded)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("status_write.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "statusWrite", version = "1.0" }
+local s = ide.status
+s.setItemText("file", "main.cpp — 已修改")
+ide.log("text=" .. s.itemText("file"))
+-- The drop-down is the user's choice, not a label: the host refuses.
+s.setItemText("encoding", "GBK")
+ide.log("combo=" .. s.itemText("encoding"))
+s.setItemVisible("cursor", false)
+ide.log("cursorVisible=" .. tostring(s.itemVisible("cursor")))
+-- The host namespaces the id, so addItem hands back the one to address.
+local mine = s.addItem("build", "idle")
+ide.log("added=" .. tostring(mine))
+ide.log("addedTwice=" .. tostring(s.addItem("build", "again")))
+ide.log("mine=" .. s.itemText(mine))
+s.setBarVisible(false)
+ide.log("bar=" .. tostring(s.barVisible()))
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_TRUE(services.logs.contains(
+        QStringLiteral("text=main.cpp — 已修改")));
+    // Refused, so the user's choice survives.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("combo=UTF-8")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("cursorVisible=false")));
+    // The namespaced id comes back, and it is the plugin's file stem — the
+    // same owner name commands use — not the declared plugin.name.
+    EXPECT_TRUE(services.logs.contains(
+        QStringLiteral("added=status_write.build")));
+    // A second add with the same id cannot take the first one's slot.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("addedTwice=nil")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("mine=idle")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("bar=false")));
+    EXPECT_EQ(services.addedStatusItems.size(), 1);
+}
+
+TEST(LuaPluginHost, UnloadingAPluginRestoresTheStatusBar)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("status_undo.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "statusUndo", version = "1.0" }
+local s = ide.status
+s.setItemText("file", "translated")
+s.setItemText("file", "translated twice")
+s.setItemVisible("cursor", false)
+s.setItemVisible("cursor", false)
+s.addItem("build", "idle", true)
+s.setBarVisible(false)
+s.show("a message that never expires", 0)
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+    EXPECT_EQ(services.statusTexts.value(QStringLiteral("file")),
+              QStringLiteral("translated twice"));
+    EXPECT_FALSE(services.barVisible);
+
+    loaded.plugin->shutdown();
+
+    // Every text rewrite unwinds, so two rewrites of one item land back on
+    // the original rather than on the script's first attempt.
+    EXPECT_EQ(services.statusTexts.value(QStringLiteral("file")),
+              QStringLiteral("main.cpp"));
+    // What the script added is gone, and it is removed exactly once.
+    EXPECT_EQ(services.removedStatusItems.size(), 1);
+    EXPECT_TRUE(services.removedStatusItems.first().endsWith(
+        QStringLiteral(".build")));
+    EXPECT_FALSE(services.statusIds.contains(
+        QStringLiteral("statusUndo.build")));
+    // A hidden item comes back, and hiding it twice journaled one restore
+    // rather than two that would fight: the host is told about both hides,
+    // but the unwind only puts it back once.
+    EXPECT_TRUE(services.statusVisibility.value(QStringLiteral("cursor")));
+    EXPECT_EQ(services.statusVisibilityCalls.size(), 3);
+    EXPECT_EQ(std::count_if(services.statusVisibilityCalls.cbegin(),
+                            services.statusVisibilityCalls.cend(),
+                            [](const StubServices::StatusCall& call) {
+                                return call.visible;
+                            }),
+              1);
+    EXPECT_TRUE(services.barVisible);
+    // A message shown with timeout 0 would sit there forever.
+    EXPECT_TRUE(services.currentMessage.isEmpty());
+}
+
+TEST(LuaPluginHost, UnloadingLeavesAMessageTheIdeOverwroteAlone)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("status_msg_undo.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "statusMsgUndo", version = "1.0" }
+ide.status.show("from the plugin", 0)
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    // The IDE's own commands share the line: by unload time a user action has
+    // replaced the script's message, and clearing that would be worse than
+    // leaving a stale one.
+    services.currentMessage = QStringLiteral("from the IDE");
+
+    loaded.plugin->shutdown();
+    EXPECT_EQ(services.currentMessage, QStringLiteral("from the IDE"));
 }

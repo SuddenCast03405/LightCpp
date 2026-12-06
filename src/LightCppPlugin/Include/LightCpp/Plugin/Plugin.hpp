@@ -156,6 +156,85 @@ public:
         (void)visible;
     }
 
+    // --- status bar ---------------------------------------------------------
+    //
+    // Three parts a plugin may touch: the transient message on the left, the
+    // addressable items, and the bar itself.
+    //
+    // The built-in items are "file", "language", "cursor", "git" (the four
+    // labels) and "eol" / "encoding" (the two drop-downs). A plugin may add
+    // its own with addStatusItem(); those ids are namespaced by plugin name
+    // so two plugins cannot fight over one slot.
+
+    /// Whether the status bar itself is showing. Hiding it reclaims the row
+    /// for the editor; nothing is lost, the items keep their state.
+    [[nodiscard]] virtual bool statusBarVisible() const { return false; }
+    virtual void setStatusBarVisible(bool visible) { (void)visible; }
+    /// The transient message currently shown, or empty. This is the text
+    /// showStatusMessage() set — a message with a timeout clears itself, so
+    /// an empty result usually means "expired", not "never set".
+    [[nodiscard]] virtual QString statusMessage() const { return {}; }
+    /// Show `text` for `timeoutMs` milliseconds; 0 keeps it until
+    /// clearStatusMessage() or the next message. This is the same channel the
+    /// IDE's own commands use, so a plugin's message and the IDE's share one
+    /// line — the newer one wins, and neither queues.
+    virtual void showStatusMessage(const QString& text, int timeoutMs)
+    {
+        (void)text;
+        (void)timeoutMs;
+    }
+    virtual void clearStatusMessage() {}
+    /// Every addressable item id, built-in and plugin-added.
+    [[nodiscard]] virtual QStringList statusItemIds() const { return {}; }
+    /// An item's text. The drop-downs ("eol", "encoding") report their
+    /// current choice here; they are not writable, because that value is the
+    /// user's to pick — setStatusItemText() refuses them rather than fighting
+    /// the selection the user just made.
+    [[nodiscard]] virtual QString statusItemText(const QString& id) const
+    {
+        (void)id;
+        return {};
+    }
+    virtual void setStatusItemText(const QString& id, const QString& text)
+    {
+        (void)id;
+        (void)text;
+    }
+    [[nodiscard]] virtual bool statusItemVisible(const QString& id) const
+    {
+        (void)id;
+        return false;
+    }
+    /// Show or hide one item. The item is removed from the bar rather than
+    /// merely hidden: a hidden permanent widget still leaves its separator
+    /// behind, which is why the IDE itself inserts and removes the git slot
+    /// instead of hiding it. Returns to the same slot on the way back.
+    virtual void setStatusItemVisible(const QString& id, bool visible)
+    {
+        (void)id;
+        (void)visible;
+    }
+    /// Add a label of this plugin's own to the status bar. `permanent` puts
+    /// it on the right with the other indicators; otherwise it joins the
+    /// stretchable left side. Returns false when the id is already taken or
+    /// the arguments are empty.
+    virtual bool addStatusItem(const QString& pluginName, const QString& id,
+                               const QString& text, bool permanent)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)text;
+        (void)permanent;
+        return false;
+    }
+    /// Remove an item addStatusItem() added. Items a plugin did not add are
+    /// left alone — this cannot be used to take the IDE's own slots out.
+    virtual void removeStatusItem(const QString& pluginName, const QString& id)
+    {
+        (void)pluginName;
+        (void)id;
+    }
+
     // --- settings -----------------------------------------------------------
     //
     // The IDE's preferences document, addressed by dot path: the JSON key
