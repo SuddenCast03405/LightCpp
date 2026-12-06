@@ -157,6 +157,9 @@ public:
     void setMenuBarOrder(const QStringList& ids) override;
     [[nodiscard]] QStringList toolBarActionIds() const override;
     void setToolBarActionOrder(const QStringList& ids) override;
+    bool setWidgetTexts(const QString& pluginName,
+                        const QHash<QString, QString>& texts) override;
+    void removeWidgetTexts(const QString& pluginName) override;
     [[nodiscard]] QStringList editorOptionNames() const override;
     [[nodiscard]] bool editorOption(const QString& name) const override;
     void setEditorOption(const QString& name, bool enabled) override;
@@ -176,6 +179,10 @@ public:
     /// cannot collide and neither can reach the IDE's own channels.
     [[nodiscard]] static QString outputChannelKey(const QString& pluginName,
                                                   const QString& id);
+    /// Apply every registered plugin text map to a dialog and its children.
+    /// Called once, right after construction and before exec(), because the
+    /// dialog does not exist at plugin load time.
+    void applyPluginWidgetTexts(QWidget* root);
     /// The splitter behind a layout id, or nullptr.
     [[nodiscard]] QSplitter* splitterFor(const QString& id) const;
     /// The widget behind a status-bar item id, or nullptr. Built-in ids and
@@ -1227,6 +1234,12 @@ private:
     /// they were given. The IDE's own ten channels are deliberately not in
     /// here: this map is what keeps a plugin inside its own channels.
     QHash<QString, QString> pluginOutputChannels_;
+    /// Dialog text maps submitted by plugins, in submission order. The list
+    /// matters: two language packs can translate the same string, and the one
+    /// loaded last must win until it is unloaded. A dialog is stack-local, so
+    /// this registry — not the widget tree — is the thing that outlives it.
+    QList<QString> widgetTextOwners_;
+    QHash<QString, QHash<QString, QString>> pluginWidgetTexts_;
     /// Labels plugins added to the status bar, keyed "<plugin>.<id>".
     QHash<QString, QLabel*> pluginStatusItems_;
     /// Which side each plugin item was added to, so a hide/restore round trip

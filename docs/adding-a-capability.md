@@ -35,7 +35,7 @@
 | --- | --- | --- |
 | 1 | `src/LightCppPlugin/Include/LightCpp/Plugin/Plugin.hpp` | **声明**虚函数（带默认实现 + 边界语义注释） |
 | 2 | `src/LightCppApp/Include/LightCpp/App/MainWindow.hpp` | **实现声明**（`override`） |
-| 3 | `src/LightCppApp/Source/MainWindow.cpp` | **实现**（12875 行的巨型文件，放到同类能力旁边） |
+| 3 | `src/LightCppApp/Source/MainWindow.cpp` | **实现**（12982 行的巨型文件，放到同类能力旁边） |
 | 4 | `src/LightCppLua/Source/LuaPluginHost.cpp` | **Lua 绑定**（`registerIdeApi()`）+ **撤销日志**（`UiTextUndo` + `restoreUiTexts()`） |
 | 4b | `src/LightCppLua/Include/LightCpp/Lua/LuaPluginHost.hpp` | 顶部那段 `ide.*` API 清单注释 —— Lua 插件作者唯一的 API 文档 |
 | 5 | `tests/LightCppLuaTests/LuaPluginHostTests.cpp` | **测试**（`StubServices` 加 stub + 加 `TEST`） |
@@ -746,6 +746,23 @@ ide.status.removeItem(mine)   -- host 去删 "myplugin.myplugin.build"，什么�
 
 **这类 bug 单测抓得住的前提是：测试得真的走一遍往返。** 原有测试只用裸 id 调
 `removeItem`，所以这个缺陷活到文档复核才被发现。
+
+### 坑 13：有些对象在插件加载时还不存在
+
+设置对话框是 `onSettings()` 里的栈上局部对象 —— 插件在 `onInit()` 里想遍历它的控件树时，
+它根本还没被构造。**解法不是延后执行插件代码，而是让插件提交数据、host 在对象诞生时套用**：
+`ide.ui.setWidgetTexts(map)` 把译文存进 host 的 registry，`onSettings()` 里
+`SettingsDialog dialog(this);` 之后立刻调 `applyPluginWidgetTexts(&dialog)`。
+
+三条配套约束：
+- **按英文原文做 key**，不按控件指针或对象名 —— 那样才能跨对话框重建保持稳定；
+- **映射按提交顺序合并**，后提交的赢（`QHash` 无序，另存 `widgetTextOwners_` 记顺序）；
+- **只对新建对话框调用一次**。第一次套用后 label 已从 `Edit:` 变成译文，再套一次就匹配不上，
+  后加载的语言包会静默失效。对应的验证用了三个新建的 `QDialog`，而不是反复套用同一个。
+
+另外要挡住"`(built-in default)`"这类**被当作值比较**的文本：`fontSpecOf()` 用它判断
+用户是否选了内置默认，翻了它会把假字体名写进配置。这类键在 `setWidgetTexts` 入口拒绝，
+而不是靠语言包作者自觉。
 
 ---
 

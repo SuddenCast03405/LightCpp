@@ -355,6 +355,35 @@ public:
         (void)ids;
     }
 
+    // --- dialog text -------------------------------------------------------
+    //
+    // Dialogs are stack-local in the slot that opens them: a plugin cannot
+    // reach one at load time because it does not exist yet. So a plugin
+    // submits a map here and the host applies it when it next constructs a
+    // dialog. The map is keyed by the English tr() source text, which is a
+    // stable address independent of which widgets a dialog happens to build.
+
+    /// Register `pluginName`'s { English text: replacement } map. A second
+    /// submission from the same plugin replaces its first. Refused — nothing
+    /// registered — when the map is empty or contains a protected key:
+    /// "(built-in default)" is compared as a value by fontSpecOf(), so
+    /// translating it would write a fake font name into the config.
+    virtual bool setWidgetTexts(const QString& pluginName,
+                                const QHash<QString, QString>& texts)
+    {
+        (void)pluginName;
+        (void)texts;
+        return false;
+    }
+    /// Withdraw a plugin's map. Called on unload, and idempotent so a plugin
+    /// that never submitted one is harmless. Texts already shown in a dialog
+    /// that is still open are not put back — the dialog is modal, so no
+    /// unload can happen while it is up.
+    virtual void removeWidgetTexts(const QString& pluginName)
+    {
+        (void)pluginName;
+    }
+
     // --- status bar ---------------------------------------------------------
     //
     // Three parts a plugin may touch: the transient message on the left, the

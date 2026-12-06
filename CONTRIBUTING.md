@@ -201,7 +201,7 @@ IDE 的插件 API 是**白名单式**的。`Plugin.hpp` 里这段注释说明了
 
 也就是说：**`IdeServices` 里声明的每个虚函数，就是插件被允许做的全部**。新增一项能力必须同时改下面几处，**改漏任何一处，能力就是"声明了但没人能用"或者"能用但没法撤销"**。
 
-当前规模（写作时的快照，会随能力面增长——这个仓库最近每个提交都在加能力）：`IdeServices` 有 67 个虚函数（其中 13 个纯虚）、`MainWindow.hpp` 里 69 个 `override`、`LuaPluginHost.cpp` 里 67 处 `addFunction`、`LuaPluginHostTests.cpp` 里 46 个 `TEST`。能力面已经很大，所以**照抄一个已有的能力**是最安全的做法——`setPanelVisible` / `setSettingValue` 都是完整的好例子。
+当前规模（写作时的快照，会随能力面增长——这个仓库最近每个提交都在加能力）：`IdeServices` 有 69 个虚函数（其中 13 个纯虚）、`MainWindow.hpp` 里 71 个 `override`、`LuaPluginHost.cpp` 里 68 处 `addFunction`、`LuaPluginHostTests.cpp` 里 48 个 `TEST`。能力面已经很大，所以**照抄一个已有的能力**是最安全的做法——`setPanelVisible` / `setSettingValue` 都是完整的好例子。
 
 > 想知道"现在到底有哪些能力"，别信本文档的数字，直接看：
 > `grep -nE '^\s*(\[\[nodiscard\]\]\s*)?virtual ' src/LightCppPlugin/Include/LightCpp/Plugin/Plugin.hpp`
@@ -218,7 +218,7 @@ virtual void setPanelVisible(const QString& id, bool visible)
 }
 ```
 
-为什么不能是纯虚：仓库里 13 个纯虚函数只覆盖最核心的一批（`log` / `editorText` / `setEditorText` / `actionIds` / `registerCommand` …），其余 54 个全是带默认实现的。原因写在 `removePluginCommands` 的注释里——*"The default does nothing, so simple hosts and test stubs stay unaffected."* 如果你把新能力写成 `= 0`，`LuaPluginHostTests.cpp` 里所有的 stub host 会立刻编译不过。
+为什么不能是纯虚：仓库里 13 个纯虚函数只覆盖最核心的一批（`log` / `editorText` / `setEditorText` / `actionIds` / `registerCommand` …），其余 56 个全是带默认实现的。原因写在 `removePluginCommands` 的注释里——*"The default does nothing, so simple hosts and test stubs stay unaffected."* 如果你把新能力写成 `= 0`，`LuaPluginHostTests.cpp` 里所有的 stub host 会立刻编译不过。
 
 同时：
 - getter 一律 `[[nodiscard]]`。
@@ -233,7 +233,7 @@ virtual void setPanelVisible(const QString& id, bool visible)
 class MainWindow : public QMainWindow, public LightCpp::Plugin::IdeServices {
 ```
 
-- 在 **hpp** 里加 `override` 声明（hpp 里已经有 69 个 `override`，按功能分组排在 `// --- LightCpp::Plugin::IdeServices ...` 注释下面）。
+- 在 **hpp** 里加 `override` 声明（hpp 里已经有 71 个 `override`，按功能分组排在 `// --- LightCpp::Plugin::IdeServices ...` 注释下面）。
 - 在 **cpp** 里实现。`MainWindow.cpp` 有 12000+ 行（而且还在长），先 grep 一个同类能力的实现位置，把新函数放到它旁边。
 
 ### 第 3 处 — `src/LightCppLua/Source/LuaPluginHost.cpp`：绑定 Lua + 记撤销日志
@@ -307,7 +307,7 @@ uiUndo = UiTextUndo();
    `git ls-tree -r HEAD --name-only | grep <路径>` 确认文件真的进去了。
 
 3. ~~**`LuaPluginHost.hpp` 顶部的 `ide.*` 清单注释不完整。**~~ **已修复**：现在覆盖
-   9 个命名空间、67 个函数。**但它只会在有人同步时保持准确** —— 改了
+   9 个命名空间、68 个函数。**但它只会在有人同步时保持准确** —— 改了
    `registerIdeApi()` 就顺手改这段注释。
 
 4. **`master` 不含 `src/LightCppTesting/` 和 `src/LightCppWorkbench/`**，所以 `master` 的 CI 绿**不能**证明开发分支能编译。

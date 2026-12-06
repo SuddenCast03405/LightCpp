@@ -105,6 +105,8 @@
 #include <QTimer>
 #include <QToolBar>
 #include <QTreeWidget>
+#include <QTableWidget>
+#include <QTableWidgetItem>
 #include <QVBoxLayout>
 
 #ifdef Q_OS_WIN
@@ -1499,6 +1501,7 @@ void MainWindow::onPluginDisable(const QString& relPath)
         // The script is gone, so its Plugins-menu entries must go with it:
         // a lingering action would call back into a closed Lua state.
         removePluginCommands(QFileInfo(normalized).completeBaseName());
+        removeWidgetTexts(QFileInfo(normalized).completeBaseName());
         outputPanel_->appendPluginOutput(
             tr("Plugin disabled (unloaded): %1").arg(relPath));
     } else {
@@ -1596,7 +1599,9 @@ void MainWindow::onPluginUninstall(const QString& relPath)
             tr("Plugin uninstalled: %1").arg(relPath));
     }
     if (wasLoaded) {
-        removePluginCommands(QFileInfo(normalized).completeBaseName());
+        const QString stem = QFileInfo(normalized).completeBaseName();
+        removePluginCommands(stem);
+        removeWidgetTexts(stem);
         outputPanel_->appendPluginOutput(
             tr("Plugin unloaded: %1").arg(relPath));
     }
@@ -3550,6 +3555,105 @@ void MainWindow::setToolBarActionOrder(const QStringList& ids)
     for (int k = 0; k < reordered.size() && k < anchors.size(); ++k) {
         // A null anchor means the slot was last on the bar, so it appends.
         mainToolBar_->insertAction(anchors.at(k), reordered.at(k));
+    }
+}
+
+// --- dialog text -----------------------------------------------------------
+
+bool MainWindow::setWidgetTexts(const QString& pluginName,
+                                const QHash<QString, QString>& texts)
+{
+    if (pluginName.isEmpty() || texts.isEmpty()) {
+        log(tr("Plugin: a dialog text map needs a plugin name and entries"));
+        return false;
+    }
+    // Protected keys: fontSpecOf() compares "(built-in default)" as a value,
+    // not as display text. Translating it would make the IDE write a fake
+    // font name into config the next time the user picks a font.
+    if (texts.contains(QStringLiteral("(built-in default)"))) {
+        log(tr("Plugin: refusing to translate a value used for comparison"));
+        return false;
+    }
+    if (!widgetTextOwners_.contains(pluginName)) {
+        widgetTextOwners_.append(pluginName);
+    }
+    pluginWidgetTexts_.insert(pluginName, texts);
+    return true;
+}
+
+void MainWindow::removeWidgetTexts(const QString& pluginName)
+{
+    widgetTextOwners_.removeAll(pluginName);
+    pluginWidgetTexts_.remove(pluginName);
+}
+
+void MainWindow::applyPluginWidgetTexts(QWidget* root)
+{
+    if (root == nullptr || widgetTextOwners_.isEmpty()) {
+        return;
+    }
+    // Merge in submission order: the last plugin to submit a key wins, and
+    // removing that plugin on unload lets the earlier translation show again
+    // in the next dialog. QHash has no order, hence widgetTextOwners_.
+    QHash<QString, QString> merged;
+    for (const QString& owner : widgetTextOwners_) {
+        const auto it = pluginWidgetTexts_.constFind(owner);
+        if (it == pluginWidgetTexts_.constEnd()) {
+            continue;
+        }
+        for (auto entry = it->constBegin(); entry != it->constEnd(); ++entry) {
+            merged.insert(entry.key(), entry.value());
+        }
+    }
+    if (merged.isEmpty()) {
+        return;
+    }
+
+    // Only widgets that already exist are touched. Dynamic text — a kit
+    // name, a path, a generated list entry — is not in the map and therefore
+    // cannot be mistaken for a translatable label.
+    //
+    // Call this exactly once, on a fresh dialog, before exec(). The keys are
+    // the English source strings: after one pass the label says "编辑：" and
+    // no longer matches "Edit:", so a second pass on the same widgets would
+    // leave the last language pack's translation unapplied. A dialog is
+    // stack-local in onSettings(), so a fresh one is built every time.
+    const auto translated = [&merged](const QString& text) {
+        const auto it = merged.constFind(text);
+        return it == merged.constEnd() ? text : it.value();
+    };
+
+    const QList<QWidget*> widgets = root->findChildren<QWidget*>() << root;
+    for (QWidget* widget : widgets) {
+        if (auto* label = qobject_cast<QLabel*>(widget)) {
+            label->setText(translated(label->text()));
+        } else if (auto* group = qobject_cast<QGroupBox*>(widget)) {
+            group->setTitle(translated(group->title()));
+        } else if (auto* button = qobject_cast<QAbstractButton*>(widget)) {
+            button->setText(translated(button->text()));
+        } else if (auto* combo = qobject_cast<QComboBox*>(widget)) {
+            // Combo items are the user's choices for some boxes (encoding,
+            // line endings). Their *labels* are still static tr() text, so
+            // translating an item that matches is safe; the value comes from
+            // itemData(), which is never touched.
+            for (int i = 0; i < combo->count(); ++i) {
+                combo->setItemText(i, translated(combo->itemText(i)));
+            }
+        } else if (auto* table = qobject_cast<QTableWidget*>(widget)) {
+            for (int col = 0; col < table->columnCount(); ++col) {
+                if (QTableWidgetItem* head = table->horizontalHeaderItem(col)) {
+                    head->setText(translated(head->text()));
+                }
+            }
+            for (int row = 0; row < table->rowCount(); ++row) {
+                if (QTableWidgetItem* head = table->verticalHeaderItem(row)) {
+                    head->setText(translated(head->text()));
+                }
+            }
+        }
+        // The window title is handled separately: findChildren() includes
+        // nested widgets whose own titles are not window titles.
+        widget->setWindowTitle(translated(widget->windowTitle()));
     }
 }
 
@@ -12801,6 +12905,9 @@ void MainWindow::onReloadSettings()
 void MainWindow::onSettings()
 {
     LightCpp::App::SettingsDialog dialog(this);
+    // The dialog is built here, long after any plugin loaded. Apply the text
+    // maps now, before exec(), so a language pack can translate it.
+    applyPluginWidgetTexts(&dialog);
     dialog.setBaseDirectory(
         LightCpp::Settings::SettingsStore::baseConfigDirectory());
     const QString overlay = overlayConfigDirectory();

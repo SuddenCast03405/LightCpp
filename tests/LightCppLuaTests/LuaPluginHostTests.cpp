@@ -739,6 +739,31 @@ public:
     {
         removedCommands.append(pluginName);
     }
+    // --- dialog text maps ---------------------------------------------------
+    /// Owner -> { English: replacement }, in submission order.
+    QList<QString> widgetTextOwners;
+    QHash<QString, QHash<QString, QString>> widgetTextMaps;
+    QStringList removedWidgetTextOwners;
+    bool setWidgetTexts(const QString& pluginName,
+                        const QHash<QString, QString>& texts) override
+    {
+        // Like the real host: an empty map or a protected key is refused.
+        if (pluginName.isEmpty() || texts.isEmpty()
+            || texts.contains(QStringLiteral("(built-in default)"))) {
+            return false;
+        }
+        if (!widgetTextOwners.contains(pluginName)) {
+            widgetTextOwners.append(pluginName);
+        }
+        widgetTextMaps.insert(pluginName, texts);
+        return true;
+    }
+    void removeWidgetTexts(const QString& pluginName) override
+    {
+        removedWidgetTextOwners.append(pluginName);
+        widgetTextOwners.removeAll(pluginName);
+        widgetTextMaps.remove(pluginName);
+    }
 };
 
 /// Writes a script into a per-test directory and returns its full path.
@@ -1073,7 +1098,7 @@ TEST(LuaPluginHost, AMemberThatIsNotThereReadsAsNil)
 plugin = { name = "probe" }
 function plugin.onInit()
     local ui = ide.ui
-    ide.log("absent=" .. tostring(ui.setWidgetTexts))
+    ide.log("absent=" .. tostring(ui.setWidgetTextsThatDoesNotExist))
     ide.log("present=" .. type(ui.setMenuTitle))
     ide.log("top=" .. type(ide.noSuchMember))
     ide.log("log=" .. type(ide.log))
@@ -1193,11 +1218,15 @@ TEST(LuaPluginHost, TheShippedLanguagePackLoadsAndRenamesTheUi)
                     .contains(QStringLiteral("简体中文语言包已加载")))
         << services.logs.join(QLatin1Char('\n')).toStdString();
 
-    // The settings-dialog table must be skipped, not fatal: this build has no
-    // `ide.ui.setWidgetTexts`, which is exactly what the pack feature-detects.
+    // The settings-dialog table is now submitted through the capability the
+    // pack feature-detects. The stub host accepts it; the real host applies
+    // the map when it next constructs the dialog.
     EXPECT_TRUE(services.logs.join(QLatin1Char('\n'))
-                    .contains(QStringLiteral("setWidgetTexts")))
+                    .contains(QStringLiteral("已提交")))
         << services.logs.join(QLatin1Char('\n')).toStdString();
+    EXPECT_FALSE(services.widgetTextOwners.isEmpty());
+    EXPECT_EQ(services.widgetTextOwners.first(),
+              QStringLiteral("zh-cn"));
 }
 
 // --- the enumeration and visual API (added so scripts stop guessing) -------
@@ -2380,4 +2409,88 @@ ui.setToolBarActionOrder({ "actionCompile", "actionSave" })
               (QStringList{QStringLiteral("actionNew"), QStringLiteral("actionOpen"),
                            QStringLiteral("actionSave"),
                            QStringLiteral("actionCompile")}));
+}
+
+// ---------------------------------------------------------------------------
+// ide.ui.setWidgetTexts — dialog translations submitted before the dialog exists
+// ---------------------------------------------------------------------------
+
+TEST(LuaPluginHost, DialogTextsAreSubmittedAndWithdrawnOnUnload)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("texts.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "texts", version = "1.0" }
+local ui = ide.ui
+ide.log("ok=" .. tostring(ui.setWidgetTexts({
+  ["Settings"] = "设置",
+  ["Edit:"] = "编辑：",
+  ["Save"] = "保存",
+})))
+-- A second submission replaces the first for the same owner.
+ui.setWidgetTexts({ ["Settings"] = "設定" })
+ide.log("bad=" .. tostring(ui.setWidgetTexts({
+  ["(built-in default)"] = "内置默认",
+})))
+ide.log("empty=" .. tostring(ui.setWidgetTexts({})))
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("ok=true")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("bad=false")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("empty=false")));
+    // One owner, and only the last submission's map survives.
+    EXPECT_EQ(services.widgetTextOwners,
+              QStringList{QStringLiteral("texts")});
+    EXPECT_EQ(services.widgetTextMaps.value(QStringLiteral("texts")).size(), 1);
+    EXPECT_EQ(services.widgetTextMaps.value(QStringLiteral("texts"))
+                  .value(QStringLiteral("Settings")),
+              QStringLiteral("設定"));
+
+    loaded.plugin->shutdown();
+    // The map is withdrawn; a dialog opened afterwards sees English again.
+    EXPECT_TRUE(services.widgetTextOwners.isEmpty());
+    EXPECT_TRUE(services.widgetTextMaps.isEmpty());
+    EXPECT_EQ(services.removedWidgetTextOwners,
+              QStringList{QStringLiteral("texts")});
+}
+
+TEST(LuaPluginHost, TwoLanguagePacksKeepTheirOrder)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const auto write = [&dir](const char* name, const char* translation) {
+        return writeScript(dir, QString::fromLatin1(name),
+                           QString::fromLatin1(R"LUA(
+plugin = { name = "pack", version = "1.0" }
+ide.ui.setWidgetTexts({ ["Settings"] = ")LUA")
+                               + QString::fromUtf8(translation)
+                               + QStringLiteral("\" })"));
+    };
+    StubServices services;
+    auto first = LightCpp::Lua::LuaPluginHost::loadPlugin(
+        write("pack_a.lua", "甲"), &services, tightLimits());
+    ASSERT_TRUE(first.error.isEmpty()) << first.error.toStdString();
+    ASSERT_TRUE(first.plugin->initialize(&services));
+    auto second = LightCpp::Lua::LuaPluginHost::loadPlugin(
+        write("pack_b.lua", "乙"), &services, tightLimits());
+    ASSERT_TRUE(second.error.isEmpty()) << second.error.toStdString();
+    ASSERT_TRUE(second.plugin->initialize(&services));
+
+    EXPECT_EQ(services.widgetTextOwners,
+              (QStringList{QStringLiteral("pack_a"), QStringLiteral("pack_b")}));
+
+    // Unloading the later pack withdraws only its map; the earlier one is
+    // still there for the next dialog.
+    second.plugin->shutdown();
+    EXPECT_EQ(services.widgetTextOwners,
+              QStringList{QStringLiteral("pack_a")});
+    EXPECT_EQ(services.widgetTextMaps.value(QStringLiteral("pack_a"))
+                  .value(QStringLiteral("Settings")),
+              QStringLiteral("甲"));
 }

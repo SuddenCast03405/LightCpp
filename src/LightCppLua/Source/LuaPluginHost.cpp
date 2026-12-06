@@ -189,6 +189,11 @@ struct UiTextUndo {
     bool haveMenuBarOrder = false;
     QStringList toolBarOrderBefore;
     bool haveToolBarOrder = false;
+    /// Plugins that submitted a dialog text map, in submission order. One
+    /// entry per owner — a second submission replaces the first map. The
+    /// unload pass withdraws by owner; a dialog that is still open cannot be
+    /// affected because it is modal and blocks the unload action.
+    QStringList widgetTextOwners;
     /// Output channels this script opened, as "<plugin>.<id>" keys. Closed on
     /// unload: unlike a text rewrite there is nothing to put back, and a
     /// channel left behind would keep a dead plugin in the drop-down.
@@ -288,10 +293,15 @@ public:
     void setMenuBarOrder(const std::vector<std::string>& ids);
     std::vector<std::string> toolBarActionIds() const;
     void setToolBarActionOrder(const std::vector<std::string>& ids);
+    /// Submit { English text: replacement } for dialogs the host builds
+    /// later. Journaled by owner so unload withdraws it.
+    bool setWidgetTexts(const QHash<QString, QString>& texts);
 
     ::LightCpp::Plugin::IdeServices* services;
     /// Where the rewrites are recorded; owned by the plugin's Impl.
     UiTextUndo* undo;
+    /// The script's file stem — the owner name for submitted dialog texts.
+    QString pluginName;
     /// Directory the script was loaded from — relative icon paths resolve
     /// against it, so a plugin ships `icons/new.svg` next to `main.lua`.
     QString scriptDir;
@@ -602,6 +612,9 @@ public:
         if (uiUndo.haveToolBarOrder) {
             services->setToolBarActionOrder(uiUndo.toolBarOrderBefore);
         }
+        for (const QString& owner : uiUndo.widgetTextOwners) {
+            services->removeWidgetTexts(owner);
+        }
         // Only when the line still says what this script wrote: the IDE's own
         // commands share it, and clearing a message a user action just set
         // would be worse than leaving a stale one.
@@ -868,6 +881,29 @@ int luaSetToolBarActionOrder(lua_State* L)
         impl->ui.setToolBarActionOrder(ids);
     }
     return 0;
+}
+
+/// Reads argument 1 as { English text = replacement }. Keys must be strings
+/// and values strings — a number would be a tr() source text that can never
+/// match, so refusing it here is friendlier than a dialog that stays English.
+int luaSetWidgetTexts(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    luaL_checktype(L, 1, LUA_TTABLE);
+    QHash<QString, QString> texts;
+    lua_pushnil(L);
+    while (lua_next(L, 1) != 0) {
+        if (!lua_isstring(L, -2) || !lua_isstring(L, -1)) {
+            lua_pop(L, 2);
+            return luaL_error(L, "ide.ui.setWidgetTexts expects string keys "
+                                 "and string values");
+        }
+        texts.insert(QString::fromUtf8(lua_tostring(L, -2)),
+                     QString::fromUtf8(lua_tostring(L, -1)));
+        lua_pop(L, 1);  // pop the value, leave the key for lua_next
+    }
+    lua_pushboolean(L, impl != nullptr && impl->ui.setWidgetTexts(texts) ? 1 : 0);
+    return 1;
 }
 
 // --- ide.settings: JSON <-> Lua ------------------------------------------
@@ -1381,6 +1417,8 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                              static_cast<lua_CFunction>(&luaToolBarActionIds))
                 .addFunction("setToolBarActionOrder",
                              static_cast<lua_CFunction>(&luaSetToolBarActionOrder))
+                .addFunction("setWidgetTexts",
+                             static_cast<lua_CFunction>(&luaSetWidgetTexts))
             .endNamespace()
             .beginNamespace("output")
                 .addFunction("channelIds",
@@ -1857,6 +1895,20 @@ void UiApi::setToolBarActionOrder(const std::vector<std::string>& ids)
         undo->haveToolBarOrder = true;
     }
     services->setToolBarActionOrder(order);
+}
+
+bool UiApi::setWidgetTexts(const QHash<QString, QString>& texts)
+{
+    if (services == nullptr || pluginName.isEmpty() || texts.isEmpty()) {
+        return false;
+    }
+    if (!services->setWidgetTexts(pluginName, texts)) {
+        return false;
+    }
+    if (undo != nullptr && !undo->widgetTextOwners.contains(pluginName)) {
+        undo->widgetTextOwners.append(pluginName);
+    }
+    return true;
 }
 
 std::string UiApi::actionShortcut(const std::string& id) const
@@ -2357,6 +2409,7 @@ bool LuaPlugin::initialize(::LightCpp::Plugin::IdeServices* /*services*/)
             // state with it); the commands the script registered capture
             // this Impl, so their menu entries must not outlive it.
             impl_->services->removePluginCommands(impl_->commands.pluginName);
+            impl_->services->removeWidgetTexts(impl_->ui.pluginName);
         }
         return false;
     }
@@ -2401,6 +2454,7 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
     impl->editor.undo = &impl->uiUndo;
     impl->ui.services = services;
     impl->ui.undo = &impl->uiUndo;
+    impl->ui.pluginName = stem;
     impl->ui.scriptDir = info.absolutePath();
     impl->settings.services = services;
     impl->settings.undo = &impl->uiUndo;
@@ -2443,6 +2497,7 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
             // die with this scope: the menu entries must go now or clicking
             // them would use freed memory.
             services->removePluginCommands(stem);
+            services->removeWidgetTexts(stem);
         }
         result.error = QStringLiteral("script failed: %1").arg(run.error);
         return result;

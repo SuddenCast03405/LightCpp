@@ -47,6 +47,12 @@
 //                                    Both setters refuse the whole call on an
 //                                    unknown or repeated id. menuBarIds() does
 //                                    NOT list nested submenus; menuIds() does.
+//   ide.ui.setWidgetTexts({ english = translated, ... })
+//                                    register dialog translations; returns
+//                                    false on an empty map or a protected key
+//                                    ("(built-in default)" is a value, not a
+//                                    label). Applied when the host next builds
+//                                    a dialog, and withdrawn on unload.
 //   ide.ui.syntaxColors()            table: role -> "#rrggbb"
 //   ide.ui.setSyntaxColors(table)    recolour roles; unknown ones are ignored
 //

@@ -39,9 +39,9 @@ grep -o 'beginNamespace("[a-z]*")' src/LightCppLua/Source/LuaPluginHost.cpp
 grep -n 'static_cast<lua_CFunction>' src/LightCppLua/Source/LuaPluginHost.cpp
 ```
 
-**快照数字**：`IdeServices` **67 个虚函数**（其中 **13 个纯虚**）、
-`MainWindow.hpp` **69 个 `override`**、`LuaPluginHost.cpp` **67 个 `addFunction`**、
-`LuaPluginHostTests.cpp` **46 个 `TEST`**、`MainWindow.cpp` **12875 行**、
+**快照数字**：`IdeServices` **69 个虚函数**（其中 **13 个纯虚**）、
+`MainWindow.hpp` **71 个 `override`**、`LuaPluginHost.cpp` **68 个 `addFunction`**、
+`LuaPluginHostTests.cpp` **48 个 `TEST`**、`MainWindow.cpp` **12982 行**、
 Lua 命名空间 **9 个**（`ide` / `editor` / `ui` / `output` / `settings` / `layout` /
 `status` / `commands` / `snippets`）。
 
@@ -161,6 +161,15 @@ Lua 命名空间 **9 个**（`ide` / `editor` / `ui` / `output` / `settings` / `
 | `void setLayoutSizes(id, const QList<int>&)` | 设 pane 尺寸 | **列表长度必须正好等于 pane 数，且无负数** —— 短列表会被 Qt 静默重排成插件没要求的样子，所以 host 拒绝而不是照做。**尺寸只反映"此刻"**：用户之后拖动手柄会覆盖它；想要持久布局，插件应该写进自己的设置 |
 | `QString sidePanelTabPosition() const` | 侧栏页签位置：`"west"`（默认）/ `"north"` / `"south"` / `"east"` | `sideTabs_` 不存在时返回空串 |
 | `void setSidePanelTabPosition(position)` | 设页签位置 | 未知字符串 → 日志 + 不变 |
+
+### 2.13 dialog text（对话框文本映射）
+
+| 虚函数 | 语义 |
+| --- | --- |
+| `setWidgetTexts(pluginName, texts)` | 提交 `{ 英文原文 → 译文 }`。**对话框是打开时才在槽函数里栈上构造的**，插件加载时它还不存在，所以映射存在 host 里，等下次构造对话框时套用。空 map 或含受保护键 `"(built-in default)"` → 整次拒绝（那是 `fontSpecOf()` 用来做值比较的，翻了会把假字体名写进配置） |
+| `removeWidgetTexts(pluginName)` | 卸载时撤回映射。幂等。**已打开对话框上的文本不还原** —— 对话框是模态的，它开着时用户无法触发卸载 |
+
+**应用规则**：只处理此刻控件树里已有的控件（`QLabel` / `QGroupBox` / `QAbstractButton` / `QComboBox` 表项 / `QTableWidget` 表头 / 窗口标题）。按 key 精确匹配，所以动态文本（kit 名、路径、生成的列表项）不会被误伤。多个插件翻译同一 key 时**后提交的赢**，卸载后回落到前一个。**每个新建对话框只应用一次** —— key 是英文原文，应用后文本已变，同一控件树上再应用一次就匹配不上了。
 
 ### 2.12 menu bar / tool bar order（菜单栏与工具栏顺序）
 
@@ -314,7 +323,7 @@ as an argument error"。
 | `option` | `option(name)` | boolean | 未知 name → `false` | |
 | `setOption` | `setOption(name, bool)` | 无 | **每个 name 只快照第一次**（`editorOptionsBefore` 是 `QHash`，已存在就不覆盖）—— 同一个开关翻五次仍然只改了一件事，回放必须回到脚本运行之前。未知 name → host 忽略并写日志 | |
 
-### 3.3 `ide.ui.*`（21 个）
+### 3.3 `ide.ui.*`（22 个）
 
 | 函数 | 签名 | 返回 | 语义 / 坑 | C |
 | --- | --- | --- | --- | :-: |
@@ -382,6 +391,7 @@ as an argument error"。
 | `show` | `show(text, timeoutMs)` | 无 | `timeoutMs = 0` → 一直显示。记下"最后一条消息"用于卸载时清理 | |
 | `clear` | `clear()` | 无 | **同时把"需要撤销"标记清掉** —— 脚本清掉自己的消息后没什么要撤销的了 | |
 | `addItem` | `addItem(id, text [, permanent])` | **完整 id 字符串** 或 `nil` | **host 用插件名给 id 加命名空间**，所以脚本传进去的 id 和之后要寻址的 id 不是同一个 —— 把真实 id 返回去是脚本之后能改/删自己那一项的唯一办法。`permanent` **缺省 `true`**（右侧指示区是插件状态通常该待的地方）。失败（id 被占 / 参数空 / host 拒绝）→ `nil` | ✔ |
+| `setWidgetTexts` | `setWidgetTexts({ english = translated, ... })` | boolean | 108 条译文一次提交；空表 / 非字符串键或值 / 受保护键 → `false`（`pcall` 可捕获）。见 §2.13 | ✔ |
 | `removeItem` | `removeItem(id)` | 无 | **两种形式都收**：带命名空间的完整 id（`addItem` 的返回值）和裸 id。内部会先剥掉本插件的前缀再交给 host —— 否则 `removeItem(addItem(...))` 这个最自然的往返会去删 `<plugin>.<plugin>.<id>` 并静默失败。同时从撤销日志里删掉对应条目（否则卸载时会再删一次） | |
 
 ### 3.7 `ide.commands.*`（2 个）
@@ -424,7 +434,7 @@ as an argument error"。
 
 当前注册成 `lua_CFunction` 的（快照）：
 `ui.actionIds` / `ui.syntaxColors` / `ui.setSyntaxColors` / `ui.menuIds` / `ui.panelIds`、
-`ui.menuBarIds` / `ui.setMenuBarOrder` / `ui.toolBarActionIds` / `ui.setToolBarActionOrder`、
+`ui.menuBarIds` / `ui.setMenuBarOrder` / `ui.toolBarActionIds` / `ui.setToolBarActionOrder` / `ui.setWidgetTexts`、
 `settings.keys` / `settings.get` / `settings.set` / `settings.clear` / `settings.isSet`、
 `layout.ids` / `layout.sizes` / `layout.setSizes`、
 `status.itemIds` / `status.addItem`、
@@ -496,6 +506,7 @@ IDE 会一直保持半翻译状态直到下次启动。
 | `openedOutputChannels` | `QStringList` | 插件打开的输出频道（**`<plugin>.<id>` 完整键**） | 打开成功才 append；脚本自己 `closeChannel()` 时 `removeAll` 掉 —— 否则卸载时会去关一个已经不在的频道 |
 | `menuBarOrderBefore` + `haveMenuBarOrder` | `QStringList` + bool | 菜单栏顺序 | **只快照一次**（整张表） |
 | `toolBarOrderBefore` + `haveToolBarOrder` | `QStringList` + bool | 工具栏 action 顺序 | 只快照一次 |
+| `widgetTextOwners` | `QStringList` | 提交过对话框文本映射的插件 | **每个 owner 只记一次**（第二次提交是替换）；回放时按 owner 撤回 |
 | `statusItemTexts` | `QList<StatusItemEntry{id,text}>` | 状态栏项文本 | 每次都记 |
 | `hiddenStatusItems` + `hiddenStatusItemIds` | `QList` + `QSet` | 被隐藏的状态栏项 | 只有隐藏才记，每 id 一次 |
 | `addedStatusItems` | `QStringList` | 插件加的项（**已加命名空间的完整 id**） | 加成功才记；`removeItem()` 会 `removeAll` 掉 |
@@ -535,6 +546,7 @@ IDE 会一直保持半翻译状态直到下次启动。
 17. editorOptionsBefore → setEditorOption(name, value)
 17b. menuBarOrderBefore  → setMenuBarOrder(...)                 （有快照才）
 17c. toolBarOrderBefore  → setToolBarActionOrder(...)            （有快照才）
+17d. widgetTextOwners   → removeWidgetTexts(owner)                 （逐个撤回）
 18. 状态消息             → 仅当 services->statusMessage() == lastStatusMessage 时 clearStatusMessage
 19. uiUndo = UiTextUndo()                                               （整体清空）
 ```
@@ -574,6 +586,7 @@ IDE 会一直保持半翻译状态直到下次启动。
 | `ide.status.setItemText` / `setItemVisible` / `setBarVisible` / `addItem` / `show` | ✔ | 见上表 |
 | **`ide.output.openChannel` / `append` / `clear` / `show` / `close`** | ⚠（**频道本身 ✔，频道内容 ✘**） | 频道 id 记在 `openedOutputChannels`，卸载时**最先**关掉。但**频道里已经写下的文本不会消失** —— `closeOutputChannel` 只是把页签移出面板。插件输出过的日志在卸载后仍可通过历史恢复出来 |
 | `ide.ui.setMenuBarOrder` / `setToolBarActionOrder` | ✔（**有一处已知有损**） | 各快照一次，卸载时整表写回。**有损之处**：菜单栏快照不可能知道 host 之后才创建的菜单（Plugins 菜单），所以卸载时那种菜单会留在它当时的位置 —— 这是刻意的：让 host 恢复一个含已不存在 id 的顺序会被整次拒绝，反而把插件的顺序留在原地 |
+| `ide.ui.setWidgetTexts` | ✔（**有损**） | 按 owner 撤回映射，下一个新建对话框恢复原文。**已打开对话框不还原** —— 模态对话框打开时无法触发卸载 |
 | **`ide.editor.setText` / `insert` / `gotoLine`** | ✘ | **不记撤销日志**。插件卸载后编辑器内容保持被改过的状态 |
 | **`ide.commands.register` / `registerShortcut`** | ✔（**但不在 `restoreUiTexts()` 里**） | 靠 `MainWindow::onPluginDisable()` / `onPluginUninstall()` 在 `unloadRegistered()` 成功后**显式**调 `removePluginCommands(<stem>)`。`PluginManager::unloadRegistered()` 本身**不**调它 —— 这是 host 侧的责任 |
 | **`ide.snippets.register`** | ✔ | 同上（它就是 `registerCommand`）；额外靠 `shared_ptr<bool> active` 让幸存回调变 no-op |
@@ -696,6 +709,7 @@ message shifts it by one every time, and the caller's own pops then read the wro
 | 开关编辑器的显示选项（行号 / 空白 / 折行等） | `ide.editor.optionNames()` / `option(name)` / `setOption(name, bool)` | `editorOptionNames` / `editorOption` / `setEditorOption` |
 | 重排工作区 | `ide.layout.setSizes(id, {...})` / `setTabPosition` | `setLayoutSizes` / `setSidePanelTabPosition` |
 | 调整菜单栏 / 工具栏顺序 | `ide.ui.menuBarIds()` / `setMenuBarOrder({...})` / `toolBarActionIds()` / `setToolBarActionOrder({...})` | `menuBarIds` / `setMenuBarOrder` / `toolBarActionIds` / `setToolBarActionOrder` |
+| 汉化设置对话框 | `ide.ui.setWidgetTexts({ ["Settings"] = "设置", ... })` → boolean | `setWidgetTexts` / `removeWidgetTexts` |
 | 读/写 IDE 偏好设置 | `ide.settings.get` / `set` / `clear` / `isSet` / `keys` | `settingValue` / `setSettingValue` / `clearSettingValue` / `settingIsSet` / `settingKeys` |
 | 在状态栏显示一条消息 | `ide.status.show(text, ms)` | `showStatusMessage` |
 | 在状态栏加自己的指示器 | `ide.status.addItem(id, text[, permanent])` → 记住返回的完整 id | `addStatusItem` |
