@@ -10,11 +10,15 @@
 #pragma once
 
 #include <QObject>  // for Q_DECLARE_INTERFACE
+#include <QMap>
 #include <QString>
 #include <QStringList>
 #include <functional>
 
+#include "LightCpp/Plugin/PluginTypes.hpp"
+
 class QAction;
+class QWidget;
 
 namespace LightCpp::Plugin {
 
@@ -90,6 +94,345 @@ public:
     /// entry that survives would crash the IDE when clicked. The default
     /// does nothing, so simple hosts and test stubs stay unaffected.
     virtual void removePluginCommands(const QString& pluginName)
+    {
+        (void)pluginName;
+    }
+
+    // ---------------------------------------------------------------------
+    // Everything below is the wider IDE surface. Each member keeps a default
+    // no-op/empty answer so a host (or a test stub) that does not implement a
+    // capability still compiles: a plugin should feature-detect with a query
+    // such as eventNames() before relying on a newer entry point.
+    //
+    // Names follow the IDE's two id spaces:
+    //   * actions / menus are addressed by objectName (the same ids
+    //     actionIds() / menuIds() return), and
+    //   * widgets are addressed by objectName as well.
+    // A plugin-created element gets an id returned by the add* method; pass
+    // that id back to the matching setter.
+    // ---------------------------------------------------------------------
+
+    // --- status line -------------------------------------------------------
+    /// Show `text` in the window's status bar for `timeoutMs` milliseconds.
+    /// A non-positive timeout leaves the message up until something else
+    /// replaces it.
+    virtual void showStatusMessage(const QString& text, int timeoutMs)
+    {
+        (void)text;
+        (void)timeoutMs;
+    }
+
+    // --- widget / action text ---------------------------------------------
+    /// Every named widget in the main window (objectName).
+    [[nodiscard]] virtual QStringList widgetIds() const { return {}; }
+    /// The primary text of the named widget: a label's text, a button's
+    /// label, a group box's title, a tab's label, and so on. Empty when the
+    /// id is unknown.
+    [[nodiscard]] virtual QString widgetText(const QString& id) const
+    {
+        (void)id;
+        return {};
+    }
+    /// Set the primary text of the named widget. Returns false when no
+    /// widget carries that id.
+    virtual bool setWidgetText(const QString& id, const QString& text)
+    {
+        (void)id;
+        (void)text;
+        return false;
+    }
+    /// Translate every visible text in the main window (and in dialogs the
+    /// IDE opens later) that exactly matches a key in `translations`. This is
+    /// the language-pack entry point: a pack submits one map and the IDE
+    /// applies it to labels, buttons, group boxes, menus, menu items, tab
+    /// labels, combo entries and table headers. Unknown keys are ignored.
+    virtual void setWidgetTexts(const QMap<QString, QString>& translations)
+    {
+        (void)translations;
+    }
+    virtual bool setActionVisible(const QString& id, bool visible)
+    {
+        (void)id;
+        (void)visible;
+        return false;
+    }
+    virtual bool setActionEnabled(const QString& id, bool enabled)
+    {
+        (void)id;
+        (void)enabled;
+        return false;
+    }
+    /// Set an action's keyboard shortcut; an empty `shortcut` removes it.
+    virtual bool setActionShortcut(const QString& id, const QString& shortcut)
+    {
+        (void)id;
+        (void)shortcut;
+        return false;
+    }
+    virtual bool setMenuVisible(const QString& id, bool visible)
+    {
+        (void)id;
+        (void)visible;
+        return false;
+    }
+
+    // --- structural UI -----------------------------------------------------
+    /// Create a menu. An empty `parentMenuId` makes it a top-level menu
+    /// (inserted before Help); otherwise it becomes a submenu of that menu.
+    /// Returns the new menu's objectName, or empty on failure. Every menu a
+    /// plugin creates is removed by removePluginUi(pluginName).
+    virtual QString addMenu(const QString& pluginName, const QString& parentMenuId,
+                            const QString& title)
+    {
+        (void)pluginName;
+        (void)parentMenuId;
+        (void)title;
+        return {};
+    }
+    /// Add one command entry to `menuId`. `id` must be unique within the
+    /// plugin. Returns false when the menu does not exist.
+    virtual bool addMenuItem(const QString& pluginName, const QString& menuId,
+                             const QString& id, const QString& label,
+                             const QString& shortcut,
+                             std::function<void()> callback)
+    {
+        (void)pluginName;
+        (void)menuId;
+        (void)id;
+        (void)label;
+        (void)shortcut;
+        (void)callback;
+        return false;
+    }
+    /// Add a button to the main toolbar. `iconName` is a theme icon name
+    /// (QIcon::fromTheme); empty means a text-only button.
+    virtual bool addToolBarAction(const QString& pluginName, const QString& id,
+                                  const QString& label, const QString& iconName,
+                                  std::function<void()> callback)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)label;
+        (void)iconName;
+        (void)callback;
+        return false;
+    }
+    /// Add a page to the left activity bar. The IDE takes ownership of
+    /// `content` (it must be parentless); a null `content` creates an empty
+    /// page that the plugin can fill through the other APIs. Returns false
+    /// when the host cannot host plugin pages.
+    virtual bool addSidePanel(const QString& pluginName, const QString& id,
+                              const QString& title, QWidget* content)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)title;
+        (void)content;
+        return false;
+    }
+    /// Add a read-only text page to the activity bar, for plugins that have
+    /// no widgets of their own (the Lua host). Returns the page id to pass to
+    /// setTextPanelText(), or empty on failure.
+    virtual QString addTextPanel(const QString& pluginName, const QString& id,
+                                 const QString& title, const QString& text)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)title;
+        (void)text;
+        return {};
+    }
+    virtual bool setTextPanelText(const QString& panelId, const QString& text)
+    {
+        (void)panelId;
+        (void)text;
+        return false;
+    }
+    /// Add a widget to the status bar. The IDE takes ownership of `widget`.
+    /// `permanent` keeps it on the right, next to the cursor position.
+    virtual bool addStatusBarWidget(const QString& pluginName, const QString& id,
+                                    QWidget* widget, bool permanent)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)widget;
+        (void)permanent;
+        return false;
+    }
+    /// Create an output channel and return its id, or empty on failure.
+    virtual QString addOutputChannel(const QString& pluginName,
+                                     const QString& id, const QString& title)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)title;
+        return {};
+    }
+    virtual bool appendOutput(const QString& channelId, const QString& text)
+    {
+        (void)channelId;
+        (void)text;
+        return false;
+    }
+    virtual bool showOutputChannel(const QString& channelId)
+    {
+        (void)channelId;
+        return false;
+    }
+    /// Add a command to the editor's context menu. It is enabled for every
+    /// editor tab and runs against whichever tab was right-clicked.
+    virtual bool addEditorContextAction(const QString& pluginName,
+                                        const QString& id,
+                                        const QString& label,
+                                        std::function<void()> callback)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)label;
+        (void)callback;
+        return false;
+    }
+    /// Remove every menu, menu entry, toolbar button, side page, status
+    /// widget, output channel and context-menu entry the plugin created.
+    /// A plugin that unloads at run time (Lua) must call this.
+    virtual void removePluginUi(const QString& pluginName)
+    {
+        (void)pluginName;
+    }
+
+    // --- editor depth ------------------------------------------------------
+    [[nodiscard]] virtual QString editorSelection() const { return {}; }
+    /// Caret position, both 0-based. -1 when no editor is active.
+    [[nodiscard]] virtual int cursorLine() const { return -1; }
+    [[nodiscard]] virtual int cursorColumn() const { return -1; }
+    virtual void setCursorPosition(int line, int column)
+    {
+        (void)line;
+        (void)column;
+    }
+    /// Replace the selection with `text`; with no selection, insert at the
+    /// caret.
+    virtual void replaceSelection(const QString& text) { (void)text; }
+    [[nodiscard]] virtual int editorLineCount() const { return 0; }
+    [[nodiscard]] virtual QString editorLineText(int line) const
+    {
+        (void)line;
+        return {};
+    }
+    /// Replace one whole line (0-based). Returns false when the line is out
+    /// of range.
+    virtual bool setEditorLineText(int line, const QString& text)
+    {
+        (void)line;
+        (void)text;
+        return false;
+    }
+    /// Open `path` in a tab, focusing it when it is already open. Returns
+    /// false when the file cannot be read.
+    virtual bool openFile(const QString& path)
+    {
+        (void)path;
+        return false;
+    }
+    virtual bool saveActiveEditor() { return false; }
+    /// Close the active tab. Returns false when the close was cancelled (an
+    /// unsaved-buffer prompt) or no editor is active.
+    virtual bool closeActiveEditor() { return false; }
+    [[nodiscard]] virtual QStringList openEditorPaths() const { return {}; }
+    [[nodiscard]] virtual int activeTabIndex() const { return -1; }
+    virtual bool setActiveTabIndex(int index)
+    {
+        (void)index;
+        return false;
+    }
+    /// Apply a font to every open editor and to tabs opened later.
+    virtual void setEditorFont(const QString& family, int pointSize)
+    {
+        (void)family;
+        (void)pointSize;
+    }
+    /// Recolour the editor chrome. Recognised keys:
+    ///   background, foreground, selection, currentLine,
+    ///   lineNumberBackground, lineNumberText, gutterBorder.
+    /// Unknown keys are ignored; a later call replaces only the keys it
+    /// names. Token colours belong to the syntax-highlighting plugin.
+    virtual void setEditorTheme(const QMap<QString, QString>& colors)
+    {
+        (void)colors;
+    }
+    virtual void setSyntaxHighlightingEnabled(bool enabled)
+    {
+        (void)enabled;
+    }
+
+    // --- project / build / run / debug ------------------------------------
+    [[nodiscard]] virtual QString projectPath() const { return {}; }
+    [[nodiscard]] virtual QString projectRoot() const { return {}; }
+    [[nodiscard]] virtual QString projectName() const { return {}; }
+    virtual bool openProject(const QString& path)
+    {
+        (void)path;
+        return false;
+    }
+    virtual void closeProject() {}
+    /// True when a build was started (the build itself is asynchronous).
+    virtual bool buildProject() { return false; }
+    /// True when a runnable target exists and the run was started.
+    virtual bool runProject() { return false; }
+    virtual bool buildActiveFile() { return false; }
+    virtual bool runActiveFile() { return false; }
+    virtual bool stopProgram() { return false; }
+    virtual bool startDebugging() { return false; }
+    virtual bool stopDebugging() { return false; }
+    virtual bool toggleBreakpoint() { return false; }
+    [[nodiscard]] virtual QString buildConfiguration() const { return {}; }
+    [[nodiscard]] virtual QStringList buildConfigurations() const { return {}; }
+    virtual bool setBuildConfiguration(const QString& name)
+    {
+        (void)name;
+        return false;
+    }
+
+    // --- settings ----------------------------------------------------------
+    /// Dotted JSON keys of the merged preferences document, e.g.
+    /// "general.defaultKitId" or "files.newFileEncoding".
+    [[nodiscard]] virtual QStringList settingKeys() const { return {}; }
+    /// Read one preference as text. Numbers and booleans are returned in
+    /// their JSON spelling; an absent key yields an empty string.
+    [[nodiscard]] virtual QString setting(const QString& key) const
+    {
+        (void)key;
+        return {};
+    }
+    /// Write one preference into the base layer and reload the settings.
+    /// `value` is parsed as JSON when it is a number/boolean/null, otherwise
+    /// stored as a string. Returns false when the key is malformed or the
+    /// write fails.
+    virtual bool setSetting(const QString& key, const QString& value)
+    {
+        (void)key;
+        (void)value;
+        return false;
+    }
+
+    // --- events ------------------------------------------------------------
+    [[nodiscard]] virtual QStringList eventNames() const
+    {
+        return ideEventNames();
+    }
+    /// Subscribe `pluginName` to `eventName`. The callback runs on the GUI
+    /// thread for every matching IDE event until removePluginEvents() or the
+    /// plugin shuts down.
+    virtual void addEventListener(const QString& pluginName,
+                                  const QString& eventName,
+                                  IdeEventCallback callback)
+    {
+        (void)pluginName;
+        (void)eventName;
+        (void)callback;
+    }
+    /// Drop every subscription registered under `pluginName`.
+    virtual void removePluginEvents(const QString& pluginName)
     {
         (void)pluginName;
     }

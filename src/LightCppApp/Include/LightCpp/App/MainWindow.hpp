@@ -50,6 +50,8 @@ class QComboBox;
 class QAction;
 class QActionGroup;
 class QProcess;
+class QToolBar;
+class QPlainTextEdit;
 class QPushButton;
 class QTimer;
 namespace LightCpp::App {
@@ -92,6 +94,82 @@ public:
     void registerCommand(const QString& pluginName, const QString& id,
                          const QString& label, const QString& shortcut,
                          std::function<void()> callback) override;
+
+    // --- wider plugin surface (see IdeServices) ---------------------------
+    void showStatusMessage(const QString& text, int timeoutMs) override;
+    [[nodiscard]] QStringList widgetIds() const override;
+    [[nodiscard]] QString widgetText(const QString& id) const override;
+    bool setWidgetText(const QString& id, const QString& text) override;
+    void setWidgetTexts(const QMap<QString, QString>& translations) override;
+    bool setActionVisible(const QString& id, bool visible) override;
+    bool setActionEnabled(const QString& id, bool enabled) override;
+    bool setActionShortcut(const QString& id, const QString& shortcut) override;
+    bool setMenuVisible(const QString& id, bool visible) override;
+    QString addMenu(const QString& pluginName, const QString& parentMenuId,
+                    const QString& title) override;
+    bool addMenuItem(const QString& pluginName, const QString& menuId,
+                     const QString& id, const QString& label,
+                     const QString& shortcut,
+                     std::function<void()> callback) override;
+    bool addToolBarAction(const QString& pluginName, const QString& id,
+                          const QString& label, const QString& iconName,
+                          std::function<void()> callback) override;
+    bool addSidePanel(const QString& pluginName, const QString& id,
+                      const QString& title, QWidget* content) override;
+    QString addTextPanel(const QString& pluginName, const QString& id,
+                         const QString& title, const QString& text) override;
+    bool setTextPanelText(const QString& panelId,
+                          const QString& text) override;
+    bool addStatusBarWidget(const QString& pluginName, const QString& id,
+                            QWidget* widget, bool permanent) override;
+    QString addOutputChannel(const QString& pluginName, const QString& id,
+                             const QString& title) override;
+    bool appendOutput(const QString& channelId, const QString& text) override;
+    bool showOutputChannel(const QString& channelId) override;
+    bool addEditorContextAction(const QString& pluginName, const QString& id,
+                                const QString& label,
+                                std::function<void()> callback) override;
+    void removePluginUi(const QString& pluginName) override;
+    [[nodiscard]] QString editorSelection() const override;
+    [[nodiscard]] int cursorLine() const override;
+    [[nodiscard]] int cursorColumn() const override;
+    void setCursorPosition(int line, int column) override;
+    void replaceSelection(const QString& text) override;
+    [[nodiscard]] int editorLineCount() const override;
+    [[nodiscard]] QString editorLineText(int line) const override;
+    bool setEditorLineText(int line, const QString& text) override;
+    bool openFile(const QString& path) override;
+    bool saveActiveEditor() override;
+    bool closeActiveEditor() override;
+    [[nodiscard]] QStringList openEditorPaths() const override;
+    [[nodiscard]] int activeTabIndex() const override;
+    bool setActiveTabIndex(int index) override;
+    void setEditorFont(const QString& family, int pointSize) override;
+    void setEditorTheme(const QMap<QString, QString>& colors) override;
+    void setSyntaxHighlightingEnabled(bool enabled) override;
+    [[nodiscard]] QString projectPath() const override;
+    [[nodiscard]] QString projectRoot() const override;
+    [[nodiscard]] QString projectName() const override;
+    bool openProject(const QString& path) override;
+    void closeProject() override;
+    bool buildProject() override;
+    bool runProject() override;
+    bool buildActiveFile() override;
+    bool runActiveFile() override;
+    bool stopProgram() override;
+    bool startDebugging() override;
+    bool stopDebugging() override;
+    bool toggleBreakpoint() override;
+    [[nodiscard]] QString buildConfiguration() const override;
+    [[nodiscard]] QStringList buildConfigurations() const override;
+    bool setBuildConfiguration(const QString& name) override;
+    [[nodiscard]] QStringList settingKeys() const override;
+    [[nodiscard]] QString setting(const QString& key) const override;
+    bool setSetting(const QString& key, const QString& value) override;
+    [[nodiscard]] QStringList eventNames() const override;
+    void addEventListener(const QString& pluginName, const QString& eventName,
+                          LightCpp::Plugin::IdeEventCallback callback) override;
+    void removePluginEvents(const QString& pluginName) override;
 
 protected:
     void closeEvent(QCloseEvent* event) override;

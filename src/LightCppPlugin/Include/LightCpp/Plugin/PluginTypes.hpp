@@ -8,6 +8,9 @@
 
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
+
+#include <functional>
 
 namespace LightCpp::Plugin {
 
@@ -105,5 +108,66 @@ struct FormatOptions {
     /// means "use the plugin's default".
     QString fallbackStyle;
 };
+
+/// One IDE notification delivered to plugins that subscribed through
+/// IdeServices::addEventListener().
+///
+/// `name` is one of IdeServices::eventNames() — a stable, documented id such
+/// as "fileOpened" or "buildFinished". `data` carries that event's payload:
+///
+///   fileOpened          path
+///   fileSaved           path
+///   fileClosed          path
+///   activeEditorChanged path (empty for an untitled buffer)
+///   projectOpened       path, root, name
+///   projectClosed       path
+///   buildStarted        project (path, may be empty for a single file)
+///   buildFinished       success ("true"/"false"), exitCode
+///   programStarted      path
+///   programStopped      exitCode (may be empty when the exit status is not
+///                       known, e.g. a target stopped by the user)
+///   debugStarted        program
+///   debugPaused         file, line (0-based)
+///   debugStopped        (no payload)
+///   settingsChanged     (no payload)
+///   themeChanged        (no payload)
+///
+/// Values are strings so the same event crosses the C++ and Lua boundaries
+/// without a third conversion layer; a plugin that needs a number parses it.
+/// New keys may be added to an event's payload without a version bump —
+/// plugins must treat unknown keys as absent.
+struct IdeEvent {
+    QString name;
+    QVariantMap data;
+};
+
+/// A plugin's event handler. It runs on the GUI thread while the IDE is
+/// dispatching an IDE action; it must return quickly and must not assume the
+/// event source is still alive after it returns.
+using IdeEventCallback = std::function<void(const IdeEvent&)>;
+
+/// The event ids the IDE currently emits, in documentation order. Kept here
+/// (rather than only in the host) so a plugin can enumerate what it can
+/// subscribe to without hard-coding a list that may drift.
+inline QStringList ideEventNames()
+{
+    return {
+        QStringLiteral("fileOpened"),
+        QStringLiteral("fileSaved"),
+        QStringLiteral("fileClosed"),
+        QStringLiteral("activeEditorChanged"),
+        QStringLiteral("projectOpened"),
+        QStringLiteral("projectClosed"),
+        QStringLiteral("buildStarted"),
+        QStringLiteral("buildFinished"),
+        QStringLiteral("programStarted"),
+        QStringLiteral("programStopped"),
+        QStringLiteral("debugStarted"),
+        QStringLiteral("debugPaused"),
+        QStringLiteral("debugStopped"),
+        QStringLiteral("settingsChanged"),
+        QStringLiteral("themeChanged"),
+    };
+}
 
 }  // namespace LightCpp::Plugin
