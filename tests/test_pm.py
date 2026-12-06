@@ -109,10 +109,18 @@ class RealRepoTests(unittest.TestCase):
                            "debug.rust.variables", "debug.rust.memory"},
             "debug.go": {"debug.go.memory", "debug.go.registers",
                          "debug.go.disassembly", "debug.go.goroutines"},
+            "debug.python": {"debug.python.debugpy", "debug.python.breakpoint",
+                             "debug.python.variables", "debug.python.attach"},
+            "debug.zig": {"debug.zig.launch", "debug.zig.breakpoint",
+                          "debug.zig.memory"},
             "build.rust": {"build.rust.cross", "build.rust.settings",
                            "build.rust.toolchain"},
             "build.go": {"build.go.cross", "build.go.settings",
                          "build.go.toolchain"},
+            "build.python": {"build.python.venv", "build.python.settings",
+                             "build.python.toolchain"},
+            "build.zig": {"build.zig.cross", "build.zig.settings",
+                          "build.zig.toolchain"},
         }
         for sid, ids in expected.items():
             self.assertIn(sid, sets)
@@ -122,6 +130,8 @@ class RealRepoTests(unittest.TestCase):
         for pack, members in {
             "rust-pack": {"rust", "lldb", "git", "terminal"},
             "go-pack": {"go", "git", "terminal"},
+            "python-pack": {"python", "git", "terminal"},
+            "zig-pack": {"zig", "lldb", "git", "terminal"},
         }.items():
             closure, _ = pm.resolve(self.repo, [pack])
             self.assertTrue(members <= set(closure), f"{pack} 缺少 {members - set(closure)}")

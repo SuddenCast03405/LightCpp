@@ -21,6 +21,14 @@
 | `lang.go.snippets`         | Go 代码片段与模板                                                                                                 | 目标 | `go`                                                              |
 | `lang.go.outline`          | Go 代码大纲                                                                                                       | 目标 | `go`                                                              |
 | `lang.go.doc`              | godoc 注释与文档提示                                                                                              | 目标 | `go`                                                              |
+| `lang.python.highlight`    | Python 语法高亮                                                                                                   | 目标 | `python`                                                          |
+| `lang.python.snippets`     | Python 代码片段与模板                                                                                             | 目标 | `python`                                                          |
+| `lang.python.outline`      | Python 代码大纲                                                                                                   | 目标 | `python`                                                          |
+| `lang.python.doc`          | docstring 注释与文档提示                                                                                          | 目标 | `python`                                                          |
+| `lang.zig.highlight`       | Zig 语法高亮                                                                                                      | 目标 | `zig`                                                             |
+| `lang.zig.snippets`        | Zig 代码片段与模板                                                                                                | 目标 | `zig`                                                             |
+| `lang.zig.outline`         | Zig 代码大纲                                                                                                      | 目标 | `zig`                                                             |
+| `lang.zig.doc`             | 文档注释与文档提示                                                                                                | 目标 | `zig`                                                             |
 
 ## 项目与文件管理
 
@@ -97,6 +105,29 @@
 | `build.go.env`                    | GOFLAGS / 环境变量配置                                       | 目标   | `go`         |
 | `build.go.toolchain`              | Go 工具链选择（GOTOOLCHAIN）                                 | 目标   | `go`         |
 | `build.go.settings`               | go / gopls / gofmt / dlv 路径与 GOFLAGS / GOOS / GOARCH 设置 | 目标   | `go`         |
+| `build.python.project`            | pyproject.toml / setup.py / requirements.txt 项目识别        | 目标   | `python`     |
+| `build.python.venv`               | 虚拟环境创建与切换（venv / uv）                              | 目标   | `python`     |
+| `build.python.deps`               | 依赖安装（pip / requirements）                               | 目标   | `python`     |
+| `build.python.pyproject`          | pyproject.toml 解析                                          | 目标   | `python`     |
+| `build.python.build`              | 构建 wheel / sdist                                           | 目标   | `python`     |
+| `build.python.run`                | 运行 Python 脚本 / 模块                                      | 目标   | `python`     |
+| `build.python.lint`               | ruff / flake8 静态检查                                       | 目标   | `python`     |
+| `build.python.format`             | ruff format / black 格式化                                   | 目标   | `python`     |
+| `build.python.typecheck`          | mypy / pyright 类型检查                                      | 目标   | `python`     |
+| `build.python.settings`           | 解释器、包管理器与工具路径设置                               | 目标   | `python`     |
+| `build.python.toolchain`          | pip / poetry / uv 包管理器选择                               | 目标   | `python`     |
+| `build.zig.project`               | build.zig / build.zig.zon 项目识别                           | 目标   | `zig`        |
+| `build.zig.build`                 | zig build                                                    | 目标   | `zig`        |
+| `build.zig.run`                   | zig build run                                                | 目标   | `zig`        |
+| `build.zig.test`                  | zig build test                                               | 目标   | `zig`        |
+| `build.zig.install`               | zig build install                                            | 目标   | `zig`        |
+| `build.zig.fmt`                   | zig fmt                                                      | 目标   | `zig`        |
+| `build.zig.optimize`              | Debug / ReleaseSafe / ReleaseFast / ReleaseSmall 优化模式    | 目标   | `zig`        |
+| `build.zig.cross`                 | -Dtarget 交叉编译                                            | 目标   | `zig`        |
+| `build.zig.artifacts`             | zig-out 产物定位                                             | 目标   | `zig`        |
+| `build.zig.deps`                  | build.zig.zon 依赖管理                                       | 目标   | `zig`        |
+| `build.zig.toolchain`             | Zig 工具链选择与版本切换                                     | 目标   | `zig`        |
+| `build.zig.settings`              | zig / zls 路径与默认构建参数设置                             | 目标   | `zig`        |
 
 ## Clang 工具链集成
 
@@ -164,6 +195,16 @@
 | `debug.rust.breakpoint`   | 断点与条件断点（经 LLDB/GDB）              | 目标 | `lldb`, `gdb`                       |
 | `debug.rust.variables`    | 变量、调用栈与表达式求值（经 LLDB/GDB）    | 目标 | `lldb`, `gdb`                       |
 | `debug.rust.memory`       | 内存 / 寄存器 / 反汇编视图（经 LLDB/GDB）  | 目标 | `lldb`, `gdb`                       |
+| `debug.python.debugpy`    | debugpy 调试后端（DAP）                    | 目标 | `python`                            |
+| `debug.python.breakpoint` | 断点与条件断点                             | 目标 | `python`                            |
+| `debug.python.variables`  | 变量与调用栈                               | 目标 | `python`                            |
+| `debug.python.evaluate`   | 表达式求值                                 | 目标 | `python`                            |
+| `debug.python.threads`    | 线程视图                                   | 目标 | `python`                            |
+| `debug.python.attach`     | 进程附加 / 远程调试                        | 目标 | `python`                            |
+| `debug.zig.launch`        | Zig 调试启动（zig-out 产物 + LLDB/GDB）    | 目标 | `zig`                               |
+| `debug.zig.breakpoint`    | 断点与条件断点（经 LLDB/GDB）              | 目标 | `lldb`, `gdb`                       |
+| `debug.zig.variables`     | 变量、调用栈与表达式求值（经 LLDB/GDB）    | 目标 | `lldb`, `gdb`                       |
+| `debug.zig.memory`        | 内存 / 寄存器 / 反汇编视图（经 LLDB/GDB）  | 目标 | `lldb`, `gdb`                       |
 
 ## 代码智能
 
@@ -215,6 +256,28 @@
 | `intel.go.symbol`          | 工作区符号搜索                    | 目标 | `go`                 |
 | `intel.go.inlay`           | inlay hints                       | 目标 | `go`                 |
 | `intel.go.format`          | gofmt 格式化                      | 目标 | `go`                 |
+| `intel.python.lsp`         | pyright 语言服务器（stdio）       | 目标 | `python`             |
+| `intel.python.completion`  | 代码补全                          | 目标 | `python`             |
+| `intel.python.hover`       | 悬停提示与类型信息                | 目标 | `python`             |
+| `intel.python.goto`        | 转到定义 / 实现                   | 目标 | `python`             |
+| `intel.python.references`  | 查找引用                          | 目标 | `python`             |
+| `intel.python.diagnostics` | 实时诊断                          | 目标 | `python`             |
+| `intel.python.rename`      | 重命名                            | 目标 | `python`             |
+| `intel.python.codeaction`  | 快速修复                          | 目标 | `python`             |
+| `intel.python.symbol`      | 工作区符号搜索                    | 目标 | `python`             |
+| `intel.python.inlay`       | inlay hints                       | 目标 | `python`             |
+| `intel.python.format`      | ruff / black 格式化               | 目标 | `python`             |
+| `intel.zig.lsp`            | zls 语言服务器（stdio）           | 目标 | `zig`                |
+| `intel.zig.completion`     | 代码补全                          | 目标 | `zig`                |
+| `intel.zig.hover`          | 悬停提示与类型信息                | 目标 | `zig`                |
+| `intel.zig.goto`           | 转到定义 / 实现                   | 目标 | `zig`                |
+| `intel.zig.references`     | 查找引用                          | 目标 | `zig`                |
+| `intel.zig.diagnostics`    | 实时诊断                          | 目标 | `zig`                |
+| `intel.zig.rename`         | 重命名                            | 目标 | `zig`                |
+| `intel.zig.codeaction`     | 快速修复                          | 目标 | `zig`                |
+| `intel.zig.symbol`         | 工作区符号搜索                    | 目标 | `zig`                |
+| `intel.zig.inlay`          | inlay hints                       | 目标 | `zig`                |
+| `intel.zig.format`         | zig fmt 格式化                    | 目标 | `zig`                |
 
 ## 静态分析与代码质量
 
@@ -316,6 +379,16 @@
 | `test.go.bench`           | 基准测试                 | 目标 | `go`         |
 | `test.go.cover`           | 覆盖率                   | 目标 | `go`         |
 | `test.go.race`            | 数据竞争检测             | 目标 | `go`         |
+| `test.python.run`         | pytest 运行              | 目标 | `python`     |
+| `test.python.filter`      | 单个测试 / -k 过滤       | 目标 | `python`     |
+| `test.python.unittest`    | unittest 运行            | 目标 | `python`     |
+| `test.python.adapter`     | pytest 适配器            | 目标 | `python`     |
+| `test.python.explorer`    | 测试列表                 | 目标 | `python`     |
+| `test.python.coverage`    | 覆盖率（coverage.py）    | 目标 | `python`     |
+| `test.zig.run`            | zig test 运行            | 目标 | `zig`        |
+| `test.zig.filter`         | 单个测试 / 过滤运行      | 目标 | `zig`        |
+| `test.zig.explorer`       | 测试列表                 | 目标 | `zig`        |
+| `test.zig.build`          | zig build test           | 目标 | `zig`        |
 
 ## 文档与帮助
 
@@ -345,4 +418,4 @@
 | `qt.qmake.build`       | 基于 qmake 的 Qt 项目构建                  | 目标 | `qt-cpp-core` |
 | `qt.cmake.integration` | Qt CMake 目标识别与构建（前置 CMake 插件） | 目标 | `qt-cmake`    |
 
-合计 **281** 条功能。
+合计 **354** 条功能。

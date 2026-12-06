@@ -8,7 +8,7 @@
 ```
 扩展包 (pack)                 ← 只声明依赖，无业务逻辑
     │
-    ├── 语言层 (language)      clang-core / ccls / rust / go / qt-qml / qt-ui / asm
+    ├── 语言层 (language)      clang-core / ccls / rust / go / python / zig / qt-qml / qt-ui / asm
     ├── 框架层 (build-framework) build-core
     ├── 构建系统层 (build-system) cmake / meson / qmake / bazel / make / ninja
     │                            vs-project / devcpp / xcodebuild
@@ -29,7 +29,7 @@
 | `cmake` / `meson` 必须自动连带安装 `ninja` | `cmake-pulls-ninja` / `meson-pulls-ninja` |
 | `cpp-extension-pack` 成员固定（含 ninja） | `cpp-pack-members` |
 | `qt-pack` 成员固定 | `qt-pack-members` |
-| `rust-pack` / `go-pack` 成员固定 | `rust-pack-members` / `go-pack-members` |
+| `rust-pack` / `go-pack` / `python-pack` / `zig-pack` 成员固定 | `rust-pack-members` / `go-pack-members` / `python-pack-members` / `zig-pack-members` |
 | clangd 与 ccls 属于同一互斥组 | `lsp-engine-exclusive` |
 
 ## 2. 核心层：只有 `cpp-base`
@@ -48,7 +48,7 @@
 
 | 扩展点 | 头文件 | 声明者 | 实现者 | 宿主降级行为 |
 | --- | --- | --- | --- | --- |
-| `ProjectBackend` | `Plugin/ProjectBackend.hpp` | `devcpp` / `vs-project` / `go` / `rust` 等 | 各项目插件 | 该格式不算项目，Open Project 列不出它 |
+| `ProjectBackend` | `Plugin/ProjectBackend.hpp` | `devcpp` / `vs-project` / `go` / `rust` / `python` / `zig` 等 | 各项目插件 | 该格式不算项目，Open Project 列不出它 |
 | `SyntaxHighlighterProvider` | `Plugin/LanguageSupport.hpp` | `cpp-base`（`contributes.syntaxHighlighters`） | `CppBasePlugin` | 编辑器退回纯文本 |
 | `DocumentFormatter` | `Plugin/LanguageSupport.hpp` | `clang-core`（`contributes.formatters`） | `ClangCorePlugin` | Format 动作报告"未安装格式化器" |
 | `DiagnosticsParser` | `Plugin/LanguageSupport.hpp` | `cpp-base`（`contributes.diagnosticsParsers`） | `CppBasePlugin` | 构建日志不再产生 Problems 条目 |
@@ -66,13 +66,13 @@
 
 ## 3. 语言层：clangd 与 ccls 共存但互斥
 
-语言层不只服务 C/C++：`rust` 与 `go` 是独立语言生态插件，各自提供
+语言层不只服务 C/C++：`rust`、`go`、`python`、`zig` 是独立语言生态插件，各自提供
 `languages` / `syntaxHighlighters` / `projectBackends` / `buildSystems` /
 `languageServers` / `formatters` / `diagnosticsParsers` / `testFramework`，并分别以
-`rust-analyzer`、`gopls` 作为 LSP 引擎。二者只硬依赖 `build-core` 以复用构建调度，
-不依赖 `cpp-base` —— 这也是“语言层不强制 C/C++ 基础”的边界示例。调试侧：Rust 复用
-`lldb` / `gdb`（内存、寄存器、反汇编由这两个调试器插件提供），Go 由 Delve 以 DAP
-提供断点、Goroutine、变量、内存与反汇编视图。
+`rust-analyzer`、`gopls`、`pyright`、`zls` 作为 LSP 引擎。它们只硬依赖 `build-core`
+以复用构建调度，不依赖 `cpp-base` —— 这也是“语言层不强制 C/C++ 基础”的边界示例。
+调试侧：Rust / Zig 复用 `lldb` / `gdb`（内存、寄存器、反汇编由这两个调试器插件提供），
+Go 由 Delve、Python 由 debugpy 以 DAP 提供断点、变量、线程与内存视图。
 
 C/C++ 的两套 LSP 实现都声明 `contributes.lsp.exclusiveGroup = "cpp-lsp"`：
 
@@ -353,6 +353,8 @@ natvis 可视化器只归 CDB / VS Debugger；日志断点在 CDB 与 VS Debugge
 | `qt-pack` | qt-cpp-core, qt-cmake, qt-qml, qt-ui |
 | `rust-pack` | rust, lldb, git, terminal |
 | `go-pack` | go, git, terminal |
+| `python-pack` | python, git, terminal |
+| `zig-pack` | zig, lldb, git, terminal |
 
 **Qt 生态刻意不进入 `cpp-extension-pack`**：Qt 相关插件按规划属于"特定生态插件"，需用户按需手动安装。
 

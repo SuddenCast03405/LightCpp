@@ -107,6 +107,29 @@
         "terminal"
       ],
       "description": "Go 扩展包成员与规划一致"
+    },
+    {
+      "id": "python-pack-members",
+      "type": "packMembers",
+      "pack": "python-pack",
+      "members": [
+        "git",
+        "python",
+        "terminal"
+      ],
+      "description": "Python 扩展包成员与规划一致"
+    },
+    {
+      "id": "zig-pack-members",
+      "type": "packMembers",
+      "pack": "zig-pack",
+      "members": [
+        "git",
+        "lldb",
+        "terminal",
+        "zig"
+      ],
+      "description": "Zig 扩展包成员与规划一致"
     }
   ]
 }

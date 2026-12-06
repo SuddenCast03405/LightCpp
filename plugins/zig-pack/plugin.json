@@ -1,0 +1,22 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "zig-pack",
+  "name": "Zig Extension Pack",
+  "nameZh": "Zig 扩展包",
+  "version": "0.1.0",
+  "publisher": "lightcpp",
+  "kind": "pack",
+  "layer": "pack",
+  "description": "Zig 开发起步集合：语言与构建、zls、zig fmt、zig test、LLDB 调试、Git 版本控制与终端集成，本身无业务逻辑，仅声明依赖。",
+  "dependencies": {
+    "zig": "^0.1.0",
+    "lldb": "^0.1.0",
+    "git": "^0.1.0",
+    "terminal": "^0.1.0"
+  },
+  "activation": [],
+  "tags": [
+    "language",
+    "zig"
+  ]
+}

@@ -2076,6 +2076,488 @@
           ]
         }
       ]
+    },
+    {
+      "id": "lang.python",
+      "domain": "lang",
+      "label": "Python 语言支持",
+      "plugins": [
+        "python"
+      ],
+      "features": [
+        {
+          "id": "lang.python.highlight",
+          "label": "Python 语法高亮",
+          "status": "required"
+        },
+        {
+          "id": "lang.python.snippets",
+          "label": "Python 代码片段与模板",
+          "status": "required"
+        },
+        {
+          "id": "lang.python.outline",
+          "label": "Python 代码大纲",
+          "status": "required"
+        },
+        {
+          "id": "lang.python.doc",
+          "label": "docstring 注释与文档提示",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "build.python",
+      "domain": "build",
+      "label": "Python 项目与构建",
+      "plugins": [
+        "python"
+      ],
+      "features": [
+        {
+          "id": "build.python.project",
+          "label": "pyproject.toml / setup.py / requirements.txt 项目识别",
+          "status": "required"
+        },
+        {
+          "id": "build.python.venv",
+          "label": "虚拟环境创建与切换（venv / uv）",
+          "status": "required"
+        },
+        {
+          "id": "build.python.deps",
+          "label": "依赖安装（pip / requirements）",
+          "status": "required"
+        },
+        {
+          "id": "build.python.pyproject",
+          "label": "pyproject.toml 解析",
+          "status": "required"
+        },
+        {
+          "id": "build.python.build",
+          "label": "构建 wheel / sdist",
+          "status": "required"
+        },
+        {
+          "id": "build.python.run",
+          "label": "运行 Python 脚本 / 模块",
+          "status": "required"
+        },
+        {
+          "id": "build.python.lint",
+          "label": "ruff / flake8 静态检查",
+          "status": "required"
+        },
+        {
+          "id": "build.python.format",
+          "label": "ruff format / black 格式化",
+          "status": "required"
+        },
+        {
+          "id": "build.python.typecheck",
+          "label": "mypy / pyright 类型检查",
+          "status": "required"
+        },
+        {
+          "id": "build.python.settings",
+          "label": "解释器、包管理器与工具路径设置",
+          "status": "required"
+        },
+        {
+          "id": "build.python.toolchain",
+          "label": "pip / poetry / uv 包管理器选择",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "intel.python",
+      "domain": "intel",
+      "label": "Python 代码智能",
+      "plugins": [
+        "python"
+      ],
+      "features": [
+        {
+          "id": "intel.python.lsp",
+          "label": "pyright 语言服务器（stdio）",
+          "status": "required"
+        },
+        {
+          "id": "intel.python.completion",
+          "label": "代码补全",
+          "status": "required"
+        },
+        {
+          "id": "intel.python.hover",
+          "label": "悬停提示与类型信息",
+          "status": "required"
+        },
+        {
+          "id": "intel.python.goto",
+          "label": "转到定义 / 实现",
+          "status": "required"
+        },
+        {
+          "id": "intel.python.references",
+          "label": "查找引用",
+          "status": "required"
+        },
+        {
+          "id": "intel.python.diagnostics",
+          "label": "实时诊断",
+          "status": "required"
+        },
+        {
+          "id": "intel.python.rename",
+          "label": "重命名",
+          "status": "required"
+        },
+        {
+          "id": "intel.python.codeaction",
+          "label": "快速修复",
+          "status": "required"
+        },
+        {
+          "id": "intel.python.symbol",
+          "label": "工作区符号搜索",
+          "status": "required"
+        },
+        {
+          "id": "intel.python.inlay",
+          "label": "inlay hints",
+          "status": "required"
+        },
+        {
+          "id": "intel.python.format",
+          "label": "ruff / black 格式化",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "test.python",
+      "domain": "test",
+      "label": "Python 测试",
+      "plugins": [
+        "python"
+      ],
+      "features": [
+        {
+          "id": "test.python.run",
+          "label": "pytest 运行",
+          "status": "required"
+        },
+        {
+          "id": "test.python.filter",
+          "label": "单个测试 / -k 过滤",
+          "status": "required"
+        },
+        {
+          "id": "test.python.unittest",
+          "label": "unittest 运行",
+          "status": "required"
+        },
+        {
+          "id": "test.python.adapter",
+          "label": "pytest 适配器",
+          "status": "required"
+        },
+        {
+          "id": "test.python.explorer",
+          "label": "测试列表",
+          "status": "required"
+        },
+        {
+          "id": "test.python.coverage",
+          "label": "覆盖率（coverage.py）",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "debug.python",
+      "domain": "debug",
+      "label": "Python 调试（debugpy）",
+      "plugins": [
+        "python"
+      ],
+      "features": [
+        {
+          "id": "debug.python.debugpy",
+          "label": "debugpy 调试后端（DAP）",
+          "status": "required"
+        },
+        {
+          "id": "debug.python.breakpoint",
+          "label": "断点与条件断点",
+          "status": "required"
+        },
+        {
+          "id": "debug.python.variables",
+          "label": "变量与调用栈",
+          "status": "required"
+        },
+        {
+          "id": "debug.python.evaluate",
+          "label": "表达式求值",
+          "status": "required"
+        },
+        {
+          "id": "debug.python.threads",
+          "label": "线程视图",
+          "status": "required"
+        },
+        {
+          "id": "debug.python.attach",
+          "label": "进程附加 / 远程调试",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "lang.zig",
+      "domain": "lang",
+      "label": "Zig 语言支持",
+      "plugins": [
+        "zig"
+      ],
+      "features": [
+        {
+          "id": "lang.zig.highlight",
+          "label": "Zig 语法高亮",
+          "status": "required"
+        },
+        {
+          "id": "lang.zig.snippets",
+          "label": "Zig 代码片段与模板",
+          "status": "required"
+        },
+        {
+          "id": "lang.zig.outline",
+          "label": "Zig 代码大纲",
+          "status": "required"
+        },
+        {
+          "id": "lang.zig.doc",
+          "label": "文档注释与文档提示",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "build.zig",
+      "domain": "build",
+      "label": "Zig 项目与构建",
+      "plugins": [
+        "zig"
+      ],
+      "features": [
+        {
+          "id": "build.zig.project",
+          "label": "build.zig / build.zig.zon 项目识别",
+          "status": "required"
+        },
+        {
+          "id": "build.zig.build",
+          "label": "zig build",
+          "status": "required"
+        },
+        {
+          "id": "build.zig.run",
+          "label": "zig build run",
+          "status": "required"
+        },
+        {
+          "id": "build.zig.test",
+          "label": "zig build test",
+          "status": "required"
+        },
+        {
+          "id": "build.zig.install",
+          "label": "zig build install",
+          "status": "required"
+        },
+        {
+          "id": "build.zig.fmt",
+          "label": "zig fmt",
+          "status": "required"
+        },
+        {
+          "id": "build.zig.optimize",
+          "label": "Debug / ReleaseSafe / ReleaseFast / ReleaseSmall 优化模式",
+          "status": "required"
+        },
+        {
+          "id": "build.zig.cross",
+          "label": "-Dtarget 交叉编译",
+          "status": "required"
+        },
+        {
+          "id": "build.zig.artifacts",
+          "label": "zig-out 产物定位",
+          "status": "required"
+        },
+        {
+          "id": "build.zig.deps",
+          "label": "build.zig.zon 依赖管理",
+          "status": "required"
+        },
+        {
+          "id": "build.zig.toolchain",
+          "label": "Zig 工具链选择与版本切换",
+          "status": "required"
+        },
+        {
+          "id": "build.zig.settings",
+          "label": "zig / zls 路径与默认构建参数设置",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "intel.zig",
+      "domain": "intel",
+      "label": "Zig 代码智能",
+      "plugins": [
+        "zig"
+      ],
+      "features": [
+        {
+          "id": "intel.zig.lsp",
+          "label": "zls 语言服务器（stdio）",
+          "status": "required"
+        },
+        {
+          "id": "intel.zig.completion",
+          "label": "代码补全",
+          "status": "required"
+        },
+        {
+          "id": "intel.zig.hover",
+          "label": "悬停提示与类型信息",
+          "status": "required"
+        },
+        {
+          "id": "intel.zig.goto",
+          "label": "转到定义 / 实现",
+          "status": "required"
+        },
+        {
+          "id": "intel.zig.references",
+          "label": "查找引用",
+          "status": "required"
+        },
+        {
+          "id": "intel.zig.diagnostics",
+          "label": "实时诊断",
+          "status": "required"
+        },
+        {
+          "id": "intel.zig.rename",
+          "label": "重命名",
+          "status": "required"
+        },
+        {
+          "id": "intel.zig.codeaction",
+          "label": "快速修复",
+          "status": "required"
+        },
+        {
+          "id": "intel.zig.symbol",
+          "label": "工作区符号搜索",
+          "status": "required"
+        },
+        {
+          "id": "intel.zig.inlay",
+          "label": "inlay hints",
+          "status": "required"
+        },
+        {
+          "id": "intel.zig.format",
+          "label": "zig fmt 格式化",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "test.zig",
+      "domain": "test",
+      "label": "Zig 测试",
+      "plugins": [
+        "zig"
+      ],
+      "features": [
+        {
+          "id": "test.zig.run",
+          "label": "zig test 运行",
+          "status": "required"
+        },
+        {
+          "id": "test.zig.filter",
+          "label": "单个测试 / 过滤运行",
+          "status": "required"
+        },
+        {
+          "id": "test.zig.explorer",
+          "label": "测试列表",
+          "status": "required"
+        },
+        {
+          "id": "test.zig.build",
+          "label": "zig build test",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "debug.zig",
+      "domain": "debug",
+      "label": "Zig 调试（LLDB / GDB）",
+      "plugins": [
+        "zig",
+        "lldb",
+        "gdb"
+      ],
+      "features": [
+        {
+          "id": "debug.zig.launch",
+          "label": "Zig 调试启动（zig-out 产物 + LLDB/GDB）",
+          "status": "required",
+          "plugins": [
+            "zig"
+          ]
+        },
+        {
+          "id": "debug.zig.breakpoint",
+          "label": "断点与条件断点（经 LLDB/GDB）",
+          "status": "required",
+          "plugins": [
+            "lldb",
+            "gdb"
+          ]
+        },
+        {
+          "id": "debug.zig.variables",
+          "label": "变量、调用栈与表达式求值（经 LLDB/GDB）",
+          "status": "required",
+          "plugins": [
+            "lldb",
+            "gdb"
+          ]
+        },
+        {
+          "id": "debug.zig.memory",
+          "label": "内存 / 寄存器 / 反汇编视图（经 LLDB/GDB）",
+          "status": "required",
+          "plugins": [
+            "lldb",
+            "gdb"
+          ]
+        }
+      ]
     }
   ]
 }

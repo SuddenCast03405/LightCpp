@@ -1,6 +1,6 @@
 # LightCpp · 插件分支（plugins）
 
-本分支只保留 **插件**：`plugins/` 下 51 个插件清单包（含扩展包 pack）、`core/plugins/` 里 10 个内置 C++ 插件实现、功能目录与清单规范，以及清单校验工具与 CI。
+本分支只保留 **插件**：`plugins/` 下 55 个插件清单包（含扩展包 pack）、`core/plugins/` 里 12 个内置 C++ 插件实现、功能目录与清单规范，以及清单校验工具与 CI。
 
 原仓库 `master` 一个仓库装了三件东西，现按目录边界拆成三个同级分支：
 
@@ -15,9 +15,9 @@
 ## 目录
 
 ```
-plugins/<id>/plugin.json   # 51 个清单包：贡献点、依赖、能力集、语言/项目格式声明
+plugins/<id>/plugin.json   # 55 个清单包：贡献点、依赖、能力集、语言/项目格式声明
 plugins/CMakeLists.txt     # 清单目录的构建说明（清单本身不需要编译）
-core/plugins/              # 10 个内置 C++ 插件（MODULE 动态库，宿主用 dlopen/LoadLibrary 加载）
+core/plugins/              # 12 个内置 C++ 插件（MODULE 动态库，宿主用 dlopen/LoadLibrary 加载）
 core/plugins/plugin_helpers.h
 catalog/                   # features.json / invariants.json：功能目录与硬性规则
 schemas/plugin.schema.json # 清单 JSON Schema（plugin.json 的 $schema 指向它）
@@ -34,7 +34,7 @@ docs/                      # 架构、功能清单、插件开发指南、规划
 # 1. 取内核（同级目录，脚本会自动找到）
 git worktree add ../LightCpp-kernel kernel
 
-# 2. 构建本分支的 10 个内置插件
+# 2. 构建本分支的 12 个内置插件
 cmake -S . -B build -DLIGHTC_KERNEL_DIR=../LightCpp-kernel
 cmake --build build -j
 ls build/bin/plugins     # libcpp_base.so libcmake.so libninja.so libgdb.so …
@@ -45,7 +45,7 @@ ls build/bin/plugins     # libcpp_base.so libcmake.so libninja.so libgdb.so …
 ## 校验清单
 
 ```bash
-python3 tools/lightcpp_pm.py validate --strict   # 51 个组件 / 50 个功能集 / 281 条功能，0 错误
+python3 tools/lightcpp_pm.py validate --strict   # 55 个组件 / 60 个功能集 / 354 条功能，0 错误
 python3 tools/lightcpp_pm.py docs --check        # docs/PLUGINS.md、FEATURES.md 与清单一致
 python3 -m unittest discover -s tests            # 41 个用例
 
@@ -60,4 +60,4 @@ python3 -m unittest discover -s tests            # 41 个用例
 
 App 侧只有两处 `include_directories` 指向了 `plugins/Support`，已改为同名的 `src/LightCppPlugins/Support`（头文件逐个比对完全一致）。
 
-本分支新增的 Rust / Go 内置实现放在 `core/plugins/RustPlugin`、`core/plugins/GoPlugin`，清单放在 `plugins/rust`、`plugins/go`，二者与旧布局副本无关。
+本分支新增的 Rust / Go / Python / Zig 内置实现放在 `core/plugins/{RustPlugin,GoPlugin,PythonPlugin,ZigPlugin}`，清单放在 `plugins/{rust,go,python,zig}`，与旧布局副本无关。

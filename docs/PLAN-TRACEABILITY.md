@@ -137,7 +137,7 @@
 | 微软 Windows 拓展包（Base + VS Project + CDB + VS Debugger） | `msvc-pack` |
 | Qt C++ Extension Pack（不在 C++ 包内，按需安装） | `qt-pack` |
 
-## 扩展语言生态（Rust / Go）
+## 扩展语言生态（Rust / Go / Python / Zig）
 
 原规划以 C/C++ 为中心；Rust 与 Go 作为语言层扩展登记，复用 `build-core` 的构建调度，
 不引入 `cpp-base` 硬依赖。
@@ -155,6 +155,22 @@
 | 交叉编译 | `build.rust.cross`（`--target`） | `build.go.cross`（`GOOS` / `GOARCH`） |
 | 编译器 / 工具链设置 | `build.rust.settings`、`build.rust.toolchain` | `build.go.settings`、`build.go.toolchain` |
 | 扩展包 | `rust-pack` = rust + lldb + git + terminal | `go-pack` = go + git + terminal |
+
+Python 与 Zig 沿用同一套边界：
+
+| 能力 | Python 落地 | Zig 落地 |
+| --- | --- | --- |
+| 语言与高亮 | `lang.python` | `lang.zig` |
+| 项目后端 | `pyproject.toml` / `setup.py` / `requirements.txt` → `projectBackends: python` | `build.zig` / `build.zig.zon` → `projectBackends: zig` |
+| 构建与运行 | `build.python`：venv / pip / poetry / uv / wheel / run / lint / format / typecheck | `build.zig`：build / run / test / install / fmt / cc / 优化模式 |
+| LSP | `pyright`（`intel.python`） | `zls`（`intel.zig`） |
+| 格式化 | `ruff` / `black`（`intel.python.format`） | `zig fmt`（`intel.zig.format`） |
+| 测试 | `pytest` / `unittest`（`test.python`） | `zig test` / `zig build test`（`test.zig`） |
+| 调试 | `debugpy`（`debug.python`） | 复用 `lldb` / `gdb`（`debug.zig`） |
+| 内存 / 寄存器 / 反汇编 | `debug.python`（debugpy DAP） | `debug.zig.memory`（经 LLDB/GDB） |
+| 交叉编译 | 不适用（解释型语言） | `build.zig.cross`（`-Dtarget`）与 `zig cc -target` |
+| 编译器 / 工具链设置 | `build.python.settings` / `toolchain` | `build.zig.settings` / `toolchain` |
+| 扩展包 | `python-pack` = python + git + terminal | `zig-pack` = zig + lldb + git + terminal |
 
 ## 建模时的取舍
 

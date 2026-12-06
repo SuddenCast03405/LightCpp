@@ -17,6 +17,8 @@ add_subdirectory(GdbPlugin)
 add_subdirectory(TestCorePlugin)
 add_subdirectory(RustPlugin)
 add_subdirectory(GoPlugin)
+add_subdirectory(PythonPlugin)
+add_subdirectory(ZigPlugin)
 
 foreach(_system IN ITEMS CMakePlugin MesonPlugin MakePlugin NinjaPlugin)
     add_subdirectory(${_system})

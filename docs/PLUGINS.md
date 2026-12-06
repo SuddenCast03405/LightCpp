@@ -2,7 +2,7 @@
 
 # 插件清单
 
-共 **51** 个组件：44 个插件，7 个扩展包。
+共 **55** 个组件：46 个插件，9 个扩展包。
 
 ## 核心基础层
 
@@ -48,6 +48,14 @@ Go 语言生态插件：Go 语法高亮、go.mod / go.work 项目后端与 go bu
 - 功能集：`lang.go`, `build.go`, `intel.go`, `test.go`, `debug.go`
 - 平台：linux, darwin, win32
 
+### `python` — Python
+
+Python 语言生态插件：Python 语法高亮、pyproject.toml / setup.py / requirements.txt 项目后端、虚拟环境与 pip/poetry/uv 依赖管理、Python 构建运行、pyright 语言服务器、ruff/black 格式化、mypy 类型检查、pytest/unittest 测试适配与 debugpy（DAP）调试后端。
+
+- 依赖：`build-core`
+- 功能集：`lang.python`, `build.python`, `intel.python`, `test.python`, `debug.python`
+- 平台：linux, darwin, win32
+
 ### `qt-cpp-core` — Qt C++ Core
 
 Qt C++ 项目核心支持，内含 QMake 构建能力。
@@ -78,6 +86,15 @@ Rust 语言生态插件：Rust 语法高亮、Cargo.toml 项目后端与 cargo b
 
 - 依赖：`build-core`
 - 功能集：`lang.rust`, `build.rust`, `intel.rust`, `test.rust`, `debug.rust`
+- 平台：linux, darwin, win32
+- 推荐：`lldb`（自动安装）
+
+### `zig` — Zig
+
+Zig 语言生态插件：Zig 语法高亮、build.zig / build.zig.zon 项目后端、zig build/run/test/install/fmt/cc、优化模式与 -Dtarget 交叉编译、zls 语言服务器、zig fmt 格式化与 zig test 测试适配；调试复用 LLDB/GDB 调试器插件。
+
+- 依赖：`build-core`
+- 功能集：`lang.zig`, `build.zig`, `intel.zig`, `test.zig`, `debug.zig`
 - 平台：linux, darwin, win32
 - 推荐：`lldb`（自动安装）
 
@@ -404,6 +421,13 @@ Windows 原生开发组合：C/C++ Base + Visual Studio Project + CDB/WinDbg + V
 - 依赖：`cpp-base`, `vs-project`, `cdb`, `vs-debugger`
 - 平台：全平台
 
+### `python-pack` — Python 扩展包
+
+Python 开发起步集合：语言与构建、pyright、ruff/black、pytest、debugpy 调试、Git 版本控制与终端集成，本身无业务逻辑，仅声明依赖。
+
+- 依赖：`python`, `git`, `terminal`
+- 平台：全平台
+
 ### `qt-pack` — Qt C++ 扩展包
 
 Qt 生态组合，需用户按需手动安装（不包含在 C/C++ 扩展包内）。
@@ -416,5 +440,12 @@ Qt 生态组合，需用户按需手动安装（不包含在 C/C++ 扩展包内�
 Rust 开发起步集合：语言与构建、LLDB 调试、Git 版本控制与终端集成，本身无业务逻辑，仅声明依赖。
 
 - 依赖：`rust`, `lldb`, `git`, `terminal`
+- 平台：全平台
+
+### `zig-pack` — Zig 扩展包
+
+Zig 开发起步集合：语言与构建、zls、zig fmt、zig test、LLDB 调试、Git 版本控制与终端集成，本身无业务逻辑，仅声明依赖。
+
+- 依赖：`zig`, `lldb`, `git`, `terminal`
 - 平台：全平台
 
