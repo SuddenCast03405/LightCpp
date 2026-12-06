@@ -112,6 +112,20 @@ public:
             }
         }
     }
+    QColor editorBg = QColor(0xFF, 0xFF, 0xFF);
+    QColor editorFg = QColor(0x00, 0x00, 0x00);
+    [[nodiscard]] QColor editorBackground() const override { return editorBg; }
+    [[nodiscard]] QColor editorForeground() const override { return editorFg; }
+    void setEditorColors(const QColor& background,
+                         const QColor& foreground) override
+    {
+        if (background.isValid()) {
+            editorBg = background;
+        }
+        if (foreground.isValid()) {
+            editorFg = foreground;
+        }
+    }
     [[nodiscard]] QString editorFontFamily() const override { return fontFamily; }
     [[nodiscard]] double editorFontPointSize() const override { return fontSize; }
     void setEditorFont(const QString& family, double pointSize) override
@@ -765,4 +779,32 @@ ide.ui.setSyntaxColors("not a table")
     EXPECT_FALSE(loaded.error.isEmpty());
     EXPECT_TRUE(loaded.error.contains(QStringLiteral("table")))
         << loaded.error.toStdString();
+}
+
+TEST(LuaPluginHost, EditorPaperAndInkAreSettableAndUndone)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("paper.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "paper", version = "1.0" }
+ide.log("bg=" .. ide.editor.background())
+ide.editor.setColors("#1e1e1e", "#d4d4d4")
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    // The getter reports the current paper as "#rrggbb".
+    EXPECT_TRUE(services.logs.join(QLatin1Char('\n'))
+                    .contains(QStringLiteral("bg=#ffffff")))
+        << services.logs.join(QLatin1Char('\n')).toStdString();
+    EXPECT_EQ(services.editorBg, QColor(0x1E, 0x1E, 0x1E));
+    EXPECT_EQ(services.editorFg, QColor(0xD4, 0xD4, 0xD4));
+
+    loaded.plugin->shutdown();
+    EXPECT_EQ(services.editorBg, QColor(0xFF, 0xFF, 0xFF));
+    EXPECT_EQ(services.editorFg, QColor(0x00, 0x00, 0x00));
 }

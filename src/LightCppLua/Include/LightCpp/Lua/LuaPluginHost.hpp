@@ -28,6 +28,8 @@
 //   ide.ui.setSyntaxColors(table)    recolour roles; unknown ones are ignored
 //   ide.editor.fontFamily() / ide.editor.fontSize()
 //   ide.editor.setFont(family, size) every open editor; empty/0 = default
+//   ide.editor.background() / ide.editor.foreground()
+//   ide.editor.setColors(bg, fg)     "paper and ink"; "#rrggbb" each
 //   ide.commands.register(id, label, function)        menu entry
 //   ide.commands.registerShortcut(shortcut, id, label, function)
 //   ide.snippets.register(id, body)  a command inserting `body` at the caret

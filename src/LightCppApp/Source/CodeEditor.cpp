@@ -256,6 +256,38 @@ void CodeEditor::setSyntaxColors(const QHash<QString, QColor>& colors)
     highlighter_->applyColors(colors);
 }
 
+void CodeEditor::setEditorColors(const QColor& background,
+                                const QColor& foreground)
+{
+    QPalette p = palette();
+    if (background.isValid()) {
+        // Base is the text area, Window is what the gutter paints with.
+        p.setColor(QPalette::Base, background);
+        p.setColor(QPalette::Window, background);
+    }
+    if (foreground.isValid()) {
+        p.setColor(QPalette::Text, foreground);
+    }
+    setPalette(p);
+    if (viewport() != nullptr) {
+        viewport()->setPalette(p);
+        viewport()->setAutoFillBackground(true);
+    }
+    // Line numbers, fold markers and diagnostics are painted from the
+    // palette in paintEvent, so a repaint is what makes them follow.
+    update();
+}
+
+QColor CodeEditor::editorBackground() const
+{
+    return palette().color(QPalette::Base);
+}
+
+QColor CodeEditor::editorForeground() const
+{
+    return palette().color(QPalette::Text);
+}
+
 QHash<QString, QColor> CodeEditor::syntaxColors() const
 {
     // The built-in table when there is no highlighter: callers use this to

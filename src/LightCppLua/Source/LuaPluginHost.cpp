@@ -59,6 +59,10 @@ public:
     std::string fontFamily() const;
     double fontSize() const;
     void setFont(const std::string& family, double size);
+    std::string background() const;
+    std::string foreground() const;
+    void setColors(const std::string& background,
+                   const std::string& foreground);
 
     ::LightCpp::Plugin::IdeServices* services;
     /// Where a font change is journaled; owned by the plugin's Impl.
@@ -103,6 +107,10 @@ struct UiTextUndo {
     QString fontFamilyBefore;
     double fontSizeBefore = 0.0;
     bool haveFontSnapshot = false;
+    /// Editor paper/ink before the first change; invalid = untouched.
+    QColor backgroundBefore;
+    QColor foregroundBefore;
+    bool haveColorSnapshot = false;
 
     void noteMenuTitle(const QString& id, const QString& original)
     {
@@ -276,6 +284,10 @@ public:
         if (uiUndo.haveFontSnapshot) {
             services->setEditorFont(uiUndo.fontFamilyBefore,
                                     uiUndo.fontSizeBefore);
+        }
+        if (uiUndo.haveColorSnapshot) {
+            services->setEditorColors(uiUndo.backgroundBefore,
+                                      uiUndo.foregroundBefore);
         }
         uiUndo = UiTextUndo();
     }
@@ -511,6 +523,17 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                              [impl](const std::string& family, double size) {
                                  impl->editor.setFont(family, size);
                              })
+                .addFunction("background", [impl] {
+                    return impl->editor.background();
+                })
+                .addFunction("foreground", [impl] {
+                    return impl->editor.foreground();
+                })
+                .addFunction("setColors",
+                             [impl](const std::string& background,
+                                    const std::string& foreground) {
+                                 impl->editor.setColors(background, foreground);
+                             })
             .endNamespace()
             .beginNamespace("ui")
                 .addFunction("actionText", [impl](const std::string& id) {
@@ -614,6 +637,39 @@ std::string EditorApi::fontFamily() const
 double EditorApi::fontSize() const
 {
     return services != nullptr ? services->editorFontPointSize() : 0.0;
+}
+
+std::string EditorApi::background() const
+{
+    return services != nullptr
+               ? services->editorBackground().name(QColor::HexRgb).toStdString()
+               : std::string();
+}
+
+std::string EditorApi::foreground() const
+{
+    return services != nullptr
+               ? services->editorForeground().name(QColor::HexRgb).toStdString()
+               : std::string();
+}
+
+void EditorApi::setColors(const std::string& background,
+                          const std::string& foreground)
+{
+    if (services == nullptr) {
+        return;
+    }
+    const QColor bg(QString::fromStdString(background));
+    const QColor fg(QString::fromStdString(foreground));
+    if (!bg.isValid() && !fg.isValid()) {
+        return;
+    }
+    if (undo != nullptr && !undo->haveColorSnapshot) {
+        undo->backgroundBefore = services->editorBackground();
+        undo->foregroundBefore = services->editorForeground();
+        undo->haveColorSnapshot = true;
+    }
+    services->setEditorColors(bg, fg);
 }
 
 void EditorApi::setFont(const std::string& family, double size)

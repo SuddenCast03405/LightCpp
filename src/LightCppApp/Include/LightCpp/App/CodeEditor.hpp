@@ -67,6 +67,15 @@ public:
     void setSyntaxColors(const QHash<QString, QColor>& colors);
     [[nodiscard]] QHash<QString, QColor> syntaxColors() const;
 
+    /// The editor's paper and ink. Both the widget and its viewport get the
+    /// palette — the viewport is what actually paints the text area, and the
+    /// gutter reads QPalette::Window off the widget, so a background applied
+    /// to only one of them leaves a seam. An invalid colour means "leave that
+    /// half alone".
+    void setEditorColors(const QColor& background, const QColor& foreground);
+    [[nodiscard]] QColor editorBackground() const;
+    [[nodiscard]] QColor editorForeground() const;
+
     /// What a line too long for the viewport does: true wraps it at the
     /// editor edge, false keeps one row per line and scrolls sideways.
     void setLongLinesWrap(bool wrap);

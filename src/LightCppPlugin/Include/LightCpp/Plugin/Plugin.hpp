@@ -126,6 +126,17 @@ public:
         (void)family;
         (void)pointSize;
     }
+    /// The editor's paper and ink, and the setter for them. An invalid colour
+    /// means "leave that half as it is"; both invalid means nothing happens,
+    /// which is also how a plugin undoes a setting it made.
+    [[nodiscard]] virtual QColor editorBackground() const { return {}; }
+    [[nodiscard]] virtual QColor editorForeground() const { return {}; }
+    virtual void setEditorColors(const QColor& background,
+                                 const QColor& foreground)
+    {
+        (void)background;
+        (void)foreground;
+    }
 
     // --- commands ------------------------------------------------------------
     /// Register a command: an entry under the Plugins menu that calls

@@ -114,6 +114,10 @@ public:
     [[nodiscard]] QString editorFontFamily() const override;
     [[nodiscard]] double editorFontPointSize() const override;
     void setEditorFont(const QString& family, double pointSize) override;
+    [[nodiscard]] QColor editorBackground() const override;
+    [[nodiscard]] QColor editorForeground() const override;
+    void setEditorColors(const QColor& background,
+                         const QColor& foreground) override;
     void registerCommand(const QString& pluginName, const QString& id,
                          const QString& label, const QString& shortcut,
                          std::function<void()> callback) override;
@@ -1131,6 +1135,10 @@ private:
     /// in the editors, because a tab opened after the plugin ran must inherit
     /// them too; empty means "the highlighter's built-in table".
     QHash<QString, QColor> syntaxColors_;
+    /// Editor paper and ink installed by a plugin; invalid = the built-in
+    /// palette. Kept here so tabs opened later inherit them, like the theme.
+    QColor editorBackground_;
+    QColor editorForeground_;
     /// Breakpoints as "normalizedPath:line" keys — survives tab switches and
     /// is replayed into every new debug session.
     QSet<QString> breakpointKeys_;

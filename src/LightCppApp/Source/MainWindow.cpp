@@ -2321,6 +2321,50 @@ void MainWindow::setEditorFont(const QString& family, double pointSize)
     }
 }
 
+QColor MainWindow::editorBackground() const
+{
+    if (editorBackground_.isValid()) {
+        return editorBackground_;
+    }
+    // No plugin touched it: report what the editors actually show, so a
+    // plugin's "snapshot then change" starts from the real value.
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+            return ed->editorBackground();
+        }
+    }
+    return palette().color(QPalette::Base);
+}
+
+QColor MainWindow::editorForeground() const
+{
+    if (editorForeground_.isValid()) {
+        return editorForeground_;
+    }
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+            return ed->editorForeground();
+        }
+    }
+    return palette().color(QPalette::Text);
+}
+
+void MainWindow::setEditorColors(const QColor& background,
+                                 const QColor& foreground)
+{
+    if (background.isValid()) {
+        editorBackground_ = background;
+    }
+    if (foreground.isValid()) {
+        editorForeground_ = foreground;
+    }
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+            ed->setEditorColors(background, foreground);
+        }
+    }
+}
+
 void MainWindow::registerCommand(const QString& pluginName, const QString& id,
                                  const QString& label, const QString& shortcut,
                                  std::function<void()> callback)
@@ -5877,6 +5921,9 @@ CodeEditor* MainWindow::createEditorTab(const QString& title)
     // apply to "the editors that happened to be open".
     if (!syntaxColors_.isEmpty()) {
         editor->setSyntaxColors(syntaxColors_);
+    }
+    if (editorBackground_.isValid() || editorForeground_.isValid()) {
+        editor->setEditorColors(editorBackground_, editorForeground_);
     }
     editor->setLongLinesWrap(longLinesWrap_);
     editor->setShowWhitespaces(editorsShowWhitespaces_);
