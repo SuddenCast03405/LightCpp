@@ -2244,9 +2244,18 @@ void MainWindow::setActionVisible(const QString& id, bool visible)
 {
     if (QAction* action = findNamedAction(id)) {
         action->setVisible(visible);
-    } else {
-        log(tr("Plugin: no action named %1").arg(id));
+        return;
     }
+    // A menu id names the QMenu, not its menuAction — setObjectName() on a
+    // menu does not reach the action that owns it. Without this branch,
+    // ide.ui.setActionVisible("menuGit", false) would silently do nothing.
+    for (QMenu* menu : findChildren<QMenu*>()) {
+        if (menu->objectName() == id) {
+            menu->menuAction()->setVisible(visible);
+            return;
+        }
+    }
+    log(tr("Plugin: no action or menu named %1").arg(id));
 }
 
 void MainWindow::registerCommand(const QString& pluginName, const QString& id,

@@ -90,8 +90,10 @@ public:
     /// icon off every action it had touched, permanently.
     virtual void restoreActionIcon(const QString& id) { (void)id; }
     /// Show or hide an action (and therefore its menu entry / toolbar
-    /// button). Hiding is not removing: the objectName stays addressable, so
-    /// a later setActionVisible(id, true) brings the same action back.
+    /// button), or a whole menu when `id` names one — a menu's objectName
+    /// lives on the QMenu, not on the action that owns it, so both are
+    /// resolved here. Hiding is not removing: the id stays addressable, so a
+    /// later setActionVisible(id, true) brings the same entry back.
     virtual void setActionVisible(const QString& id, bool visible)
     {
         (void)id;
