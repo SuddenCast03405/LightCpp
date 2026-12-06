@@ -20,7 +20,7 @@ set_target_properties(MsvcPlugin PROPERTIES
 target_include_directories(MsvcPlugin PRIVATE
     ${CMAKE_SOURCE_DIR}/src/LightCppPlugin/Include
     ${CMAKE_SOURCE_DIR}/src/LightCppProject/Include
-    ${CMAKE_SOURCE_DIR}/plugins/Support
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/Support
 )
 
 target_link_libraries(MsvcPlugin PRIVATE
