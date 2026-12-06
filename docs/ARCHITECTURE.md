@@ -70,7 +70,9 @@
 `languages` / `syntaxHighlighters` / `projectBackends` / `buildSystems` /
 `languageServers` / `formatters` / `diagnosticsParsers` / `testFramework`，并分别以
 `rust-analyzer`、`gopls` 作为 LSP 引擎。二者只硬依赖 `build-core` 以复用构建调度，
-不依赖 `cpp-base` —— 这也是“语言层不强制 C/C++ 基础”的边界示例。
+不依赖 `cpp-base` —— 这也是“语言层不强制 C/C++ 基础”的边界示例。调试侧：Rust 复用
+`lldb` / `gdb`（内存、寄存器、反汇编由这两个调试器插件提供），Go 由 Delve 以 DAP
+提供断点、Goroutine、变量、内存与反汇编视图。
 
 C/C++ 的两套 LSP 实现都声明 `contributes.lsp.exclusiveGroup = "cpp-lsp"`：
 

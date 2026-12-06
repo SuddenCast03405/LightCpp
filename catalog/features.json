@@ -1612,6 +1612,16 @@
           "id": "build.rust.target",
           "label": "target 目录与产物定位",
           "status": "required"
+        },
+        {
+          "id": "build.rust.toolchain",
+          "label": "Rust 工具链选择（rustup / rust-toolchain.toml）",
+          "status": "required"
+        },
+        {
+          "id": "build.rust.settings",
+          "label": "cargo / rustc / rust-analyzer / rustfmt 路径与默认参数设置",
+          "status": "required"
         }
       ]
     },
@@ -1837,6 +1847,16 @@
           "id": "build.go.env",
           "label": "GOFLAGS / 环境变量配置",
           "status": "required"
+        },
+        {
+          "id": "build.go.toolchain",
+          "label": "Go 工具链选择（GOTOOLCHAIN）",
+          "status": "required"
+        },
+        {
+          "id": "build.go.settings",
+          "label": "go / gopls / gofmt / dlv 路径与 GOFLAGS / GOOS / GOARCH 设置",
+          "status": "required"
         }
       ]
     },
@@ -1977,6 +1997,83 @@
           "id": "debug.go.attach",
           "label": "进程附加",
           "status": "required"
+        },
+        {
+          "id": "debug.go.stack",
+          "label": "调用栈与栈帧切换",
+          "status": "required"
+        },
+        {
+          "id": "debug.go.evaluate",
+          "label": "表达式求值",
+          "status": "required"
+        },
+        {
+          "id": "debug.go.threads",
+          "label": "线程视图",
+          "status": "required"
+        },
+        {
+          "id": "debug.go.memory",
+          "label": "内存查看",
+          "status": "required"
+        },
+        {
+          "id": "debug.go.registers",
+          "label": "寄存器视图",
+          "status": "required"
+        },
+        {
+          "id": "debug.go.disassembly",
+          "label": "反汇编视图",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "debug.rust",
+      "domain": "debug",
+      "label": "Rust 调试（LLDB / GDB）",
+      "plugins": [
+        "rust",
+        "lldb",
+        "gdb"
+      ],
+      "features": [
+        {
+          "id": "debug.rust.launch",
+          "label": "Rust 调试启动（cargo 构建产物 + LLDB/GDB）",
+          "status": "required",
+          "plugins": [
+            "rust"
+          ]
+        },
+        {
+          "id": "debug.rust.breakpoint",
+          "label": "断点与条件断点（经 LLDB/GDB）",
+          "status": "required",
+          "plugins": [
+            "lldb",
+            "gdb"
+          ]
+        },
+        {
+          "id": "debug.rust.variables",
+          "label": "变量、调用栈与表达式求值（经 LLDB/GDB）",
+          "status": "required",
+          "plugins": [
+            "lldb",
+            "gdb"
+          ]
+        },
+        {
+          "id": "debug.rust.memory",
+          "label": "内存 / 寄存器 / 反汇编视图（经 LLDB/GDB）",
+          "status": "required",
+          "plugins": [
+            "lldb",
+            "gdb"
+          ]
         }
       ]
     }

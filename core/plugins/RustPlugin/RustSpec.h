@@ -31,6 +31,10 @@ Command planAction(const std::string& action, const std::string& sourceDir,
                    const std::vector<std::string>& features, bool noDefaultFeatures,
                    const std::string& target, int jobs, const std::string& filter);
 
+/// cargo 产物路径：<targetDir>/<profile>/<name>[.exe]，供调试启动使用。
+std::string executablePath(const std::string& targetDir, const std::string& profile,
+                           const std::string& name);
+
 /// rust-analyzer 默认通过 stdio 提供 LSP，不需要额外命令行参数。
 std::vector<std::string> lspArguments();
 

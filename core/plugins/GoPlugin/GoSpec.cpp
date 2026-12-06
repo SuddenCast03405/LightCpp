@@ -13,7 +13,7 @@ std::string defaultPattern(const std::string& action) {
 }
 
 void appendEnvironment(Command& command, const std::string& goos, const std::string& goarch,
-                       const std::string& goflags) {
+                       const std::string& goflags, const std::string& gotoolchain) {
     if (!goos.empty()) {
         command.environment.push_back("GOOS=" + goos);
     }
@@ -22,6 +22,9 @@ void appendEnvironment(Command& command, const std::string& goos, const std::str
     }
     if (!goflags.empty()) {
         command.environment.push_back("GOFLAGS=" + goflags);
+    }
+    if (!gotoolchain.empty()) {
+        command.environment.push_back("GOTOOLCHAIN=" + gotoolchain);
     }
 }
 
@@ -45,8 +48,8 @@ ProjectInfo detectProject(const std::string& directory) {
 Command planAction(const std::string& action, const std::string& sourceDir,
                    const std::string& pattern, const std::string& output,
                    const std::string& tags, const std::string& goos, const std::string& goarch,
-                   const std::string& goflags, bool race, bool cover, int jobs,
-                   const std::string& filter) {
+                   const std::string& goflags, const std::string& gotoolchain, bool race,
+                   bool cover, int jobs, const std::string& filter) {
     Command command{"go", {}, {}};
     const std::string step = action.empty() ? std::string("build") : action;
     const std::string packages = pattern.empty() ? defaultPattern(step) : pattern;
@@ -88,8 +91,33 @@ Command planAction(const std::string& action, const std::string& sourceDir,
         }
     }
 
-    appendEnvironment(command, goos, goarch, goflags);
+    appendEnvironment(command, goos, goarch, goflags, gotoolchain);
     return command;
+}
+
+DebugLaunch debugLaunch(const std::string& mode, const std::string& target,
+                        const std::string& listen, int pid, const std::string& testFilter) {
+    DebugLaunch launch;
+    launch.mode = mode.empty() ? std::string("dap") : mode;
+    launch.command.program = "dlv";
+    launch.command.arguments = {launch.mode};
+    if (launch.mode == "attach") {
+        launch.command.arguments.push_back(std::to_string(pid));
+    } else if (!target.empty() && launch.mode != "dap") {
+        launch.command.arguments.push_back(target);
+    }
+    launch.command.arguments.push_back("--listen=" +
+                                       (listen.empty() ? std::string("127.0.0.1:0") : listen));
+    if (launch.mode == "dap") {
+        return launch;
+    }
+    launch.command.arguments.push_back("--headless");
+    launch.command.arguments.push_back("--api-version=2");
+    if (launch.mode == "test" && !testFilter.empty()) {
+        launch.command.arguments.insert(launch.command.arguments.end(),
+                                        {"--", "-test.run", testFilter});
+    }
+    return launch;
 }
 
 std::vector<std::string> lspArguments() {

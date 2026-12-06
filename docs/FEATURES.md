@@ -33,66 +33,70 @@
 
 ## 构建配置与执行
 
-| 功能 ID                           | 说明                                                     | 状态   | 归属插件     |
-|-----------------------------------|----------------------------------------------------------|--------|--------------|
-| `build.config.configuration`      | 项目配置 / 多构建配置 (Debug / Release / RelWithDebInfo) | 目标   | `build-core` |
-| `build.config.platform`           | 多目标平台支持                                           | 目标   | `build-core` |
-| `build.config.runtime`            | 环境变量 / 工作目录 / 命令行参数配置                     | 目标   | `build-core` |
-| `build.toolchain.cross`           | 交叉编译配置 / 交叉编译工具链配置                        | 目标   | `build-core` |
-| `build.toolchain.detect`          | 工具链检测 / 编译器检测                                  | 目标   | `build-core` |
-| `build.toolchain.standard`        | 标准选择 (C / C++ Standard)                              | 目标   | `build-core` |
-| `build.toolchain.defines`         | 宏定义管理                                               | 目标   | `build-core` |
-| `build.toolchain.includes`        | Include 路径管理                                         | 目标   | `build-core` |
-| `build.toolchain.libs`            | 链接库管理                                               | 目标   | `build-core` |
-| `build.toolchain.flags`           | 编译选项管理                                             | 目标   | `build-core` |
-| `build.exec.build`                | 本地构建                                                 | 目标   | `build-core` |
-| `build.exec.compile`              | 编译                                                     | 目标   | `build-core` |
-| `build.exec.rebuild`              | 重新编译                                                 | 目标   | `build-core` |
-| `build.exec.clean`                | 清理                                                     | 目标   | `build-core` |
-| `build.exec.install`              | 安装 (Install)                                           | 目标   | `build-core` |
-| `build.exec.package`              | 打包 (Package)                                           | 目标   | `build-core` |
-| `build.exec.target`               | 构建指定 target                                          | 目标   | `build-core` |
-| `build.exec.parallel`             | 并行构建                                                 | 目标   | `build-core` |
-| `build.exec.incremental`          | 增量构建                                                 | 目标   | `build-core` |
-| `build.exec.remote`               | 远程构建                                                 | 规划中 | `build-core` |
-| `build.diagnostics.output`        | 构建输出窗口                                             | 目标   | `build-core` |
-| `build.diagnostics.log`           | 构建日志保存                                             | 目标   | `build-core` |
-| `build.diagnostics.error`         | 编译错误解析                                             | 目标   | `build-core` |
-| `build.diagnostics.warning`       | 编译警告解析                                             | 目标   | `build-core` |
-| `build.diagnostics.jump`          | 点击错误 / 警告跳转至对应文件及行号                      | 目标   | `build-core` |
-| `build.diagnostics.commandline`   | 编译命令查看（具体执行的编译命令行）                     | 目标   | `build-core` |
-| `build.advanced.cache`            | 构建缓存支持 / CCache 支持                               | 目标   | `build-core` |
-| `build.advanced.compile_commands` | 生成 / 管理编译数据库 (compile_commands.json)            | 目标   | `build-core` |
-| `build.rust.project`              | Cargo.toml 项目识别                                      | 目标   | `rust`       |
-| `build.rust.workspace`            | Cargo workspace 多包管理                                 | 目标   | `rust`       |
-| `build.rust.build`                | cargo build                                              | 目标   | `rust`       |
-| `build.rust.check`                | cargo check                                              | 目标   | `rust`       |
-| `build.rust.run`                  | cargo run                                                | 目标   | `rust`       |
-| `build.rust.test`                 | cargo test                                               | 目标   | `rust`       |
-| `build.rust.bench`                | cargo bench                                              | 目标   | `rust`       |
-| `build.rust.clean`                | cargo clean                                              | 目标   | `rust`       |
-| `build.rust.doc`                  | cargo doc                                                | 目标   | `rust`       |
-| `build.rust.clippy`               | cargo clippy                                             | 目标   | `rust`       |
-| `build.rust.fmt`                  | cargo fmt                                                | 目标   | `rust`       |
-| `build.rust.profile`              | Debug / Release 构建配置                                 | 目标   | `rust`       |
-| `build.rust.features`             | features 与 --no-default-features                        | 目标   | `rust`       |
-| `build.rust.cross`                | --target 交叉编译                                        | 目标   | `rust`       |
-| `build.rust.target`               | target 目录与产物定位                                    | 目标   | `rust`       |
-| `build.go.project`                | go.mod 项目识别                                          | 目标   | `go`         |
-| `build.go.workspace`              | go.work 工作区                                           | 目标   | `go`         |
-| `build.go.build`                  | go build                                                 | 目标   | `go`         |
-| `build.go.run`                    | go run                                                   | 目标   | `go`         |
-| `build.go.test`                   | go test                                                  | 目标   | `go`         |
-| `build.go.bench`                  | go test -bench                                           | 目标   | `go`         |
-| `build.go.clean`                  | go clean                                                 | 目标   | `go`         |
-| `build.go.install`                | go install                                               | 目标   | `go`         |
-| `build.go.vet`                    | go vet                                                   | 目标   | `go`         |
-| `build.go.mod`                    | go mod tidy / download / vendor                          | 目标   | `go`         |
-| `build.go.generate`               | go generate                                              | 目标   | `go`         |
-| `build.go.fmt`                    | gofmt / go fmt                                           | 目标   | `go`         |
-| `build.go.cross`                  | GOOS / GOARCH 交叉编译                                   | 目标   | `go`         |
-| `build.go.tags`                   | build tags                                               | 目标   | `go`         |
-| `build.go.env`                    | GOFLAGS / 环境变量配置                                   | 目标   | `go`         |
+| 功能 ID                           | 说明                                                         | 状态   | 归属插件     |
+|-----------------------------------|--------------------------------------------------------------|--------|--------------|
+| `build.config.configuration`      | 项目配置 / 多构建配置 (Debug / Release / RelWithDebInfo)     | 目标   | `build-core` |
+| `build.config.platform`           | 多目标平台支持                                               | 目标   | `build-core` |
+| `build.config.runtime`            | 环境变量 / 工作目录 / 命令行参数配置                         | 目标   | `build-core` |
+| `build.toolchain.cross`           | 交叉编译配置 / 交叉编译工具链配置                            | 目标   | `build-core` |
+| `build.toolchain.detect`          | 工具链检测 / 编译器检测                                      | 目标   | `build-core` |
+| `build.toolchain.standard`        | 标准选择 (C / C++ Standard)                                  | 目标   | `build-core` |
+| `build.toolchain.defines`         | 宏定义管理                                                   | 目标   | `build-core` |
+| `build.toolchain.includes`        | Include 路径管理                                             | 目标   | `build-core` |
+| `build.toolchain.libs`            | 链接库管理                                                   | 目标   | `build-core` |
+| `build.toolchain.flags`           | 编译选项管理                                                 | 目标   | `build-core` |
+| `build.exec.build`                | 本地构建                                                     | 目标   | `build-core` |
+| `build.exec.compile`              | 编译                                                         | 目标   | `build-core` |
+| `build.exec.rebuild`              | 重新编译                                                     | 目标   | `build-core` |
+| `build.exec.clean`                | 清理                                                         | 目标   | `build-core` |
+| `build.exec.install`              | 安装 (Install)                                               | 目标   | `build-core` |
+| `build.exec.package`              | 打包 (Package)                                               | 目标   | `build-core` |
+| `build.exec.target`               | 构建指定 target                                              | 目标   | `build-core` |
+| `build.exec.parallel`             | 并行构建                                                     | 目标   | `build-core` |
+| `build.exec.incremental`          | 增量构建                                                     | 目标   | `build-core` |
+| `build.exec.remote`               | 远程构建                                                     | 规划中 | `build-core` |
+| `build.diagnostics.output`        | 构建输出窗口                                                 | 目标   | `build-core` |
+| `build.diagnostics.log`           | 构建日志保存                                                 | 目标   | `build-core` |
+| `build.diagnostics.error`         | 编译错误解析                                                 | 目标   | `build-core` |
+| `build.diagnostics.warning`       | 编译警告解析                                                 | 目标   | `build-core` |
+| `build.diagnostics.jump`          | 点击错误 / 警告跳转至对应文件及行号                          | 目标   | `build-core` |
+| `build.diagnostics.commandline`   | 编译命令查看（具体执行的编译命令行）                         | 目标   | `build-core` |
+| `build.advanced.cache`            | 构建缓存支持 / CCache 支持                                   | 目标   | `build-core` |
+| `build.advanced.compile_commands` | 生成 / 管理编译数据库 (compile_commands.json)                | 目标   | `build-core` |
+| `build.rust.project`              | Cargo.toml 项目识别                                          | 目标   | `rust`       |
+| `build.rust.workspace`            | Cargo workspace 多包管理                                     | 目标   | `rust`       |
+| `build.rust.build`                | cargo build                                                  | 目标   | `rust`       |
+| `build.rust.check`                | cargo check                                                  | 目标   | `rust`       |
+| `build.rust.run`                  | cargo run                                                    | 目标   | `rust`       |
+| `build.rust.test`                 | cargo test                                                   | 目标   | `rust`       |
+| `build.rust.bench`                | cargo bench                                                  | 目标   | `rust`       |
+| `build.rust.clean`                | cargo clean                                                  | 目标   | `rust`       |
+| `build.rust.doc`                  | cargo doc                                                    | 目标   | `rust`       |
+| `build.rust.clippy`               | cargo clippy                                                 | 目标   | `rust`       |
+| `build.rust.fmt`                  | cargo fmt                                                    | 目标   | `rust`       |
+| `build.rust.profile`              | Debug / Release 构建配置                                     | 目标   | `rust`       |
+| `build.rust.features`             | features 与 --no-default-features                            | 目标   | `rust`       |
+| `build.rust.cross`                | --target 交叉编译                                            | 目标   | `rust`       |
+| `build.rust.target`               | target 目录与产物定位                                        | 目标   | `rust`       |
+| `build.rust.toolchain`            | Rust 工具链选择（rustup / rust-toolchain.toml）              | 目标   | `rust`       |
+| `build.rust.settings`             | cargo / rustc / rust-analyzer / rustfmt 路径与默认参数设置   | 目标   | `rust`       |
+| `build.go.project`                | go.mod 项目识别                                              | 目标   | `go`         |
+| `build.go.workspace`              | go.work 工作区                                               | 目标   | `go`         |
+| `build.go.build`                  | go build                                                     | 目标   | `go`         |
+| `build.go.run`                    | go run                                                       | 目标   | `go`         |
+| `build.go.test`                   | go test                                                      | 目标   | `go`         |
+| `build.go.bench`                  | go test -bench                                               | 目标   | `go`         |
+| `build.go.clean`                  | go clean                                                     | 目标   | `go`         |
+| `build.go.install`                | go install                                                   | 目标   | `go`         |
+| `build.go.vet`                    | go vet                                                       | 目标   | `go`         |
+| `build.go.mod`                    | go mod tidy / download / vendor                              | 目标   | `go`         |
+| `build.go.generate`               | go generate                                                  | 目标   | `go`         |
+| `build.go.fmt`                    | gofmt / go fmt                                               | 目标   | `go`         |
+| `build.go.cross`                  | GOOS / GOARCH 交叉编译                                       | 目标   | `go`         |
+| `build.go.tags`                   | build tags                                                   | 目标   | `go`         |
+| `build.go.env`                    | GOFLAGS / 环境变量配置                                       | 目标   | `go`         |
+| `build.go.toolchain`              | Go 工具链选择（GOTOOLCHAIN）                                 | 目标   | `go`         |
+| `build.go.settings`               | go / gopls / gofmt / dlv 路径与 GOFLAGS / GOOS / GOARCH 设置 | 目标   | `go`         |
 
 ## Clang 工具链集成
 
@@ -109,47 +113,57 @@
 
 ## 调试器
 
-| 功能 ID                   | 说明                  | 状态 | 归属插件                            |
-|---------------------------|-----------------------|------|-------------------------------------|
-| `debug.bp.line`           | 断点                  | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.bp.conditional`    | 条件断点              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.bp.logpoint`       | 日志断点              | 目标 | `gdb`, `lldb`                       |
-| `debug.bp.hitcount`       | 忽略次数断点          | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.bp.temporary`      | 临时断点              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.bp.function`       | 函数断点              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.bp.address`        | 地址断点              | 目标 | `gdb`, `lldb`, `cdb`                |
-| `debug.bp.memory`         | 内存断点              | 目标 | `gdb`, `lldb`, `cdb`                |
-| `debug.control.step_in`   | 单步进入              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.control.step_over` | 单步跳过              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.control.step_out`  | 单步跳出              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.control.continue`  | 继续运行              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.control.pause`     | 暂停                  | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.control.stop`      | 停止                  | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.view.locals`       | 局部变量查看          | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.view.watch`        | 监视变量              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.view.evaluate`     | 表达式求值            | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.view.callstack`    | 调用栈                | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.view.threads`      | 线程列表              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.view.registers`    | 寄存器视图            | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.view.memory`       | 内存视图              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.view.disassembly`  | 反汇编视图            | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.view.console`      | 控制台输入输出        | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.attach.process`    | 进程附加              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.attach.core`       | core 文件加载         | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.attach.remote`     | 远程调试              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.symbol.load`       | 符号加载              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.symbol.sourcemap`  | 源码映射              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.symbol.pretty`     | pretty-printer        | 目标 | `gdb`, `lldb`                       |
-| `debug.symbol.stl`        | STL 容器展开          | 目标 | `gdb`, `lldb`                       |
-| `debug.symbol.smartptr`   | 智能指针展开          | 目标 | `gdb`, `lldb`                       |
-| `debug.symbol.enum`       | 枚举显示              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.symbol.natvis`     | natvis 可视化器       | 目标 | `cdb`, `vs-debugger`                |
-| `debug.log.window`        | 调试日志窗口          | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
-| `debug.go.delve`          | Delve 调试后端（DAP） | 目标 | `go`                                |
-| `debug.go.breakpoint`     | 断点                  | 目标 | `go`                                |
-| `debug.go.variables`      | 变量与调用栈          | 目标 | `go`                                |
-| `debug.go.goroutines`     | Goroutine 视图        | 目标 | `go`                                |
-| `debug.go.attach`         | 进程附加              | 目标 | `go`                                |
+| 功能 ID                   | 说明                                       | 状态 | 归属插件                            |
+|---------------------------|--------------------------------------------|------|-------------------------------------|
+| `debug.bp.line`           | 断点                                       | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.bp.conditional`    | 条件断点                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.bp.logpoint`       | 日志断点                                   | 目标 | `gdb`, `lldb`                       |
+| `debug.bp.hitcount`       | 忽略次数断点                               | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.bp.temporary`      | 临时断点                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.bp.function`       | 函数断点                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.bp.address`        | 地址断点                                   | 目标 | `gdb`, `lldb`, `cdb`                |
+| `debug.bp.memory`         | 内存断点                                   | 目标 | `gdb`, `lldb`, `cdb`                |
+| `debug.control.step_in`   | 单步进入                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.control.step_over` | 单步跳过                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.control.step_out`  | 单步跳出                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.control.continue`  | 继续运行                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.control.pause`     | 暂停                                       | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.control.stop`      | 停止                                       | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.view.locals`       | 局部变量查看                               | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.view.watch`        | 监视变量                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.view.evaluate`     | 表达式求值                                 | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.view.callstack`    | 调用栈                                     | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.view.threads`      | 线程列表                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.view.registers`    | 寄存器视图                                 | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.view.memory`       | 内存视图                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.view.disassembly`  | 反汇编视图                                 | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.view.console`      | 控制台输入输出                             | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.attach.process`    | 进程附加                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.attach.core`       | core 文件加载                              | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.attach.remote`     | 远程调试                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.symbol.load`       | 符号加载                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.symbol.sourcemap`  | 源码映射                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.symbol.pretty`     | pretty-printer                             | 目标 | `gdb`, `lldb`                       |
+| `debug.symbol.stl`        | STL 容器展开                               | 目标 | `gdb`, `lldb`                       |
+| `debug.symbol.smartptr`   | 智能指针展开                               | 目标 | `gdb`, `lldb`                       |
+| `debug.symbol.enum`       | 枚举显示                                   | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.symbol.natvis`     | natvis 可视化器                            | 目标 | `cdb`, `vs-debugger`                |
+| `debug.log.window`        | 调试日志窗口                               | 目标 | `gdb`, `lldb`, `cdb`, `vs-debugger` |
+| `debug.go.delve`          | Delve 调试后端（DAP）                      | 目标 | `go`                                |
+| `debug.go.breakpoint`     | 断点                                       | 目标 | `go`                                |
+| `debug.go.variables`      | 变量与调用栈                               | 目标 | `go`                                |
+| `debug.go.goroutines`     | Goroutine 视图                             | 目标 | `go`                                |
+| `debug.go.attach`         | 进程附加                                   | 目标 | `go`                                |
+| `debug.go.stack`          | 调用栈与栈帧切换                           | 目标 | `go`                                |
+| `debug.go.evaluate`       | 表达式求值                                 | 目标 | `go`                                |
+| `debug.go.threads`        | 线程视图                                   | 目标 | `go`                                |
+| `debug.go.memory`         | 内存查看                                   | 目标 | `go`                                |
+| `debug.go.registers`      | 寄存器视图                                 | 目标 | `go`                                |
+| `debug.go.disassembly`    | 反汇编视图                                 | 目标 | `go`                                |
+| `debug.rust.launch`       | Rust 调试启动（cargo 构建产物 + LLDB/GDB） | 目标 | `rust`                              |
+| `debug.rust.breakpoint`   | 断点与条件断点（经 LLDB/GDB）              | 目标 | `lldb`, `gdb`                       |
+| `debug.rust.variables`    | 变量、调用栈与表达式求值（经 LLDB/GDB）    | 目标 | `lldb`, `gdb`                       |
+| `debug.rust.memory`       | 内存 / 寄存器 / 反汇编视图（经 LLDB/GDB）  | 目标 | `lldb`, `gdb`                       |
 
 ## 代码智能
 
@@ -331,4 +345,4 @@
 | `qt.qmake.build`       | 基于 qmake 的 Qt 项目构建                  | 目标 | `qt-cpp-core` |
 | `qt.cmake.integration` | Qt CMake 目标识别与构建（前置 CMake 插件） | 目标 | `qt-cmake`    |
 
-合计 **267** 条功能。
+合计 **281** 条功能。

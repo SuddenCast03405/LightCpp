@@ -45,9 +45,9 @@ ls build/bin/plugins     # libcpp_base.so libcmake.so libninja.so libgdb.so …
 ## 校验清单
 
 ```bash
-python3 tools/lightcpp_pm.py validate --strict   # 51 个组件 / 49 个功能集 / 267 条功能，0 错误
+python3 tools/lightcpp_pm.py validate --strict   # 51 个组件 / 50 个功能集 / 281 条功能，0 错误
 python3 tools/lightcpp_pm.py docs --check        # docs/PLUGINS.md、FEATURES.md 与清单一致
-python3 -m unittest discover -s tests            # 40 个用例
+python3 -m unittest discover -s tests            # 41 个用例
 
 # 或用 C++ 实现做同一件事（需先构建内核）
 ../LightCpp-kernel/build/bin/lightcpp-pm validate --strict --root .

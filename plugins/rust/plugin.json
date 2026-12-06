@@ -22,7 +22,8 @@
     "lang.rust",
     "build.rust",
     "intel.rust",
-    "test.rust"
+    "test.rust",
+    "debug.rust"
   ],
   "activation": [
     "onLanguage:rust",
@@ -231,6 +232,18 @@
         "type": "boolean",
         "default": false,
         "description": "构建时是否追加 --no-default-features"
+      },
+      {
+        "key": "lightcpp.rust.toolchain",
+        "type": "string",
+        "default": "",
+        "description": "rustup 工具链名称（留空表示 rust-toolchain.toml / 默认工具链）"
+      },
+      {
+        "key": "lightcpp.rust.cargo.extraArgs",
+        "type": "string",
+        "default": "",
+        "description": "追加到 cargo 命令的额外参数（空格分隔）"
       },
       {
         "key": "lightcpp.rust.clippy.onSave",

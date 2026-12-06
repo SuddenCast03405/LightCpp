@@ -255,6 +255,24 @@
         "description": "额外 GOFLAGS 环境变量"
       },
       {
+        "key": "lightcpp.go.toolchain",
+        "type": "string",
+        "default": "",
+        "description": "GOTOOLCHAIN（如 go1.23.0、local、auto；留空使用 go 默认值）"
+      },
+      {
+        "key": "lightcpp.go.buildFlags",
+        "type": "string",
+        "default": "",
+        "description": "追加到 go build 的额外参数（空格分隔）"
+      },
+      {
+        "key": "lightcpp.go.testFlags",
+        "type": "string",
+        "default": "",
+        "description": "追加到 go test 的额外参数（空格分隔）"
+      },
+      {
         "key": "lightcpp.go.vet.onSave",
         "type": "boolean",
         "default": false,

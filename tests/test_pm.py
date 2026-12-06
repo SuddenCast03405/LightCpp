@@ -102,6 +102,22 @@ class RealRepoTests(unittest.TestCase):
         self.assertIn("lldb", rust_closure)
         self.assertTrue(reason["lldb"].startswith("自动连带安装"))
 
+    def test_debug_and_toolchain_features_are_registered(self):
+        sets = self.repo.sets()
+        expected = {
+            "debug.rust": {"debug.rust.launch", "debug.rust.breakpoint",
+                           "debug.rust.variables", "debug.rust.memory"},
+            "debug.go": {"debug.go.memory", "debug.go.registers",
+                         "debug.go.disassembly", "debug.go.goroutines"},
+            "build.rust": {"build.rust.cross", "build.rust.settings",
+                           "build.rust.toolchain"},
+            "build.go": {"build.go.cross", "build.go.settings",
+                         "build.go.toolchain"},
+        }
+        for sid, ids in expected.items():
+            self.assertIn(sid, sets)
+            self.assertTrue(ids <= {f["id"] for f in sets[sid]["features"]}, sid)
+
     def test_language_packs_include_ecosystem(self):
         for pack, members in {
             "rust-pack": {"rust", "lldb", "git", "terminal"},

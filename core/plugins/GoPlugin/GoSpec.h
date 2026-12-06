@@ -30,8 +30,19 @@ ProjectInfo detectProject(const std::string& directory);
 Command planAction(const std::string& action, const std::string& sourceDir,
                    const std::string& pattern, const std::string& output,
                    const std::string& tags, const std::string& goos, const std::string& goarch,
-                   const std::string& goflags, bool race, bool cover, int jobs,
-                   const std::string& filter);
+                   const std::string& goflags, const std::string& gotoolchain, bool race,
+                   bool cover, int jobs, const std::string& filter);
+
+/// Delve 调试会话参数。
+/// mode: dap（默认）/ exec / test / attach
+/// target: exec/test 模式下的可执行文件或包；attach 模式使用 pid。
+struct DebugLaunch {
+    Command command;
+    std::string mode;
+};
+
+DebugLaunch debugLaunch(const std::string& mode, const std::string& target,
+                        const std::string& listen, int pid, const std::string& testFilter);
 
 /// gopls 默认通过 stdio 提供 LSP，不需要额外命令行参数。
 std::vector<std::string> lspArguments();

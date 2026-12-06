@@ -150,7 +150,10 @@
 | LSP | `rust-analyzer`（`rust.lsp`、`intel.rust`） | `gopls`（`go.lsp`、`intel.go`） |
 | 格式化 | `rustfmt`（`intel.rust.format`） | `gofmt`（`intel.go.format`） |
 | 测试 | `cargo test`（`test.rust`） | `go test`（`test.go`） |
-| 调试 | 复用 `lldb`（`rust.recommends.lldb.autoInstall`） | `delve`（`debug.go`） |
+| 调试 | 复用 `lldb` / `gdb`（`debug.rust`、`rust.recommends.lldb.autoInstall`） | `delve`（`debug.go`） |
+| 内存 / 寄存器 / 反汇编 | `debug.rust.memory`（经 LLDB/GDB） | `debug.go.memory` / `debug.go.registers` / `debug.go.disassembly` |
+| 交叉编译 | `build.rust.cross`（`--target`） | `build.go.cross`（`GOOS` / `GOARCH`） |
+| 编译器 / 工具链设置 | `build.rust.settings`、`build.rust.toolchain` | `build.go.settings`、`build.go.toolchain` |
 | 扩展包 | `rust-pack` = rust + lldb + git + terminal | `go-pack` = go + git + terminal |
 
 ## 建模时的取舍

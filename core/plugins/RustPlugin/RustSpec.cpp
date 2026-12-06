@@ -120,6 +120,16 @@ Command planAction(const std::string& action, const std::string& sourceDir,
     return command;
 }
 
+std::string executablePath(const std::string& targetDir, const std::string& profile,
+                           const std::string& name) {
+    const std::string layout = profile.empty() ? std::string("debug") : profile;
+    std::string fileName = name;
+#if defined(_WIN32)
+    fileName += ".exe";
+#endif
+    return fs::join(fs::join(targetDir, layout), fileName);
+}
+
 std::vector<std::string> lspArguments() {
     return {};
 }

@@ -77,7 +77,7 @@ QML / JavaScript 语言支持与 Qt Quick 诊断。
 Rust 语言生态插件：Rust 语法高亮、Cargo.toml 项目后端与 cargo build/check/run/test/bench/clippy/fmt 构建执行、rust-analyzer 语言服务器、rustfmt 格式化、rustc/cargo 诊断解析与 cargo test 测试适配；调试复用 LLDB/GDB 调试器插件。
 
 - 依赖：`build-core`
-- 功能集：`lang.rust`, `build.rust`, `intel.rust`, `test.rust`
+- 功能集：`lang.rust`, `build.rust`, `intel.rust`, `test.rust`, `debug.rust`
 - 平台：linux, darwin, win32
 - 推荐：`lldb`（自动安装）
 
