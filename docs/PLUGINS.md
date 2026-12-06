@@ -2,7 +2,7 @@
 
 # 插件清单
 
-共 **62** 个组件：51 个插件，11 个扩展包。
+共 **66** 个组件：54 个插件，12 个扩展包。
 
 ## 核心基础层
 
@@ -66,6 +66,15 @@ HTML 语言生态插件：语法高亮、html-validate 校验、Prettier 格式�
 - 平台：linux, darwin, win32
 - 推荐：`git`（建议安装）；`terminal`（建议安装）
 
+### `ini` — INI / Properties / EditorConfig
+
+INI 配置文件插件：INI / .properties / .editorconfig 高亮与结构校验、内置规范化格式化、EditorConfig 检查与 ini-language-server。
+
+- 依赖：`build-core`
+- 功能集：`lang.ini`, `build.ini`, `intel.ini`
+- 平台：linux, darwin, win32
+- 推荐：`git`（建议安装）；`terminal`（建议安装）
+
 ### `java` — Java
 
 Java 语言生态插件：Java 语法高亮、pom.xml / build.gradle / build.xml 项目后端、Maven / Gradle / Ant 构建、javac 编译与 --release 版本目标、jdtls 语言服务器、google-java-format 格式化、JUnit 5 测试适配与 JDI / jdb 调试后端。
@@ -80,6 +89,15 @@ JavaScript 语言生态插件：Node / 浏览器项目识别、npm / pnpm / Yarn
 
 - 依赖：`build-core`
 - 功能集：`lang.javascript`, `build.javascript`, `intel.javascript`, `test.javascript`, `debug.javascript`
+- 平台：linux, darwin, win32
+- 推荐：`git`（建议安装）；`terminal`（建议安装）
+
+### `json` — JSON / JSONC / JSONL
+
+JSON 配置文件插件：JSON / JSONC / JSONL 高亮、JSON Schema 校验、Prettier 与 jq 格式化、jq 查询与 JSON / JSONL 互转、vscode-json-language-server。
+
+- 依赖：`build-core`
+- 功能集：`lang.json`, `build.json`, `intel.json`
 - 平台：linux, darwin, win32
 - 推荐：`git`（建议安装）；`terminal`（建议安装）
 
@@ -132,6 +150,15 @@ TypeScript 语言生态插件：tsconfig.json 项目识别、tsc / SWC / ts-node
 - 功能集：`lang.typescript`, `build.typescript`, `intel.typescript`, `test.typescript`, `debug.typescript`
 - 平台：linux, darwin, win32
 - 推荐：`javascript`（自动安装）；`git`（建议安装）；`terminal`（建议安装）
+
+### `yaml` — YAML
+
+YAML 配置文件插件：YAML 高亮、锚点与多文档、yaml-language-server、Schema Store、yamllint、Prettier 与 yq 查询 / 转换。
+
+- 依赖：`build-core`
+- 功能集：`lang.yaml`, `build.yaml`, `intel.yaml`
+- 平台：linux, darwin, win32
+- 推荐：`git`（建议安装）；`terminal`（建议安装）
 
 ### `zig` — Zig
 
@@ -429,6 +456,13 @@ GoogleTest 适配器：发现 TEST/TEST_F 用例并解析 gtest 输出。
 - 平台：win32
 
 ## 扩展包
+
+### `config-pack` — 配置文件扩展包
+
+配置文件扩展包：一次安装 JSON / JSONC / JSONL、YAML、INI / Properties / EditorConfig 及 Git、终端。
+
+- 依赖：`json`, `yaml`, `ini`, `git`, `terminal`
+- 平台：linux, darwin, win32
 
 ### `cpp-extension-pack` — C/C++ 扩展包
 

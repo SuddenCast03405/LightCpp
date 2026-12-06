@@ -3493,6 +3493,336 @@
           "status": "required"
         }
       ]
+    },
+    {
+      "id": "lang.json",
+      "domain": "lang",
+      "label": "JSON / JSONC / JSONL 语言支持",
+      "plugins": [
+        "json"
+      ],
+      "features": [
+        {
+          "id": "lang.json.highlight",
+          "label": "JSON 语法高亮",
+          "status": "required"
+        },
+        {
+          "id": "lang.json.jsonc",
+          "label": "JSONC 注释与尾逗号",
+          "status": "required"
+        },
+        {
+          "id": "lang.json.jsonl",
+          "label": "JSONL / NDJSON 逐行识别",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "build.json",
+      "domain": "build",
+      "label": "JSON 校验、格式化与查询",
+      "plugins": [
+        "json"
+      ],
+      "features": [
+        {
+          "id": "build.json.schema",
+          "label": "JSON Schema 校验",
+          "status": "required"
+        },
+        {
+          "id": "build.json.format",
+          "label": "Prettier 格式化",
+          "status": "required"
+        },
+        {
+          "id": "build.json.jsonl-format",
+          "label": "JSONL 逐行格式化与校验",
+          "status": "required"
+        },
+        {
+          "id": "build.json.query",
+          "label": "jq 查询",
+          "status": "required"
+        },
+        {
+          "id": "build.json.convert",
+          "label": "JSON / JSONL 互转",
+          "status": "required"
+        },
+        {
+          "id": "build.json.diagnostics",
+          "label": "语法错误诊断",
+          "status": "required"
+        },
+        {
+          "id": "build.json.settings",
+          "label": "Schema 关联与格式化设置",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "intel.json",
+      "domain": "intel",
+      "label": "JSON 智能补全",
+      "plugins": [
+        "json"
+      ],
+      "features": [
+        {
+          "id": "intel.json.server",
+          "label": "vscode-json-language-server",
+          "status": "required"
+        },
+        {
+          "id": "intel.json.completion",
+          "label": "键与值补全",
+          "status": "required"
+        },
+        {
+          "id": "intel.json.validation",
+          "label": "Schema 校验诊断",
+          "status": "required"
+        },
+        {
+          "id": "intel.json.hover",
+          "label": "Schema 悬停说明",
+          "status": "required"
+        },
+        {
+          "id": "intel.json.schema",
+          "label": "本地 / 远程 Schema 关联",
+          "status": "required"
+        },
+        {
+          "id": "intel.json.references",
+          "label": "键引用查找",
+          "status": "required"
+        },
+        {
+          "id": "intel.json.settings",
+          "label": "语言服务设置",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "lang.yaml",
+      "domain": "lang",
+      "label": "YAML 语言支持",
+      "plugins": [
+        "yaml"
+      ],
+      "features": [
+        {
+          "id": "lang.yaml.highlight",
+          "label": "YAML 语法高亮",
+          "status": "required"
+        },
+        {
+          "id": "lang.yaml.anchors",
+          "label": "锚点与别名",
+          "status": "required"
+        },
+        {
+          "id": "lang.yaml.multi-doc",
+          "label": "多文档分隔",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "build.yaml",
+      "domain": "build",
+      "label": "YAML 校验、格式化与查询",
+      "plugins": [
+        "yaml"
+      ],
+      "features": [
+        {
+          "id": "build.yaml.format",
+          "label": "Prettier 格式化",
+          "status": "required"
+        },
+        {
+          "id": "build.yaml.lint",
+          "label": "yamllint 检查",
+          "status": "required"
+        },
+        {
+          "id": "build.yaml.query",
+          "label": "yq 查询",
+          "status": "required"
+        },
+        {
+          "id": "build.yaml.convert",
+          "label": "YAML / JSON 互转",
+          "status": "required"
+        },
+        {
+          "id": "build.yaml.schema",
+          "label": "Schema 校验",
+          "status": "required"
+        },
+        {
+          "id": "build.yaml.settings",
+          "label": "YAML 工具链设置",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "intel.yaml",
+      "domain": "intel",
+      "label": "YAML 智能补全",
+      "plugins": [
+        "yaml"
+      ],
+      "features": [
+        {
+          "id": "intel.yaml.server",
+          "label": "yaml-language-server",
+          "status": "required"
+        },
+        {
+          "id": "intel.yaml.completion",
+          "label": "键与值补全",
+          "status": "required"
+        },
+        {
+          "id": "intel.yaml.validation",
+          "label": "Schema 校验诊断",
+          "status": "required"
+        },
+        {
+          "id": "intel.yaml.hover",
+          "label": "Schema 悬停说明",
+          "status": "required"
+        },
+        {
+          "id": "intel.yaml.schema",
+          "label": "Schema Store / 自定义 Schema",
+          "status": "required"
+        },
+        {
+          "id": "intel.yaml.settings",
+          "label": "语言服务设置",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "lang.ini",
+      "domain": "lang",
+      "label": "INI / Properties / EditorConfig 语言支持",
+      "plugins": [
+        "ini"
+      ],
+      "features": [
+        {
+          "id": "lang.ini.highlight",
+          "label": "INI 语法高亮",
+          "status": "required"
+        },
+        {
+          "id": "lang.ini.properties",
+          "label": ".properties 支持",
+          "status": "required"
+        },
+        {
+          "id": "lang.ini.editorconfig",
+          "label": ".editorconfig 支持",
+          "status": "required"
+        },
+        {
+          "id": "lang.ini.sections",
+          "label": "节与键值结构",
+          "status": "required"
+        },
+        {
+          "id": "lang.ini.comments",
+          "label": "注释与转义",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "build.ini",
+      "domain": "build",
+      "label": "INI 格式化与校验",
+      "plugins": [
+        "ini"
+      ],
+      "features": [
+        {
+          "id": "build.ini.format",
+          "label": "INI 规范化格式化",
+          "status": "required"
+        },
+        {
+          "id": "build.ini.validate",
+          "label": "INI 结构校验",
+          "status": "required"
+        },
+        {
+          "id": "build.ini.editorconfig-check",
+          "label": "EditorConfig 检查",
+          "status": "required"
+        },
+        {
+          "id": "build.ini.encoding",
+          "label": "编码与换行设置",
+          "status": "required"
+        },
+        {
+          "id": "build.ini.diagnostics",
+          "label": "重复键 / 非法节诊断",
+          "status": "required"
+        },
+        {
+          "id": "build.ini.settings",
+          "label": "格式化设置",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "intel.ini",
+      "domain": "intel",
+      "label": "INI 智能补全",
+      "plugins": [
+        "ini"
+      ],
+      "features": [
+        {
+          "id": "intel.ini.server",
+          "label": "ini-language-server",
+          "status": "required"
+        },
+        {
+          "id": "intel.ini.completion",
+          "label": "节与键补全",
+          "status": "required"
+        },
+        {
+          "id": "intel.ini.validation",
+          "label": "结构校验诊断",
+          "status": "required"
+        },
+        {
+          "id": "intel.ini.hover",
+          "label": "键说明",
+          "status": "required"
+        },
+        {
+          "id": "intel.ini.settings",
+          "label": "语言服务设置",
+          "status": "required"
+        }
+      ]
     }
   ]
 }

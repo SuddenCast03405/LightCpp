@@ -146,6 +146,22 @@ class RealRepoTests(unittest.TestCase):
         closure = set(pm.resolve(self.repo, ["web-pack"])[0])
         self.assertTrue({"html", "css", "javascript", "typescript"} <= closure)
 
+    def test_config_pack_and_capability_sets(self):
+        sets = self.repo.sets()
+        expected = {
+            "lang.json": {"lang.json.jsonc", "lang.json.jsonl"},
+            "build.json": {"build.json.schema", "build.json.jsonl-format"},
+            "intel.yaml": {"intel.yaml.server", "intel.yaml.schema"},
+            "build.ini": {"build.ini.format", "build.ini.validate"},
+            "intel.ini": {"intel.ini.server"},
+        }
+        for sid, ids in expected.items():
+            self.assertIn(sid, sets)
+            self.assertTrue(ids <= {f["id"] for f in sets[sid]["features"]}, sid)
+        self.assertIn("config-pack", self.repo.plugins)
+        closure = set(pm.resolve(self.repo, ["config-pack"])[0])
+        self.assertTrue({"json", "yaml", "ini"} <= closure)
+
     def test_language_packs_include_ecosystem(self):
         for pack, members in {
             "rust-pack": {"rust", "lldb", "git", "terminal"},

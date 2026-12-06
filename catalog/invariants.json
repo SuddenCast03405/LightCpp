@@ -155,6 +155,19 @@
         "typescript"
       ],
       "description": "Web 扩展包成员与规划一致"
+    },
+    {
+      "id": "config-pack-members",
+      "type": "packMembers",
+      "pack": "config-pack",
+      "members": [
+        "git",
+        "ini",
+        "json",
+        "terminal",
+        "yaml"
+      ],
+      "description": "配置文件扩展包成员与规划一致"
     }
   ]
 }

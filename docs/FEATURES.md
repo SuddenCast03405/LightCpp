@@ -47,6 +47,17 @@
 | `lang.typescript.modules`    | ESM / CommonJS 与类型模块                                                                                         | 目标 | `typescript`                                                      |
 | `lang.typescript.decorators` | 装饰器语法                                                                                                        | 目标 | `typescript`                                                      |
 | `lang.typescript.docs`       | JSDoc / TSDoc 支持                                                                                                | 目标 | `typescript`                                                      |
+| `lang.json.highlight`        | JSON 语法高亮                                                                                                     | 目标 | `json`                                                            |
+| `lang.json.jsonc`            | JSONC 注释与尾逗号                                                                                                | 目标 | `json`                                                            |
+| `lang.json.jsonl`            | JSONL / NDJSON 逐行识别                                                                                           | 目标 | `json`                                                            |
+| `lang.yaml.highlight`        | YAML 语法高亮                                                                                                     | 目标 | `yaml`                                                            |
+| `lang.yaml.anchors`          | 锚点与别名                                                                                                        | 目标 | `yaml`                                                            |
+| `lang.yaml.multi-doc`        | 多文档分隔                                                                                                        | 目标 | `yaml`                                                            |
+| `lang.ini.highlight`         | INI 语法高亮                                                                                                      | 目标 | `ini`                                                             |
+| `lang.ini.properties`        | .properties 支持                                                                                                  | 目标 | `ini`                                                             |
+| `lang.ini.editorconfig`      | .editorconfig 支持                                                                                                | 目标 | `ini`                                                             |
+| `lang.ini.sections`          | 节与键值结构                                                                                                      | 目标 | `ini`                                                             |
+| `lang.ini.comments`          | 注释与转义                                                                                                        | 目标 | `ini`                                                             |
 
 ## 项目与文件管理
 
@@ -198,6 +209,25 @@
 | `build.typescript.format`         | Prettier 格式化                                              | 目标   | `typescript` |
 | `build.typescript.settings`       | TypeScript 工具链设置                                        | 目标   | `typescript` |
 | `build.typescript.clean`          | 清理产物                                                     | 目标   | `typescript` |
+| `build.json.schema`               | JSON Schema 校验                                             | 目标   | `json`       |
+| `build.json.format`               | Prettier 格式化                                              | 目标   | `json`       |
+| `build.json.jsonl-format`         | JSONL 逐行格式化与校验                                       | 目标   | `json`       |
+| `build.json.query`                | jq 查询                                                      | 目标   | `json`       |
+| `build.json.convert`              | JSON / JSONL 互转                                            | 目标   | `json`       |
+| `build.json.diagnostics`          | 语法错误诊断                                                 | 目标   | `json`       |
+| `build.json.settings`             | Schema 关联与格式化设置                                      | 目标   | `json`       |
+| `build.yaml.format`               | Prettier 格式化                                              | 目标   | `yaml`       |
+| `build.yaml.lint`                 | yamllint 检查                                                | 目标   | `yaml`       |
+| `build.yaml.query`                | yq 查询                                                      | 目标   | `yaml`       |
+| `build.yaml.convert`              | YAML / JSON 互转                                             | 目标   | `yaml`       |
+| `build.yaml.schema`               | Schema 校验                                                  | 目标   | `yaml`       |
+| `build.yaml.settings`             | YAML 工具链设置                                              | 目标   | `yaml`       |
+| `build.ini.format`                | INI 规范化格式化                                             | 目标   | `ini`        |
+| `build.ini.validate`              | INI 结构校验                                                 | 目标   | `ini`        |
+| `build.ini.editorconfig-check`    | EditorConfig 检查                                            | 目标   | `ini`        |
+| `build.ini.encoding`              | 编码与换行设置                                               | 目标   | `ini`        |
+| `build.ini.diagnostics`           | 重复键 / 非法节诊断                                          | 目标   | `ini`        |
+| `build.ini.settings`              | 格式化设置                                                   | 目标   | `ini`        |
 
 ## Clang 工具链集成
 
@@ -408,6 +438,24 @@
 | `intel.typescript.organize-imports` | 整理导入                              | 目标 | `typescript`         |
 | `intel.typescript.symbols`          | 文档 / 工作区符号                     | 目标 | `typescript`         |
 | `intel.typescript.settings`         | 语言服务设置                          | 目标 | `typescript`         |
+| `intel.json.server`                 | vscode-json-language-server           | 目标 | `json`               |
+| `intel.json.completion`             | 键与值补全                            | 目标 | `json`               |
+| `intel.json.validation`             | Schema 校验诊断                       | 目标 | `json`               |
+| `intel.json.hover`                  | Schema 悬停说明                       | 目标 | `json`               |
+| `intel.json.schema`                 | 本地 / 远程 Schema 关联               | 目标 | `json`               |
+| `intel.json.references`             | 键引用查找                            | 目标 | `json`               |
+| `intel.json.settings`               | 语言服务设置                          | 目标 | `json`               |
+| `intel.yaml.server`                 | yaml-language-server                  | 目标 | `yaml`               |
+| `intel.yaml.completion`             | 键与值补全                            | 目标 | `yaml`               |
+| `intel.yaml.validation`             | Schema 校验诊断                       | 目标 | `yaml`               |
+| `intel.yaml.hover`                  | Schema 悬停说明                       | 目标 | `yaml`               |
+| `intel.yaml.schema`                 | Schema Store / 自定义 Schema          | 目标 | `yaml`               |
+| `intel.yaml.settings`               | 语言服务设置                          | 目标 | `yaml`               |
+| `intel.ini.server`                  | ini-language-server                   | 目标 | `ini`                |
+| `intel.ini.completion`              | 节与键补全                            | 目标 | `ini`                |
+| `intel.ini.validation`              | 结构校验诊断                          | 目标 | `ini`                |
+| `intel.ini.hover`                   | 键说明                                | 目标 | `ini`                |
+| `intel.ini.settings`                | 语言服务设置                          | 目标 | `ini`                |
 
 ## 静态分析与代码质量
 
@@ -563,4 +611,4 @@
 | `qt.qmake.build`       | 基于 qmake 的 Qt 项目构建                  | 目标 | `qt-cpp-core` |
 | `qt.cmake.integration` | Qt CMake 目标识别与构建（前置 CMake 插件） | 目标 | `qt-cmake`    |
 
-合计 **499** 条功能。
+合计 **547** 条功能。

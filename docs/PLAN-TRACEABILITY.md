@@ -198,6 +198,18 @@ HTML / CSS / JavaScript / TypeScript 作为 Web 生态补齐：
 | 调试 | 浏览器预览 | 浏览器预览 | js-debug（Node / Chrome） | js-debug + Source Map |
 | 扩展包 | `web-pack` = html + css + javascript + typescript + git + terminal | | | |
 
+配置文件支持作为独立语言生态：
+
+| 能力 | JSON / JSONC / JSONL | YAML | INI / Properties / EditorConfig |
+| --- | --- | --- | --- |
+| 语言与高亮 | `lang.json` | `lang.yaml` | `lang.ini` |
+| 结构 | 注释 / 尾逗号 / 逐行 JSONL | 锚点、别名、多文档 | 节、键值、注释、转义 |
+| LSP | `vscode-json-language-server` | `yaml-language-server` | `ini-language-server` |
+| 校验 | AJV + Schema、jq 语法检查 | yamllint + Schema Store | 内置结构校验、EditorConfig Checker |
+| 格式化 | Prettier、jq 逐行格式化 | Prettier | 内置规范化格式化 |
+| 查询 / 转换 | jq 查询、JSON / JSONL 互转 | yq 查询、YAML → JSON | 键值规范化 |
+| 扩展包 | `config-pack` = json + yaml + ini + git + terminal | | |
+
 ## 建模时的取舍
 
 1. **`qmake` 独立成插件**：规划中它既出现在"元构建系统"，又写在"Qt C++ Core（含 QMake）"里。

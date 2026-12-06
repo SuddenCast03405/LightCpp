@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "config-pack",
+  "name": "Config Files Pack",
+  "nameZh": "配置文件扩展包",
+  "version": "0.1.0",
+  "publisher": "lightcpp",
+  "kind": "pack",
+  "layer": "pack",
+  "description": "配置文件扩展包：一次安装 JSON / JSONC / JSONL、YAML、INI / Properties / EditorConfig 及 Git、终端。",
+  "dependencies": {
+    "json": "^0.1.0",
+    "yaml": "^0.1.0",
+    "ini": "^0.1.0",
+    "git": "^0.1.0",
+    "terminal": "^0.1.0"
+  },
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {},
+  "tags": [
+    "pack",
+    "config",
+    "json",
+    "yaml",
+    "ini"
+  ]
+}
