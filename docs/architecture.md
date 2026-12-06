@@ -195,7 +195,7 @@ widget"，所以接口只能声明在 Plugin、实现放在 App。这是设计�
 | | IDE 侧 | 内核侧 |
 | --- | --- | --- |
 | 插件接口 | `LightCpp::Plugin::Plugin`（C++ 抽象类）+ `Q_DECLARE_INTERFACE(..., "org.lightcpp.Plugin/1.0")` | **C ABI**：`LIGHTC_ABI_EXPORT const LightCppPluginInfo* lightcpp_plugin_entry(void)`，`LIGHTC_API_VERSION 1` |
-| 能力面 | `IdeServices`（63 个虚函数，白名单） | `LightCppApi` 结构体里的 **2 个函数指针**：`registerContribution` + `log` |
+| 能力面 | `IdeServices`（67 个虚函数，白名单） | `LightCppApi` 结构体里的 **2 个函数指针**：`registerContribution` + `log` |
 | 加载方式 | `QPluginLoader`（dll）+ 沙箱 Lua 宿主 | `dlopen` / `LoadLibrary` + 清单驱动 |
 | 清单 | 无（插件自己 `metadata.json` 只带 name/version/publisher/description） | `plugins/<id>/plugin.json`（完整 schema） |
 | 依赖 | 无 | 拓扑排序 + 版本约束 + 互斥组 |
@@ -314,9 +314,9 @@ $ git check-ignore -v src/LightCppTesting/Include/LightCpp/Testing/TestModel.hpp
 
 ### 问题 3（中等）：`MainWindow.cpp` 是巨型文件
 
-`src/LightCppApp/Source/MainWindow.cpp` **12711 行**（`MainWindow.hpp` 1493 行）。
+`src/LightCppApp/Source/MainWindow.cpp` **12875 行**（`MainWindow.hpp` 1502 行）。
 它同时是：窗口布局、菜单/工具栏构建、编辑器标签管理、会话恢复、LSP 客户端胶水、
-调试器胶水、Git 面板、项目构建/运行、设置应用、**以及 `IdeServices` 全部 63 个虚函数的
+调试器胶水、Git 面板、项目构建/运行、设置应用、**以及 `IdeServices` 全部 67 个虚函数的
 唯一实现**。所有插件能力的实现都堆在这里，所以"新增一项插件能力"必然要动这个文件
 （见 `ownership.md` 的热点一节）。
 
@@ -358,7 +358,7 @@ target_link_libraries(LightCppWorkbench
 `ide.layout.*`（5 个）。实际注册以 `LuaPluginHost.cpp` 的 `registerIdeApi()` 为准。
 `CONTRIBUTING.md` §7 也记了这条。
 
-**已修复**：清单现在按 9 个命名空间分组，覆盖全部 63 个函数，每行带签名和一句语义；
+**已修复**：清单现在按 9 个命名空间分组，覆盖全部 67 个函数，每行带签名和一句语义；
 末尾还写明了两个例外（编辑器文本不记撤销日志、输出频道里已写的文本在频道关闭后仍留存）。
 
 ### 问题 7（信息）：`lightcpp` 目标同时是"可执行文件"和"插件 dll 的构建触发器"

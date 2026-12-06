@@ -40,6 +40,13 @@
 //   ide.ui.setActionIcon(id, file)   file relative to the script's directory
 //   ide.ui.setActionVisible(id, bool)
 //   ide.ui.panelVisible(id) / ide.ui.setPanelVisible(id, bool)
+//   ide.ui.menuBarIds()              the menus ON THE BAR, in bar order
+//   ide.ui.setMenuBarOrder({...})    named ids first, the rest keep their order
+//   ide.ui.toolBarActionIds()        the main tool bar's named actions, in order
+//   ide.ui.setToolBarActionOrder({...})   separators and host widgets stay put
+//                                    Both setters refuse the whole call on an
+//                                    unknown or repeated id. menuBarIds() does
+//                                    NOT list nested submenus; menuIds() does.
 //   ide.ui.syntaxColors()            table: role -> "#rrggbb"
 //   ide.ui.setSyntaxColors(table)    recolour roles; unknown ones are ignored
 //

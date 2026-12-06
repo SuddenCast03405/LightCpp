@@ -35,7 +35,7 @@
 | --- | --- | --- |
 | 1 | `src/LightCppPlugin/Include/LightCpp/Plugin/Plugin.hpp` | **声明**虚函数（带默认实现 + 边界语义注释） |
 | 2 | `src/LightCppApp/Include/LightCpp/App/MainWindow.hpp` | **实现声明**（`override`） |
-| 3 | `src/LightCppApp/Source/MainWindow.cpp` | **实现**（12711 行的巨型文件，放到同类能力旁边） |
+| 3 | `src/LightCppApp/Source/MainWindow.cpp` | **实现**（12875 行的巨型文件，放到同类能力旁边） |
 | 4 | `src/LightCppLua/Source/LuaPluginHost.cpp` | **Lua 绑定**（`registerIdeApi()`）+ **撤销日志**（`UiTextUndo` + `restoreUiTexts()`） |
 | 4b | `src/LightCppLua/Include/LightCpp/Lua/LuaPluginHost.hpp` | 顶部那段 `ide.*` API 清单注释 —— Lua 插件作者唯一的 API 文档 |
 | 5 | `tests/LightCppLuaTests/LuaPluginHostTests.cpp` | **测试**（`StubServices` 加 stub + 加 `TEST`） |

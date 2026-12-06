@@ -3390,6 +3390,169 @@ void MainWindow::setSidePanelTabPosition(const QString& position)
     sideTabs_->setTabPosition(target);
 }
 
+// --- menu bar / tool bar order ---------------------------------------------
+
+QStringList MainWindow::menuBarIds() const
+{
+    QStringList ids;
+    const QMenuBar* bar = menuBar();
+    if (bar == nullptr) {
+        return ids;
+    }
+    // The bar's own actions, in bar order — not findChildren<QMenu*>() like
+    // menuIds(), which also walks nested submenus that cannot be reordered.
+    for (const QAction* action : bar->actions()) {
+        if (const QMenu* menu = action->menu()) {
+            const QString name = menu->objectName();
+            if (!name.isEmpty()) {
+                ids.append(name);
+            }
+        }
+    }
+    return ids;
+}
+
+void MainWindow::setMenuBarOrder(const QStringList& ids)
+{
+    QMenuBar* bar = menuBar();
+    if (bar == nullptr || ids.isEmpty()) {
+        return;
+    }
+    // Resolve first, move second: a request naming one id the host does not
+    // have would otherwise leave the bar half-reordered, in a state neither
+    // the plugin nor the user asked for.
+    QList<QAction*> named;
+    QSet<QAction*> seen;
+    for (const QString& id : ids) {
+        QAction* match = nullptr;
+        for (QAction* action : bar->actions()) {
+            const QMenu* menu = action->menu();
+            if (menu != nullptr && menu->objectName() == id) {
+                match = action;
+                break;
+            }
+        }
+        if (match == nullptr) {
+            log(tr("Plugin: no menu on the menu bar named %1").arg(id));
+            return;
+        }
+        if (seen.contains(match)) {
+            log(tr("Plugin: menu %1 named twice in one order").arg(id));
+            return;
+        }
+        seen.insert(match);
+        named.append(match);
+    }
+
+    // What the request did not name keeps its relative order behind the rest.
+    QList<QAction*> ordered = named;
+    for (QAction* action : bar->actions()) {
+        if (action->menu() != nullptr && !seen.contains(action)) {
+            ordered.append(action);
+        }
+    }
+    // Re-adding an action moves it, so walking the desired order end to end
+    // leaves the bar in exactly that order. The QActions belong to the bar,
+    // not to this list, so nothing is deleted by the remove.
+    for (QAction* action : ordered) {
+        bar->removeAction(action);
+        bar->addAction(action);
+    }
+}
+
+QStringList MainWindow::toolBarActionIds() const
+{
+    QStringList ids;
+    if (mainToolBar_ == nullptr) {
+        return ids;
+    }
+    for (const QAction* action : mainToolBar_->actions()) {
+        // Separators and the host's own widgets (the expanding spacer, the
+        // kit and build configuration combos) carry no id and are not
+        // reorderable, so they are not listed.
+        if (action->isSeparator()) {
+            continue;
+        }
+        const QString name = action->objectName();
+        if (!name.isEmpty()) {
+            ids.append(name);
+        }
+    }
+    return ids;
+}
+
+void MainWindow::setToolBarActionOrder(const QStringList& ids)
+{
+    if (mainToolBar_ == nullptr || ids.isEmpty()) {
+        return;
+    }
+    // Same resolve-then-move rule as setMenuBarOrder.
+    QList<QAction*> named;
+    QSet<QAction*> seen;
+    for (const QString& id : ids) {
+        QAction* match = nullptr;
+        for (QAction* action : mainToolBar_->actions()) {
+            if (!action->isSeparator() && action->objectName() == id) {
+                match = action;
+                break;
+            }
+        }
+        if (match == nullptr) {
+            log(tr("Plugin: no tool bar action named %1").arg(id));
+            return;
+        }
+        if (seen.contains(match)) {
+            log(tr("Plugin: tool bar action %1 named twice in one order").arg(id));
+            return;
+        }
+        seen.insert(match);
+        named.append(match);
+    }
+
+    QList<QAction*> reordered = named;
+    for (QAction* action : mainToolBar_->actions()) {
+        if (!action->isSeparator() && !action->objectName().isEmpty()
+            && !seen.contains(action)) {
+            reordered.append(action);
+        }
+    }
+
+    // Refill the slots the reorderable actions already occupy rather than
+    // rebuilding the bar: separators and the spacer that pins the kit combo
+    // to the right have to stay where they are, and a free reordering of
+    // every entry would drag them along.
+    //
+    // Anchors, not "insert before the slot's current occupant": moving an
+    // action into a slot displaces the occupant a later slot still refers to,
+    // so a two-entry swap would come back inverted. Instead every reorderable
+    // action is taken out first — leaving only the entries that must not move
+    // — and put back in front of the fixed entry that followed its slot.
+    const QList<QAction*> current = mainToolBar_->actions();
+    QList<QAction*> anchors;
+    for (int i = 0; i < current.size(); ++i) {
+        const QAction* action = current.at(i);
+        if (action->isSeparator() || action->objectName().isEmpty()) {
+            continue;
+        }
+        QAction* anchor = nullptr;
+        for (int j = i + 1; j < current.size(); ++j) {
+            if (current.at(j)->isSeparator()
+                || current.at(j)->objectName().isEmpty()) {
+                anchor = current.at(j);
+                break;
+            }
+        }
+        anchors.append(anchor);
+    }
+    for (QAction* action : reordered) {
+        mainToolBar_->removeAction(action);
+    }
+    for (int k = 0; k < reordered.size() && k < anchors.size(); ++k) {
+        // A null anchor means the slot was last on the bar, so it appends.
+        mainToolBar_->insertAction(anchors.at(k), reordered.at(k));
+    }
+}
+
 void MainWindow::registerCommand(const QString& pluginName, const QString& id,
                                  const QString& label, const QString& shortcut,
                                  std::function<void()> callback)
@@ -4578,6 +4741,7 @@ void MainWindow::createMenuBar()
 void MainWindow::createToolBar()
 {
     auto* tb = addToolBar(tr("Main"));
+    mainToolBar_ = tb;
     tb->setMovable(false);
     tb->setIconSize(QSize(20, 20));
     tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);

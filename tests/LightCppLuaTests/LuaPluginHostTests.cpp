@@ -15,6 +15,7 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QKeySequence>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QTextStream>
 
@@ -445,6 +446,62 @@ public:
         if (panelVisibility.contains(id)) {
             panelVisibility.insert(id, visible);
         }
+    }
+    // --- menu bar / tool bar order ----------------------------------------
+    QStringList menuBar = {QStringLiteral("menuFile"), QStringLiteral("menuEdit"),
+                           QStringLiteral("menuProject"), QStringLiteral("menuHelp")};
+    QStringList toolBar = {QStringLiteral("actionNew"), QStringLiteral("actionOpen"),
+                           QStringLiteral("actionSave"),
+                           QStringLiteral("actionCompile")};
+    /// Every order ever asked for, so a refusal is visible afterwards.
+    QStringList menuBarOrderCalls;
+    QStringList toolBarOrderCalls;
+    /// Ids a request may not name, standing in for a nested submenu.
+    QStringList unknownMenuBarIds = {QStringLiteral("menuFolding")};
+    [[nodiscard]] QStringList menuBarIds() const override { return menuBar; }
+    void setMenuBarOrder(const QStringList& ids) override
+    {
+        menuBarOrderCalls.append(ids.join(QLatin1Char(',')));
+        // Like the real host: resolve everything first, move nothing if any
+        // id is unknown or repeated. A partial reorder would leave the bar in
+        // a state neither side asked for.
+        QSet<QString> seen;
+        for (const QString& id : ids) {
+            if (!menuBar.contains(id) || unknownMenuBarIds.contains(id)
+                || seen.contains(id)) {
+                return;
+            }
+            seen.insert(id);
+        }
+        QStringList next = ids;
+        for (const QString& id : menuBar) {
+            if (!seen.contains(id)) {
+                next.append(id);
+            }
+        }
+        menuBar = next;
+    }
+    [[nodiscard]] QStringList toolBarActionIds() const override
+    {
+        return toolBar;
+    }
+    void setToolBarActionOrder(const QStringList& ids) override
+    {
+        toolBarOrderCalls.append(ids.join(QLatin1Char(',')));
+        QSet<QString> seen;
+        for (const QString& id : ids) {
+            if (!toolBar.contains(id) || seen.contains(id)) {
+                return;
+            }
+            seen.insert(id);
+        }
+        QStringList next = ids;
+        for (const QString& id : toolBar) {
+            if (!seen.contains(id)) {
+                next.append(id);
+            }
+        }
+        toolBar = next;
     }
     [[nodiscard]] QString editorFontFamily() const override { return fontFamily; }
     [[nodiscard]] double editorFontPointSize() const override { return fontSize; }
@@ -2236,4 +2293,91 @@ ide.log("items=" .. #s.itemIds())
     EXPECT_TRUE(services.addedStatusItems.isEmpty());
     // Only the three built-ins remain.
     EXPECT_TRUE(services.logs.contains(QStringLiteral("items=3")));
+}
+
+// ---------------------------------------------------------------------------
+// ide.ui.menuBarIds / setMenuBarOrder / toolBarActionIds / setToolBarActionOrder
+// ---------------------------------------------------------------------------
+
+TEST(LuaPluginHost, MenuBarAndToolBarCanBeReordered)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("order.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "order", version = "1.0" }
+local ui = ide.ui
+ide.log("bar=" .. table.concat(ui.menuBarIds(), "|"))
+ide.log("tb=" .. table.concat(ui.toolBarActionIds(), "|"))
+-- Named ids come first, in the order given; the rest keep their order.
+ui.setMenuBarOrder({ "menuHelp", "menuFile" })
+ide.log("bar2=" .. table.concat(ui.menuBarIds(), "|"))
+ui.setToolBarActionOrder({ "actionCompile", "actionNew" })
+ide.log("tb2=" .. table.concat(ui.toolBarActionIds(), "|"))
+-- A nested submenu is not on the bar and must not be accepted.
+ui.setMenuBarOrder({ "menuHelp", "menuFolding" })
+ide.log("bar3=" .. table.concat(ui.menuBarIds(), "|"))
+-- Neither may a repeated id.
+ui.setToolBarActionOrder({ "actionNew", "actionNew" })
+ide.log("tb3=" .. table.concat(ui.toolBarActionIds(), "|"))
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_TRUE(services.logs.contains(
+        QStringLiteral("bar=menuFile|menuEdit|menuProject|menuHelp")));
+    EXPECT_TRUE(services.logs.contains(
+        QStringLiteral("tb=actionNew|actionOpen|actionSave|actionCompile")));
+    EXPECT_TRUE(services.logs.contains(
+        QStringLiteral("bar2=menuHelp|menuFile|menuEdit|menuProject")));
+    EXPECT_TRUE(services.logs.contains(
+        QStringLiteral("tb2=actionCompile|actionNew|actionOpen|actionSave")));
+    // Both refusals left the order exactly as it was.
+    EXPECT_TRUE(services.logs.contains(
+        QStringLiteral("bar3=menuHelp|menuFile|menuEdit|menuProject")));
+    EXPECT_TRUE(services.logs.contains(
+        QStringLiteral("tb3=actionCompile|actionNew|actionOpen|actionSave")));
+    // The host was asked three times each; it is the host that refuses.
+    EXPECT_EQ(services.menuBarOrderCalls.size(), 2);
+    EXPECT_EQ(services.toolBarOrderCalls.size(), 2);
+}
+
+TEST(LuaPluginHost, UnloadingAPluginPutsTheOrdersBack)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("order_undo.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "orderUndo", version = "1.0" }
+local ui = ide.ui
+ui.setMenuBarOrder({ "menuHelp", "menuFile" })
+ui.setMenuBarOrder({ "menuEdit", "menuHelp" })
+ui.setToolBarActionOrder({ "actionSave" })
+ui.setToolBarActionOrder({ "actionCompile", "actionSave" })
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+    EXPECT_EQ(services.menuBar,
+              (QStringList{QStringLiteral("menuEdit"), QStringLiteral("menuHelp"),
+                           QStringLiteral("menuFile"),
+                           QStringLiteral("menuProject")}));
+
+    loaded.plugin->shutdown();
+
+    // One snapshot each, so two reorders of the same bar unwind to the order
+    // from before the script ran rather than to its first attempt.
+    EXPECT_EQ(services.menuBar,
+              (QStringList{QStringLiteral("menuFile"), QStringLiteral("menuEdit"),
+                           QStringLiteral("menuProject"),
+                           QStringLiteral("menuHelp")}));
+    EXPECT_EQ(services.toolBar,
+              (QStringList{QStringLiteral("actionNew"), QStringLiteral("actionOpen"),
+                           QStringLiteral("actionSave"),
+                           QStringLiteral("actionCompile")}));
 }

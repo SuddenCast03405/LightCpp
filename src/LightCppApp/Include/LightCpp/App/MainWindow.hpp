@@ -73,6 +73,7 @@ class QActionGroup;
 class QProcess;
 class QPushButton;
 class QTimer;
+class QToolBar;
 namespace LightCpp::App {
 class BatchFormatter;
 class CodeFormatter;
@@ -152,6 +153,10 @@ public:
     void setLayoutSizes(const QString& id, const QList<int>& sizes) override;
     [[nodiscard]] QString sidePanelTabPosition() const override;
     void setSidePanelTabPosition(const QString& position) override;
+    [[nodiscard]] QStringList menuBarIds() const override;
+    void setMenuBarOrder(const QStringList& ids) override;
+    [[nodiscard]] QStringList toolBarActionIds() const override;
+    void setToolBarActionOrder(const QStringList& ids) override;
     [[nodiscard]] QStringList editorOptionNames() const override;
     [[nodiscard]] bool editorOption(const QString& name) const override;
     void setEditorOption(const QString& name, bool enabled) override;
@@ -781,6 +786,10 @@ private:
     /// because plugins address them by id (IdeServices::setLayoutSizes).
     QSplitter* mainSplitter_ = nullptr;
     QSplitter* outerSplitter_ = nullptr;
+    /// The main tool bar, kept as a member for the same reason the splitters
+    /// are: IdeServices::toolBarActionIds / setToolBarActionOrder address it.
+    /// createToolBar() used to hand it back as a local nobody kept.
+    QToolBar* mainToolBar_ = nullptr;
     /// Outline page: the active document's symbol tree (documentSymbol).
     QTreeWidget* outlineTree_ = nullptr;
     /// Class browser dock: types on the left, the selected type's members on

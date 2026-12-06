@@ -176,6 +176,19 @@ struct UiTextUndo {
     /// them, keyed by option name. One snapshot per option: flipping the same
     /// switch five times still only changed one thing.
     QHash<QString, bool> editorOptionsBefore;
+    /// The menu bar and tool bar orders before this script first changed
+    /// them. One snapshot each: reordering the same bar five times still only
+    /// changed one thing, and the list is cheap to put back wholesale.
+    ///
+    /// The menu bar snapshot cannot know about a menu the host creates later
+    /// (the Plugins menu appears on the first registered command), so the
+    /// restore leaves such a menu wherever it ended up. That is deliberate:
+    /// asking the host to restore an order that names a menu it no longer
+    /// has would be refused outright, leaving the plugin's order in place.
+    QStringList menuBarOrderBefore;
+    bool haveMenuBarOrder = false;
+    QStringList toolBarOrderBefore;
+    bool haveToolBarOrder = false;
     /// Output channels this script opened, as "<plugin>.<id>" keys. Closed on
     /// unload: unlike a text rewrite there is nothing to put back, and a
     /// channel left behind would keep a dead plugin in the drop-down.
@@ -269,6 +282,12 @@ public:
     std::vector<std::string> panelIds() const;
     bool panelVisible(const std::string& id) const;
     void setPanelVisible(const std::string& id, bool visible);
+    /// The menu bar and tool bar orders. Distinct from menuIds() because
+    /// that one also lists nested submenus, which are not on the bar.
+    std::vector<std::string> menuBarIds() const;
+    void setMenuBarOrder(const std::vector<std::string>& ids);
+    std::vector<std::string> toolBarActionIds() const;
+    void setToolBarActionOrder(const std::vector<std::string>& ids);
 
     ::LightCpp::Plugin::IdeServices* services;
     /// Where the rewrites are recorded; owned by the plugin's Impl.
@@ -577,6 +596,12 @@ public:
              it != uiUndo.editorOptionsBefore.constEnd(); ++it) {
             services->setEditorOption(it.key(), it.value());
         }
+        if (uiUndo.haveMenuBarOrder) {
+            services->setMenuBarOrder(uiUndo.menuBarOrderBefore);
+        }
+        if (uiUndo.haveToolBarOrder) {
+            services->setToolBarActionOrder(uiUndo.toolBarOrderBefore);
+        }
         // Only when the line still says what this script wrote: the IDE's own
         // commands share it, and clearing a message a user action just set
         // would be worse than leaving a stale one.
@@ -783,6 +808,66 @@ int luaMenuIds(lua_State* L)
         return pushIdArray(L, impl->ui.menuIds());
     }
     return pushIdArray(L, empty);
+}
+
+int luaMenuBarIds(lua_State* L)
+{
+    const std::vector<std::string> empty;
+    if (LuaPlugin::Impl* impl = implOf(L)) {
+        return pushIdArray(L, impl->ui.menuBarIds());
+    }
+    return pushIdArray(L, empty);
+}
+
+int luaToolBarActionIds(lua_State* L)
+{
+    const std::vector<std::string> empty;
+    if (LuaPlugin::Impl* impl = implOf(L)) {
+        return pushIdArray(L, impl->ui.toolBarActionIds());
+    }
+    return pushIdArray(L, empty);
+}
+
+/// Reads argument 1 as an array of strings. LuaBridge has no std::vector
+/// converter, so the two order setters come through here instead.
+std::vector<std::string> idListArgument(lua_State* L, const char* what)
+{
+    std::vector<std::string> ids;
+    luaL_checktype(L, 1, LUA_TTABLE);
+    const lua_Integer count = luaL_len(L, 1);
+    for (lua_Integer i = 1; i <= count; ++i) {
+        lua_geti(L, 1, i);
+        if (!lua_isstring(L, -1)) {
+            lua_pop(L, 1);
+            luaL_error(L, "%s expects an array of strings", what);
+            return ids;  // unreachable: luaL_error long-jumps
+        }
+        ids.emplace_back(lua_tostring(L, -1));
+        lua_pop(L, 1);
+    }
+    return ids;
+}
+
+int luaSetMenuBarOrder(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    const std::vector<std::string> ids =
+        idListArgument(L, "ide.ui.setMenuBarOrder");
+    if (impl != nullptr) {
+        impl->ui.setMenuBarOrder(ids);
+    }
+    return 0;
+}
+
+int luaSetToolBarActionOrder(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    const std::vector<std::string> ids =
+        idListArgument(L, "ide.ui.setToolBarActionOrder");
+    if (impl != nullptr) {
+        impl->ui.setToolBarActionOrder(ids);
+    }
+    return 0;
 }
 
 // --- ide.settings: JSON <-> Lua ------------------------------------------
@@ -1288,6 +1373,14 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                              [impl](const std::string& id, bool visible) {
                                  impl->ui.setPanelVisible(id, visible);
                              })
+                .addFunction("menuBarIds",
+                             static_cast<lua_CFunction>(&luaMenuBarIds))
+                .addFunction("setMenuBarOrder",
+                             static_cast<lua_CFunction>(&luaSetMenuBarOrder))
+                .addFunction("toolBarActionIds",
+                             static_cast<lua_CFunction>(&luaToolBarActionIds))
+                .addFunction("setToolBarActionOrder",
+                             static_cast<lua_CFunction>(&luaSetToolBarActionOrder))
             .endNamespace()
             .beginNamespace("output")
                 .addFunction("channelIds",
@@ -1694,6 +1787,76 @@ void UiApi::setPanelVisible(const std::string& id, bool visible)
         undo->hiddenPanels.append(UiTextUndo::Entry{key, QString()});
     }
     services->setPanelVisible(key, visible);
+}
+
+std::vector<std::string> UiApi::menuBarIds() const
+{
+    std::vector<std::string> ids;
+    if (services == nullptr) {
+        return ids;
+    }
+    const QStringList list = services->menuBarIds();
+    ids.reserve(static_cast<size_t>(list.size()));
+    for (const QString& id : list) {
+        ids.push_back(id.toStdString());
+    }
+    return ids;
+}
+
+void UiApi::setMenuBarOrder(const std::vector<std::string>& ids)
+{
+    if (services == nullptr) {
+        return;
+    }
+    QStringList order;
+    order.reserve(static_cast<int>(ids.size()));
+    for (const std::string& id : ids) {
+        order.append(QString::fromStdString(id));
+    }
+    if (order.isEmpty()) {
+        return;
+    }
+    // Snapshot before the first change, whole: the restore puts the bar back
+    // in one call, and a plugin that reorders it twice changed one thing.
+    if (undo != nullptr && !undo->haveMenuBarOrder) {
+        undo->menuBarOrderBefore = services->menuBarIds();
+        undo->haveMenuBarOrder = true;
+    }
+    services->setMenuBarOrder(order);
+}
+
+std::vector<std::string> UiApi::toolBarActionIds() const
+{
+    std::vector<std::string> ids;
+    if (services == nullptr) {
+        return ids;
+    }
+    const QStringList list = services->toolBarActionIds();
+    ids.reserve(static_cast<size_t>(list.size()));
+    for (const QString& id : list) {
+        ids.push_back(id.toStdString());
+    }
+    return ids;
+}
+
+void UiApi::setToolBarActionOrder(const std::vector<std::string>& ids)
+{
+    if (services == nullptr) {
+        return;
+    }
+    QStringList order;
+    order.reserve(static_cast<int>(ids.size()));
+    for (const std::string& id : ids) {
+        order.append(QString::fromStdString(id));
+    }
+    if (order.isEmpty()) {
+        return;
+    }
+    if (undo != nullptr && !undo->haveToolBarOrder) {
+        undo->toolBarOrderBefore = services->toolBarActionIds();
+        undo->haveToolBarOrder = true;
+    }
+    services->setToolBarActionOrder(order);
 }
 
 std::string UiApi::actionShortcut(const std::string& id) const

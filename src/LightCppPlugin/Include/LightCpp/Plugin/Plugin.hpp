@@ -316,6 +316,45 @@ public:
         (void)position;
     }
 
+    // --- menu bar / tool bar order -----------------------------------------
+    //
+    // Ordering is separate from menuIds() on purpose: menuIds() walks every
+    // QMenu in the window and therefore also lists nested submenus
+    // ("menuFolding", "menuExternalTools"), which are not on the bar and
+    // cannot be reordered. These four speak only of what is actually in the
+    // bar, in the order it is in.
+
+    /// The top-level menus on the menu bar, in bar order, by object name.
+    /// A menu the host creates lazily (the Plugins menu appears the first
+    /// time a plugin registers a command) is absent until it exists.
+    [[nodiscard]] virtual QStringList menuBarIds() const { return {}; }
+    /// Reorder the menu bar. The ids named come first, in the order given;
+    /// every menu not named keeps its relative order after them. Refused
+    /// outright — nothing is moved — if an id is unknown or repeated, because
+    /// a partial reorder would leave the bar in a state neither side asked
+    /// for. Ids of nested submenus are unknown here.
+    virtual void setMenuBarOrder(const QStringList& ids)
+    {
+        (void)ids;
+    }
+    /// The named actions on the main tool bar, in bar order. Separators and
+    /// the widgets the host adds (the expanding spacer, the kit and build
+    /// configuration combos) are not listed: they have no id and are not
+    /// reorderable.
+    [[nodiscard]] virtual QStringList toolBarActionIds() const { return {}; }
+    /// Reorder the tool bar's actions. Same contract as setMenuBarOrder: the
+    /// named ids come first in the order given, the rest keep their relative
+    /// order, and an unknown or repeated id refuses the whole call.
+    ///
+    /// Separators and host widgets do not move — the named actions are
+    /// refilled into the slots they already occupied. That keeps the spacer
+    /// that pins the kit combo to the right where it is, which a free
+    /// reordering of every entry would break.
+    virtual void setToolBarActionOrder(const QStringList& ids)
+    {
+        (void)ids;
+    }
+
     // --- status bar ---------------------------------------------------------
     //
     // Three parts a plugin may touch: the transient message on the left, the

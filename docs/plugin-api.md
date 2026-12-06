@@ -39,9 +39,9 @@ grep -o 'beginNamespace("[a-z]*")' src/LightCppLua/Source/LuaPluginHost.cpp
 grep -n 'static_cast<lua_CFunction>' src/LightCppLua/Source/LuaPluginHost.cpp
 ```
 
-**快照数字**：`IdeServices` **63 个虚函数**（其中 **13 个纯虚**）、
-`MainWindow.hpp` **65 个 `override`**、`LuaPluginHost.cpp` **63 个 `addFunction`**、
-`LuaPluginHostTests.cpp` **43 个 `TEST`**、`MainWindow.cpp` **12711 行**、
+**快照数字**：`IdeServices` **67 个虚函数**（其中 **13 个纯虚**）、
+`MainWindow.hpp` **69 个 `override`**、`LuaPluginHost.cpp` **67 个 `addFunction`**、
+`LuaPluginHostTests.cpp` **46 个 `TEST`**、`MainWindow.cpp` **12875 行**、
 Lua 命名空间 **9 个**（`ide` / `editor` / `ui` / `output` / `settings` / `layout` /
 `status` / `commands` / `snippets`）。
 
@@ -161,6 +161,19 @@ Lua 命名空间 **9 个**（`ide` / `editor` / `ui` / `output` / `settings` / `
 | `void setLayoutSizes(id, const QList<int>&)` | 设 pane 尺寸 | **列表长度必须正好等于 pane 数，且无负数** —— 短列表会被 Qt 静默重排成插件没要求的样子，所以 host 拒绝而不是照做。**尺寸只反映"此刻"**：用户之后拖动手柄会覆盖它；想要持久布局，插件应该写进自己的设置 |
 | `QString sidePanelTabPosition() const` | 侧栏页签位置：`"west"`（默认）/ `"north"` / `"south"` / `"east"` | `sideTabs_` 不存在时返回空串 |
 | `void setSidePanelTabPosition(position)` | 设页签位置 | 未知字符串 → 日志 + 不变 |
+
+### 2.12 menu bar / tool bar order（菜单栏与工具栏顺序）
+
+| 虚函数 | 语义 |
+| --- | --- |
+| `menuBarIds()` | **只在菜单栏上**的顶级菜单，按栏内顺序。**不含嵌套子菜单**（`menuFolding` / `menuExternalTools`），那是 `menuIds()` 的范围。host 懒创建的菜单（Plugins 菜单在第一次注册命令时才出现）在出现前不在列表里 |
+| `setMenuBarOrder(ids)` | 点名的 id 按给定顺序排到最前，**没点名的保持原有相对顺序排在后面**。任何一个 id 未知或重复 → **整次调用作废，什么都不动**（半个重排会留下双方都没要的状态） |
+| `toolBarActionIds()` | 主工具栏上**有 objectName 的 action**，按栏内顺序。分隔符和 host 自己的控件（弹性占位、kit 与构建配置下拉框）没有 id，不列出、不可重排 |
+| `setToolBarActionOrder(ids)` | 契约同上。**分隔符与宿主控件不动** —— 可重排的 action 被重新填进它们原本占据的槽位 |
+
+**为什么不能直接用 `menuIds()`**：`menuIds()` 走的是 `findChildren<QMenu*>()`，会把嵌套子菜单一起列出来，而子菜单不在栏上、无法重排。混用两者会让插件拿到一个"能读不能写"的 id。
+
+**工具栏重排为什么不用"逐槽插到占用者前面"**：把一个动作插进某个槽位会挤走后面槽位仍要引用的占用者，两个条目互换会得到反序。实现是先摘出全部可重排项（只留下不许动的条目），再按"该槽位原本后面跟着哪个固定条目"作锚点插回。
 
 ### 2.7 status bar（状态栏）
 
@@ -301,7 +314,7 @@ as an argument error"。
 | `option` | `option(name)` | boolean | 未知 name → `false` | |
 | `setOption` | `setOption(name, bool)` | 无 | **每个 name 只快照第一次**（`editorOptionsBefore` 是 `QHash`，已存在就不覆盖）—— 同一个开关翻五次仍然只改了一件事，回放必须回到脚本运行之前。未知 name → host 忽略并写日志 | |
 
-### 3.3 `ide.ui.*`（17 个）
+### 3.3 `ide.ui.*`（21 个）
 
 | 函数 | 签名 | 返回 | 语义 / 坑 | C |
 | --- | --- | --- | --- | :-: |
@@ -411,11 +424,17 @@ as an argument error"。
 
 当前注册成 `lua_CFunction` 的（快照）：
 `ui.actionIds` / `ui.syntaxColors` / `ui.setSyntaxColors` / `ui.menuIds` / `ui.panelIds`、
+`ui.menuBarIds` / `ui.setMenuBarOrder` / `ui.toolBarActionIds` / `ui.setToolBarActionOrder`、
 `settings.keys` / `settings.get` / `settings.set` / `settings.clear` / `settings.isSet`、
 `layout.ids` / `layout.sizes` / `layout.setSizes`、
 `status.itemIds` / `status.addItem`、
 `output.channelIds`、
 `editor.optionNames`。
+
+`ui.menuBarIds` / `ui.toolBarActionIds` 与其它枚举同理（`std::vector` 没有转换器）。
+两个 order setter 也必须走 `lua_CFunction`：它们**接收** `std::vector<std::string>`，
+LuaBridge 同样没有转换器，所以 `idListArgument()` 直接读 Lua table。
+它对非字符串元素报 `expects an array of strings`。
 
 `status.addItem` 走 `lua_CFunction` 的理由和 `settings.*` 一样但更具体：host 侧把 id 加上
 插件名前缀，所以**脚本传进去的 id 不是它之后要寻址的 id**；返回完整 id 是脚本之后能改自己
@@ -475,6 +494,8 @@ IDE 会一直保持半翻译状态直到下次启动。
 | `tabPositionBefore` | `QString` | 侧栏页签位置 | 只在为空时快照 |
 | `editorOptionsBefore` | `QHash<QString,bool>` | 编辑器显示开关 | **每个开关只记第一次**（`!contains()` 才插）。取值在**写入前**问 `editorOption(name)` —— 与 `layoutSizesBefore` 同理，同一个开关翻五次也只算改了一件事 |
 | `openedOutputChannels` | `QStringList` | 插件打开的输出频道（**`<plugin>.<id>` 完整键**） | 打开成功才 append；脚本自己 `closeChannel()` 时 `removeAll` 掉 —— 否则卸载时会去关一个已经不在的频道 |
+| `menuBarOrderBefore` + `haveMenuBarOrder` | `QStringList` + bool | 菜单栏顺序 | **只快照一次**（整张表） |
+| `toolBarOrderBefore` + `haveToolBarOrder` | `QStringList` + bool | 工具栏 action 顺序 | 只快照一次 |
 | `statusItemTexts` | `QList<StatusItemEntry{id,text}>` | 状态栏项文本 | 每次都记 |
 | `hiddenStatusItems` + `hiddenStatusItemIds` | `QList` + `QSet` | 被隐藏的状态栏项 | 只有隐藏才记，每 id 一次 |
 | `addedStatusItems` | `QStringList` | 插件加的项（**已加命名空间的完整 id**） | 加成功才记；`removeItem()` 会 `removeAll` 掉 |
@@ -512,6 +533,8 @@ IDE 会一直保持半翻译状态直到下次启动。
 15. layoutSizesBefore   → setLayoutSizes(id, sizes)
 16. tabPositionBefore   → setSidePanelTabPosition(...)                 （非空才）
 17. editorOptionsBefore → setEditorOption(name, value)
+17b. menuBarOrderBefore  → setMenuBarOrder(...)                 （有快照才）
+17c. toolBarOrderBefore  → setToolBarActionOrder(...)            （有快照才）
 18. 状态消息             → 仅当 services->statusMessage() == lastStatusMessage 时 clearStatusMessage
 19. uiUndo = UiTextUndo()                                               （整体清空）
 ```
@@ -550,6 +573,7 @@ IDE 会一直保持半翻译状态直到下次启动。
 | `ide.layout.setSizes` / `setTabPosition` | ✔ | 每 id 首次快照 |
 | `ide.status.setItemText` / `setItemVisible` / `setBarVisible` / `addItem` / `show` | ✔ | 见上表 |
 | **`ide.output.openChannel` / `append` / `clear` / `show` / `close`** | ⚠（**频道本身 ✔，频道内容 ✘**） | 频道 id 记在 `openedOutputChannels`，卸载时**最先**关掉。但**频道里已经写下的文本不会消失** —— `closeOutputChannel` 只是把页签移出面板。插件输出过的日志在卸载后仍可通过历史恢复出来 |
+| `ide.ui.setMenuBarOrder` / `setToolBarActionOrder` | ✔（**有一处已知有损**） | 各快照一次，卸载时整表写回。**有损之处**：菜单栏快照不可能知道 host 之后才创建的菜单（Plugins 菜单），所以卸载时那种菜单会留在它当时的位置 —— 这是刻意的：让 host 恢复一个含已不存在 id 的顺序会被整次拒绝，反而把插件的顺序留在原地 |
 | **`ide.editor.setText` / `insert` / `gotoLine`** | ✘ | **不记撤销日志**。插件卸载后编辑器内容保持被改过的状态 |
 | **`ide.commands.register` / `registerShortcut`** | ✔（**但不在 `restoreUiTexts()` 里**） | 靠 `MainWindow::onPluginDisable()` / `onPluginUninstall()` 在 `unloadRegistered()` 成功后**显式**调 `removePluginCommands(<stem>)`。`PluginManager::unloadRegistered()` 本身**不**调它 —— 这是 host 侧的责任 |
 | **`ide.snippets.register`** | ✔ | 同上（它就是 `registerCommand`）；额外靠 `shared_ptr<bool> active` 让幸存回调变 no-op |
@@ -671,6 +695,7 @@ message shifts it by one every time, and the caller's own pops then read the wro
 | 换编辑器字体 / 纸墨 | `ide.editor.setFont` / `setColors` | `setEditorFont` / `setEditorColors` |
 | 开关编辑器的显示选项（行号 / 空白 / 折行等） | `ide.editor.optionNames()` / `option(name)` / `setOption(name, bool)` | `editorOptionNames` / `editorOption` / `setEditorOption` |
 | 重排工作区 | `ide.layout.setSizes(id, {...})` / `setTabPosition` | `setLayoutSizes` / `setSidePanelTabPosition` |
+| 调整菜单栏 / 工具栏顺序 | `ide.ui.menuBarIds()` / `setMenuBarOrder({...})` / `toolBarActionIds()` / `setToolBarActionOrder({...})` | `menuBarIds` / `setMenuBarOrder` / `toolBarActionIds` / `setToolBarActionOrder` |
 | 读/写 IDE 偏好设置 | `ide.settings.get` / `set` / `clear` / `isSet` / `keys` | `settingValue` / `setSettingValue` / `clearSettingValue` / `settingIsSet` / `settingKeys` |
 | 在状态栏显示一条消息 | `ide.status.show(text, ms)` | `showStatusMessage` |
 | 在状态栏加自己的指示器 | `ide.status.addItem(id, text[, permanent])` → 记住返回的完整 id | `addStatusItem` |

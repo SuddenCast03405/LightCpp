@@ -33,7 +33,7 @@
 
 | 路径 | 功能 | 备注 |
 | --- | --- | --- |
-| `Source/MainWindow.cpp` + `Include/.../MainWindow.hpp` | **窗口骨架 + `IdeServices` 的全部实现** | **12711 行 / 1493 行。跨模块改动热点，见第 2 节。** |
+| `Source/MainWindow.cpp` + `Include/.../MainWindow.hpp` | **窗口骨架 + `IdeServices` 的全部实现** | **12875 行 / 1502 行。跨模块改动热点，见第 2 节。** |
 | `Source/CodeEditor.cpp` / `CppSyntaxHighlighter.cpp` / `CppTokenScan.cpp` / `CompletionPopup.cpp` / `FindBar.cpp` / `FindScan.cpp` | 编辑器本体、语法高亮（8 个配色角色）、补全弹窗、查找栏 | `CppTokenScan` 被单独拆出来是因为它是纯字符串行走（Qt Core only），能被 `tests/LightCppAppTests` 编译；`CppSyntaxHighlighter` 是 QtGui，单测跑不了。**`IdeServices::syntaxColors()` 的角色白名单就是 `CppSyntaxHighlighter::defaultColors()` 的 8 个 key。** |
 | `Source/LanguageServerClient.cpp` / `LspResponse.cpp` / `LibClangCompleter.cpp` / `LspLocationsDialog.cpp` | LSP 客户端（clangd / ccls）、libclang 补全、位置跳转对话框 | `LibClangCompleter` 用 libclang 的稳定 C API，运行时解析动态库；构建期需要 `clang-c/Index.h`（找不到直接 `FATAL_ERROR`）。 |
 | `Source/DebuggerController.cpp` + `Source/Debug/*` + `Source/DebugViewsPanel.cpp` | 调试器：三后端（gdb / lldb / cdb）控制器、GDB/MI 文法、8 类断点、8 页签检查视图 | `Debug/` 下的四个文件是"把方言解析成统一 shape"的纯逻辑，被 `LightCppAppTests` 直接编译。 |
@@ -57,7 +57,7 @@
 | `tests/LightCppWorkbenchTests/` | Workbench | |
 | `tests/LightCppSettingsTests/` | Settings | |
 | `tests/LightCppPluginTests/` | `PluginManager` / `PluginPaths` / `ProjectPlugin` | |
-| **`tests/LightCppLuaTests/LuaPluginHostTests.cpp`** | **Lua 宿主：`ide.*` 全部能力、撤销回滚、沙箱预算** | **插件能力面的第 4 处改动点。** 里面的 `StubServices` 是"照真实契约做的迷你 host"（自己实现了 dot path / JSON 文本 / 双层合并），**新能力的 stub 必须照这个标准写，不能简化**。文件 2239 行 / 44 个 `TEST`（快照）。 |
+| **`tests/LightCppLuaTests/LuaPluginHostTests.cpp`** | **Lua 宿主：`ide.*` 全部能力、撤销回滚、沙箱预算** | **插件能力面的第 4 处改动点。** 里面的 `StubServices` 是"照真实契约做的迷你 host"（自己实现了 dot path / JSON 文本 / 双层合并），**新能力的 stub 必须照这个标准写，不能简化**。文件 2383 行 / 46 个 `TEST`（快照）。 |
 | `tests/LightCppLuaTests/LuaSandboxTests.cpp` | 沙箱本身（内存上限、指令预算、时间预算、库白名单、栈深度守恒） | |
 | `tests/LightCppAppTests/` | **App 层里 Qt6::Core-only 的那部分** | `CMakeLists.txt` 直接把 App 的 `.cpp` 列进测试目标（`CodeFormatter.cpp` / `GitClient.cpp` / `DebuggerController.cpp` / `LanguageServerClient.cpp` / `Debug/*.cpp` …），**不链接 `lightcpp`**。所以一个 App 逻辑能不能单测，取决于它是否被 widget 依赖。 |
 | `tests/test_pm.py` | **内核**的 Python 参考实现 | 属于内核，不属于 IDE |
@@ -208,7 +208,7 @@
 
 > 第 2、5 条**已修复**。保留原文是为了让人知道那些代码为什么长这样。
 
-1. **`IdeServices` 的实现 100% 集中在 `MainWindow.cpp`（12711 行）。** 插件能力面每增长
+1. **`IdeServices` 的实现 100% 集中在 `MainWindow.cpp`（12875 行）。** 插件能力面每增长
    一项，这个文件就长一截，而它已经是仓库里最大的文件。能力实现没有按域拆分到
    `LightCppApp` 的其他文件里（对比：`Debug/`、`GitClient.cpp`、`CodeFormatter.cpp` 这些
    非 widget 逻辑都被拆出去并单测了，但插件能力实现没有）。**这是事实描述，不是"该重构"
@@ -223,7 +223,7 @@
    对话框的汉化被整块跳过（并写一条日志）。这是"能力面缺一项"的具体表现，也是
    `adding-a-capability.md` 里那个范本之外的一个现成需求。
 5. ~~**`LuaPluginHost.hpp` 顶部的 `ide.*` 清单注释漏了 3 个命名空间。**~~ **已修复**：
-   现在覆盖 9 个命名空间、63 个函数。
+   现在覆盖 9 个命名空间、67 个函数。
 6. **`docs/IMPLEMENTATION-STATUS.md` 第 43 行说语法高亮是"七类"，实际是 8 个角色**
    （多了 `todo`）。
 7. **两个不相关的库共用 CMake 别名 `LightCpp::Core`**（architecture.md 问题 2）。目前靠
