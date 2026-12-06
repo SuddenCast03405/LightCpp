@@ -1,0 +1,6 @@
+{
+    "name": "C/C++ Base",
+    "version": "0.1.0",
+    "publisher": "LightCpp",
+    "description": "C/C++ base support: syntax highlighting for C and C++ sources and headers, plus the GCC/Clang/MSVC diagnostic grammar that turns build-log lines into navigable errors. Debug support is a host capability this plugin activates rather than re-implements."
+}

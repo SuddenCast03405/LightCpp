@@ -2,7 +2,6 @@
 
 #include "LightCpp/App/CodeEditor.hpp"
 #include "LightCpp/App/CompletionPopup.hpp"
-#include "LightCpp/App/CppSyntaxHighlighter.hpp"
 #include "LightCpp/Core/BracketMatch.hpp"
 #include "LightCpp/Core/WordOccurrences.hpp"
 
@@ -17,6 +16,7 @@
 #include <QRegularExpression>
 #include <QScreen>
 #include <QStringList>
+#include <QSyntaxHighlighter>
 #include <QTextBlock>
 #include <QResizeEvent>
 #include <QTimer>
@@ -111,8 +111,10 @@ CodeEditor::CodeEditor(QWidget* parent)
     // longLinesWrap_ is already false, hence the direct call.
     setLineWrapMode(QPlainTextEdit::NoWrap);
 
-    // Attach the C++ highlighter to the underlying document.
-    highlighter_ = new CppSyntaxHighlighter(document());
+    // The highlighter is NOT created here: it belongs to whichever language
+    // plugin claims the file. setHighlighterFactory() / setFilePath() call
+    // rebuildHighlighter(), so an editor with no provider stays plain text
+    // and a C++ editor gains colouring as soon as its path is known.
 
     connect(this, &QPlainTextEdit::blockCountChanged,
             this, &CodeEditor::updateLineNumberAreaWidth);
@@ -180,16 +182,42 @@ void CodeEditor::setSyntaxHighlightEnabled(bool enabled)
         return;
     }
     syntaxHighlightEnabled_ = enabled;
-    if (highlighter_ == nullptr) {
+    // Enabling rebuilds from the factory rather than re-attaching a cached
+    // object, so the highlighter always matches the file's current language:
+    // a buffer renamed from .txt to .cpp starts colouring without a reopen.
+    rebuildHighlighter();
+}
+
+void CodeEditor::setHighlighterFactory(HighlighterFactory factory)
+{
+    highlighterFactory_ = std::move(factory);
+    rebuildHighlighter();
+}
+
+void CodeEditor::setFilePath(const QString& path)
+{
+    if (filePath_ == path) {
         return;
     }
-    if (enabled) {
-        highlighter_->setDocument(document());
-        highlighter_->rehighlight();
-    } else {
-        // Detaching the document leaves the text plain; the highlighter
-        // object itself stays alive for a later re-enable.
+    filePath_ = path;
+    rebuildHighlighter();
+}
+
+void CodeEditor::rebuildHighlighter()
+{
+    if (highlighter_ != nullptr) {
+        // The highlighter parents itself to the document, so it has to be
+        // detached before delete lest the document keep a dangling child.
         highlighter_->setDocument(nullptr);
+        delete highlighter_;
+        highlighter_ = nullptr;
+    }
+    if (!syntaxHighlightEnabled_ || !highlighterFactory_) {
+        return;
+    }
+    highlighter_ = highlighterFactory_(document(), filePath_);
+    if (highlighter_ != nullptr) {
+        highlighter_->rehighlight();
     }
 }
 

@@ -7,10 +7,14 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/CodeFormatter.hpp
     Include/LightCpp/App/CompletionPopup.hpp
     Include/LightCpp/App/ConsoleDecoder.hpp
-    Include/LightCpp/App/CppSyntaxHighlighter.hpp
-    Include/LightCpp/App/CppTokenScan.hpp
     Include/LightCpp/App/DefaultSettings.hpp
     Include/LightCpp/App/DebuggerController.hpp
+    Include/LightCpp/App/AttachDialog.hpp
+    Include/LightCpp/App/DebugInspector.hpp
+    Include/LightCpp/App/DebugLogWindow.hpp
+    Include/LightCpp/App/DebugView.hpp
+    Include/LightCpp/App/TestController.hpp
+    Include/LightCpp/App/TestExplorer.hpp
     Include/LightCpp/App/FileExplorer.hpp
     Include/LightCpp/App/FindBar.hpp
     Include/LightCpp/App/FindScan.hpp
@@ -38,10 +42,14 @@ set(LIGHTCPP_APP_SOURCES
     Source/CompileDatabase.cpp
     Source/CompletionPopup.cpp
     Source/ConsoleDecoder.cpp
-    Source/CppSyntaxHighlighter.cpp
-    Source/CppTokenScan.cpp
     Source/DefaultSettings.cpp
     Source/DebuggerController.cpp
+    Source/AttachDialog.cpp
+    Source/DebugInspector.cpp
+    Source/DebugLogWindow.cpp
+    Source/DebugView.cpp
+    Source/TestController.cpp
+    Source/TestExplorer.cpp
     Source/FileExplorer.cpp
     Source/FindBar.cpp
     Source/FindScan.cpp
@@ -138,7 +146,7 @@ add_custom_command(TARGET lightcpp POST_BUILD
 
 # Lua plugins stage into dist/plugins/lua, where the sandboxed host scans.
 # (Same directory scope as the lightcpp target — CMake requires it.)
-file(GLOB LIGHTCPP_LUA_PLUGINS "${CMAKE_SOURCE_DIR}/plugins/lua/*.lua")
+file(GLOB LIGHTCPP_LUA_PLUGINS "${CMAKE_SOURCE_DIR}/src/LightCppPlugins/lua/*.lua")
 foreach(script ${LIGHTCPP_LUA_PLUGINS})
     add_custom_command(TARGET lightcpp POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory

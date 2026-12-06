@@ -1053,6 +1053,13 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
     clangdIndexing_ = makeCheck(QStringLiteral("prefs.clangd.indexing"),
                                 tr("Navigation (go to definition)"));
     serviceLayout->addWidget(clangdIndexing_);
+    clangdTidy_ = makeCheck(QStringLiteral("prefs.clangd.tidy"),
+                            tr("clang-tidy live checks"));
+    clangdTidy_->setToolTip(
+        tr("Runs clang-tidy as part of every parse. Slower, but reports\n"
+           "style and bug-pattern findings inline. Restarting the language\n"
+           "server applies the change."));
+    serviceLayout->addWidget(clangdTidy_);
     auto* clangdStyleForm = new QFormLayout;
     clangdFallbackStyle_ = makeCombo(QStringLiteral("prefs.clangd.fallbackStyle"), true);
     fillStyleCombo(clangdFallbackStyle_);
@@ -2369,6 +2376,7 @@ void SettingsDialog::loadPreferencesPage(const Settings::Preferences& prefs)
     clangdCompletion_->setChecked(prefs.clangd.completion);
     clangdDiagnostics_->setChecked(prefs.clangd.diagnostics);
     clangdIndexing_->setChecked(prefs.clangd.indexing);
+    clangdTidy_->setChecked(prefs.clangd.tidy);
     clangdFallbackStyle_->setCurrentText(prefs.clangd.fallbackStyle);
     completionBackend_->setCurrentText(
         prefs.completion.backend.isEmpty() ? QStringLiteral("clangd")
@@ -2440,6 +2448,7 @@ void SettingsDialog::commitPreferencesPage(Settings::Preferences* prefs)
     prefs->clangd.completion = clangdCompletion_->isChecked();
     prefs->clangd.diagnostics = clangdDiagnostics_->isChecked();
     prefs->clangd.indexing = clangdIndexing_->isChecked();
+    prefs->clangd.tidy = clangdTidy_->isChecked();
     prefs->clangd.fallbackStyle = clangdFallbackStyle_->currentText().trimmed();
     prefs->completion.backend = completionBackend_->currentText().trimmed();
     prefs->completion.retryCount = completionRetry_->value();

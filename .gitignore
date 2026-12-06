@@ -1,9 +1,11 @@
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
->>>>>>> origin/merge/deliveries-2026-11-03
 # Build output
 build/
+Build/
+
+# More build directories — anchored to the repo root so that plugin
+# directories such as plugins/build-core/ are not swallowed.
+/Build/
+/build-*/
 
 # Local tool artifacts
 *.user
@@ -38,43 +40,16 @@ Thumbs.db
 .DS_Store
 
 .tmp.txt
-<<<<<<< HEAD
-=======
-# Prerequisites
-*.d
-
-# Compiled Object files
-=======
-
-# ---------------------------------------------------------------------------
-# Merged from LightCpp-交付包-2026-11-03.zip (plugin-ecosystem delivery).
-# Union of the delivery package's ignore rules with the rules above; nothing
-# above was removed, so the third_party/ and .workbuddy/ entries still apply.
-# ---------------------------------------------------------------------------
 
 # Prerequisites
 *.d
 
 # Compiled object files
->>>>>>> origin/merge/deliveries-2026-11-03
 *.slo
 *.lo
 *.o
 *.obj
 
-<<<<<<< HEAD
-# Precompiled Headers
-*.gch
-*.pch
-
-# Linker files
-*.ilk
-
-# Debugger Files
-*.pdb
-
-# Compiled Dynamic libraries
-=======
 # Precompiled headers
 *.gch
 *.pch
@@ -85,47 +60,23 @@ Thumbs.db
 *.dwo
 
 # Compiled libraries
->>>>>>> origin/merge/deliveries-2026-11-03
 *.so
 *.dylib
 *.dll
 *.so.*
-<<<<<<< HEAD
-
-
-# Fortran module files
-*.mod
-*.smod
-
-# Compiled Static libraries
 *.lai
 *.la
 *.a
 *.lib
 
-# Executables
-=======
-*.lai
-*.la
-*.lib
+# Fortran module files
+*.mod
+*.smod
 
 # Compiled executables
->>>>>>> origin/merge/deliveries-2026-11-03
 *.exe
 *.out
 *.app
-
-<<<<<<< HEAD
-# Build directories
-build/
-Build/
-build-*/
-=======
-# More build directories — anchored to the repo root so that plugin
-# directories such as plugins/build-core/ are not swallowed.
-/Build/
-/build-*/
->>>>>>> origin/merge/deliveries-2026-11-03
 
 # CMake generated files
 CMakeFiles/
@@ -144,17 +95,13 @@ compile_commands.json
 # vcpkg
 vcpkg_installed/
 
-<<<<<<< HEAD
 # debug information files
-*.dwo
+# (*.dwo is listed once, under "Linker / debug artifacts" above)
 
-# test output & cache
-Testing/
-.cache/
->>>>>>> origin/check/feature-audit-2026-11-01
-=======
 # Test output & caches
+Testing/
 /Testing/
+.cache/
 /.cache/
 
 # Python (tools/lightcpp_pm.py, tests/test_pm.py)
@@ -162,4 +109,3 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .venv/
->>>>>>> origin/merge/deliveries-2026-11-03

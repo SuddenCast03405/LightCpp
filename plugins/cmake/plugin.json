@@ -62,6 +62,14 @@
         "default": "Ninja",
         "description": "CMake 生成器"
       }
+    ],
+    "projectBackends": [
+      {
+        "id": "cmake",
+        "descriptor": "CMakeLists.txt",
+        "priority": 100,
+        "implementation": "CMakeProjectPlugin"
+      }
     ]
   },
   "recommends": {

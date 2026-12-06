@@ -1,0 +1,72 @@
+// CppBasePlugin — the C/C++ base plugin: what `cpp-base` actually does.
+//
+// Until this plugin existed, `plugins/cpp-base/plugin.json` declared "C/C++
+// syntax highlighting" while the colouring itself was compiled into the IDE
+// (`LightCppApp/Source/CppSyntaxHighlighter.cpp`). The manifest was true in
+// the catalogue and false in the binary. Moving the highlighter and its
+// token scanner here makes the declaration honest: disable this plugin and
+// the editor stops colouring C++, because nothing else knows the keyword
+// table.
+//
+// Scope, matching lightcpp.1.md §1: syntax highlighting, compiler access,
+// debug support. Two of the three are implemented here — highlighting and
+// the diagnostic grammar the compiler family prints (the "basic compiler
+// support" half). Debug support is the layer the debugger plugins build on:
+// gdb / lldb / cdb each contribute their own DebuggerSupportProvider, and
+// cpp-base is what they depend on, so "only available when a debugger plugin
+// is installed" is a fact about the dependency graph rather than a comment.
+
+#pragma once
+
+#include <QObject>
+#include <QString>
+#include <QStringList>
+
+#include <memory>
+
+#include "LightCpp/Plugin/LanguageSupport.hpp"
+#include "LightCpp/Plugin/Plugin.hpp"
+
+namespace LightCpp::Plugin::CppBase {
+
+class CppDiagnosticsParser;
+
+class CppBasePlugin : public QObject,
+                      public Plugin,
+                      public SyntaxHighlighterProvider,
+                      public DiagnosticsParser {
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
+    Q_INTERFACES(LightCpp::Plugin::Plugin
+                     LightCpp::Plugin::SyntaxHighlighterProvider
+                     LightCpp::Plugin::DiagnosticsParser)
+
+public:
+    explicit CppBasePlugin(QObject* parent = nullptr);
+    ~CppBasePlugin() override;
+
+    // --- Plugin ------------------------------------------------------------
+    [[nodiscard]] QString name() const override;
+    [[nodiscard]] QString version() const override;
+    [[nodiscard]] QString publisher() const override;
+    bool initialize(IdeServices* services) override;
+    void shutdown() override;
+
+    // --- SyntaxHighlighterProvider -----------------------------------------
+    [[nodiscard]] QString languageId() const override;
+    [[nodiscard]] QStringList filePatterns() const override;
+    [[nodiscard]] QSyntaxHighlighter*
+    createHighlighter(QTextDocument* document) const override;
+
+    // --- DiagnosticsParser -------------------------------------------------
+    // languageId() is shared with SyntaxHighlighterProvider above — one
+    // plugin, one language, so the host routes "cpp" build output to the same
+    // plugin that colours "cpp" source.
+    bool parseLine(const QString& line, PluginDiagnostic* out) const override;
+
+private:
+    IdeServices* services_ = nullptr;
+    std::unique_ptr<CppDiagnosticsParser> diagnostics_;
+};
+
+}  // namespace LightCpp::Plugin::CppBase

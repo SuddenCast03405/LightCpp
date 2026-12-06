@@ -1,0 +1,6 @@
+{
+    "name": "Clang Core",
+    "version": "0.2.0",
+    "publisher": "LightCpp",
+    "description": "Clang toolchain integration: clangd as the C/C++ language server (syntax checking, completion, navigation) and clang-format command lines for single buffers and multi-file in-place runs. A .clang-format in the project wins; --fallback-style covers projects without one."
+}

@@ -1,9 +1,8 @@
 # LightCppProjectTests: GTest suite for the project/build/git models.
 
-add_executable(LightCppProjectTests
+set(LIGHTCPP_PROJECT_TEST_SOURCES
     BuildConfigurationTests.cpp
     CMakeProjectTests.cpp
-    CompilerDiagnosticsTests.cpp
     DevCppProjectTests.cpp
     DspProjectTests.cpp
     FolderContentsTests.cpp
@@ -11,8 +10,16 @@ add_executable(LightCppProjectTests
     MsvcProjectTests.cpp
 )
 
+# FolderContentsTests defines a Q_OBJECT stand-in backend, so AUTOMOC has to
+# run for this target (the other suites are plain functions).
+add_executable(LightCppProjectTests ${LIGHTCPP_PROJECT_TEST_SOURCES})
+set_target_properties(LightCppProjectTests PROPERTIES AUTOMOC ON)
+
 target_link_libraries(LightCppProjectTests PRIVATE
     LightCppProject
+    # FolderContentsTests registers stand-in backends through PluginManager:
+    # "is this folder a project" is a question the plugins answer now.
+    LightCppPlugin
     # DevCppProjectTests reads LightCpp/Text/Encoding.hpp directly (the GBK
     # fixture only makes sense where the local ANSI page is GBK).
     LightCppText

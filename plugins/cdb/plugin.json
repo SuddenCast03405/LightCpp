@@ -26,7 +26,17 @@
         "label": "Windows Debugger (CDB / WinDbg)",
         "platforms": [
           "win32"
-        ]
+        ],
+        "id": "cdb",
+        "executables": [
+          "cdb.exe",
+          "cdb"
+        ],
+        "arguments": [
+          "-lines"
+        ],
+        "priority": 80,
+        "implementation": "CdbPlugin"
       }
     ]
   },

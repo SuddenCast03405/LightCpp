@@ -3,7 +3,7 @@
   "id": "clang-core",
   "name": "Clang Core",
   "nameZh": "Clang Core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "language",
@@ -87,6 +87,63 @@
         "type": "string",
         "default": "",
         "description": "自定义 clang-tidy 路径（留空则查 PATH）"
+      }
+    ],
+    "formatters": [
+      {
+        "id": "clang-format",
+        "language": "cpp",
+        "patterns": [
+          "*.c",
+          "*.cc",
+          "*.cpp",
+          "*.cxx",
+          "*.c++",
+          "*.h",
+          "*.hh",
+          "*.hpp",
+          "*.hxx",
+          "*.h++",
+          "*.inl",
+          "*.ipp",
+          "*.tpp"
+        ],
+        "bufferCommand": [
+          "-style=file",
+          "--fallback-style=<style>",
+          "--assume-filename=<file>"
+        ],
+        "fileCommand": [
+          "-style=file",
+          "--fallback-style=<style>",
+          "-i",
+          "<file>"
+        ],
+        "implementation": "ClangCorePlugin"
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "clangd",
+        "language": "cpp",
+        "executable": "clangd",
+        "patterns": [
+          "*.c",
+          "*.cc",
+          "*.cpp",
+          "*.cxx",
+          "*.c++",
+          "*.h",
+          "*.hh",
+          "*.hpp",
+          "*.hxx",
+          "*.h++",
+          "*.inl",
+          "*.ipp",
+          "*.tpp"
+        ],
+        "priority": 10,
+        "implementation": "ClangCorePlugin"
       }
     ]
   }

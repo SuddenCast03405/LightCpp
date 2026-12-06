@@ -1,0 +1,6 @@
+{
+    "name": "Catch2",
+    "version": "0.1.0",
+    "publisher": "LightCpp",
+    "description": "Catch2 adapter: lists cases through --list-tests, selects one case by passing its name, and reads the console reporter's rule-separated blocks to recover each test's verdict and assertion location."
+}

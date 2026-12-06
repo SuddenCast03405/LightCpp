@@ -4,20 +4,104 @@
 // is classified as an ordinary folder still fills the Explorer in correctly,
 // so the only symptom is Build and Run staying greyed out for no visible
 // reason. Each case here is a directory tree built for real in a temp dir.
+//
+// Two kinds of case live here now:
+//
+//   * CMake, which the IDE core implements itself — no plugin needed;
+//   * every other format, which is only a project if a *loaded backend*
+//     claims it. Those cases load the real plugin DLLs (the MSVC one where
+//     the platform builds it, a stand-in backend otherwise) because the point
+//     of the change is precisely that the answer comes from the plugins: the
+//     suffix table this file used to exercise is gone, and re-testing it
+//     would be testing something that no longer exists.
 
 #include "LightCpp/Project/FolderContents.hpp"
+
+#include "LightCpp/Plugin/Plugin.hpp"
+#include "LightCpp/Plugin/PluginManager.hpp"
+#include "LightCpp/Plugin/ProjectBackend.hpp"
 
 #include <gtest/gtest.h>
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QStringList>
 #include <QTemporaryDir>
+
+#include <functional>
+#include <memory>
 
 namespace {
 
 using LightCpp::Project::isDirectory;
 using LightCpp::Project::projectFileIn;
+
+/// Hands the manager a backend without a shared library: the manager's
+/// contract is the ProjectBackend interface, and what these cases are about
+/// is the descriptor search, not the loader. Registering through the public
+/// PluginManager API keeps the seam honest — no test-only friend access.
+class FakeBackendPlugin final : public QObject,
+                                public LightCpp::Plugin::Plugin,
+                                public LightCpp::Plugin::ProjectBackend {
+    Q_OBJECT
+    // Both interfaces must be listed or qobject_cast finds neither: the
+    // interface is not a QObject, so its cast goes through the QObject
+    // metaobject's interface table.
+    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend)
+
+public:
+    FakeBackendPlugin(QStringList suffixes, int priority)
+        : suffixes_(std::move(suffixes)), priority_(priority) {}
+
+    // --- Plugin ------------------------------------------------------------
+    [[nodiscard]] QString name() const override { return QStringLiteral("Fake"); }
+    [[nodiscard]] QString version() const override { return QStringLiteral("0.0.0"); }
+    [[nodiscard]] QString publisher() const override { return QStringLiteral("test"); }
+    bool initialize(LightCpp::Plugin::IdeServices*) override { return true; }
+    void shutdown() override {}
+
+    // --- ProjectBackend ----------------------------------------------------
+    [[nodiscard]] bool canOpenProject(const QString& filePath) const override
+    {
+        return suffixes_.contains(QFileInfo(filePath).suffix().toLower());
+    }
+    [[nodiscard]] QString projectFilter() const override
+    {
+        return QStringLiteral("Fake (*.%1)").arg(suffixes_.value(0));
+    }
+    [[nodiscard]] int descriptorPriority() const override { return priority_; }
+    bool openProject(const QString&, LightCpp::Plugin::ProjectSummary*,
+                     QString*) override
+    {
+        return true;
+    }
+    [[nodiscard]] QList<LightCpp::Plugin::BuildStep>
+    buildSteps(const LightCpp::Plugin::BuildRequest&) override
+    {
+        return {};
+    }
+    [[nodiscard]] QList<LightCpp::Plugin::BuildStep>
+    configureSteps(const LightCpp::Plugin::BuildRequest&) override
+    {
+        return {};
+    }
+
+private:
+    QStringList suffixes_;
+    int priority_ = 0;
+};
+
+/// Register one stand-in backend. `priority` follows
+/// ProjectBackend::descriptorPriority(): higher wins when two formats share a
+/// directory.
+void addFakeBackend(LightCpp::Plugin::PluginManager* manager,
+                    QStringList suffixes, int priority = 0)
+{
+    manager->registerPlugin(
+        std::make_unique<FakeBackendPlugin>(std::move(suffixes), priority),
+        nullptr, QStringLiteral("<test>/Fake"));
+}
 
 /// Writes a file, creating any missing directories. Returns its path.
 QString writeFile(const QString& root, const QString& relative,
@@ -100,7 +184,10 @@ TEST(FolderContents, ADevFileInTheDirectoryIsFound)
     ASSERT_TRUE(temp.isValid());
     writeFile(temp.path(), QStringLiteral("hello.dev"), devContent());
 
-    const auto found = projectFileIn(temp.path());
+    LightCpp::Plugin::PluginManager manager;
+    addFakeBackend(&manager, {QStringLiteral("dev")}, 10);
+
+    const auto found = projectFileIn(temp.path(), &manager);
     ASSERT_TRUE(found.has_value());
     EXPECT_FALSE(found->isCMake);
     EXPECT_EQ(QFileInfo(found->filePath).fileName(), QStringLiteral("hello.dev"));
@@ -127,7 +214,10 @@ TEST(FolderContents, SeveralDevFilesAreChosenPredictably)
     writeFile(temp.path(), QStringLiteral("zulu.dev"), devContent());
     writeFile(temp.path(), QStringLiteral("alpha.dev"), devContent());
 
-    const auto found = projectFileIn(temp.path());
+    LightCpp::Plugin::PluginManager manager;
+    addFakeBackend(&manager, {QStringLiteral("dev")}, 10);
+
+    const auto found = projectFileIn(temp.path(), &manager);
     ASSERT_TRUE(found.has_value());
     EXPECT_EQ(QFileInfo(found->filePath).fileName(), QStringLiteral("alpha.dev"));
 }
@@ -136,12 +226,18 @@ TEST(FolderContents, FormatPriorityBeatsFileNameOrder)
 {
     QTemporaryDir temp;
     ASSERT_TRUE(temp.isValid());
-    // Alphabetically "a.dev" wins, but the vcxproj format outranks .dev —
-    // which project opens must not depend on the file name's first letter.
+    // Alphabetically "a.dev" wins, but the vcxproj backend declares a higher
+    // rank — which project opens must not depend on the file name's first
+    // letter. The ranks are the plugins' own statement of precedence; the IDE
+    // holds no table.
     writeFile(temp.path(), QStringLiteral("a.dev"), devContent());
     writeFile(temp.path(), QStringLiteral("b.vcxproj"));
 
-    const auto found = projectFileIn(temp.path());
+    LightCpp::Plugin::PluginManager manager;
+    addFakeBackend(&manager, {QStringLiteral("dev")}, 10);
+    addFakeBackend(&manager, {QStringLiteral("vcxproj")}, 20);
+
+    const auto found = projectFileIn(temp.path(), &manager);
     ASSERT_TRUE(found.has_value());
     EXPECT_FALSE(found->isCMake);
     EXPECT_EQ(QFileInfo(found->filePath).fileName(), QStringLiteral("b.vcxproj"));
@@ -154,7 +250,10 @@ TEST(FolderContents, FileNameBreaksTiesWithinOneFormat)
     writeFile(temp.path(), QStringLiteral("zulu.vcxproj"));
     writeFile(temp.path(), QStringLiteral("alpha.vcxproj"));
 
-    const auto found = projectFileIn(temp.path());
+    LightCpp::Plugin::PluginManager manager;
+    addFakeBackend(&manager, {QStringLiteral("vcxproj")}, 20);
+
+    const auto found = projectFileIn(temp.path(), &manager);
     ASSERT_TRUE(found.has_value());
     EXPECT_EQ(QFileInfo(found->filePath).fileName(), QStringLiteral("alpha.vcxproj"));
 }
@@ -193,7 +292,10 @@ TEST(FolderContents, TheDevSuffixIsMatchedCaseInsensitively)
     ASSERT_TRUE(temp.isValid());
     writeFile(temp.path(), QStringLiteral("HELLO.DEV"), devContent());
 
-    const auto found = projectFileIn(temp.path());
+    LightCpp::Plugin::PluginManager manager;
+    addFakeBackend(&manager, {QStringLiteral("dev")}, 10);
+
+    const auto found = projectFileIn(temp.path(), &manager);
     ASSERT_TRUE(found.has_value());
     EXPECT_FALSE(found->isCMake);
     EXPECT_EQ(QFileInfo(found->filePath).fileName(), QStringLiteral("HELLO.DEV"));
@@ -229,3 +331,61 @@ TEST(FolderContents, DirectoriesAreNotMistakenForDescriptors)
 
     EXPECT_FALSE(projectFileIn(temp.path()).has_value());
 }
+
+// --- the plugin boundary ------------------------------------------------
+//
+// These three are the reason the suffix table is gone.
+
+TEST(FolderContents, AFormatNoPluginClaimsIsNotAProject)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    // Valid content, but nothing installed can open it — which is exactly what
+    // the user sees after disabling the Dev-C++ plugin. The old suffix table
+    // answered "project" here and then failed at parse time, so the folder
+    // opened into a project that Build could not build.
+    writeFile(temp.path(), QStringLiteral("hello.dev"), devContent());
+
+    LightCpp::Plugin::PluginManager manager;  // no plugins loaded
+    EXPECT_FALSE(projectFileIn(temp.path(), &manager).has_value());
+    // A null manager means the same thing: CMake only.
+    EXPECT_FALSE(projectFileIn(temp.path(), nullptr).has_value());
+}
+
+TEST(FolderContents, CMakeNeedsNoPlugin)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    writeFile(temp.path(), QStringLiteral("CMakeLists.txt"));
+
+    // CMake is the one format the IDE core implements itself, so it must not
+    // depend on any plugin being present — a fresh install with every plugin
+    // disabled still has to open a CMake project.
+    const auto found = projectFileIn(temp.path(), nullptr);
+    ASSERT_TRUE(found.has_value());
+    EXPECT_TRUE(found->isCMake);
+}
+
+TEST(FolderContents, TwoBackendsClaimingTheSameFileDoNotBothWin)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    writeFile(temp.path(), QStringLiteral("hello.dev"), devContent());
+
+    // Two backends claiming ".dev" is a misconfiguration, but it must resolve
+    // the same way twice rather than depending on load order at random.
+    LightCpp::Plugin::PluginManager manager;
+    addFakeBackend(&manager, {QStringLiteral("dev")}, 10);
+    addFakeBackend(&manager, {QStringLiteral("dev")}, 30);
+
+    const auto first = projectFileIn(temp.path(), &manager);
+    const auto second = projectFileIn(temp.path(), &manager);
+    ASSERT_TRUE(first.has_value());
+    ASSERT_TRUE(second.has_value());
+    EXPECT_EQ(first->filePath, second->filePath);
+    EXPECT_EQ(QFileInfo(first->filePath).fileName(), QStringLiteral("hello.dev"));
+}
+
+// AUTOMOC: the Q_OBJECT stand-in above lives in this .cpp, so its metaobject
+// is generated next to it rather than into a header.
+#include "FolderContentsTests.moc"

@@ -51,6 +51,10 @@ CONTRIBUTE_SHAPES = {
     "compilers": "list", "settings": "list", "knownIssues": "list",
     "packageManager": "object", "testFramework": "object", "buildTaskEngine": "object",
     "debugSupport": "object", "scm": "object", "lsp": "object",
+    "toolchainProviders": "list",
+    # Language-support contributions (cpp-base / clang-core split).
+    "syntaxHighlighters": "list", "formatters": "list", "diagnosticsParsers": "list",
+    "projectBackends": "list", "languageServers": "list",
 }
 # 每层允许的成员；None 表示不限制。防止插件改个字段就冒充核心层。
 LAYER_MEMBERS = {

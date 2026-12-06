@@ -21,13 +21,9 @@
 # no working directory. GitClient pulls in LightCppProject for its status
 # parser; both stay Qt6::Core only.
 #
-# CppTokenScan is the half of CppSyntaxHighlighter that decides what counts as
-# a comment or a literal inside one line. It was split out for this suite's
-# sake: the highlighter itself is QtGui (QSyntaxHighlighter over QTextDocument,
-# which needs a QGuiApplication to lay text out), while the decision that kept
-# going wrong — `"http://x"`, `"/*"`, `"don't"`, `1'000'000` — is plain string
-# walking over QString. Testing it through a document would have required the
-# suite to grow a GUI application for reasons unrelated to the failure.
+# The C/C++ token scanner used to be tested here, because the highlighter was
+# part of the IDE. Highlighting is now `cpp-base`'s job, so the scanner and
+# its suite live in tests/CppBasePluginTests.
 
 # The header is listed next to the source on purpose: AUTOMOC only generates
 # moc_CodeFormatter.cpp for headers that belong to the target, and without it
@@ -36,8 +32,11 @@ add_executable(LightCppAppTests
     CodeFormatterTests.cpp
     CompileDatabaseTests.cpp
     ConsoleDecoderTests.cpp
-    CppTokenScanTests.cpp
     DebuggerControllerTests.cpp
+    DebugInspectEndToEndTests.cpp
+    DebuggerDialectTests.cpp
+    DebugLogWindowTests.cpp
+    DebugViewTests.cpp
     FindScanTests.cpp
     GitClientTests.cpp
     GitCommandPolicyTests.cpp
@@ -48,13 +47,33 @@ add_executable(LightCppAppTests
     ProcessShutdownTests.cpp
     ProcessTreeTests.cpp
     TerminalLaunchTests.cpp
+    TestControllerTests.cpp
+    TestExplorerTests.cpp
+    TestFrameworkTests.cpp
     TextColumnsTests.cpp
     ToolchainPathsTests.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CodeFormatter.cpp
+    # The formatter's command line now comes from clang-core; the suite uses
+    # the real implementation as its stand-in rather than duplicating flags.
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/ClangCorePlugin/ClangFormatFormatter.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CompileDatabase.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ConsoleDecoder.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CppTokenScan.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/DebuggerController.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/DebugInspector.cpp
+    # Listed as a header of this target as well: AUTOMOC only generates moc_*
+    # for headers that belong to the target, and DebugView has signals.
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/DebugView.hpp
+    # Same reason as DebugView.hpp: it has signals, so moc has to see it.
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/DebugLogWindow.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/DebugLogWindow.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/DebugView.cpp
+    # One real dialect, compiled from the plugin's own source: the end-to-end
+    # suite drives gdb through it, so a change in GdbDialect cannot pass here.
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/GdbPlugin/GdbDialect.cpp
+    # The other two dialects too: their command tables are checked here, and
+    # neither debugger has to be installed for that.
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/LldbPlugin/LldbDialect.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CdbPlugin/CdbDialect.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/FindScan.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitClient.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitCommandPolicy.cpp
@@ -66,13 +85,25 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProcessTree.cpp
     ${LIGHTCPP_PROCESS_TREE_PLATFORM_SOURCE}
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TerminalLaunch.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/TestController.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TestController.cpp
+    # TestExplorer has signals, so moc must see its header here too.
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/TestExplorer.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TestExplorer.cpp
+    # The four adapters and the coverage reader, compiled from the plugins'
+    # own sources: a change in any parser cannot pass this suite.
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/GtestPlugin/GtestProvider.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/Catch2Plugin/Catch2Provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/BoostTestPlugin/BoostTestProvider.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CtestPlugin/CtestProvider.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/TestCorePlugin/GcovLcovProvider.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TextColumns.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ToolchainPaths.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CodeFormatter.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CompileDatabase.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ConsoleDecoder.hpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CppTokenScan.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/DebuggerController.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/DebugInspector.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/FindScan.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/GitClient.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/GitCommandPolicy.hpp
@@ -93,6 +124,17 @@ set_target_properties(LightCppAppTests PROPERTIES AUTOMOC ON)
 
 target_include_directories(LightCppAppTests PRIVATE
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include
+    # TestOutputSupport.hpp — the ANSI/line helpers the four adapters share.
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/Support
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/ClangCorePlugin
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/GdbPlugin
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/LldbPlugin
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CdbPlugin
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/GtestPlugin
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/Catch2Plugin
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/BoostTestPlugin
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CtestPlugin
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/TestCorePlugin
 )
 
 target_compile_features(LightCppAppTests PRIVATE cxx_std_20)
@@ -101,8 +143,13 @@ target_compile_features(LightCppAppTests PRIVATE cxx_std_20)
 # create the QCoreApplication the QProcess/QTimer machinery needs.
 target_link_libraries(LightCppAppTests PRIVATE
     Qt6::Core
+    # DebugView is the first widget in this suite: the debug panels are worth
+    # testing without a debugger, and QtWidgets is what they are made of.
+    Qt6::Widgets
     # GitClient's own header includes the status type it reports.
     LightCppProject
+    # DocumentFormatter lives in the plugin framework.
+    LightCppPlugin
     GTest::gtest
     LightCppWarnings
 )
@@ -126,7 +173,15 @@ include(GoogleTest)
 # is missing.
 get_filename_component(LIGHTCPP_TOOLCHAIN_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
 
+# PRE_TEST: the test list is read at test time, in the environment below. With
+# the default POST_BUILD the executable is run at build time, where
+# QT_QPA_PLATFORM is not set yet and a widget-constructing test aborts during
+# discovery.
 gtest_discover_tests(LightCppAppTests
+    DISCOVERY_MODE PRE_TEST
     PROPERTIES
-        ENVIRONMENT "PATH=${LIGHTCPP_TOOLCHAIN_BIN}\;$ENV{PATH}"
+        # DebugView builds real widgets, so the suite needs a Qt platform. The
+        # offscreen one is the point: a CI machine has no X display, and this
+        # is the same platform the headless smoke run of the IDE uses.
+        ENVIRONMENT "PATH=${LIGHTCPP_TOOLCHAIN_BIN}\;$ENV{PATH};QT_QPA_PLATFORM=offscreen"
 )

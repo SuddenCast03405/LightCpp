@@ -10,7 +10,7 @@
   "description": "面向现代 C/C++ 开发的一键安装集合，本身无业务逻辑，仅声明依赖。",
   "dependencies": {
     "cpp-base": "^0.1.0",
-    "clang-core": "^0.1.0",
+    "clang-core": "^0.2.0",
     "ccls": "^0.1.0",
     "build-core": "^0.1.0",
     "cmake": "^0.1.0",

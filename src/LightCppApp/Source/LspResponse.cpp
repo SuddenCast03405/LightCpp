@@ -26,6 +26,8 @@ QString nameOf(Kind kind)
         return QStringLiteral("Rename");
     case Kind::CodeActions:
         return QStringLiteral("Quick fixes");
+    case Kind::Formatting:
+        return QStringLiteral("Formatting");
     }
     return QStringLiteral("Request");
 }

@@ -9,7 +9,7 @@ add_executable(LightCppLuaTests
 # dist/plugins/lua). One test loads that very file rather than a toy script,
 # so it needs the path — a copy would stop verifying what users get.
 target_compile_definitions(LightCppLuaTests PRIVATE
-    LIGHTCPP_LUA_PLUGIN_DIR="${CMAKE_SOURCE_DIR}/plugins/lua")
+    LIGHTCPP_LUA_PLUGIN_DIR="${CMAKE_SOURCE_DIR}/src/LightCppPlugins/lua")
 
 target_link_libraries(LightCppLuaTests PRIVATE
     LightCppLua

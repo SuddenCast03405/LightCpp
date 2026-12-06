@@ -338,6 +338,7 @@ private:
     QCheckBox* clangdCompletion_ = nullptr;
     QCheckBox* clangdDiagnostics_ = nullptr;
     QCheckBox* clangdIndexing_ = nullptr;
+    QCheckBox* clangdTidy_ = nullptr;
     QComboBox* clangdFallbackStyle_ = nullptr;
     QComboBox* completionBackend_ = nullptr;
     QSpinBox* completionRetry_ = nullptr;

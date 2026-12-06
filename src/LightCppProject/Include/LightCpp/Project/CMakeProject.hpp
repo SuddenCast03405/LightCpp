@@ -15,6 +15,13 @@ namespace LightCpp::Project {
 
 /// A CMake project located on disk. `sourceDir` holds the CMakeLists.txt and
 /// may be an ancestor of the file being edited.
+///
+/// The model stays in this library — `cmake`'s plugin links it to parse and to
+/// answer ProjectBackend — but the *IDE* no longer holds one: the window sees
+/// a ProjectSummary and BuildSteps like it does for every other format. What
+/// is left here is what the plugin cannot reasonably re-derive: locating the
+/// project by climbing, and the argument shapes, both of which are worth
+/// testing without a build actually running.
 struct CMakeProject {
     QString sourceDir;
 

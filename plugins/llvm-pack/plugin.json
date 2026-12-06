@@ -10,7 +10,7 @@
   "description": "LLVM 工具链组合：C/C++ Base + Clang Core + Make + LLDB。",
   "dependencies": {
     "cpp-base": "^0.1.0",
-    "clang-core": "^0.1.0",
+    "clang-core": "^0.2.0",
     "make": "^0.1.0",
     "lldb": "^0.1.0"
   },

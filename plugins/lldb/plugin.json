@@ -28,7 +28,16 @@
           "linux",
           "darwin",
           "win32"
-        ]
+        ],
+        "id": "lldb",
+        "executables": [
+          "lldb",
+          "lldb.exe",
+          "lldb-mi"
+        ],
+        "arguments": [],
+        "priority": 90,
+        "implementation": "LldbPlugin"
       }
     ]
   },

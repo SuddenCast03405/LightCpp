@@ -351,6 +351,7 @@ QJsonObject toJson(const Preferences& prefs)
     clangd.insert(QStringLiteral("completion"), prefs.clangd.completion);
     clangd.insert(QStringLiteral("diagnostics"), prefs.clangd.diagnostics);
     clangd.insert(QStringLiteral("indexing"), prefs.clangd.indexing);
+    clangd.insert(QStringLiteral("tidy"), prefs.clangd.tidy);
     clangd.insert(QStringLiteral("fallbackStyle"), prefs.clangd.fallbackStyle);
     languageService.insert(QStringLiteral("clangd"), clangd);
     QJsonObject completion;
@@ -602,6 +603,7 @@ void fromJson(const QJsonObject& object, Preferences& out)
             readBool(clangd, "completion", out.clangd.completion);
             readBool(clangd, "diagnostics", out.clangd.diagnostics);
             readBool(clangd, "indexing", out.clangd.indexing);
+            readBool(clangd, "tidy", out.clangd.tidy);
             readOptionalString(clangd, "fallbackStyle", out.clangd.fallbackStyle);
         }
         const QJsonValue completionValue = language.value(QLatin1String("completion"));

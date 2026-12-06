@@ -1,0 +1,6 @@
+{
+    "name": "GDB",
+    "version": "0.1.0",
+    "publisher": "LightCpp",
+    "description": "GDB as the C/C++ debugger backend on Linux and MinGW: recognised by executable name, started in MI mode so the host can parse stop records, and resolved from the kit's own bin directory before PATH."
+}

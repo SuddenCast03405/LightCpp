@@ -40,6 +40,30 @@
         ],
         "description": "当前项目使用的 C/C++ LSP 引擎"
       }
+    ],
+    "languageServers": [
+      {
+        "id": "ccls",
+        "language": "cpp",
+        "executable": "ccls",
+        "patterns": [
+          "*.c",
+          "*.cc",
+          "*.cpp",
+          "*.cxx",
+          "*.c++",
+          "*.h",
+          "*.hh",
+          "*.hpp",
+          "*.hxx",
+          "*.h++",
+          "*.inl",
+          "*.ipp",
+          "*.tpp"
+        ],
+        "priority": 10,
+        "implementation": "CclsPlugin"
+      }
     ]
   }
 }

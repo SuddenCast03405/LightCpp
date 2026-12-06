@@ -173,6 +173,11 @@ struct ClangdService {
     /// background index stays off regardless — it writes caches into the
     /// user's source tree, which this IDE does not do.
     bool indexing = true;
+    /// clang-tidy live diagnostics. Off by default: clang-tidy doubles the
+    /// parse cost on every keystroke, which is the wrong trade for a large
+    /// project until someone asks for it. Turning it on adds --clang-tidy to
+    /// the launch line, so the switch needs a server restart to take effect.
+    bool tidy = false;
     QString fallbackStyle;  ///< "" or "file" = clangd's own default
 };
 

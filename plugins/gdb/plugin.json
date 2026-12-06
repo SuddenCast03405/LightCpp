@@ -27,7 +27,18 @@
         "platforms": [
           "linux",
           "win32"
-        ]
+        ],
+        "id": "gdb",
+        "executables": [
+          "gdb",
+          "gdb.exe"
+        ],
+        "arguments": [
+          "--interpreter=mi2",
+          "--quiet"
+        ],
+        "priority": 100,
+        "implementation": "GdbPlugin"
       }
     ]
   },

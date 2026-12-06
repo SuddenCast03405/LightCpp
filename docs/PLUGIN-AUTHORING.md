@@ -44,7 +44,7 @@
 | `recommends` | | `{ "<id>": { "version": "...", "reason": "...", "autoInstall": true } }` |
 | `capabilitySets` | | 引用 `catalog/features.json` 中定义的功能集 |
 | `activation` | | `onLanguage:cpp` / `workspaceContains:CMakeLists.txt` / `onStartup` |
-| `contributes` | | 贡献点，扩展包禁止使用 |
+| `contributes` | | 贡献点，扩展包禁止使用；已实现并接线的是 `languages` / `compilers` / `syntaxHighlighters` / `formatters` / `diagnosticsParsers` / `languageServers` / `debuggers` / `projectBackends` / `lsp` / `commands` / `settings` 等，见 [ARCHITECTURE.md](ARCHITECTURE.md) §2.1 |
 | `tags` | | 自由标签，如 `recommended` / `gnu` / `optional` |
 
 ## 3. 版本约束语义

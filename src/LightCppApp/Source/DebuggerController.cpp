@@ -140,6 +140,40 @@ bool DebuggerController::start(const QString& exePath, const QString& workDir,
     if (isRunning()) {
         return true;  // one session at a time
     }
+    const QList<DebugBreakpoint> toPlant = uniqueLocations(breakpoints);
+    // The batch depends on the backend, and launch() only knows that after it
+    // has validated the debugger path — so the commands are built inside the
+    // shared helper, not here.
+    return launch(exePath, workDir, toPlant, {});
+}
+
+bool DebuggerController::startAttached(const QString& exePath,
+                                       const QString& workDir,
+                                       const QStringList& attachCommands,
+                                       bool resumeAfterAttach)
+{
+    if (isRunning()) {
+        return true;
+    }
+    if (attachCommands.isEmpty()) {
+        emit logLine(tr("this debugger cannot attach that way"));
+        return false;
+    }
+    // Attach plants no breakpoints (nothing has run yet) and, for a live
+    // process, resumes it — that is what "attach" means to a user who then
+    // expects the program to keep going.
+    QStringList commands = attachCommands;
+    if (resumeAfterAttach) {
+        commands << QStringLiteral("-exec-continue");
+    }
+    return launch(exePath, workDir, {}, commands);
+}
+
+bool DebuggerController::launch(const QString& exePath, const QString& workDir,
+                                const QList<DebugBreakpoint>& toPlant,
+                                const QStringList& commands)
+{
+    const bool startFromCommands = !commands.isEmpty();
     const QFileInfo debuggerInfo(debuggerPath_);
     if (debuggerPath_.isEmpty()
         || !debuggerInfo.isFile() || !debuggerInfo.isExecutable()
@@ -166,8 +200,8 @@ bool DebuggerController::start(const QString& exePath, const QString& workDir,
     armed_.clear();
     pendingBreakpointOperations_.clear();
     nextMiToken_ = 1;
-    const QList<DebugBreakpoint> toPlant = uniqueLocations(breakpoints);
-    pendingCommands_ = startCommands(toPlant);
+    pendingCommands_ =
+        startFromCommands ? commands : startCommands(toPlant);
 
     process_ = new QProcess(this);
     process_->setProcessChannelMode(QProcess::MergedChannels);
@@ -225,12 +259,24 @@ bool DebuggerController::start(const QString& exePath, const QString& workDir,
                      .arg(backendName(), QDir::toNativeSeparators(exePath)));
 
     QStringList arguments;
+    // A plugin may have named the arguments for this debugger. When it has,
+    // they replace the built-in prefix — the target path is still appended
+    // here, so a plugin never needs to know what is being debugged.
+    const bool pluginArguments = !launchArguments_.isEmpty();
     switch (sessionBackend_) {
     case Backend::Gdb:
-        arguments << QStringLiteral("--interpreter=mi2")
-                  << QStringLiteral("--quiet") << exePath;
+        if (pluginArguments) {
+            arguments = launchArguments_;
+        } else {
+            arguments << QStringLiteral("--interpreter=mi2")
+                      << QStringLiteral("--quiet");
+        }
+        arguments << exePath;
         break;
     case Backend::Lldb:
+        if (pluginArguments) {
+            arguments = launchArguments_;
+        }
         arguments << exePath;
         // LLDB's Windows backend needs the debugger process to own a console
         // when it creates the debuggee; launched from a GUI process (no
@@ -246,7 +292,12 @@ bool DebuggerController::start(const QString& exePath, const QString& workDir,
     case Backend::Cdb:
         // -lines: source-line breakpoints; -y: symbol path from _NT_SYMBOL_PATH
         // (left alone — local builds are debugged without a symbol server).
-        arguments << QStringLiteral("-lines") << exePath;
+        if (pluginArguments) {
+            arguments = launchArguments_;
+        } else {
+            arguments << QStringLiteral("-lines");
+        }
+        arguments << exePath;
         break;
     default:
         break;
@@ -275,7 +326,7 @@ bool DebuggerController::start(const QString& exePath, const QString& workDir,
     // From here on these are the breakpoints the session believes are armed.
     // cdb and LLDB can only clear all of them, so this list is what a single
     // removal re-arms afterwards.
-    armed_ = toPlant;
+    armed_ = startFromCommands ? QList<DebugBreakpoint>() : toPlant;
     emit started();
     return true;
 }
@@ -479,6 +530,25 @@ void DebuggerController::stepOut()
     }
 }
 
+void DebuggerController::interrupt(const QString& interruptCommand)
+{
+    if (!isRunning() || interruptCommand.isEmpty()) {
+        return;
+    }
+    if (paused_) {
+        // Already stopped: "Pause" on a paused target is a no-op, not an
+        // error. Sending it anyway makes gdb print ^error and the user sees
+        // a failure they did not cause.
+        return;
+    }
+    // Deliberately not gated on executionCommandPending_: while the target
+    // runs a continue/step is *always* pending, and that is exactly the state
+    // Pause is for. GDB/MI handles the interrupt out of band once mi-async is
+    // on (set at session start); LLDB and cdb read their consoles throughout.
+    emit logLine(tr("interrupt requested"));
+    writeCommand(interruptCommand);
+}
+
 void DebuggerController::writeCommand(const QString& command)
 {
     if (process_ != nullptr
@@ -571,6 +641,11 @@ QStringList DebuggerController::startCommands(
         // order and GDB executes them one at a time, so the setting is in
         // effect for every command below.
         commands << QStringLiteral("-gdb-set charset UTF-8");
+        // Async mode so the Pause button can reach a running target. Measured
+        // on gdb 15.1: without it `-exec-interrupt` written while the program
+        // runs produces no record at all. It has to be set before the first
+        // run, hence its place here rather than with the interrupt itself.
+        commands << QStringLiteral("-gdb-set mi-async on");
         for (const DebugBreakpoint& bp : breakpoints) {
             commands << addBreakpointCommand(Backend::Gdb, bp);
         }
@@ -696,7 +771,20 @@ void DebuggerController::onReadyRead()
 
 void DebuggerController::handleLine(const QString& line)
 {
-    emit logLine(line);
+    // The raw record is for the console window only.
+    emit rawLine(line);
+    // Everything *except* GDB's console records goes out unchanged: MI results
+    // (^done, *stopped, =thread-created) and the classic consoles' plain text
+    // are already readable, and the inspector's answers are built from them.
+    // GDB's ~"..." records are the ones that need unwrapping, and
+    // handleGdbLine() emits them itself — sending them here as well is what
+    // duplicated every console line.
+    const bool gdbConsoleRecord = sessionBackend_ == Backend::Gdb
+                                  && (line.startsWith(QLatin1String("~\""))
+                                      || line.startsWith(QLatin1String("@\"")));
+    if (!gdbConsoleRecord) {
+        emit logLine(line);
+    }
     switch (sessionBackend_) {
     case Backend::Gdb:  handleGdbLine(line); break;
     case Backend::Lldb: handleLldbLine(line); break;
@@ -711,7 +799,21 @@ void DebuggerController::handleGdbLine(const QString& line)
     if (line.startsWith(QLatin1String("~\""))) {
         const int end = line.lastIndexOf(QLatin1Char('"'));
         if (end > 2) {
-            emit logLine(unescapeMi(line.mid(2, end - 2)));
+            const QString text = unescapeMi(line.mid(2, end - 2));
+            // A loaded core does NOT produce *stopped — measured on gdb 15.1:
+            // it prints this banner and a ^done, and nothing else. Without
+            // this the panel would stay "running" on a process that is dead
+            // and nothing would ever be asked about it.
+            if (text.contains(QLatin1String("Core was generated by"))) {
+                emit logLine(text);
+                executionCommandPending_ = false;
+                paused_ = true;
+                // The banner carries no position; the frame line that follows
+                // does, and the inspector refreshes on paused alone.
+                emit paused(QString(), -1);
+                return;
+            }
+            emit logLine(text);
         }
         return;
     }

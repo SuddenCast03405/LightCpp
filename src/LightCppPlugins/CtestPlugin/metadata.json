@@ -1,0 +1,6 @@
+{
+    "name": "CTest",
+    "version": "0.1.0",
+    "publisher": "LightCpp",
+    "description": "CTest adapter: runs ctest -N in the build directory to list tests, ctest --output-on-failure -R for one test, and parses the 'N/M Test #K:' lines including ***Timeout and ***Exception verdicts."
+}

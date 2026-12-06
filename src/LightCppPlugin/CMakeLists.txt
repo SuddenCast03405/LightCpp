@@ -4,6 +4,7 @@
 # (it touches widgets).
 
 add_library(LightCppPlugin STATIC
+    Include/LightCpp/Plugin/LanguageSupport.hpp
     Include/LightCpp/Plugin/Plugin.hpp
     Include/LightCpp/Plugin/PluginManager.hpp
     Include/LightCpp/Plugin/PluginPaths.hpp

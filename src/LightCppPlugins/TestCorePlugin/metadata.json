@@ -1,0 +1,6 @@
+{
+    "name": "Test Explorer Core",
+    "version": "0.1.0",
+    "publisher": "LightCpp",
+    "description": "Coverage reader for gcc/clang builds: parses lcov .info records (DA lines per source file) and gcov .gcov text (count:line:source) into per-file line coverage, marking never-executed lines so the editor can jump to them."
+}

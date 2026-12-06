@@ -1,0 +1,6 @@
+{
+    "name": "CMake",
+    "version": "0.1.0",
+    "publisher": "LightCpp",
+    "description": "CMake as a project backend: opens CMakeLists.txt, lays out the build tree per configuration, and produces the configure/build command lines. The IDE no longer knows CMake by name."
+}

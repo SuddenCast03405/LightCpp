@@ -1,9 +1,12 @@
 // MainWindow — IDE shell implementation.
 
+#include "LightCpp/App/AttachDialog.hpp"
+#include "LightCpp/App/DebugLogWindow.hpp"
 #include "LightCpp/App/MainWindow.hpp"
 #include "LightCpp/App/BatchFormatter.hpp"
 #include "LightCpp/App/CodeEditor.hpp"
 #include "LightCpp/App/CodeFormatter.hpp"
+#include "LightCpp/App/CompileDatabase.hpp"
 #include "LightCpp/App/ConsoleDecoder.hpp"
 #include "LightCpp/App/DefaultSettings.hpp"
 #include "LightCpp/App/FileExplorer.hpp"
@@ -20,9 +23,10 @@
 #include "LightCpp/App/TerminalLaunch.hpp"
 #include "LightCpp/App/TextColumns.hpp"
 #include "LightCpp/App/ToolchainPaths.hpp"
+#include "LightCpp/Plugin/LanguageSupport.hpp"
+#include "LightCpp/Plugin/PluginManager.hpp"
 #include "LightCpp/Plugin/PluginPaths.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
-#include "LightCpp/Project/CompilerDiagnostics.hpp"
 
 #include "LightCpp/Text/Converter.hpp"
 #include "LightCpp/Text/Encoding.hpp"
@@ -72,6 +76,7 @@
 #include <QPair>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QAbstractButton>
 #include <QSettings>
 #include <QSet>
 #include <QSplitter>
@@ -125,18 +130,14 @@ void prependToPath(QProcessEnvironment& env, const QString& dir)
 /// name a directory that does not exist on this machine.
 QString missingFormatterMessage()
 {
-    const QString bin = ToolchainPaths::mingwBin();
-    if (bin.isEmpty()) {
-        // No toolchain was found at all, so there is no "next to the
-        // compilers" to speak of.
-        return QCoreApplication::translate(
-            "MainWindow", "clang-format was not found on PATH.");
-    }
+    // The IDE no longer knows which tool formats C++: that is clang-core's
+    // answer. So the message names the missing capability, not a path the IDE
+    // guessed. A user who has clang-format installed but disabled the plugin
+    // gets a message that points at the actual cause.
     return QCoreApplication::translate(
-               "MainWindow",
-               "clang-format was not found next to the compilers (%1) or on "
-               "PATH.")
-        .arg(bin);
+        "MainWindow",
+        "No C/C++ formatter is available. Install the Clang Core plugin and "
+        "make sure clang-format is on PATH.");
 }
 
 /// How long the editor stays idle before the new text is pushed to the
@@ -167,6 +168,37 @@ QByteArray readDocumentBytes(const QString& path)
         return {};
     }
     return file.readAll();
+}
+
+/// Path of the Tests panel's own state document, next to session.json and
+/// preferences.json rather than in a QSettings file somewhere else.
+QString testSetupPath()
+{
+    return QDir(LightCpp::Settings::SettingsStore::baseConfigDirectory())
+        .filePath(QStringLiteral("tests.json"));
+}
+
+/// The Tests panel's last-used framework / executable / timeout. A missing or
+/// broken file is not an error: the panel just opens on its defaults, which
+/// is exactly what a first launch should look like.
+QJsonObject readTestSetup()
+{
+    const QJsonDocument doc =
+        QJsonDocument::fromJson(readDocumentBytes(testSetupPath()));
+    return doc.isObject() ? doc.object() : QJsonObject{};
+}
+
+void writeTestSetup(const QJsonObject& setup)
+{
+    const QString path = testSetupPath();
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    // The config directory is swept for *.json on every load and every
+    // document must say what it is, so the panel's state carries a type
+    // like session.json and preferences.json do.
+    QJsonObject document = setup;
+    document.insert(QStringLiteral("type"), QStringLiteral("tests"));
+    LightCpp::Settings::SettingsStore::writeDocument(path,
+                                                     QJsonDocument(document));
 }
 
 /// Determine a human-readable language label from the file extension.
@@ -234,13 +266,15 @@ MainWindow::MainWindow(QWidget* parent)
     , tabWidget_(new QTabWidget(this))
     , fileExplorer_(new FileExplorer(this))
     , outputPanel_(new OutputPanel(this))
+    , debugView_(new LightCpp::App::DebugView(this))
+    , testExplorer_(new LightCpp::App::TestExplorer(this))
+    , testController_(new LightCpp::App::TestController(this))
     , encodingCombo_(new QComboBox(this))
     , statusCursor_(new QLabel(this))
     , statusLanguage_(new QLabel(this))
     , statusFile_(new QLabel(this))
     , statusGit_(new QLabel(this))
     , lsp_(new LightCpp::App::LanguageServerClient(
-          ToolchainPaths::clangdPath(),
           QDir(QDir::currentPath()).absolutePath(), this))
     , lintDebounceTimer_(new QTimer(this))
 {
@@ -269,6 +303,8 @@ MainWindow::MainWindow(QWidget* parent)
     sideTabs_->setDocumentMode(true);
     sideTabs_->addTab(fileExplorer_, tr("Explorer"));
     sideTabs_->addTab(createGitPlaceholder(), tr("Git"));
+    sideTabs_->addTab(debugView_, tr("Debug"));
+    sideTabs_->addTab(testExplorer_, tr("Tests"));
     sideTabs_->addTab(createOutlinePanel(), tr("Outline"));
     sideTabs_->addTab(createPluginPanel(), tr("Plugins"));
 
@@ -606,6 +642,8 @@ MainWindow::MainWindow(QWidget* parent)
         menu->popup(ed->viewport()->mapToGlobal(
             ed->cursorRect().bottomLeft()));
     });
+    connect(lsp_, &LightCpp::App::LanguageServerClient::formattingReady, this,
+            &MainWindow::onLspFormattingReady);
     connect(lsp_, &LightCpp::App::LanguageServerClient::serverFailed,
             this, [this](const QString& message) {
         appendServerProcessLog(tr("language server error: %1").arg(message));
@@ -650,9 +688,33 @@ MainWindow::MainWindow(QWidget* parent)
     debugger_ = new LightCpp::App::DebuggerController(this);
     connect(debugger_, &LightCpp::App::DebuggerController::logLine,
             outputPanel_, &OutputPanel::appendDebugOutput);
+    // The console window gets the raw records (rawLine), not the unwrapped
+    // text: its job is to be the complete transcript, and an MI record with
+    // its fields is more useful there than the same sentence stripped of
+    // them. No other consumer sees rawLine.
+    connect(debugger_, &LightCpp::App::DebuggerController::rawLine, this,
+            [this](const QString& line) {
+                if (debugLogWindow_ != nullptr) {
+                    debugLogWindow_->appendLog(line);
+                }
+            });
+    connect(debugger_, &LightCpp::App::DebuggerController::logLine, this,
+            [this](const QString& line) {
+                // Readable console text — the messages gdb prints as prose
+                // ("Breakpoint 1, main () at demo.cpp:20") arrive here.
+                if (debugLogWindow_ != nullptr
+                    && !line.startsWith(QLatin1Char('~'))) {
+                    debugLogWindow_->appendLog(line);
+                }
+            });
     connect(debugger_, &LightCpp::App::DebuggerController::targetOutput,
             outputPanel_, &OutputPanel::appendDebugOutput);
     connect(debugger_, &LightCpp::App::DebuggerController::started, this, [this] {
+        // A new session means a new transcript: the previous run's lines are
+        // not evidence about this one.
+        if (debugLogWindow_ != nullptr) {
+            debugLogWindow_->clearLog();
+        }
         outputPanel_->showChannel(OutputPanel::ChannelDebug);
         outputPanel_->setDebuggerInputEnabled(true);
         updateRunActionStates();
@@ -663,6 +725,337 @@ MainWindow::MainWindow(QWidget* parent)
         outputPanel_->setDebuggerInputEnabled(false);
         onDebuggerStopped();
     });
+
+    // Inspection (locals, registers, stack, threads, evaluate) is a Q&A
+    // rhythm on top of the same session: the controller keeps asking "where is
+    // the target", the inspector asks "what does it look like". The dialect —
+    // the commands and the reply shapes — belongs to the debugger plugin; see
+    // DebuggerDialect.hpp.
+    inspector_ = new LightCpp::App::DebugInspector(this);
+    inspector_->setController(debugger_);
+    // Every pause refreshes what the debugger can tell about the stop. The
+    // answers go to two places on purpose: the tables in the debug view (the
+    // same rows rewritten per step) and the Debug channel (a transcript that
+    // keeps the history).
+    connect(debugger_, &LightCpp::App::DebuggerController::paused, this,
+            [this](const QString&, int) {
+                if (debugView_ != nullptr) {
+                    debugView_->setPaused(true);
+                }
+                refreshDebugInspection();
+            });
+    connect(debugger_, &LightCpp::App::DebuggerController::resumed, this, [this] {
+        // Running again: Pause comes back, Continue goes away.
+        if (debugView_ != nullptr) {
+            debugView_->setPaused(false);
+            debugView_->setRunning(true);
+        }
+    });
+    connect(inspector_, &LightCpp::App::DebugInspector::localsReady, this,
+            [this](const QList<LightCpp::Plugin::DebugValue>& values) {
+                QStringList lines;
+                lines << tr("--- locals / arguments ---");
+                if (values.isEmpty()) {
+                    lines << tr("(none in this frame)");
+                }
+                for (const auto& value : values) {
+                    lines << QStringLiteral("  %1 = %2%3")
+                                 .arg(value.name, value.value,
+                                      value.type.isEmpty()
+                                          ? QString()
+                                          : QStringLiteral("   [%1]")
+                                                .arg(value.type));
+                }
+                outputPanel_->appendDebugOutput(lines.join(QLatin1Char('\n')));
+                if (debugView_ != nullptr) {
+                    debugView_->setVariables(values);
+                }
+            });
+    connect(inspector_, &LightCpp::App::DebugInspector::callStackReady, this,
+            [this](const QList<LightCpp::Plugin::DebugFrame>& frames) {
+                QStringList lines;
+                lines << tr("--- call stack ---");
+                for (const auto& frame : frames) {
+                    lines << (frame.file.isEmpty()
+                                  ? QStringLiteral("  #%1 %2")
+                                        .arg(frame.level)
+                                        .arg(frame.function)
+                                  : QStringLiteral("  #%1 %2  %3:%4")
+                                        .arg(frame.level)
+                                        .arg(frame.function, frame.file)
+                                        .arg(frame.line + 1));
+                }
+                outputPanel_->appendDebugOutput(lines.join(QLatin1Char('\n')));
+                if (debugView_ != nullptr) {
+                    debugView_->setCallStack(frames);
+                    // The scope line answers "which frame is this table
+                    // about" before the user has to read the stack tab.
+                    if (!frames.isEmpty()) {
+                        const auto& frame = frames.constFirst();
+                        debugView_->setScopeLabel(
+                            frame.file.isEmpty()
+                                ? QStringLiteral("#%1 %2")
+                                      .arg(frame.level)
+                                      .arg(frame.function)
+                                : QStringLiteral("%1()  %2:%3")
+                                      .arg(frame.function, frame.file)
+                                      .arg(frame.line + 1));
+                    }
+                }
+            });
+    connect(inspector_, &LightCpp::App::DebugInspector::registersReady, this,
+            [this](const QList<LightCpp::Plugin::DebugValue>& values) {
+                QStringList lines;
+                lines << tr("--- registers ---");
+                for (const auto& value : values) {
+                    lines << QStringLiteral("  %1 = %2").arg(value.name, value.value);
+                }
+                outputPanel_->appendDebugOutput(lines.join(QLatin1Char('\n')));
+                if (debugView_ != nullptr) {
+                    debugView_->setRegisters(values);
+                }
+            });
+    connect(inspector_, &LightCpp::App::DebugInspector::threadsReady, this,
+            [this](const QList<LightCpp::Plugin::DebugThread>& threads) {
+                QStringList lines;
+                lines << tr("--- threads ---");
+                for (const auto& thread : threads) {
+                    lines << QStringLiteral("  #%1 %2 %3")
+                                 .arg(thread.id)
+                                 .arg(thread.name, thread.state);
+                }
+                outputPanel_->appendDebugOutput(lines.join(QLatin1Char('\n')));
+                if (debugView_ != nullptr) {
+                    debugView_->setThreads(threads);
+                }
+            });
+    connect(inspector_, &LightCpp::App::DebugInspector::evaluateReady, this,
+            [this](const QString& expression,
+                   const QList<LightCpp::Plugin::DebugValue>& values) {
+                outputPanel_->appendDebugOutput(
+                    tr("%1  =>  %2")
+                        .arg(expression,
+                             values.isEmpty()
+                                 ? tr("(no value)")
+                                 : values.constFirst().value));
+                if (debugView_ != nullptr) {
+                    debugView_->setWatchResult(
+                        expression, values.isEmpty()
+                                        ? tr("(no value)")
+                                        : values.constFirst().value);
+                }
+            });
+    connect(inspector_, &LightCpp::App::DebugInspector::memoryReady, this,
+            [this](const QString& address, const QString& dump) {
+                outputPanel_->appendDebugOutput(
+                    tr("--- memory at %1 ---").arg(address));
+                outputPanel_->appendDebugOutput(dump);
+                if (debugView_ != nullptr) {
+                    debugView_->setMemory(address, dump);
+                }
+            });
+    connect(inspector_, &LightCpp::App::DebugInspector::disassemblyReady, this,
+            [this](const QString& address, const QString& text) {
+                outputPanel_->appendDebugOutput(
+                    tr("--- disassembly of %1 ---").arg(address));
+                outputPanel_->appendDebugOutput(text);
+                if (debugView_ != nullptr) {
+                    debugView_->setDisassembly(address, text);
+                }
+            });
+    connect(inspector_, &LightCpp::App::DebugInspector::failed, this,
+            [this](const QString& request, const QString& message) {
+                outputPanel_->appendDebugOutput(
+                    tr("(%1: %2)").arg(request, message));
+                if (debugView_ != nullptr) {
+                    debugView_->setNotice(tr("%1: %2").arg(request, message));
+                }
+            });
+    connect(inspector_, &LightCpp::App::DebugInspector::progress, this,
+            [this](const QString& message) {
+                outputPanel_->appendDebugOutput(message);
+            });
+
+    // --- the tables drive the questions -----------------------------------
+    // Clicking a frame re-reads the locals of *that* frame; double-clicking a
+    // variable or a watch row evaluates it. The view never talks to the
+    // debugger itself: it names what the user wants and the inspector decides
+    // how to ask (which is the plugin's dialect).
+    // The strip is a second face of the menu actions, so it triggers the same
+    // QAction rather than duplicating their guards here: one place decides
+    // what "Pause" means.
+    connect(debugView_, &LightCpp::App::DebugView::continueRequested, this,
+            [this] {
+                if (actDebugContinue_ != nullptr) {
+                    actDebugContinue_->trigger();
+                }
+            });
+    connect(debugView_, &LightCpp::App::DebugView::pauseRequested, this,
+            [this] {
+                if (actDebugPause_ != nullptr) {
+                    actDebugPause_->trigger();
+                }
+            });
+    connect(debugView_, &LightCpp::App::DebugView::memoryRequested, this,
+            [this](const QString& address) {
+                if (inspector_ == nullptr || !inspector_->hasDialect()) {
+                    debugView_->setNotice(
+                        tr("This debugger's plugin cannot read memory."));
+                    return;
+                }
+                inspector_->requestMemory(address, 128);
+            });
+    connect(debugView_, &LightCpp::App::DebugView::disassemblyRequested, this,
+            [this](const QString& address) {
+                if (inspector_ == nullptr || !inspector_->hasDialect()) {
+                    debugView_->setNotice(
+                        tr("This debugger's plugin cannot disassemble."));
+                    return;
+                }
+                inspector_->requestDisassembly(address);
+            });
+    connect(debugView_, &LightCpp::App::DebugView::attachRequested, this,
+            &MainWindow::onAttachDebugging);
+    connect(debugView_, &LightCpp::App::DebugView::logRequested, this,
+            &MainWindow::showDebugLogWindow);
+
+    connect(debugView_, &LightCpp::App::DebugView::frameActivated, this,
+            [this](int level) {
+                if (inspector_ == nullptr) {
+                    return;
+                }
+                inspector_->setCurrentFrame(level);
+                inspector_->requestLocals(level);
+                if (debugView_ != nullptr) {
+                    debugView_->setNotice(QString());
+                }
+            });
+    connect(debugView_, &LightCpp::App::DebugView::watchRequested, this,
+            [this](const QString& expression) {
+                if (inspector_ == nullptr) {
+                    return;
+                }
+                if (!inspector_->hasDialect()) {
+                    debugView_->setWatchResult(
+                        expression, tr("(no inspection dialect)"));
+                    return;
+                }
+                inspector_->requestEvaluate(expression);
+            });
+    connect(debugView_, &LightCpp::App::DebugView::variableActivated, this,
+            [this](const QString& name) {
+                if (inspector_ != nullptr && inspector_->hasDialect()) {
+                    inspector_->requestEvaluate(name);
+                }
+            });
+
+    // --- test explorer <-> controller -------------------------------------
+    // The panel asks, the controller runs, the panel shows. No signal here
+    // reaches into the tree directly: everything the user needs to see comes
+    // back through discovered()/finished()/logLine(), which is also what
+    // makes the panel testable without a framework.
+    connect(testExplorer_, &LightCpp::App::TestExplorer::discoverRequested,
+            testController_, &LightCpp::App::TestController::discover);
+    connect(testExplorer_, &LightCpp::App::TestExplorer::runAllRequested,
+            testController_, &LightCpp::App::TestController::runAll);
+    connect(testExplorer_, &LightCpp::App::TestExplorer::runCaseRequested,
+            testController_, &LightCpp::App::TestController::runCase);
+    connect(testExplorer_, &LightCpp::App::TestExplorer::rerunRequested,
+            testController_, &LightCpp::App::TestController::rerun);
+    connect(testExplorer_, &LightCpp::App::TestExplorer::stopRequested,
+            testController_, &LightCpp::App::TestController::stop);
+    connect(testExplorer_, &LightCpp::App::TestExplorer::setupChanged, this,
+            [this] {
+                applyTestSetup();
+                QJsonObject setup;
+                setup.insert(QStringLiteral("framework"),
+                             testExplorer_->currentFramework());
+                setup.insert(QStringLiteral("executable"),
+                             testExplorer_->executable());
+                setup.insert(QStringLiteral("timeoutMs"),
+                             testExplorer_->timeoutMs());
+                writeTestSetup(setup);
+            });
+
+    connect(testController_, &LightCpp::App::TestController::discoveryStarted,
+            this, [this] {
+                testExplorer_->clearLog();
+                testExplorer_->appendLog(tr("(listing test cases…)"));
+            });
+    connect(testController_, &LightCpp::App::TestController::runStarted,
+            this, [this](const QString& filter) {
+                testExplorer_->clearLog();
+                testExplorer_->clearOutcomes();
+                testExplorer_->appendLog(
+                    filter.isEmpty() ? tr("(running every case…)")
+                                     : tr("(running %1)").arg(filter));
+            });
+    connect(testController_, &LightCpp::App::TestController::logLine,
+            testExplorer_, &LightCpp::App::TestExplorer::appendLog);
+    connect(testController_, &LightCpp::App::TestController::discovered,
+            testExplorer_, &LightCpp::App::TestExplorer::setCases);
+    connect(testController_, &LightCpp::App::TestController::finished, this,
+            [this](const QList<LightCpp::Plugin::TestOutcome>& outcomes,
+                   bool timedOut) {
+                testExplorer_->setOutcomes(outcomes);
+                if (timedOut) {
+                    testExplorer_->appendLog(tr("(the run did not finish)"));
+                }
+            });
+    connect(testController_, &LightCpp::App::TestController::modeChanged, this,
+            [this](LightCpp::App::TestController::Mode mode) {
+                const bool busy = mode != LightCpp::App::TestController::Mode::Idle;
+                if (busy) {
+                    showTestsPanel();
+                }
+                testExplorer_->setBusy(busy);
+                if (actTestStop_ != nullptr) {
+                    actTestStop_->setEnabled(busy);
+                }
+                if (actTestRunAll_ != nullptr) {
+                    actTestRunAll_->setEnabled(!busy);
+                }
+                if (actTestRunSelected_ != nullptr) {
+                    actTestRunSelected_->setEnabled(
+                        !busy && !testExplorer_->selectedCase().isEmpty());
+                }
+            });
+    connect(testController_, &LightCpp::App::TestController::error, this,
+            [this](const QString& message) {
+                testExplorer_->appendLog(QStringLiteral("(%1)").arg(message));
+                outputPanel_->appendBuildOutput(message);
+            });
+    // Double-clicking a failure opens its source line. This is the "jump to
+    // the failing test" half of test.failure.jump — the other half is the
+    // tree keeping the file:line the adapter printed.
+    connect(testExplorer_, &LightCpp::App::TestExplorer::caseActivated, this,
+            [this](const QString& file, int line) {
+                // gtest prints the path the *compiler* was given, which is
+                // relative to the build directory for an out-of-tree build.
+                // The run's working directory is where that path is valid;
+                // the IDE's own directory is the last resort.
+                QString base = testController_->workingDirectory();
+                if (base.isEmpty()) {
+                    base = QFileInfo(testController_->executable()).absolutePath();
+                }
+                if (base.isEmpty()) {
+                    base = QDir::currentPath();
+                }
+                const QString path = QFileInfo(file).isAbsolute()
+                                         ? file
+                                         : QDir(base).filePath(file);
+                if (!QFileInfo::exists(path)) {
+                    outputPanel_->appendBuildOutput(
+                        tr("The failure points at %1, which does not exist.")
+                            .arg(QDir::toNativeSeparators(path)));
+                    return;
+                }
+                if (CodeEditor* editor = openFileInTab(path)) {
+                    Q_UNUSED(editor);
+                    gotoLine(qMax(0, line - 1));
+                }
+            });
+
 
     // --- connections ---
     connect(tabWidget_, &QTabWidget::tabCloseRequested,
@@ -791,6 +1184,7 @@ MainWindow::MainWindow(QWidget* parent)
     // Apply the loaded preferences (fonts, gates, paths, shortcuts) and fill
     // the Kit combo — all before the language server starts.
     applyPreferences();
+    loadWatchExpressions();
     syncKitUi();
     applyToolchainHeaders();
 
@@ -804,14 +1198,19 @@ MainWindow::MainWindow(QWidget* parent)
         outputPanel_->appendBuildOutput(tr("Settings: %1").arg(error));
     }
 
-    // Syntax checking follows languageService.clangd.enabledByDefault; the
-    // Tools menu entry stays checkable so it can still be switched off.
-    actSyntaxCheck_->setChecked(clangdEnabledByDefault_);
-
     // Load C++ plugins and Lua scripts once, before the window shows: they
     // may customize menus (the zh-cn language pack does) and they fill the
     // plugin management panel.
     loadPlugins();
+
+    // Syntax checking follows languageService.clangd.enabledByDefault; the
+    // Tools menu entry stays checkable so it can still be switched off.
+    //
+    // Deliberately after loadPlugins(): checking the action starts the
+    // language server, and which server to start is a plugin's answer. Doing
+    // this first would start nothing (no engine loaded yet) and leave the
+    // menu claiming syntax check was on.
+    actSyntaxCheck_->setChecked(clangdEnabledByDefault_);
 
     // The start page takes the place of the auto-opened "Untitled" editor
     // tab; the old behaviour stays available behind the preference. With
@@ -1056,6 +1455,62 @@ void MainWindow::saveSessionState() const
         LightCpp::Settings::SettingsStore::baseConfigDirectory());
     LightCpp::Settings::SettingsStore::writeDocument(
         sessionPath, QJsonDocument(obj));
+    saveWatchExpressions();
+}
+
+void MainWindow::saveWatchExpressions() const
+{
+    if (debugView_ == nullptr) {
+        return;
+    }
+    // The watch list is the user's, not the session's: it survives restarts
+    // and outlives any one program. A separate file keeps it out of
+    // session.json, which is rewritten whenever the open tabs change.
+    QJsonObject obj;
+    obj.insert(QStringLiteral("type"), QStringLiteral("debug-watches"));
+    QJsonArray arr;
+    for (const QString& expression : debugView_->watchExpressions()) {
+        arr.append(expression);
+    }
+    obj.insert(QStringLiteral("expressions"), arr);
+    const QString path =
+        LightCpp::Settings::SettingsStore::baseConfigDirectory()
+        + QStringLiteral("/debug-watches.json");
+    QDir().mkpath(LightCpp::Settings::SettingsStore::baseConfigDirectory());
+    LightCpp::Settings::SettingsStore::writeDocument(path, QJsonDocument(obj));
+}
+
+void MainWindow::loadWatchExpressions()
+{
+    if (debugView_ == nullptr) {
+        return;
+    }
+    const QString path =
+        LightCpp::Settings::SettingsStore::baseConfigDirectory()
+        + QStringLiteral("/debug-watches.json");
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return;
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+    file.close();
+    if (!doc.isObject()) {
+        return;
+    }
+    const QJsonObject obj = doc.object();
+    if (obj.value(QStringLiteral("type")).toString()
+        != QLatin1String("debug-watches")) {
+        return;
+    }
+    QStringList expressions;
+    const QJsonArray arr = obj.value(QStringLiteral("expressions")).toArray();
+    for (const QJsonValue& value : arr) {
+        const QString expression = value.toString();
+        if (!expression.isEmpty()) {
+            expressions.append(expression);
+        }
+    }
+    debugView_->setWatchExpressions(expressions);
 }
 
 QPair<QStringList, int> MainWindow::loadSessionState() const
@@ -1159,19 +1614,21 @@ void MainWindow::openFromRecent(const QString& path)
     }
 }
 
-bool MainWindow::isProjectDescriptorPath(const QString& path)
+bool MainWindow::isProjectDescriptorPath(const QString& path) const
 {
     const QFileInfo info(path);
     if (info.fileName().compare(QStringLiteral("CMakeLists.txt"),
                                 Qt::CaseInsensitive) == 0) {
         return true;
     }
-    // In step with FolderContents' descriptor search: the formats the
-    // project-backend plugins claim.
-    const QString suffix = info.suffix().toLower();
-    return suffix == QLatin1String("dev") || suffix == QLatin1String("vcxproj")
-        || suffix == QLatin1String("vcproj") || suffix == QLatin1String("dsw")
-        || suffix == QLatin1String("dsp");
+    // Every other format belongs to a plugin, so the plugins answer — the
+    // same canOpenProject() that drives Open Project. The suffix list this
+    // used to hard-code (.dev/.vcxproj/.vcproj/.dsw/.dsp) drifted from the
+    // backends twice: it kept claiming .dsp/.dsw folders after the MSVC
+    // backend was the only thing that could open them, and it would have
+    // missed any format added later.
+    return pluginManager_ != nullptr
+           && pluginManager_->backendFor(path) != nullptr;
 }
 
 void MainWindow::noteRecentFile(const QString& path)
@@ -1529,6 +1986,15 @@ void MainWindow::loadPlugins()
         outputPanel_->appendPluginOutput(tr("No plugins found."));
     }
     refreshPluginPanel();
+
+    // Now that the language plugins are known, ask the selected engine for
+    // its launch configuration. This cannot happen in applyPreferences():
+    // that runs before the plugins load, so it can record the preference but
+    // has no engine to resolve it against.
+    configureLanguageServer();
+    // Same reason: the Tests panel lists the adapters that just loaded, and
+    // restores the setup the user last used.
+    configureTestExplorer();
 }
 
 QWidget* MainWindow::createGitPlaceholder()
@@ -1715,8 +2181,11 @@ OutputPanel::Channel MainWindow::serverProcessLogChannel() const
     // says. Routing by the setting sent a dead ccls.exe's parting line to the
     // Clangd Output pane the moment the user switched backends, which made an
     // unrelated crash look like the wrong server's failure.
-    const QString name = QFileInfo(lsp_->serverPath()).fileName().toLower();
-    if (name.contains(QLatin1String("ccls"))) {
+    // The engine id comes from the plugin that named the server, so it is
+    // right even when the executable is a wrapper or was renamed — and it
+    // cannot be confused by a path containing "ccls" for another reason.
+    if (lsp_->launch().id.compare(QLatin1String("ccls"),
+                                  Qt::CaseInsensitive) == 0) {
         return OutputPanel::ChannelCcls;
     }
     return OutputPanel::ChannelServer;
@@ -2164,7 +2633,7 @@ void MainWindow::createActions()
 
     actSyntaxCheck_ = new QAction(tr("&Syntax Check"), this);
     actSyntaxCheck_->setCheckable(true);
-    actSyntaxCheck_->setStatusTip(tr("Run clangd in the background and underline "
+    actSyntaxCheck_->setStatusTip(tr("Run the language server in the background and underline "
                                       "errors and warnings as you type"));
     connect(actSyntaxCheck_, &QAction::toggled,
             this, &MainWindow::onSyntaxCheckToggled);
@@ -2234,6 +2703,44 @@ void MainWindow::createActions()
         }
     });
 
+    actDebugLogWindow_ = new QAction(tr("Debug &Console"), this);
+    actDebugLogWindow_->setStatusTip(
+        tr("Open the debugger's raw output in its own window"));
+    connect(actDebugLogWindow_, &QAction::triggered,
+            this, &MainWindow::showDebugLogWindow);
+
+    actDebugAttach_ = new QAction(tr("&Attach to Process or Core..."), this);
+    actDebugAttach_->setStatusTip(
+        tr("Debug something that is already running, a core file, or a "
+           "remote stub"));
+    connect(actDebugAttach_, &QAction::triggered,
+            this, &MainWindow::onAttachDebugging);
+
+    actDebugPause_ = new QAction(tr("&Pause"), this);
+    actDebugPause_->setShortcut(QKeySequence(QStringLiteral("F6")));
+    actDebugPause_->setStatusTip(
+        tr("Interrupt the running program and stop at its current line"));
+    actDebugPause_->setEnabled(false);
+    connect(actDebugPause_, &QAction::triggered, this, [this] {
+        if (debugger_ == nullptr || !debugger_->isRunning()) {
+            return;
+        }
+        // Which command interrupts is the plugin's answer: gdb needs
+        // -exec-interrupt (and mi-async, set at session start), lldb says
+        // "process interrupt", cdb says "Break".
+        const QString command =
+            inspector_ != nullptr && inspector_->hasDialect()
+                ? pluginManager_->debuggerInterruptCommand(
+                      pluginManager_->identifyDebugger(debugger_->debuggerPath()))
+                : QString();
+        if (command.isEmpty()) {
+            outputPanel_->appendDebugOutput(
+                tr("(This debugger's plugin cannot pause a running target.)"));
+            return;
+        }
+        debugger_->interrupt(command);
+    });
+
     actDebugStepOver_ = new QAction(tr("Step &Over"), this);
     actDebugStepOver_->setShortcut(QKeySequence(QStringLiteral("F10")));
     actDebugStepOver_->setEnabled(false);
@@ -2260,6 +2767,57 @@ void MainWindow::createActions()
             debugger_->stepOut();
         }
     });
+
+    // --- tests -------------------------------------------------------------
+    // No keyboard shortcuts: every conventional combination here (F5, Ctrl+F5,
+    // Shift+F5, Ctrl+Shift+F5) already belongs to build/run/debug, and
+    // guessing at a new one would be worse than the menu.
+    actTestRefresh_ = new QAction(tr("&Refresh Test List"), this);
+    actTestRefresh_->setStatusTip(
+        tr("Ask the test binary for its list of cases"));
+    connect(actTestRefresh_, &QAction::triggered, testExplorer_,
+            &LightCpp::App::TestExplorer::discoverRequested);
+
+    actTestRunAll_ = new QAction(tr("Run &All Tests"), this);
+    actTestRunAll_->setStatusTip(tr("Run every case of the configured binary"));
+    connect(actTestRunAll_, &QAction::triggered, testExplorer_,
+            &LightCpp::App::TestExplorer::runAllRequested);
+
+    actTestRunSelected_ = new QAction(tr("Run &Selected Test"), this);
+    actTestRunSelected_->setStatusTip(tr("Run the case selected in the tree"));
+    actTestRunSelected_->setEnabled(false);
+    connect(actTestRunSelected_, &QAction::triggered, this, [this] {
+        const QString name = testExplorer_->selectedCase();
+        if (!name.isEmpty()) {
+            showTestsPanel();
+            testController_->runCase(name);
+        }
+    });
+    connect(testExplorer_, &LightCpp::App::TestExplorer::caseSelectionChanged, this,
+            [this](bool hasCase) {
+                actTestRunSelected_->setEnabled(hasCase && !testController_->isBusy());
+            });
+
+    actTestRerun_ = new QAction(tr("Re&run Last"), this);
+    actTestRerun_->setStatusTip(
+        tr("Repeat the last run, filter and all"));
+    connect(actTestRerun_, &QAction::triggered, testExplorer_,
+            &LightCpp::App::TestExplorer::rerunRequested);
+
+    actTestStop_ = new QAction(tr("S&top Tests"), this);
+    actTestStop_->setStatusTip(tr("Kill the running test process"));
+    actTestStop_->setEnabled(false);
+    connect(actTestStop_, &QAction::triggered, testExplorer_,
+            &LightCpp::App::TestExplorer::stopRequested);
+
+    actTestCoverage_ = new QAction(tr("Load &Coverage Report..."), this);
+    actTestCoverage_->setStatusTip(
+        tr("Read a gcov .gcov file or an lcov .info report"));
+    connect(actTestCoverage_, &QAction::triggered, this, [this] {
+        showTestsPanel();
+        loadCoverageReport();
+    });
+
 
     // The build environment (compilers, debugger, clangd, ...) comes from the
     // settings' kits in config/*.json — there is no hard-coded GCC/Clang/MSVC
@@ -2442,7 +3000,7 @@ void MainWindow::createActions()
     actGotoDeclaration_ = new QAction(tr("Go to &Declaration"), this);
     actGotoDeclaration_->setShortcut(QKeySequence(QStringLiteral("Ctrl+F12")));
     actGotoDeclaration_->setStatusTip(
-        tr("Jump to the declaration of the symbol at the cursor (clangd)"));
+        tr("Jump to the declaration of the symbol at the cursor (language server)"));
     connect(actGotoDeclaration_, &QAction::triggered, this,
             [this] { requestNavigation(0); });
 
@@ -2450,21 +3008,21 @@ void MainWindow::createActions()
     actGotoImplementation_->setShortcut(
         QKeySequence(QStringLiteral("Ctrl+F11")));
     actGotoImplementation_->setStatusTip(
-        tr("Jump to the implementation of the symbol at the cursor (clangd)"));
+        tr("Jump to the implementation of the symbol at the cursor (language server)"));
     connect(actGotoImplementation_, &QAction::triggered, this,
             [this] { requestNavigation(1); });
 
     actFindReferences_ = new QAction(tr("Find &References"), this);
     actFindReferences_->setShortcut(QKeySequence(QStringLiteral("Shift+F12")));
     actFindReferences_->setStatusTip(
-        tr("List every usage of the symbol at the cursor (clangd)"));
+        tr("List every usage of the symbol at the cursor (language server)"));
     connect(actFindReferences_, &QAction::triggered, this,
             [this] { requestNavigation(2); });
 
     actGoToSymbol_ = new QAction(tr("Go to &Symbol in File"), this);
     actGoToSymbol_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+O")));
     actGoToSymbol_->setStatusTip(
-        tr("Filter the symbols of the current document (clangd)"));
+        tr("Filter the symbols of the current document (language server)"));
     connect(actGoToSymbol_, &QAction::triggered, this,
             [this] { showSymbolSearch(); });
 
@@ -2472,14 +3030,14 @@ void MainWindow::createActions()
     actRenameSymbol_->setShortcut(
         QKeySequence(QStringLiteral("Ctrl+Shift+R")));
     actRenameSymbol_->setStatusTip(
-        tr("Rename the symbol at the cursor across the project (clangd)"));
+        tr("Rename the symbol at the cursor across the project (language server)"));
     connect(actRenameSymbol_, &QAction::triggered, this,
             [this] { renameSymbolAtCursor(); });
 
     actQuickFix_ = new QAction(tr("&Quick Fix..."), this);
     actQuickFix_->setShortcut(QKeySequence(QStringLiteral("Ctrl+.")));
     actQuickFix_->setStatusTip(
-        tr("Show code actions for the diagnostics on the caret line (clangd)"));
+        tr("Show code actions for the diagnostics on the caret line (language server)"));
     connect(actQuickFix_, &QAction::triggered, this,
             [this] { requestQuickFix(); });
 
@@ -2524,18 +3082,16 @@ void MainWindow::createActions()
     actFormat_->setShortcuts({QKeySequence(QStringLiteral("Shift+Alt+F")),
                               QKeySequence(QStringLiteral("Ctrl+Shift+I"))});
     actFormat_->setStatusTip(
-        tr("Reindent and rebrace the whole file with clang-format.\n"
-           "A .clang-format in the project wins; %1 is the fallback style.")
-            .arg(QString::fromLatin1(LightCpp::App::CodeFormatter::kFallbackStyle)));
+        tr("Reindent and rebrace the whole file with the C/C++ formatter.\n"
+           "A .clang-format in the project wins."));
     connect(actFormat_, &QAction::triggered, this, &MainWindow::onFormatDocument);
 
     // --- batch formatting -----------------------------------------------
     actFormatFolder_ = new QAction(tr("Format Fol&der..."), this);
     actFormatFolder_->setStatusTip(
-        tr("Reindent every C/C++ file under a folder with clang-format. "
-           "A .clang-format in the tree wins; %1 is the fallback style. "
-           "At/above %2 files you are asked to confirm first.")
-            .arg(QString::fromLatin1(LightCpp::App::CodeFormatter::kFallbackStyle))
+        tr("Reindent every C/C++ file under a folder with the C/C++ "
+           "formatter. A .clang-format in the tree wins. At/above %1 files "
+           "you are asked to confirm first.")
             .arg(LightCpp::App::BatchFormatter::kWarnThreshold));
     connect(actFormatFolder_, &QAction::triggered,
             this, &MainWindow::onFormatFolder);
@@ -2553,7 +3109,7 @@ void MainWindow::createActions()
     // ambiguous-trigger lottery.
     actOpenProject_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+O")));
     actOpenProject_->setStatusTip(
-        tr("Open a CMakeLists.txt or a Dev-C++ .dev project"));
+        tr("Open a CMakeLists.txt, or a project a plugin supports"));
     connect(actOpenProject_, &QAction::triggered, this, &MainWindow::onOpenProject);
 
     actConfigureProject_ = new QAction(tr("&Configure Project"), this);
@@ -2645,9 +3201,16 @@ void MainWindow::createActions()
         {actDebugStart_, "actionDebugStart"},
         {actDebugStop_, "actionDebugStop"},
         {actDebugContinue_, "actionDebugContinue"},
+        {actDebugPause_, "actionDebugPause"},
         {actDebugStepOver_, "actionDebugStepOver"},
         {actDebugStepInto_, "actionDebugStepInto"},
         {actDebugStepOut_, "actionDebugStepOut"},
+        {actTestRefresh_, "actionTestRefresh"},
+        {actTestRunAll_, "actionTestRunAll"},
+        {actTestRunSelected_, "actionTestRunSelected"},
+        {actTestRerun_, "actionTestRerun"},
+        {actTestStop_, "actionTestStop"},
+        {actTestCoverage_, "actionTestCoverage"},
         {actSettings_, "actionSettings"},
         {actReloadSettings_, "actionReloadSettings"},
         {actOpenConfigDir_, "actionOpenConfigDir"},
@@ -2785,12 +3348,37 @@ void MainWindow::createMenuBar()
     debugMenu->addAction(actToggleBreakpoint_);
     debugMenu->addSeparator();
     debugMenu->addAction(actDebugStart_);
+    if (actDebugAttach_ != nullptr) {
+        debugMenu->addAction(actDebugAttach_);
+    }
     debugMenu->addAction(actDebugStop_);
     debugMenu->addSeparator();
     debugMenu->addAction(actDebugContinue_);
+    if (actDebugPause_ != nullptr) {
+        debugMenu->addAction(actDebugPause_);
+    }
     debugMenu->addAction(actDebugStepOver_);
     debugMenu->addAction(actDebugStepInto_);
     debugMenu->addAction(actDebugStepOut_);
+    debugMenu->addSeparator();
+    if (actDebugLogWindow_ != nullptr) {
+        debugMenu->addAction(actDebugLogWindow_);
+    }
+
+    // Mnemonic collision: "&Tests" and "&Tools" both want Alt+T, and Tools is
+    // created first, so Alt+T always opened Tools and the Tests menu had no
+    // keyboard route at all. "&Tests" underlined T; the F/E/P/T/D/V/G/H of
+    // the other menus leave S free, so the "s" carries the mnemonic (Alt+S).
+    auto* testMenu = menuBar()->addMenu(tr("Te&sts"));
+    testMenu->setObjectName(QStringLiteral("menuTests"));
+    testMenu->addAction(actTestRefresh_);
+    testMenu->addSeparator();
+    testMenu->addAction(actTestRunAll_);
+    testMenu->addAction(actTestRunSelected_);
+    testMenu->addAction(actTestRerun_);
+    testMenu->addAction(actTestStop_);
+    testMenu->addSeparator();
+    testMenu->addAction(actTestCoverage_);
 
     auto* viewMenu = menuBar()->addMenu(tr("&View"));
     viewMenu->setObjectName(QStringLiteral("menuView"));
@@ -4134,6 +4722,27 @@ QString MainWindow::tabTitleFor(const CodeEditor* editor) const
 CodeEditor* MainWindow::createEditorTab(const QString& title)
 {
     auto* editor = new CodeEditor(this);
+    // Highlighting comes from a language plugin, not from the IDE: `cpp-base`
+    // claims the C/C++ extensions. An unsaved buffer is looked up as
+    // "untitled.cpp" because this is a C/C++ IDE and a new file is a C++ file
+    // until the user saves it under another name — at which point setFilePath()
+    // re-runs this lookup and colouring follows the real extension. With no
+    // provider installed the editor is plain text, which is the intended
+    // degradation now that the IDE core carries no keyword table.
+    editor->setHighlighterFactory(
+        [this](QTextDocument* document, const QString& path)
+            -> QSyntaxHighlighter* {
+            if (pluginManager_ == nullptr) {
+                return nullptr;
+            }
+            const QString lookup = path.isEmpty()
+                                       ? QStringLiteral("untitled.cpp")
+                                       : path;
+            auto* provider = pluginManager_->highlighterFor(lookup);
+            return provider != nullptr
+                       ? provider->createHighlighter(document)
+                       : nullptr;
+        });
     // The settings' fonts.editor choice applies to every editor created from
     // now on; the toolbar-font path goes through applyPreferences().
     if (!editorFont_.family().isEmpty()) {
@@ -4640,6 +5249,10 @@ void MainWindow::noteEncodingGuess(CodeEditor* editor,
 void MainWindow::onSyntaxCheckToggled(bool enabled)
 {
     if (enabled) {
+        // Re-derive the launch first: the engine may have changed since the
+        // last start (a new kit, a different settings page), and starting
+        // with a stale program would run the previous engine.
+        configureLanguageServer();
         lsp_->start();
         appendLanguageServerLog(
             tr("Starting language server: %1").arg(lsp_->serverPath()));
@@ -4731,24 +5344,35 @@ void MainWindow::processCompilerLogLine(const QString& line)
     if (text.isEmpty()) {
         return;
     }
-    const std::optional<LightCpp::Project::CompilerDiagnostic> parsed =
-        LightCpp::Project::parseCompilerDiagnostic(text.toStdString());
-    if (!parsed.has_value()) {
+    // The grammar belongs to the toolchain, so the plugin that wraps the
+    // compiler owns it: cpp-base answers "is this line a diagnostic?". With
+    // no parser installed (cpp-base disabled) the line stays plain output —
+    // the same honest degradation as losing syntax highlighting.
+    using LightCpp::Plugin::DiagnosticsParser;
+    DiagnosticsParser* parser = pluginManager_ != nullptr
+                                    ? pluginManager_->diagnosticsParserFor(
+                                          QStringLiteral("cpp"))
+                                    : nullptr;
+    if (parser == nullptr) {
+        return;
+    }
+    LightCpp::Plugin::PluginDiagnostic parsed;
+    if (!parser->parseLine(text, &parsed)) {
         return;
     }
 
     ProblemEntry entry;
-    entry.severity = parsed->severity == 2 ? 2 : 1;
-    entry.message = QString::fromStdString(parsed->message);
-    entry.line = parsed->line;
-    entry.column = parsed->column;
-    if (!parsed->file.empty()) {
+    entry.severity = parsed.severity == 2 ? 2 : 1;
+    entry.message = parsed.message;
+    entry.line = parsed.line;
+    entry.column = parsed.column;
+    if (!parsed.file.isEmpty()) {
         // The compiler prints absolute paths for single-file compiles, but
         // build systems often print paths relative to the step's working
         // directory — resolve those so entries (and editor markers) always
         // point at a real file.
-        entry.filePath = QDir(currentBuildWorkingDir_).absoluteFilePath(
-            QString::fromStdString(parsed->file));
+        entry.filePath =
+            QDir(currentBuildWorkingDir_).absoluteFilePath(parsed.file);
     }
     // Entries without a location (driver errors) keep an empty filePath and
     // are listed under the "Build" group without navigation.
@@ -4872,6 +5496,81 @@ void MainWindow::onFormatDocument()
         outputPanel_->appendBuildOutput(tr("No active file to format."));
         return;
     }
+    // Single-file policy from lightcpp.1.md §2: the server's own formatter
+    // first, the standalone tool only when it cannot answer. Both produce the
+    // same style — the difference is that clangd already has the file parsed.
+    if (tryFormatWithLanguageServer(ed)) {
+        return;
+    }
+    formatWithClangFormat(ed);
+}
+
+bool MainWindow::tryFormatWithLanguageServer(CodeEditor* ed)
+{
+    if (ed == nullptr || lsp_ == nullptr || !lsp_->isRunning()) {
+        return false;
+    }
+    const QString path = ed->lintPath();
+    // The server formats documents it has been told about; didOpen happens
+    // for C/C++ buffers only, so anything else goes to clang-format.
+    if (!isCppLikeFile(path)) {
+        return false;
+    }
+    // 4 spaces matches the editor's own tab stop (CodeEditor sets it once,
+    // from the font); sending the real value keeps clangd's output stable
+    // when it re-indents continuation lines.
+    const int id = lsp_->requestFormatting(path, 4, true);
+    if (id == 0) {
+        // The document is not open on the server (server restarted since the
+        // tab was created). clang-format can still do the job.
+        return false;
+    }
+    latestLspFormatRequest_ = id;
+    formatTarget_ = ed;
+    statusBar()->showMessage(tr("Formatting %1...").arg(tabTitleFor(ed)), 2000);
+    return true;
+}
+
+void MainWindow::onLspFormattingReady(
+    int requestId, const QString& filePath,
+    const QList<LightCpp::App::LspTextEdit>& edits)
+{
+    Q_UNUSED(filePath);
+    if (requestId != latestLspFormatRequest_) {
+        return;
+    }
+    latestLspFormatRequest_ = 0;
+    CodeEditor* ed = formatTarget_;
+    if (ed == nullptr) {
+        return;
+    }
+    if (edits.isEmpty()) {
+        // No edits: either the file was already formatted or this clangd was
+        // built without the clang-format library. Falling back is cheap and
+        // correct in the first case, so prefer the tool over guessing — but
+        // only when it exists, otherwise the user gets a "not found" error
+        // for a file that was in fact formatted.
+        if (formattingAvailable()) {
+            formatWithClangFormat(ed);
+        } else {
+            statusBar()->showMessage(
+                tr("%1 was already formatted").arg(tabTitleFor(ed)), 4000);
+        }
+        return;
+    }
+
+    int skipped = 0;
+    const int applied = applyWorkspaceEdits(edits, &skipped);
+    if (applied == 0) {
+        statusBar()->showMessage(
+            tr("Formatting produced no applicable edit"), 4000);
+        return;
+    }
+    statusBar()->showMessage(tr("Formatted %1").arg(tabTitleFor(ed)), 4000);
+}
+
+void MainWindow::formatWithClangFormat(CodeEditor* ed)
+{
     if (formatter_ == nullptr) {
         formatter_ = new LightCpp::App::CodeFormatter(this);
         connect(formatter_, &LightCpp::App::CodeFormatter::formatted, this,
@@ -4879,7 +5578,8 @@ void MainWindow::onFormatDocument()
         connect(formatter_, &LightCpp::App::CodeFormatter::failed, this,
                 &MainWindow::onFormatFailed);
     }
-    if (!LightCpp::App::CodeFormatter::isAvailable()) {
+    applyFormatterProvider();
+    if (!formattingAvailable()) {
         const QString message = missingFormatterMessage();
         outputPanel_->showChannel(OutputPanel::ChannelBuild);
         outputPanel_->appendBuildOutput(message);
@@ -4954,7 +5654,8 @@ void MainWindow::formatFolder(const QString& dir)
             tr("Format folder: %1 is not a directory.").arg(dir));
         return;
     }
-    if (!LightCpp::App::CodeFormatter::isAvailable()) {
+    applyFormatterProvider();
+    if (!formattingAvailable()) {
         const QString message = missingFormatterMessage();
         outputPanel_->appendBuildOutput(message);
         statusBar()->showMessage(message, 6000);
@@ -5010,6 +5711,10 @@ void MainWindow::formatFolder(const QString& dir)
                 this, &MainWindow::onBatchProgress);
         connect(batchFormatter_, &LightCpp::App::BatchFormatter::finished,
                 this, &MainWindow::onBatchFinished);
+        // The object did not exist when applyFormatterProvider() ran at the
+        // top of this function, so it has no plugin yet. Without this call the
+        // batch would start with a null provider and fail every file.
+        applyFormatterProvider();
     }
 
     batchFormattedPaths_.clear();
@@ -5202,7 +5907,10 @@ void MainWindow::openFolder(const QString& dir)
     outputPanel_->showChannel(OutputPanel::ChannelBuild);
     outputPanel_->appendBuildOutput(tr("Opened folder: %1").arg(dir));
 
-    const auto descriptor = LightCpp::Project::projectFileIn(dir);
+    // The plugin manager decides what counts as a descriptor: a folder
+    // holding a format no installed plugin can open is an ordinary folder,
+    // which is what the user sees when they disable that plugin.
+    const auto descriptor = LightCpp::Project::projectFileIn(dir, pluginManager_);
     if (!descriptor.has_value()) {
         // Moving to a folder that is not a project leaves the previous project
         // behind: Build would otherwise keep building something the user has
@@ -5225,8 +5933,8 @@ void MainWindow::openFolder(const QString& dir)
     }
 
     // Passing showInExplorer: the descriptor's directory is the project root,
-    // which is the folder worth showing — and for a .dev it is the same
-    // directory, so a project always ends up rooted at its own folder.
+    // which is the folder worth showing — and a descriptor always lives in
+    // its own project's folder, so a project ends up rooted where it starts.
     openProjectFile(descriptor->filePath, true);
 }
 
@@ -5243,7 +5951,9 @@ void MainWindow::onOpenProject()
     }
     QStringList allPatterns{QStringLiteral("CMakeLists.txt")};
     for (const QString& filter : pluginFilters) {
-        // "Dev-C++ (*.dev)" → "*.dev", folded into the combined line.
+        // "Dev-C++ (*.dev)" → "*.dev", folded into the combined line. The
+        // filter text belongs to the plugin, so this parses whatever shape it
+        // chose rather than assuming a format.
         const qsizetype open = filter.indexOf(QLatin1Char('('));
         const qsizetype close = filter.lastIndexOf(QLatin1Char(')'));
         if (open >= 0 && close > open) {
@@ -5283,9 +5993,8 @@ void MainWindow::clearProjectState()
     // closing the project they opened inside it.
     const QString root = projectRootDirectory();
     projectKind_ = ProjectKind::None;
-    cmakeProject_.reset();
-    hasDevProject_ = false;
-    devSummary_ = {};
+    hasPluginProject_ = false;
+    pluginSummary_ = {};
     projectPath_.clear();
     lastProjectExe_.clear();
     setWindowTitle(QStringLiteral("LightC++"));
@@ -5303,22 +6012,31 @@ void MainWindow::clearProjectState()
 
 void MainWindow::onConfigureProject()
 {
-    if (projectKind_ != ProjectKind::CMake || !cmakeProject_.has_value()) {
-        outputPanel_->showChannel(OutputPanel::ChannelBuild);
-        outputPanel_->appendBuildOutput(
-            tr("Only a CMake project needs configuring — a .dev project is "
-               "configured by the file itself."));
+    outputPanel_->showChannel(OutputPanel::ChannelBuild);
+    if (projectKind_ == ProjectKind::None) {
+        outputPanel_->appendBuildOutput(tr("No project is open."));
         return;
     }
-    const LightCpp::Project::BuildConfiguration config = buildConfiguration();
-    const LightCpp::Project::CMakeProject& project = *cmakeProject_;
-    projectSteps_ = {ProjectStep{
-        QStringLiteral("cmake"),
-        LightCpp::Project::configureArguments(project, config),
-        LightCpp::Project::buildDirectory(project, config),
-        tr("Configuring %1 [%2]").arg(project.sourceDir,
-                                      LightCpp::Project::toString(config)),
-    }};
+    // Configure is a backend capability, not a CMake special case: a format
+    // that has nothing to configure answers with an empty list and gets told
+    // so, and a format that does configure gets its own command line.
+    LightCpp::Plugin::ProjectBackend* backend =
+        hasPluginProject_ && pluginManager_ != nullptr
+            ? pluginManager_->backendFor(pluginSummary_.filePath)
+            : nullptr;
+    if (backend == nullptr) {
+        outputPanel_->appendBuildOutput(
+            tr("The plugin that opened this project is no longer loaded — "
+               "cannot configure."));
+        return;
+    }
+    projectSteps_ = toProjectSteps(backend->configureSteps(makeBuildRequest()));
+    if (projectSteps_.isEmpty()) {
+        outputPanel_->appendBuildOutput(
+            tr("%1 is configured by its own descriptor — nothing to do.")
+                .arg(projectDisplayName()));
+        return;
+    }
     startProjectBuildSteps();
 }
 
@@ -5337,22 +6055,12 @@ void MainWindow::onRunProject()
         outputPanel_->appendBuildOutput(tr("No project is open."));
         return;
     }
-    // Ask the build tree rather than trusting a remembered path: the user may
-    // have built outside the IDE, or switched configuration in between.
-    if (projectKind_ == ProjectKind::CMake && cmakeProject_.has_value()) {
-        const QString tree = LightCpp::Project::buildDirectory(*cmakeProject_,
-                                                               buildConfiguration());
-        if (const QString preferred =
-                LightCpp::Project::preferredExecutable(tree);
-            !preferred.isEmpty()) {
-            lastProjectExe_ = preferred;
-        }
-    } else if (projectKind_ == ProjectKind::DevCpp && hasDevProject_
-               && pluginManager_ != nullptr) {
-        // The backend knows the selected configuration's output layout (Qt
-        // Debug/Release directories, Cargo profiles, ...). Ask it instead of
-        // holding on to the snapshot taken at open time.
-        if (auto* backend = pluginManager_->backendFor(devSummary_.filePath)) {
+    // Ask the backend rather than trusting a remembered path: the user may
+    // have built outside the IDE, or switched configuration in between. Every
+    // format answers the same question — "which binary does this
+    // configuration produce?" — including CMake, which used to answer it here.
+    if (hasPluginProject_ && pluginManager_ != nullptr) {
+        if (auto* backend = pluginManager_->backendFor(pluginSummary_.filePath)) {
             const QString resolved = backend->outputPath(currentBuildConfigurationName());
             if (!resolved.isEmpty()) {
                 lastProjectExe_ = resolved;
@@ -5372,10 +6080,10 @@ void MainWindow::onRunProject()
     // the user expects. Compiled binaries run next to their output.
     QStringList arguments;
     QString workDir = QFileInfo(target).absolutePath();
-    if (projectKind_ == ProjectKind::DevCpp && hasDevProject_) {
-        arguments = devSummary_.runArguments;
-        if (!devSummary_.projectDir.isEmpty()) {
-            workDir = devSummary_.projectDir;
+    if (projectKind_ == ProjectKind::Plugin && hasPluginProject_) {
+        arguments = pluginSummary_.runArguments;
+        if (!pluginSummary_.projectDir.isEmpty()) {
+            workDir = pluginSummary_.projectDir;
         }
     }
     startProgram(target, workDir, arguments);
@@ -5383,12 +6091,9 @@ void MainWindow::onRunProject()
 
 QString MainWindow::projectRunTarget() const
 {
-    if (projectKind_ == ProjectKind::CMake) {
-        return lastProjectExe_;
-    }
-    if (projectKind_ == ProjectKind::DevCpp && hasDevProject_) {
-        return devSummary_.runProgram.isEmpty() ? lastProjectExe_
-                                                : devSummary_.runProgram;
+    if (projectKind_ == ProjectKind::Plugin && hasPluginProject_) {
+        return pluginSummary_.runProgram.isEmpty() ? lastProjectExe_
+                                                   : pluginSummary_.runProgram;
     }
     return {};
 }
@@ -5404,24 +6109,10 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
 
     outputPanel_->showChannel(OutputPanel::ChannelBuild);
 
-    if (info.fileName().compare(QStringLiteral("CMakeLists.txt"),
-                                Qt::CaseInsensitive) == 0) {
-        auto project = LightCpp::Project::CMakeProject{info.absolutePath()};
-        cmakeProject_ = project;
-        hasDevProject_ = false;
-        devSummary_ = {};
-        projectKind_ = ProjectKind::CMake;
-        projectPath_ = info.absoluteFilePath();
-        lastProjectExe_.clear();
-        outputPanel_->appendBuildOutput(
-            tr("CMake project opened: %1").arg(project.sourceDir));
-        outputPanel_->appendBuildOutput(
-            tr("Build trees: %1/<Debug|Release> (selected by the toolbar)")
-                .arg(LightCpp::Project::buildDirectory(project, buildConfiguration())));
-    } else {
-        // Everything that is not a CMakeLists.txt belongs to a project
-        // backend plugin. The first backend that claims the file owns it —
-        // the IDE core knows no other concrete format itself.
+    {
+        // Every format — CMake included — belongs to a project backend
+        // plugin. The first backend that claims the file owns it; the IDE core
+        // knows no concrete format at all any more.
         LightCpp::Plugin::ProjectBackend* backend =
             pluginManager_ == nullptr
                 ? nullptr
@@ -5441,10 +6132,9 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
                 tr("Cannot read %1: %2").arg(path, error));
             return;
         }
-        devSummary_ = summary;
-        hasDevProject_ = true;
-        cmakeProject_.reset();
-        projectKind_ = ProjectKind::DevCpp;
+        pluginSummary_ = summary;
+        hasPluginProject_ = true;
+        projectKind_ = ProjectKind::Plugin;
         projectPath_ = info.absoluteFilePath();
         lastProjectExe_ = summary.outputPath;
         // The format that claimed the file names the banner; every backend
@@ -5483,11 +6173,9 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
 
 QString MainWindow::projectRootDirectory() const
 {
-    if (projectKind_ == ProjectKind::CMake && cmakeProject_.has_value()) {
-        return cmakeProject_->sourceDir;
-    }
-    if (projectKind_ == ProjectKind::DevCpp && hasDevProject_) {
-        return devSummary_.projectDir;
+    if (projectKind_ == ProjectKind::Plugin && hasPluginProject_
+        && !pluginSummary_.projectDir.isEmpty()) {
+        return pluginSummary_.projectDir;
     }
     return projectPath_.isEmpty() ? QString() : QFileInfo(projectPath_).absolutePath();
 }
@@ -5498,11 +6186,8 @@ QString MainWindow::projectDisplayName() const
         return {};
     }
     const QFileInfo info(projectPath_);
-    if (projectKind_ == ProjectKind::CMake) {
-        return info.absolutePath();
-    }
-    if (hasDevProject_ && !devSummary_.name.isEmpty()) {
-        return devSummary_.name;
+    if (hasPluginProject_ && !pluginSummary_.name.isEmpty()) {
+        return pluginSummary_.name;
     }
     return info.fileName();
 }
@@ -5511,62 +6196,21 @@ QList<MainWindow::ProjectStep> MainWindow::projectBuildSteps()
 {
     outputPanel_->showChannel(OutputPanel::ChannelBuild);
 
-    const LightCpp::Project::BuildConfiguration config = buildConfiguration();
-
-    if (projectKind_ == ProjectKind::CMake && cmakeProject_.has_value()) {
-        const LightCpp::Project::CMakeProject& project = *cmakeProject_;
-        QList<ProjectStep> steps;
-        // The active kit's cmake when it names one, else whatever is on
-        // PATH. The kit's buildToolArgs.cmake are appended to the configure
-        // step only — they configure the build tree; the build step's shape
-        // stays the project's own.
-        QString cmakeProgram = QStringLiteral("cmake");
-        QStringList extraConfigureArgs;
-        if (const auto kit = activeKit(); kit.has_value()) {
-            const QString kitCmake =
-                kit->buildTools.value(QStringLiteral("cmake"));
-            if (!kitCmake.isEmpty() && QFileInfo::exists(kitCmake)) {
-                cmakeProgram = kitCmake;
-            }
-            extraConfigureArgs =
-                settings_
-                    ->effectiveBuildConfig(*kit, currentBuildConfigurationName())
-                    .buildToolArgs.value(QStringLiteral("cmake"));
-        }
-        // Configure only when this configuration's tree does not exist yet.
-        // Re-running it would overwrite the cache the user may have edited.
-        if (!LightCpp::Project::isConfigured(project, config)) {
-            steps.append(ProjectStep{
-                cmakeProgram,
-                LightCpp::Project::configureArguments(project, config)
-                    + extraConfigureArgs,
-                LightCpp::Project::buildDirectory(project, config),
-                tr("Configuring %1 [%2]").arg(project.sourceDir,
-                                              LightCpp::Project::toString(config)),
-            });
-        }
-        steps.append(ProjectStep{
-            cmakeProgram,
-            LightCpp::Project::buildArguments(project, config),
-            project.sourceDir,
-            tr("Building [%1]").arg(LightCpp::Project::toString(config)),
-        });
-        return steps;
-    }
-
-    if (projectKind_ == ProjectKind::DevCpp && hasDevProject_) {
-        // The backend parsed the file when it was opened; it answers with
-        // the steps itself (custom makefile, or one compiler invocation over
-        // the whole unit list). The IDE only resolves the tools.
+    // One path for every format, including CMake. The backend decides what to
+    // run — and whether a configure step is needed at all — while the IDE only
+    // resolves the kit's tools and reports what came back. Before this, CMake
+    // took a parallel road and the generic path was only ever exercised by
+    // plugins, so the two drifted.
+    if (projectKind_ == ProjectKind::Plugin && hasPluginProject_) {
         LightCpp::Plugin::ProjectBackend* backend =
             pluginManager_ == nullptr
                 ? nullptr
-                : pluginManager_->backendFor(devSummary_.filePath);
+                : pluginManager_->backendFor(pluginSummary_.filePath);
         if (backend == nullptr) {
             outputPanel_->appendBuildOutput(
                 tr("The plugin that opened %1 is no longer loaded — cannot "
                    "build.")
-                    .arg(devSummary_.filePath));
+                    .arg(pluginSummary_.filePath));
             return {};
         }
         QList<ProjectStep> steps =
@@ -5578,7 +6222,7 @@ QList<MainWindow::ProjectStep> MainWindow::projectBuildSteps()
             outputPanel_->appendBuildOutput(
                 tr("No build steps for %1 — the required build tools are "
                    "missing. See the Plugins channel for details.")
-                    .arg(devSummary_.filePath));
+                    .arg(pluginSummary_.filePath));
         }
         return steps;
     }
@@ -5729,13 +6373,10 @@ void MainWindow::finishProjectBuild(bool succeeded, int exitCode)
         outputPanel_->appendBuildOutput(tr("--- Project build succeeded ---"));
         // Resolve what to run. The build tree is the authority: the IDE may not
         // have been the one that produced the binary.
-        if (projectKind_ == ProjectKind::CMake && cmakeProject_.has_value()) {
-            lastProjectExe_ = LightCpp::Project::preferredExecutable(
-                LightCpp::Project::buildDirectory(*cmakeProject_, buildConfiguration()));
-        } else if (hasDevProject_) {
-            lastProjectExe_ = devSummary_.outputPath;
+        if (hasPluginProject_) {
+            lastProjectExe_ = pluginSummary_.outputPath;
             if (pluginManager_ != nullptr) {
-                if (auto* backend = pluginManager_->backendFor(devSummary_.filePath)) {
+                if (auto* backend = pluginManager_->backendFor(pluginSummary_.filePath)) {
                     const QString resolved =
                         backend->outputPath(currentBuildConfigurationName());
                     if (!resolved.isEmpty()) {
@@ -5765,13 +6406,15 @@ void MainWindow::updateProjectActions()
     // A library project (static/dynamic) has a build output but nothing to
     // run; a backend says so with producesExecutable, and Run stays off even
     // after the output appears on disk.
-    const bool runnable = projectKind_ == ProjectKind::CMake
-                          || (hasDevProject_ && devSummary_.producesExecutable);
+    const bool runnable = hasPluginProject_ && pluginSummary_.producesExecutable;
     const QString runTarget = projectRunTarget();
     const bool hasRunTarget = hasProject && runnable && !runTarget.isEmpty()
                               && QFileInfo::exists(runTarget);
     if (actConfigureProject_ != nullptr) {
-        actConfigureProject_->setEnabled(projectKind_ == ProjectKind::CMake);
+        // Configure is offered whenever a backend is loaded for this project:
+        // whether it has anything to do is the backend's answer, not a format
+        // the IDE recognises.
+        actConfigureProject_->setEnabled(hasPluginProject_);
     }
     if (actBuildProject_ != nullptr) {
         actBuildProject_->setEnabled(hasProject);
@@ -5792,11 +6435,9 @@ void MainWindow::updateProjectActions()
 // ---------------------------------------------------------------------------
 QString MainWindow::gitWorkingDirectory() const
 {
-    if (projectKind_ == ProjectKind::CMake && cmakeProject_.has_value()) {
-        return cmakeProject_->sourceDir;
-    }
-    if (projectKind_ == ProjectKind::DevCpp && hasDevProject_) {
-        return devSummary_.projectDir;
+    if (projectKind_ == ProjectKind::Plugin && hasPluginProject_
+        && !pluginSummary_.projectDir.isEmpty()) {
+        return pluginSummary_.projectDir;
     }
     // An open Explorer folder is the session's working set, and it wins
     // over a stray editor tab: after browsing to a non-repository folder
@@ -7135,8 +7776,15 @@ void MainWindow::updateRunActionStates()
     if (actRun_)        actRun_->setEnabled(!building && !runningForRerun);
     if (actStopRun_)    actStopRun_->setEnabled(running);
     if (actDebugStart_) actDebugStart_->setEnabled(!debugging && !running);
+    // Attaching needs nothing built and nothing running from us — that is the
+    // whole point of attaching.
+    if (actDebugAttach_) actDebugAttach_->setEnabled(!debugging);
     if (actDebugStop_)  actDebugStop_->setEnabled(debugging);
-    if (actDebugContinue_) actDebugContinue_->setEnabled(debugging);
+    // Continue means "the target is stopped, let it go"; Pause means the
+    // opposite. Offering both at once is how a toolbar lies about state.
+    const bool paused = debugging && debugger_->isPaused();
+    if (actDebugContinue_) actDebugContinue_->setEnabled(paused);
+    if (actDebugPause_)    actDebugPause_->setEnabled(debugging && !paused);
     if (actDebugStepOver_) actDebugStepOver_->setEnabled(debugging);
     if (actDebugStepInto_) actDebugStepInto_->setEnabled(debugging);
     if (actDebugStepOut_)  actDebugStepOut_->setEnabled(debugging);
@@ -7210,6 +7858,29 @@ void MainWindow::onStartDebugging()
         return;
     }
     debugger_->setDebuggerPath(debugger);
+    // How to start it is the plugin's answer, not the host's: gdb needs MI
+    // mode, cdb needs -lines, lldb needs neither, and that table belongs with
+    // whoever claims to support debuggers.
+    debugger_->setLaunchArguments(debuggerLaunchArguments(debugger));
+    // Which dialect is set from the profile the selected binary belongs to,
+    // not from the file name again: identifyDebugger() is the plugin's answer.
+    const QString profileId =
+        pluginManager_ != nullptr ? pluginManager_->identifyDebugger(debugger)
+                                  : QString();
+    inspector_->setDialect(
+        pluginManager_ != nullptr && !profileId.isEmpty()
+            ? pluginManager_->debuggerDialectFor(profileId)
+            : nullptr);
+    if (debugView_ != nullptr) {
+        debugView_->clearSession();
+        debugView_->setNotice(inspector_->hasDialect()
+                                  ? QString()
+                                  : tr("This debugger's plugin has no "
+                                       "inspection dialect: variables, stack "
+                                       "and registers are unavailable."));
+    }
+    inspector_->setCurrentThread(0);
+    inspector_->setCurrentFrame(-1);
 
     QList<LightCpp::App::DebugBreakpoint> breakpoints;
     breakpoints.reserve(breakpointKeys_.size());
@@ -7220,6 +7891,135 @@ void MainWindow::onStartDebugging()
         }
     }
     debugger_->start(exe, QFileInfo(exe).absolutePath(), breakpoints);
+    updateRunActionStates();
+}
+
+void MainWindow::showDebugLogWindow()
+{
+    if (debugLogWindow_ == nullptr) {
+        debugLogWindow_ = new LightCpp::App::DebugLogWindow(this);
+        // Saving is a window-manager-ish policy, so the window asks and the
+        // main window answers: it owns the file dialogs and the status bar.
+        connect(debugLogWindow_, &LightCpp::App::DebugLogWindow::saveRequested,
+                this, [this] {
+                    const QString suggested =
+                        QDir(QDir::homePath())
+                            .filePath(QStringLiteral("lightcpp-debug.log"));
+                    const QString path = QFileDialog::getSaveFileName(
+                        this, tr("Save Debug Console"), suggested,
+                        tr("Log files (*.log *.txt);;All files (*)"));
+                    if (path.isEmpty()) {
+                        return;
+                    }
+                    QFile file(path);
+                    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                        outputPanel_->appendDebugOutput(
+                            tr("Cannot write %1").arg(QDir::toNativeSeparators(path)));
+                        return;
+                    }
+                    QTextStream out(&file);
+                    out << debugLogWindow_->allText() << Qt::endl;
+                    // The visible filter is a view choice, not a save choice:
+                    // the file gets everything, so a filter typed to find one
+                    // line does not silently truncate the log.
+                    outputPanel_->appendDebugOutput(
+                        tr("Debug console saved to %1")
+                            .arg(QDir::toNativeSeparators(path)));
+                });
+        // Existing lines (a session may already be running) are copied in.
+        if (debugger_ != nullptr) {
+            debugLogWindow_->appendLog(
+                tr("--- Debug console opened; earlier session lines are in the "
+                   "Debug output channel ---"));
+        }
+    }
+    debugLogWindow_->show();
+    debugLogWindow_->raise();
+    debugLogWindow_->activateWindow();
+}
+
+void MainWindow::onAttachDebugging()
+{
+    if (debugger_ == nullptr || debugger_->isRunning()) {
+        return;
+    }
+    const QString path = resolveDebuggerPath();
+    if (path.isEmpty()) {
+        outputPanel_->appendDebugOutput(
+            tr("No debugger found. Set one in the active kit or install "
+               "GDB/LLDB (or the Windows SDK cdb debugger for MSVC kits)."));
+        outputPanel_->showChannel(OutputPanel::ChannelDebug);
+        return;
+    }
+    const QString profileId =
+        pluginManager_ != nullptr ? pluginManager_->identifyDebugger(path)
+                                  : QString();
+    if (profileId.isEmpty()) {
+        outputPanel_->appendDebugOutput(
+            tr("%1 is not a debugger any loaded plugin knows.")
+                .arg(QDir::toNativeSeparators(path)));
+        outputPanel_->showChannel(OutputPanel::ChannelDebug);
+        return;
+    }
+
+    LightCpp::App::AttachDialog dialog(this);
+    // Pre-fill with whatever was last built: attaching to our own program is
+    // the common case, and a Core usually sits next to its binary.
+    const QString lastExe =
+        lastProjectExe_.isEmpty() ? lastBuildExe_ : lastProjectExe_;
+    if (!lastExe.isEmpty()) {
+        dialog.setExecutable(lastExe);
+    }
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    LightCpp::Plugin::DebuggerDialect::AttachRequest request;
+    switch (dialog.kind()) {
+    case LightCpp::App::AttachDialog::Kind::Process:
+        request.kind = LightCpp::Plugin::DebuggerDialect::AttachRequest::Kind::Process;
+        break;
+    case LightCpp::App::AttachDialog::Kind::Core:
+        request.kind = LightCpp::Plugin::DebuggerDialect::AttachRequest::Kind::Core;
+        break;
+    case LightCpp::App::AttachDialog::Kind::Remote:
+        request.kind = LightCpp::Plugin::DebuggerDialect::AttachRequest::Kind::Remote;
+        break;
+    }
+    request.target = dialog.target();
+    request.executable = dialog.executable();
+
+    const LightCpp::Plugin::DebuggerDialect::AttachPlan plan =
+        pluginManager_->debuggerAttachPlan(profileId, request);
+    if (plan.startCommands.isEmpty()) {
+        outputPanel_->appendDebugOutput(
+            tr("Cannot attach: %1")
+                .arg(plan.reason.isEmpty() ? tr("no plan from the plugin")
+                                           : plan.reason));
+        outputPanel_->showChannel(OutputPanel::ChannelDebug);
+        return;
+    }
+
+    debugger_->setDebuggerPath(path);
+    debugger_->setLaunchArguments(debuggerLaunchArguments(path));
+    inspector_->setDialect(pluginManager_->debuggerDialectFor(profileId));
+    inspector_->setCurrentThread(0);
+    inspector_->setCurrentFrame(-1);
+    if (debugView_ != nullptr) {
+        debugView_->clearSession();
+    }
+
+    // A core has nothing to resume; a live process should keep running once
+    // attached, which is what the user expects after "attach".
+    const bool resume = request.kind != LightCpp::Plugin::DebuggerDialect::AttachRequest::Kind::Core;
+    const QString workDir = request.executable.isEmpty()
+                                ? QString()
+                                : QFileInfo(request.executable).absolutePath();
+    const QString exe = request.executable.isEmpty() ? request.target
+                                                     : request.executable;
+    outputPanel_->appendDebugOutput(
+        tr("--- attaching with %1 ---").arg(debugger_->backendName()));
+    debugger_->startAttached(exe, workDir, plan.startCommands, resume);
     updateRunActionStates();
 }
 
@@ -7234,6 +8034,29 @@ void MainWindow::onStopDebugging()
 void MainWindow::onDebuggerStopped()
 {
     updateRunActionStates();
+    if (debugView_ != nullptr) {
+        // The values on screen belong to a process that no longer exists;
+        // leaving them there would read as "still paused here".
+        debugView_->clearSession();
+    }
+}
+
+void MainWindow::refreshDebugInspection()
+{
+    if (inspector_ == nullptr || debugger_ == nullptr
+        || !debugger_->isRunning()) {
+        return;
+    }
+    if (!inspector_->hasDialect()) {
+        // A debugger plugin without a dialect is still usable — stepping and
+        // breakpoints work — it just has nothing to say about the target.
+        return;
+    }
+    // Locals carry the stack in the same answer, so one round trip refreshes
+    // two tabs. Registers and threads are asked right after: the inspector
+    // serialises them, so each question waits for its own answer instead of
+    // interleaving with the previous one.
+    inspector_->requestLocals();
 }
 
 void MainWindow::onDebugPaused(const QString& file, int line)
@@ -7252,7 +8075,8 @@ void MainWindow::onDebugPaused(const QString& file, int line)
 
 QString MainWindow::resolveDebuggerPath() const
 {
-    // 1) The active kit's debugger field.
+    // 1) The active kit's debugger field. An explicit path is the user's
+    // decision, so it outranks anything discovered.
     if (const auto kit = activeKit(); kit.has_value()
         && !kit->debugger.isEmpty()) {
         const QFileInfo debuggerInfo(kit->debugger);
@@ -7260,53 +8084,72 @@ QString MainWindow::resolveDebuggerPath() const
             return debuggerInfo.absoluteFilePath();
         }
     }
-    // 2) The active kit's compiler directory (MSYS2: gdb.exe lives next to
-    // g++.exe).
-    if (const auto kit = activeKit(); kit.has_value()
-        && !kit->cppCompiler.isEmpty()) {
-        const QString bin = QFileInfo(kit->cppCompiler).absolutePath();
-        for (const QString& name : {QStringLiteral("gdb"),
-                                    QStringLiteral("gdb.exe"),
-                                    QStringLiteral("lldb"),
-                                    QStringLiteral("lldb.exe")}) {
-            const QString candidate = QDir(bin).filePath(name);
-            const QFileInfo candidateInfo(candidate);
-            if (candidateInfo.isFile() && candidateInfo.isExecutable()) {
-                return candidateInfo.absoluteFilePath();
+
+    // 2) Discovery is the cpp-base plugin's job: which debuggers exist, what
+    // they are called, and where to look. The host only supplies the
+    // directories it knows about — the kit's bin folder, the clang that is
+    // already configured, the IDE's own directory — and lets the plugin pick.
+    if (pluginManager_ != nullptr) {
+        QStringList directories;
+        if (const auto kit = activeKit(); kit.has_value()
+            && !kit->cppCompiler.isEmpty()) {
+            // MSYS2 / MinGW: gdb.exe lives next to g++.exe.
+            directories << QFileInfo(kit->cppCompiler).absolutePath();
+        }
+        const QString clangdPath = settings_->clangdPath();
+        if (!clangdPath.isEmpty()) {
+            directories << QFileInfo(clangdPath).absolutePath();
+        }
+        directories << QCoreApplication::applicationDirPath();
+#ifdef Q_OS_WIN
+        // MSVC kits: the Windows SDK debuggers, read from the same KitsRoot10
+        // registry value the MSVC toolchain detection uses.
+        QSettings kitsRoot(
+            QStringLiteral("HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots"),
+            QSettings::NativeFormat);
+        const QString kitsDir =
+            kitsRoot.value(QStringLiteral("KitsRoot10")).toString();
+        if (!kitsDir.isEmpty()) {
+            directories << QDir(kitsDir).filePath(QStringLiteral("Debuggers/x64"));
+        }
+#endif
+        if (activeKitIsMsvc()) {
+            // Only cdb understands MSVC symbols; an unrelated GDB would open
+            // the binary and report nothing useful.
+            return pluginManager_->resolveDebugger(QStringLiteral("cdb"),
+                                                   directories);
+        }
+        for (const LightCpp::Plugin::DebuggerProfile& profile :
+             pluginManager_->debuggerProfiles()) {
+            const QString found =
+                pluginManager_->resolveDebugger(profile.id, directories);
+            if (!found.isEmpty()) {
+                return found;
             }
         }
     }
-#ifdef Q_OS_WIN
-    // 3) MSVC kits: the Windows SDK debuggers (cdb.exe), read from the same
-    // KitsRoot10 registry value the MSVC toolchain detection uses.
-    QSettings kitsRoot(
-        QStringLiteral("HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots"),
-        QSettings::NativeFormat);
-    const QString kitsDir = kitsRoot.value(QStringLiteral("KitsRoot10")).toString();
-    if (!kitsDir.isEmpty()) {
-        const QString candidate =
-            QDir(kitsDir).filePath(QStringLiteral("Debuggers/x64/cdb.exe"));
-        const QFileInfo candidateInfo(candidate);
-        if (candidateInfo.isFile() && candidateInfo.isExecutable()) {
-            return candidateInfo.absoluteFilePath();
-        }
-    }
-#endif
-    if (activeKitIsMsvc()) {
-        return {};  // never launch an unrelated GDB/LLDB against an MSVC kit
-    }
-    // GDB and LLDB may be installed independently of the compiler directory
-    // (especially on macOS, where LLDB ships with the developer tools).
-    for (const QString& name : {QStringLiteral("gdb"),
-                                QStringLiteral("gdb.exe"),
-                                QStringLiteral("lldb"),
-                                QStringLiteral("lldb.exe")}) {
-        const QString found = QStandardPaths::findExecutable(name);
-        if (!found.isEmpty()) {
-            return found;
-        }
-    }
+
+    // No plugin, no debugger: "debug support ships with cpp-base" is only
+    // true if disabling that plugin actually removes the capability.
     return QString();
+}
+
+QStringList MainWindow::debuggerLaunchArguments(const QString& program) const
+{
+    if (pluginManager_ == nullptr || program.isEmpty()) {
+        return {};
+    }
+    const QString id = pluginManager_->identifyDebugger(program);
+    if (id.isEmpty()) {
+        return {};
+    }
+    for (const LightCpp::Plugin::DebuggerProfile& profile :
+         pluginManager_->debuggerProfiles()) {
+        if (profile.id.compare(id, Qt::CaseInsensitive) == 0) {
+            return profile.launchArguments;
+        }
+    }
+    return {};
 }
 
 void MainWindow::onMsvcDetected(const LightCpp::App::Msvc::Toolchain& toolchain)
@@ -7337,16 +8180,16 @@ void MainWindow::onMsvcDetected(const LightCpp::App::Msvc::Toolchain& toolchain)
 
 void MainWindow::applyToolchainHeaders()
 {
-    // Only MSVC needs saying: clangd's own defaults already are the MSYS2 GCC
-    // headers, which is what both MinGW toolchains compile against.
+    // Only MSVC needs saying: the server's own defaults already are the MSYS2
+    // GCC headers, which is what both MinGW toolchains compile against.
     LightCpp::App::ToolchainHeaders headers;
     if (activeKitIsMsvc() && msvcToolchain_.isValid()) {
         headers = LightCpp::App::Msvc::clangdHeaders(msvcToolchain_);
     }
-    if (headers == lsp_->toolchainHeaders()) {
-        return;  // GCC and Clang both mean "leave clangd alone"
+    if (headers == toolchainHeaders_) {
+        return;  // GCC and Clang both mean "leave the server alone"
     }
-    lsp_->setToolchainHeaders(headers);
+    toolchainHeaders_ = headers;
 
     // The libclang engine parses in-process: give it the same include
     // paths as a compile_flags.txt would carry (-target, -isystem, extra
@@ -7364,8 +8207,11 @@ void MainWindow::applyToolchainHeaders()
         libClang_->setCompilerArgs(args);
     }
 
-    // clangd reads its include paths once, when it starts, so a server that is
+    // The server reads its include paths once, when it starts, so one that is
     // already up keeps answering from the old ones until it is restarted.
+    // Re-derive the launch first: the flags that carry these headers are the
+    // plugin's, and they change together with the headers.
+    configureLanguageServer();
     if (!lsp_->isRunning()) {
         return;
     }
@@ -7578,39 +8424,142 @@ bool MainWindow::scheduleCompletionRetry()
     return true;
 }
 
-QString MainWindow::resolveCompletionServerPath(const QString& backend) const
+QString MainWindow::languageServerToolPath(const QString& engine) const
 {
     // clangd keeps its existing resolution: whatever defaults.clangdPath
     // names (or the built-in fallback the settings store computes).
     const QString clangdPath = settings_->clangdPath();
-    if (backend != QStringLiteral("ccls")) {
+    if (engine.compare(QLatin1String("ccls"), Qt::CaseInsensitive) != 0) {
         return clangdPath;
     }
-    const QStringList executableNames = {
-        QStringLiteral("ccls"), QStringLiteral("ccls.exe")
-    };
-    QStringList candidates;
-    // ccls usually sits in the same toolchain directory as clangd.
+    // ccls is usually installed into the same bin directory as clangd — that
+    // is how the LLVM/LLVM-MinGW packs ship — so look there before giving up.
+    const QStringList names = {QStringLiteral("ccls"),
+                               QStringLiteral("ccls.exe")};
     if (!clangdPath.isEmpty()) {
-        const QString bin = QFileInfo(clangdPath).absolutePath();
-        for (const QString& name : executableNames) {
-            candidates << QDir(bin).filePath(name);
+        const QDir bin = QFileInfo(clangdPath).absoluteDir();
+        for (const QString& name : names) {
+            const QString candidate = bin.filePath(name);
+            if (QFileInfo(candidate).isExecutable()) {
+                return candidate;
+            }
         }
     }
-    for (const QString& name : executableNames) {
-        candidates << QDir(QCoreApplication::applicationDirPath()).filePath(name);
-        const QString onPath = QStandardPaths::findExecutable(name);
-        if (!onPath.isEmpty()) {
-            return onPath;
+    for (const QString& name : names) {
+        const QString candidate =
+            QDir(QCoreApplication::applicationDirPath()).filePath(name);
+        if (QFileInfo(candidate).isExecutable()) {
+            return candidate;
         }
     }
-    for (const QString& candidate : candidates) {
-        const QFileInfo info(candidate);
-        if (info.isFile() && info.isExecutable()) {
-            return info.absoluteFilePath();
+    // Nothing configured and nothing adjacent. Returning empty (rather than a
+    // bare "ccls") hands the PATH search to the plugin, which is where the
+    // engine's own default belongs.
+    return {};
+}
+
+bool MainWindow::configureLanguageServer()
+{
+    if (pluginManager_ == nullptr) {
+        // Plugins load after the first applyPreferences(); nothing to ask yet.
+        return false;
+    }
+    // libclang is an in-process engine, not a language server: when it answers
+    // completion, syntax checking still runs on clangd, which is the default.
+    const QString engine =
+        completionBackend_.compare(QLatin1String("ccls"),
+                                   Qt::CaseInsensitive) == 0
+            ? QStringLiteral("ccls")
+            : QStringLiteral("clangd");
+
+    // Route by the file the user is looking at, falling back to a C/C++
+    // pattern when no tab is open: the engine is a C/C++ engine, so that is
+    // what the question means before there is a document.
+    QString path = activeEditorPath();
+    if (path.isEmpty()) {
+        path = QStringLiteral("untitled.cpp");
+    }
+
+    // The root the server is started against: the open project, else the
+    // process's working directory. Needed even when no engine claims the file.
+    QString rootPath = projectRootDirectory();
+    if (rootPath.isEmpty()) {
+        rootPath = QDir::currentPath();
+    }
+
+    LightCpp::Plugin::LanguageServerContext context;
+    context.rootPath = rootPath;
+    context.filePath = path;
+    context.toolPath = languageServerToolPath(engine);
+    context.projectDatabaseDirectory =
+        LightCpp::App::CompileDatabase::findProjectDirectory(rootPath);
+    // The same headers libclang gets: the toolchain's own flags, in the order
+    // a compiler wants them. The plugin decides how to pass them on (clangd: a
+    // generated flags file; ccls: --init JSON).
+    QStringList arguments;
+    if (!toolchainHeaders_.target.isEmpty()) {
+        arguments << QStringLiteral("-target") << toolchainHeaders_.target;
+    }
+    for (const QString& include : toolchainHeaders_.includeDirs) {
+        arguments << QStringLiteral("-isystem") << include;
+    }
+    arguments.append(toolchainHeaders_.extraFlags);
+    context.toolchainArguments = arguments;
+    context.scratchDirectory = QDir(QDir::tempPath())
+                                   .filePath(QStringLiteral("lightcpp-lsp/%1")
+                                                 .arg(engine));
+    if (!clangdFallbackStyle_.isEmpty()) {
+        context.settings.insert(QStringLiteral("fallbackStyle"),
+                                clangdFallbackStyle_);
+    }
+    // The plugin's own switches travel as plain settings rather than as host
+    // flags: clangd's flags are the plugin's business, and ccls would ignore
+    // this key entirely.
+    context.settings.insert(QStringLiteral("tidy"),
+                            pluginPrefsSnapshot().clangd.tidy);
+
+    LightCpp::Plugin::LanguageServerLaunch launch;
+    LightCpp::Plugin::LanguageServerProvider* provider =
+        pluginManager_->languageServerFor(path, engine);
+    if (provider != nullptr) {
+        launch = provider->launch(context);
+        // The preferred engine's plugin can be loaded while its executable is
+        // not installed (ccls is optional). Asking again without a preference
+        // returns an engine whose isAvailable() is true, so the fallback is a
+        // real substitution rather than "pick the same plugin once more".
+        if (!launch.isValid()
+            && provider->id().compare(engine, Qt::CaseInsensitive) == 0) {
+            if (LightCpp::Plugin::LanguageServerProvider* fallback =
+                    pluginManager_->languageServerFor(path, QString());
+                fallback != nullptr && fallback != provider) {
+                LightCpp::Plugin::LanguageServerLaunch candidate =
+                    fallback->launch(context);
+                if (candidate.isValid()) {
+                    launch = candidate;
+                }
+            }
         }
     }
-    return QStringLiteral("ccls");
+
+    const LightCpp::Plugin::LanguageServerLaunch previous = lsp_->launch();
+    const bool rootChanged = lsp_->rootPath() != rootPath;
+    const bool changed = rootChanged || previous.id != launch.id
+                         || previous.program != launch.program
+                         || previous.arguments != launch.arguments
+                         || previous.initializationOptions
+                                != launch.initializationOptions;
+    lsp_->setLaunch(launch);
+    lsp_->setRootPath(rootPath);
+
+    // The plugin's notes explain the launch without the host having to know
+    // what a flag means: which .clang-format was found, whether tidy is on.
+    // Only on a real change — this runs on every preference application.
+    if (changed) {
+        for (const QString& note : launch.notes) {
+            appendLanguageServerLog(note);
+        }
+    }
+    return changed;
 }
 
 QStringList MainWindow::resolveLibClangPaths() const
@@ -7692,6 +8641,154 @@ void MainWindow::loadSettings()
     for (const QString& error : settings_->lastErrors()) {
         outputPanel_->appendBuildOutput(tr("Settings: %1").arg(error));
     }
+}
+
+void MainWindow::applyFormatterProvider()
+{
+    // "x.cpp" is a probe, not a file: formatterFor() routes by file pattern,
+    // and every C/C++ name resolves to the same provider.
+    auto* provider = pluginManager_ != nullptr
+                         ? pluginManager_->formatterFor(QStringLiteral("x.cpp"))
+                         : nullptr;
+    LightCpp::Plugin::FormatOptions options;
+    if (settings_ != nullptr) {
+        options.toolPath = settings_->clangFormatPath();
+    }
+    options.fallbackStyle = clangFormatFallbackStyle_;
+    // Both objects may not exist yet (Format is created on first use); the
+    // callers create them before calling this, and the null checks keep the
+    // early applyPreferences() during construction harmless.
+    if (formatter_ != nullptr) {
+        formatter_->setCommandProvider(provider);
+        formatter_->setFormatOptions(options);
+    }
+    if (batchFormatter_ != nullptr) {
+        batchFormatter_->setCommandProvider(provider);
+        batchFormatter_->setFormatOptions(options);
+    }
+}
+
+bool MainWindow::formattingAvailable() const
+{
+    if (pluginManager_ == nullptr) {
+        return false;
+    }
+    auto* provider = pluginManager_->formatterFor(QStringLiteral("x.cpp"));
+    if (provider == nullptr) {
+        return false;
+    }
+    LightCpp::Plugin::FormatOptions options;
+    if (settings_ != nullptr) {
+        options.toolPath = settings_->clangFormatPath();
+    }
+    options.fallbackStyle = clangFormatFallbackStyle_;
+    return provider->isAvailable(options);
+}
+
+void MainWindow::configureTestExplorer()
+{
+    if (testExplorer_ == nullptr || pluginManager_ == nullptr) {
+        return;
+    }
+    QList<QPair<QString, QString>> frameworks;
+    for (const LightCpp::Plugin::TestFrameworkProvider* provider :
+         pluginManager_->testFrameworks()) {
+        frameworks.append({provider->id(), provider->label()});
+    }
+    testExplorer_->setFrameworks(frameworks);
+
+    // Read from the same place the rest of the IDE's state lives: the
+    // portable config directory. QSettings would put this in
+    // ~/.config/LightCpp instead, which is neither where the output panel
+    // says settings live nor where a user editing config by hand would look.
+    //
+    // restoreSetup() is one call on purpose: restoring field by field used
+    // to persist the not-yet-restored executable (an empty string) over the
+    // value being read, so the path survived only until the next launch.
+    const QJsonObject saved = readTestSetup();
+    testExplorer_->restoreSetup(
+        saved.value(QStringLiteral("framework")).toString(),
+        saved.value(QStringLiteral("executable")).toString(),
+        saved.value(QStringLiteral("timeoutMs")).toInt(120000));
+    applyTestSetup();
+
+    if (frameworks.isEmpty()) {
+        testExplorer_->appendLog(
+            tr("(no test framework adapter is loaded — install gtest, catch2, "
+               "boost-test or ctest from the Plugins panel)"));
+        return;
+    }
+    testExplorer_->appendLog(
+        tr("(%1 test framework adapter(s) available)").arg(frameworks.size()));
+}
+
+void MainWindow::applyTestSetup()
+{
+    if (testController_ == nullptr || testExplorer_ == nullptr) {
+        return;
+    }
+    const LightCpp::Plugin::TestFrameworkProvider* provider = nullptr;
+    if (pluginManager_ != nullptr) {
+        provider = pluginManager_->testFramework(testExplorer_->currentFramework());
+    }
+    testController_->setProvider(provider);
+    testController_->setExecutable(testExplorer_->executable());
+    testController_->setWorkingDirectory(testExplorer_->workingDirectory());
+    testController_->setTimeoutMs(testExplorer_->timeoutMs());
+}
+
+void MainWindow::showTestsPanel()
+{
+    if (sideTabs_ != nullptr && testExplorer_ != nullptr) {
+        sideTabs_->setCurrentWidget(testExplorer_);
+    }
+}
+
+void MainWindow::loadCoverageReport()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Open a coverage report"), QString(),
+        tr("Coverage reports (*.info *.gcov *.txt);;All files (*)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        outputPanel_->appendBuildOutput(
+            tr("Cannot read %1: %2").arg(path, file.errorString()));
+        return;
+    }
+    const QString text = QString::fromUtf8(file.readAll());
+    if (pluginManager_ == nullptr) {
+        return;
+    }
+    // The reader is chosen by the file's syntax, not its name: a .gcov file
+    // is named after its source and an lcov report is whatever the caller
+    // called it.
+    const LightCpp::Plugin::CoverageProvider* provider =
+        pluginManager_->coverageProviderFor(text);
+    if (provider == nullptr) {
+        testExplorer_->appendLog(
+            tr("(no loaded plugin recognises the coverage format of %1)")
+                .arg(QDir::toNativeSeparators(path)));
+        return;
+    }
+    const LightCpp::Plugin::CoverageReport report = provider->parse(text);
+    testExplorer_->setCoverage(report);
+    if (report.isEmpty()) {
+        testExplorer_->appendLog(
+            tr("(%1 produced no line coverage — was it built with "
+               "--coverage?)")
+                .arg(QDir::toNativeSeparators(path)));
+        return;
+    }
+    testExplorer_->appendLog(
+        tr("(%1: %2% of %3 lines covered in %4 file(s), format %5)")
+            .arg(QDir::toNativeSeparators(path))
+            .arg(report.percent(), 0, 'f', 1)
+            .arg(report.totalLines)
+            .arg(report.files.size())
+            .arg(report.format));
 }
 
 void MainWindow::applyPreferences()
@@ -7787,8 +8884,11 @@ void MainWindow::applyPreferences()
         kit.has_value() && !kit->clangdFallbackStyle.isEmpty()) {
         clangdStyle = kit->clangdFallbackStyle;
     }
-    lsp_->setFallbackStyle(clangdStyle);
-    lsp_->setServerPath(settings_->clangdPath());
+    // Recorded, not applied to the client: the client no longer knows what a
+    // fallback style is. configureLanguageServer() hands it to the plugin,
+    // which decides whether it becomes --fallback-style or nothing at all.
+    // Deferred to the backend section below, where the engine choice is known.
+    clangdFallbackStyle_ = clangdStyle;
 
     // --- run ----------------------------------------------------------------
     // run.output: "consolePauser" runs the program in its own console via
@@ -7875,13 +8975,13 @@ void MainWindow::applyPreferences()
             && completionBackend_ != QStringLiteral("ccls")) {
             completionBackend_ = QStringLiteral("clangd");
         }
-        const QString serverPath = resolveCompletionServerPath(completionBackend_);
-        // Compare BEFORE overwriting: the running process is still the old
-        // server, and that difference is what says a restart is needed.
-        const bool serverChanged = lsp_->serverPath() != serverPath;
-        if (serverChanged) {
-            lsp_->setServerPath(serverPath);
-        }
+        // The plugin names the server (executable, flags, init options); this
+        // call only collects the host's half of the context. It returns
+        // whether the answer differs from what the client already holds —
+        // that difference, not a path comparison, is what says a restart is
+        // needed, because a flag-only change (a new fallback style) is just
+        // as real as a new executable.
+        const bool serverChanged = configureLanguageServer();
         // A language-server backend is useless while the process is down —
         // most visibly when coming back from libclang with syntax check off,
         // which left completion silently answering nothing. Bring it up (and
@@ -7896,9 +8996,14 @@ void MainWindow::applyPreferences()
             }
         }
         if (serverChanged) {
+            const QString program = lsp_->launch().program;
             appendServerProcessLog(
-                tr("Language server: %1")
-                    .arg(QDir::toNativeSeparators(serverPath)));
+                program.isEmpty()
+                    ? tr("No %1 language server is available — completion "
+                         "and syntax checking stay off until it is installed")
+                          .arg(completionBackend_)
+                    : tr("Language server: %1")
+                          .arg(QDir::toNativeSeparators(program)));
         }
     }
 
@@ -7914,14 +9019,7 @@ void MainWindow::applyPreferences()
     actFormat_->setEnabled(clangFormatEnabled_);
     actFormatFolder_->setEnabled(clangFormatEnabled_);
     actFormatProject_->setEnabled(clangFormatEnabled_);
-    if (formatter_ != nullptr) {
-        formatter_->setToolPath(settings_->clangFormatPath());
-        formatter_->setFallbackStyle(clangFormatFallbackStyle_);
-    }
-    if (batchFormatter_ != nullptr) {
-        batchFormatter_->setToolPath(settings_->clangFormatPath());
-        batchFormatter_->setFallbackStyle(clangFormatFallbackStyle_);
-    }
+    applyFormatterProvider();
 
     // --- tool paths --------------------------------------------------------
     git_->setToolPath(resolvedGitPath());

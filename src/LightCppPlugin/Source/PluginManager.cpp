@@ -1,15 +1,49 @@
 #include "LightCpp/Plugin/PluginManager.hpp"
 
 #include "LightCpp/Plugin/Plugin.hpp"
+#include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QJsonObject>
 #include <QLibrary>
-#include <QFileInfo>
 #include <QPluginLoader>
+#include <QRegularExpression>
+
+#include <algorithm>
 
 namespace LightCpp::Plugin {
+
+namespace {
+
+/// Whether `filePath`'s file name matches any of `patterns` (glob syntax,
+/// case-insensitive on every platform: the extensions people type — ".CPP"
+/// next to ".cpp" — should not silently lose highlighting).
+///
+/// QRegularExpression::wildcardToRegularExpression anchored with
+/// \A...\z, because the default wildcard translation is unanchored and "*"
+/// would then match an empty substring of every name.
+bool matchesAnyPattern(const QString& filePath, const QStringList& patterns)
+{
+    if (patterns.isEmpty() || filePath.isEmpty()) {
+        return false;
+    }
+    const QString name = QFileInfo(filePath).fileName();
+    for (const QString& pattern : patterns) {
+        const QString rx =
+            QStringLiteral("\\A%1\\z")
+                .arg(QRegularExpression::wildcardToRegularExpression(pattern));
+        if (QRegularExpression(rx, QRegularExpression::CaseInsensitiveOption)
+                .match(name)
+                .hasMatch()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
 
 PluginManager::PluginManager(QObject* parent) : QObject(parent) {}
 
@@ -105,11 +139,73 @@ QStringList PluginManager::loadSharedPlugins(
             record.hasBackend = true;
         }
 
+        // A plugin may implement several extension points at once (cpp-base
+        // both highlights and parses compiler output, for example), so these
+        // are independent casts rather than an else-if chain.
+        auto* highlighter = qobject_cast<SyntaxHighlighterProvider*>(instance);
+        auto* formatter = qobject_cast<DocumentFormatter*>(instance);
+        auto* parser = qobject_cast<DiagnosticsParser*>(instance);
+        auto* server = qobject_cast<LanguageServerProvider*>(instance);
+        auto* debugger = qobject_cast<DebuggerSupportProvider*>(instance);
+        auto* inspector = qobject_cast<DebuggerInspectorProvider*>(instance);
+        auto* testFramework = qobject_cast<TestFrameworkProvider*>(instance);
+        auto* coverage = qobject_cast<CoverageProvider*>(instance);
+        if (highlighter != nullptr) {
+            highlighters_.append(highlighter);
+        }
+        if (formatter != nullptr) {
+            formatters_.append(formatter);
+        }
+        if (parser != nullptr) {
+            diagnosticsParsers_.append(parser);
+        }
+        if (server != nullptr) {
+            languageServers_.append(server);
+        }
+        if (debugger != nullptr) {
+            debuggerSupports_.append(debugger);
+        }
+        if (inspector != nullptr) {
+            debuggerInspectors_.append(inspector);
+        }
+        if (testFramework != nullptr) {
+            testFrameworks_.append(testFramework);
+        }
+        if (coverage != nullptr) {
+            coverageProviders_.append(coverage);
+        }
+
         if (!plugin->initialize(services_)) {
             errors_.append(
                 QStringLiteral("%1: initialize() failed").arg(file));
+            // Undo every registration this plugin made before refusing: the
+            // pointers below would dangle once the plugin is dropped.
             if (record.hasBackend) {
                 backends_.removeLast();
+            }
+            if (highlighter != nullptr) {
+                highlighters_.removeLast();
+            }
+            if (formatter != nullptr) {
+                formatters_.removeLast();
+            }
+            if (parser != nullptr) {
+                diagnosticsParsers_.removeLast();
+            }
+            if (server != nullptr) {
+                languageServers_.removeLast();
+            }
+            if (debugger != nullptr) {
+                debuggerSupports_.removeLast();
+            }
+            if (inspector != nullptr) {
+                debuggerInspectors_.removeLast();
+            }
+            if (testFramework != nullptr) {
+                testFrameworks_.removeLast();
+            }
+            if (coverage != nullptr) {
+                coverageProviders_.removeLast();
             }
             // Anything the plugin registered before refusing would outlive
             // it: a menu entry whose callback points into the plugin's code.
@@ -144,9 +240,60 @@ void PluginManager::registerPlugin(std::unique_ptr<Plugin> plugin,
         removeCommandsFor(plugin->name());
         return;  // unique_ptr drops the failed plugin here
     }
-    // Note: dynamically registered plugins (the Lua host's script adapters)
-    // never carry a ProjectBackend — project backends only come from shared
-    // libraries, where qobject_cast across the plugin boundary works.
+    // A registered plugin may implement ProjectBackend too. It used to be
+    // documented as impossible because only shared libraries reach the
+    // extension points — but the cast is a plain qobject_cast on an object in
+    // this process, identical to the shared-library path above, and skipping
+    // it silently dropped the backend (a real hazard for tests and for any
+    // in-process plugin host that does not use a .so per plugin).
+    // ProjectBackend is a non-QObject interface, so the cast has to go through
+    // the QObject side (Q_INTERFACES on the concrete class makes it work).
+    QObject* instance = dynamic_cast<QObject*>(plugin.get());
+    if (auto* backend = instance != nullptr
+                            ? qobject_cast<ProjectBackend*>(instance)
+                            : nullptr;
+        backend != nullptr) {
+        backends_.append(backend);
+        record.hasBackend = true;
+    }
+    // The same applies to the other language-support interfaces. A registered
+    // (in-process) plugin is a normal QObject, so the casts work identically;
+    // skipping them would make "plugin" mean two different things depending on
+    // how it was loaded.
+    if (instance != nullptr) {
+        if (auto* highlighter = qobject_cast<SyntaxHighlighterProvider*>(instance);
+            highlighter != nullptr) {
+            highlighters_.append(highlighter);
+        }
+        if (auto* formatter = qobject_cast<DocumentFormatter*>(instance);
+            formatter != nullptr) {
+            formatters_.append(formatter);
+        }
+        if (auto* parser = qobject_cast<DiagnosticsParser*>(instance);
+            parser != nullptr) {
+            diagnosticsParsers_.append(parser);
+        }
+        if (auto* server = qobject_cast<LanguageServerProvider*>(instance);
+            server != nullptr) {
+            languageServers_.append(server);
+        }
+        if (auto* debugger = qobject_cast<DebuggerSupportProvider*>(instance);
+            debugger != nullptr) {
+            debuggerSupports_.append(debugger);
+        }
+        if (auto* inspector = qobject_cast<DebuggerInspectorProvider*>(instance);
+            inspector != nullptr) {
+            debuggerInspectors_.append(inspector);
+        }
+        if (auto* testFramework = qobject_cast<TestFrameworkProvider*>(instance);
+            testFramework != nullptr) {
+            testFrameworks_.append(testFramework);
+        }
+        if (auto* coverage = qobject_cast<CoverageProvider*>(instance);
+            coverage != nullptr) {
+            coverageProviders_.append(coverage);
+        }
+    }
     registeredEntries_.push_back(RegisteredEntry{std::move(plugin), source});
     loaded_.append(record);
 }
@@ -174,6 +321,14 @@ void PluginManager::shutdownPlugins()
     }
     registeredEntries_.clear();
     backends_.clear();
+    highlighters_.clear();
+    formatters_.clear();
+    diagnosticsParsers_.clear();
+    languageServers_.clear();
+    debuggerSupports_.clear();
+    debuggerInspectors_.clear();
+    testFrameworks_.clear();
+    coverageProviders_.clear();
     loaded_.clear();
 }
 
@@ -192,6 +347,53 @@ bool PluginManager::unloadRegistered(const QString& source)
             continue;
         }
         it->plugin->shutdown();
+        // Its ProjectBackend (if any) points into the object about to be
+        // destroyed, so drop it before the erase — an unloaded plugin must
+        // stop claiming project files.
+        QObject* instance = dynamic_cast<QObject*>(it->plugin.get());
+        if (auto* backend = instance != nullptr
+                                ? qobject_cast<ProjectBackend*>(instance)
+                                : nullptr;
+            backend != nullptr) {
+            backends_.removeAll(backend);
+        }
+        // Every other interface the plugin registered points into the same
+        // object; leaving one behind would route the next request into freed
+        // memory.
+        if (instance != nullptr) {
+            if (auto* highlighter = qobject_cast<SyntaxHighlighterProvider*>(instance);
+                highlighter != nullptr) {
+                highlighters_.removeAll(highlighter);
+            }
+            if (auto* formatter = qobject_cast<DocumentFormatter*>(instance);
+                formatter != nullptr) {
+                formatters_.removeAll(formatter);
+            }
+            if (auto* parser = qobject_cast<DiagnosticsParser*>(instance);
+                parser != nullptr) {
+                diagnosticsParsers_.removeAll(parser);
+            }
+            if (auto* server = qobject_cast<LanguageServerProvider*>(instance);
+                server != nullptr) {
+                languageServers_.removeAll(server);
+            }
+            if (auto* debugger = qobject_cast<DebuggerSupportProvider*>(instance);
+                debugger != nullptr) {
+                debuggerSupports_.removeAll(debugger);
+            }
+            if (auto* inspector = qobject_cast<DebuggerInspectorProvider*>(instance);
+                inspector != nullptr) {
+                debuggerInspectors_.removeAll(inspector);
+            }
+            if (auto* testFramework = qobject_cast<TestFrameworkProvider*>(instance);
+                testFramework != nullptr) {
+                testFrameworks_.removeAll(testFramework);
+            }
+            if (auto* coverage = qobject_cast<CoverageProvider*>(instance);
+                coverage != nullptr) {
+                coverageProviders_.removeAll(coverage);
+            }
+        }
         for (auto lit = loaded_.begin(); lit != loaded_.end(); ++lit) {
             if (lit->kind == Loaded::Kind::Lua && lit->path == source) {
                 loaded_.erase(lit);
@@ -225,6 +427,230 @@ QStringList PluginManager::projectFilters() const
         }
     }
     return filters;
+}
+
+QString PluginManager::projectDescriptorIn(const QString& dir) const
+{
+    if (dir.isEmpty()) {
+        return {};
+    }
+    const QDir directory(dir);
+    if (!directory.exists()) {
+        return {};
+    }
+    // Readable files only, alphabetical and case-insensitive, so the tie-break
+    // inside one format is stable on every platform.
+    const QStringList names =
+        directory.entryList(QDir::Files | QDir::Readable, QDir::Name | QDir::IgnoreCase);
+
+    QString best;
+    int bestPriority = 0;
+    for (ProjectBackend* backend : backends_) {
+        const int priority = backend->descriptorPriority();
+        // Only a strictly higher rank may displace what is already there:
+        // between two equally ranked candidates the first one seen wins, and
+        // "first" is alphabetical because that is the order `names` is in.
+        if (!best.isEmpty() && priority <= bestPriority) {
+            continue;
+        }
+        for (const QString& name : names) {
+            const QString path = directory.absoluteFilePath(name);
+            // canOpenProject() is the backend's own name-based check — the
+            // same one Open Project uses, so the two can never disagree about
+            // what a given plugin can open.
+            if (!backend->canOpenProject(path)) {
+                continue;
+            }
+            best = path;
+            bestPriority = priority;
+            break;  // this backend's alphabetically first match only
+        }
+    }
+    return best;
+}
+
+SyntaxHighlighterProvider*
+PluginManager::highlighterFor(const QString& filePath) const
+{
+    for (SyntaxHighlighterProvider* provider : highlighters_) {
+        if (matchesAnyPattern(filePath, provider->filePatterns())) {
+            return provider;
+        }
+    }
+    return nullptr;
+}
+
+DocumentFormatter* PluginManager::formatterFor(const QString& filePath) const
+{
+    for (DocumentFormatter* formatter : formatters_) {
+        if (matchesAnyPattern(filePath, formatter->filePatterns())) {
+            return formatter;
+        }
+    }
+    return nullptr;
+}
+
+DiagnosticsParser*
+PluginManager::diagnosticsParserFor(const QString& languageId) const
+{
+    for (DiagnosticsParser* parser : diagnosticsParsers_) {
+        if (parser->languageId().compare(languageId, Qt::CaseInsensitive) == 0) {
+            return parser;
+        }
+    }
+    return nullptr;
+}
+
+LanguageServerProvider*
+PluginManager::languageServerFor(const QString& filePath,
+                                const QString& preferredId) const
+{
+    LanguageServerProvider* highest = nullptr;
+    LanguageServerProvider* highestAvailable = nullptr;
+    for (LanguageServerProvider* server : languageServers_) {
+        if (!matchesAnyPattern(filePath, server->filePatterns())) {
+            continue;
+        }
+        // The preference is checked per file, not once for the process: a
+        // project can hold both C++ and, say, CMake files, and only the
+        // C/C++ ones should be routed to the C/C++ engine. An explicit choice
+        // is answered as asked, even when its binary is missing — the host
+        // reports that, which is more useful than silently running the other
+        // engine while the menu still says "ccls".
+        if (!preferredId.isEmpty()
+            && server->id().compare(preferredId, Qt::CaseInsensitive) == 0) {
+            return server;
+        }
+        if (highest == nullptr || server->priority() > highest->priority()) {
+            highest = server;
+        }
+        // Between engines the user did *not* name, "installed" outranks
+        // "higher priority": clangd and ccls ship the same priority, and
+        // load order would otherwise hand every project to whichever plugin
+        // sorted first even when its executable is nowhere on the machine.
+        if (!server->isAvailable()) {
+            continue;
+        }
+        if (highestAvailable == nullptr
+            || server->priority() > highestAvailable->priority()) {
+            highestAvailable = server;
+        }
+    }
+    return highestAvailable != nullptr ? highestAvailable : highest;
+}
+
+const DebuggerDialect*
+PluginManager::debuggerDialectFor(const QString& profileId) const
+{
+    for (DebuggerInspectorProvider* inspector : debuggerInspectors_) {
+        if (const DebuggerDialect* dialect =
+                inspector->debuggerDialect(profileId);
+            dialect != nullptr) {
+            return dialect;
+        }
+    }
+    return nullptr;
+}
+
+QString PluginManager::debuggerInterruptCommand(const QString& profileId) const
+{
+    if (const DebuggerDialect* dialect = debuggerDialectFor(profileId);
+        dialect != nullptr) {
+        return dialect->interruptCommand();
+    }
+    return {};
+}
+
+DebuggerDialect::AttachPlan PluginManager::debuggerAttachPlan(
+    const QString& profileId, const DebuggerDialect::AttachRequest& request) const
+{
+    if (const DebuggerDialect* dialect = debuggerDialectFor(profileId);
+        dialect != nullptr) {
+        return dialect->attachCommands(request);
+    }
+    return {QStringList(),
+            QStringLiteral("no plugin provides attach commands for '%1'")
+                .arg(profileId)};
+}
+
+QList<DebuggerProfile> PluginManager::debuggerProfiles() const
+{
+    QList<DebuggerProfile> all;
+    for (DebuggerSupportProvider* support : debuggerSupports_) {
+        all.append(support->debuggerProfiles());
+    }
+    // Highest priority first, stable for equal ranks so a plugin's own
+    // preference order survives the merge.
+    std::stable_sort(all.begin(), all.end(),
+                     [](const DebuggerProfile& a, const DebuggerProfile& b) {
+                         return a.priority > b.priority;
+                     });
+    return all;
+}
+
+QString PluginManager::identifyDebugger(const QString& program) const
+{
+    for (DebuggerSupportProvider* support : debuggerSupports_) {
+        const QString id = support->identify(program);
+        if (!id.isEmpty()) {
+            return id;
+        }
+    }
+    return {};
+}
+
+QString PluginManager::resolveDebugger(
+    const QString& profileId, const QStringList& searchDirectories) const
+{
+    if (profileId.isEmpty()) {
+        return {};
+    }
+    for (DebuggerSupportProvider* support : debuggerSupports_) {
+        // Ask only the plugin that published the profile: another one would
+        // have to guess what "gdb" means, which is the knowledge this split
+        // is trying to keep in one place.
+        const QList<DebuggerProfile> profiles = support->debuggerProfiles();
+        const bool owns = std::any_of(
+            profiles.begin(), profiles.end(),
+            [&profileId](const DebuggerProfile& profile) {
+                return profile.id.compare(profileId, Qt::CaseInsensitive) == 0;
+            });
+        if (!owns) {
+            continue;
+        }
+        const QString program =
+            support->resolveExecutable(profileId, searchDirectories);
+        if (!program.isEmpty()) {
+            return program;
+        }
+    }
+    return {};
+}
+
+TestFrameworkProvider* PluginManager::testFramework(const QString& id) const
+{
+    if (id.isEmpty()) {
+        return nullptr;
+    }
+    const auto found = std::find_if(
+        testFrameworks_.begin(), testFrameworks_.end(),
+        [&id](const TestFrameworkProvider* provider) {
+            return provider->id().compare(id, Qt::CaseInsensitive) == 0;
+        });
+    return found == testFrameworks_.end() ? nullptr : *found;
+}
+
+CoverageProvider* PluginManager::coverageProviderFor(const QString& text) const
+{
+    if (text.isEmpty()) {
+        return nullptr;
+    }
+    for (CoverageProvider* provider : coverageProviders_) {
+        if (provider->canParse(text)) {
+            return provider;
+        }
+    }
+    return nullptr;
 }
 
 }  // namespace LightCpp::Plugin
