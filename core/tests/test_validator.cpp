@@ -67,6 +67,8 @@ bool hasCode(const std::vector<Problem>& problems, const std::string& code) {
 
 }  // namespace
 
+// 只在完整仓库（内核 + 插件清单 + 功能目录）里成立：拆分支后内核单独构建时跳过。
+#ifdef LIGHTC_HAS_PLUGIN_TREE
 LIGHTC_TEST(validate_real_repository_is_clean) {
     const Repository repo = Repository::load(LIGHTC_ROOT);
     ValidateOptions options;
@@ -85,6 +87,7 @@ LIGHTC_TEST(validate_real_repository_is_clean) {
     CHECK_EQ(repo.catalog.sets.size(), static_cast<std::size_t>(40));
     CHECK_EQ(repo.catalog.featureCount(), static_cast<std::size_t>(189));
 }
+#endif  // LIGHTC_HAS_PLUGIN_TREE
 
 LIGHTC_TEST(validate_requires_build_core_for_build_system) {
     // 不变量要求所有 build-system 依赖 cpp-base + build-core，缺了就报 E103。

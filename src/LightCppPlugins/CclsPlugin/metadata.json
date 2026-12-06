@@ -1,6 +1,0 @@
-{
-    "name": "ccls",
-    "version": "0.1.0",
-    "publisher": "LightCpp",
-    "description": "ccls as the alternative C/C++ language server. Coexists with clangd: both claim C/C++ files, and the engine preference in the settings decides which one runs. Uses the project's .ccls file and compilation database, and passes the selected toolchain's headers through ccls' --init JSON."
-}

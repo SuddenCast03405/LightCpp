@@ -95,8 +95,11 @@ set_target_properties(lightcpp-pm PROPERTIES OUTPUT_NAME lightcpp-pm)
 target_compile_definitions(lightcpp-pm PRIVATE LIGHTC_ROOT="${LIGHTC_ROOT}")
 
 # ---------------------------------------------------------------- 内置插件
-if(LIGHTC_BUILD_PLUGINS)
+# 插件实现已拆到独立的 plugins 分支；内核单独构建时忽略该选项。
+if(LIGHTC_BUILD_PLUGINS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/plugins/CMakeLists.txt")
     add_subdirectory(plugins)
+elseif(LIGHTC_BUILD_PLUGINS)
+    message(STATUS "未发现 core/plugins：跳过内置插件（内核单独构建）")
 endif()
 
 # ---------------------------------------------------------------- 测试
@@ -109,8 +112,10 @@ endif()
 include(GNUInstallDirs)
 install(TARGETS lightcpp-pm RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(DIRECTORY "${LIGHTC_ROOT}/plugins/" DESTINATION "${CMAKE_INSTALL_DATADIR}/lightcpp/plugins"
-        FILES_MATCHING PATTERN "plugin.json")
+if(EXISTS "${LIGHTC_ROOT}/plugins/CMakeLists.txt")
+    install(DIRECTORY "${LIGHTC_ROOT}/plugins/" DESTINATION "${CMAKE_INSTALL_DATADIR}/lightcpp/plugins"
+            FILES_MATCHING PATTERN "plugin.json")
+endif()
 install(DIRECTORY "${LIGHTC_ROOT}/catalog/" DESTINATION "${CMAKE_INSTALL_DATADIR}/lightcpp/catalog"
         FILES_MATCHING PATTERN "*.json")
 
