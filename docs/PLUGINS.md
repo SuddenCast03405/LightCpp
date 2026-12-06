@@ -2,7 +2,7 @@
 
 # 插件清单
 
-共 **55** 个组件：46 个插件，9 个扩展包。
+共 **57** 个组件：47 个插件，10 个扩展包。
 
 ## 核心基础层
 
@@ -46,6 +46,14 @@ Go 语言生态插件：Go 语法高亮、go.mod / go.work 项目后端与 go bu
 
 - 依赖：`build-core`
 - 功能集：`lang.go`, `build.go`, `intel.go`, `test.go`, `debug.go`
+- 平台：linux, darwin, win32
+
+### `java` — Java
+
+Java 语言生态插件：Java 语法高亮、pom.xml / build.gradle / build.xml 项目后端、Maven / Gradle / Ant 构建、javac 编译与 --release 版本目标、jdtls 语言服务器、google-java-format 格式化、JUnit 5 测试适配与 JDI / jdb 调试后端。
+
+- 依赖：`build-core`
+- 功能集：`lang.java`, `build.java`, `intel.java`, `test.java`, `debug.java`
 - 平台：linux, darwin, win32
 
 ### `python` — Python
@@ -405,6 +413,13 @@ GNU 工具链组合：C/C++ Core + Make + GDB。
 Go 开发起步集合：语言与构建、gopls、gofmt、go test、Delve 调试、Git 版本控制与终端集成，本身无业务逻辑，仅声明依赖。
 
 - 依赖：`go`, `git`, `terminal`
+- 平台：全平台
+
+### `java-pack` — Java 扩展包
+
+Java 开发起步集合：语言与构建、jdtls、google-java-format、JUnit、JDI 调试、Git 版本控制与终端集成，本身无业务逻辑，仅声明依赖。
+
+- 依赖：`java`, `git`, `terminal`
 - 平台：全平台
 
 ### `llvm-pack` — LLVM 拓展包

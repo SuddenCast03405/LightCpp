@@ -29,6 +29,10 @@
 | `lang.zig.snippets`        | Zig 代码片段与模板                                                                                                | 目标 | `zig`                                                             |
 | `lang.zig.outline`         | Zig 代码大纲                                                                                                      | 目标 | `zig`                                                             |
 | `lang.zig.doc`             | 文档注释与文档提示                                                                                                | 目标 | `zig`                                                             |
+| `lang.java.highlight`      | Java 语法高亮                                                                                                     | 目标 | `java`                                                            |
+| `lang.java.snippets`       | Java 代码片段与模板                                                                                               | 目标 | `java`                                                            |
+| `lang.java.outline`        | Java 代码大纲                                                                                                     | 目标 | `java`                                                            |
+| `lang.java.doc`            | Javadoc 注释与文档提示                                                                                            | 目标 | `java`                                                            |
 
 ## 项目与文件管理
 
@@ -128,6 +132,18 @@
 | `build.zig.deps`                  | build.zig.zon 依赖管理                                       | 目标   | `zig`        |
 | `build.zig.toolchain`             | Zig 工具链选择与版本切换                                     | 目标   | `zig`        |
 | `build.zig.settings`              | zig / zls 路径与默认构建参数设置                             | 目标   | `zig`        |
+| `build.java.project`              | pom.xml / build.gradle / build.xml 项目识别                  | 目标   | `java`       |
+| `build.java.maven`                | Maven 生命周期（compile / test / package / install）         | 目标   | `java`       |
+| `build.java.gradle`               | Gradle 任务（build / test / run / clean）                    | 目标   | `java`       |
+| `build.java.ant`                  | Ant target 执行                                              | 目标   | `java`       |
+| `build.java.compile`              | javac 编译                                                   | 目标   | `java`       |
+| `build.java.run`                  | 运行 main class / jar                                        | 目标   | `java`       |
+| `build.java.test`                 | 测试执行                                                     | 目标   | `java`       |
+| `build.java.clean`                | 清理构建产物                                                 | 目标   | `java`       |
+| `build.java.package`              | 打包 jar / war                                               | 目标   | `java`       |
+| `build.java.release`              | javac --release 版本目标                                     | 目标   | `java`       |
+| `build.java.classpath`            | 依赖与 classpath / modulepath 管理                           | 目标   | `java`       |
+| `build.java.settings`             | JDK / Maven / Gradle 路径与参数设置                          | 目标   | `java`       |
 
 ## Clang 工具链集成
 
@@ -205,79 +221,96 @@
 | `debug.zig.breakpoint`    | 断点与条件断点（经 LLDB/GDB）              | 目标 | `lldb`, `gdb`                       |
 | `debug.zig.variables`     | 变量、调用栈与表达式求值（经 LLDB/GDB）    | 目标 | `lldb`, `gdb`                       |
 | `debug.zig.memory`        | 内存 / 寄存器 / 反汇编视图（经 LLDB/GDB）  | 目标 | `lldb`, `gdb`                       |
+| `debug.java.jdi`          | JDI / jdb 调试后端                         | 目标 | `java`                              |
+| `debug.java.breakpoint`   | 断点与条件断点                             | 目标 | `java`                              |
+| `debug.java.variables`    | 变量与调用栈                               | 目标 | `java`                              |
+| `debug.java.evaluate`     | 表达式求值                                 | 目标 | `java`                              |
+| `debug.java.threads`      | 线程视图                                   | 目标 | `java`                              |
+| `debug.java.attach`       | 进程附加 / 远程调试                        | 目标 | `java`                              |
 
 ## 代码智能
 
-| 功能 ID                    | 说明                              | 状态 | 归属插件             |
-|----------------------------|-----------------------------------|------|----------------------|
-| `intel.completion`         | 代码补全                          | 目标 | `clang-core`, `ccls` |
-| `intel.highlight.semantic` | 语义高亮                          | 目标 | `clang-core`, `ccls` |
-| `intel.diagnostics`        | 诊断错误                          | 目标 | `clang-core`, `ccls` |
-| `intel.quickfix`           | 快速修复                          | 目标 | `clang-core`, `ccls` |
-| `intel.hover`              | 悬停提示                          | 目标 | `clang-core`, `ccls` |
-| `intel.signature`          | 函数签名提示                      | 目标 | `clang-core`, `ccls` |
-| `intel.goto.definition`    | 转到定义                          | 目标 | `clang-core`, `ccls` |
-| `intel.find.references`    | 查找引用                          | 目标 | `clang-core`, `ccls` |
-| `intel.symbol.search`      | 符号搜索                          | 目标 | `clang-core`, `ccls` |
-| `intel.rename`             | 重命名                            | 目标 | `clang-core`, `ccls` |
-| `intel.format`             | 代码格式化                        | 目标 | `clang-core`, `ccls` |
-| `intel.include.completion` | Include 补全                      | 目标 | `clang-core`, `ccls` |
-| `intel.include.sort`       | Include 排序                      | 目标 | `clang-core`, `ccls` |
-| `intel.macro.expand`       | 宏展开                            | 目标 | `clang-core`, `ccls` |
-| `intel.type.hint`          | 类型推导提示                      | 目标 | `clang-core`, `ccls` |
-| `intel.nav.code`           | 代码导航                          | 目标 | `clang-core`, `ccls` |
-| `intel.nav.call.hierarchy` | 调用层级                          | 目标 | `clang-core`, `ccls` |
-| `intel.nav.type.hierarchy` | 类型层级                          | 目标 | `clang-core`, `ccls` |
-| `intel.nav.inheritance`    | 继承关系                          | 目标 | `clang-core`, `ccls` |
-| `intel.nav.class`          | 类视图                            | 目标 | `clang-core`, `ccls` |
-| `intel.nav.callgraph`      | 函数调用图                        | 目标 | `clang-core`, `ccls` |
-| `intel.nav.outline`        | 代码大纲                          | 目标 | `clang-core`, `ccls` |
-| `intel.nav.doc`            | 文档注释预览                      | 目标 | `clang-core`, `ccls` |
-| `intel.rust.lsp`           | rust-analyzer 语言服务器（stdio） | 目标 | `rust`               |
-| `intel.rust.completion`    | 代码补全                          | 目标 | `rust`               |
-| `intel.rust.hover`         | 悬停提示与类型信息                | 目标 | `rust`               |
-| `intel.rust.goto`          | 转到定义 / 实现                   | 目标 | `rust`               |
-| `intel.rust.references`    | 查找引用                          | 目标 | `rust`               |
-| `intel.rust.diagnostics`   | 实时诊断                          | 目标 | `rust`               |
-| `intel.rust.rename`        | 重命名                            | 目标 | `rust`               |
-| `intel.rust.codeaction`    | 快速修复                          | 目标 | `rust`               |
-| `intel.rust.symbol`        | 工作区符号搜索                    | 目标 | `rust`               |
-| `intel.rust.inlay`         | inlay hints                       | 目标 | `rust`               |
-| `intel.rust.macro`         | 宏展开                            | 目标 | `rust`               |
-| `intel.rust.format`        | rustfmt 格式化                    | 目标 | `rust`               |
-| `intel.go.lsp`             | gopls 语言服务器（stdio）         | 目标 | `go`                 |
-| `intel.go.completion`      | 代码补全                          | 目标 | `go`                 |
-| `intel.go.hover`           | 悬停提示与类型信息                | 目标 | `go`                 |
-| `intel.go.goto`            | 转到定义 / 实现                   | 目标 | `go`                 |
-| `intel.go.references`      | 查找引用                          | 目标 | `go`                 |
-| `intel.go.diagnostics`     | 实时诊断                          | 目标 | `go`                 |
-| `intel.go.rename`          | 重命名                            | 目标 | `go`                 |
-| `intel.go.codeaction`      | 快速修复                          | 目标 | `go`                 |
-| `intel.go.symbol`          | 工作区符号搜索                    | 目标 | `go`                 |
-| `intel.go.inlay`           | inlay hints                       | 目标 | `go`                 |
-| `intel.go.format`          | gofmt 格式化                      | 目标 | `go`                 |
-| `intel.python.lsp`         | pyright 语言服务器（stdio）       | 目标 | `python`             |
-| `intel.python.completion`  | 代码补全                          | 目标 | `python`             |
-| `intel.python.hover`       | 悬停提示与类型信息                | 目标 | `python`             |
-| `intel.python.goto`        | 转到定义 / 实现                   | 目标 | `python`             |
-| `intel.python.references`  | 查找引用                          | 目标 | `python`             |
-| `intel.python.diagnostics` | 实时诊断                          | 目标 | `python`             |
-| `intel.python.rename`      | 重命名                            | 目标 | `python`             |
-| `intel.python.codeaction`  | 快速修复                          | 目标 | `python`             |
-| `intel.python.symbol`      | 工作区符号搜索                    | 目标 | `python`             |
-| `intel.python.inlay`       | inlay hints                       | 目标 | `python`             |
-| `intel.python.format`      | ruff / black 格式化               | 目标 | `python`             |
-| `intel.zig.lsp`            | zls 语言服务器（stdio）           | 目标 | `zig`                |
-| `intel.zig.completion`     | 代码补全                          | 目标 | `zig`                |
-| `intel.zig.hover`          | 悬停提示与类型信息                | 目标 | `zig`                |
-| `intel.zig.goto`           | 转到定义 / 实现                   | 目标 | `zig`                |
-| `intel.zig.references`     | 查找引用                          | 目标 | `zig`                |
-| `intel.zig.diagnostics`    | 实时诊断                          | 目标 | `zig`                |
-| `intel.zig.rename`         | 重命名                            | 目标 | `zig`                |
-| `intel.zig.codeaction`     | 快速修复                          | 目标 | `zig`                |
-| `intel.zig.symbol`         | 工作区符号搜索                    | 目标 | `zig`                |
-| `intel.zig.inlay`          | inlay hints                       | 目标 | `zig`                |
-| `intel.zig.format`         | zig fmt 格式化                    | 目标 | `zig`                |
+| 功能 ID                    | 说明                                 | 状态 | 归属插件             |
+|----------------------------|--------------------------------------|------|----------------------|
+| `intel.completion`         | 代码补全                             | 目标 | `clang-core`, `ccls` |
+| `intel.highlight.semantic` | 语义高亮                             | 目标 | `clang-core`, `ccls` |
+| `intel.diagnostics`        | 诊断错误                             | 目标 | `clang-core`, `ccls` |
+| `intel.quickfix`           | 快速修复                             | 目标 | `clang-core`, `ccls` |
+| `intel.hover`              | 悬停提示                             | 目标 | `clang-core`, `ccls` |
+| `intel.signature`          | 函数签名提示                         | 目标 | `clang-core`, `ccls` |
+| `intel.goto.definition`    | 转到定义                             | 目标 | `clang-core`, `ccls` |
+| `intel.find.references`    | 查找引用                             | 目标 | `clang-core`, `ccls` |
+| `intel.symbol.search`      | 符号搜索                             | 目标 | `clang-core`, `ccls` |
+| `intel.rename`             | 重命名                               | 目标 | `clang-core`, `ccls` |
+| `intel.format`             | 代码格式化                           | 目标 | `clang-core`, `ccls` |
+| `intel.include.completion` | Include 补全                         | 目标 | `clang-core`, `ccls` |
+| `intel.include.sort`       | Include 排序                         | 目标 | `clang-core`, `ccls` |
+| `intel.macro.expand`       | 宏展开                               | 目标 | `clang-core`, `ccls` |
+| `intel.type.hint`          | 类型推导提示                         | 目标 | `clang-core`, `ccls` |
+| `intel.nav.code`           | 代码导航                             | 目标 | `clang-core`, `ccls` |
+| `intel.nav.call.hierarchy` | 调用层级                             | 目标 | `clang-core`, `ccls` |
+| `intel.nav.type.hierarchy` | 类型层级                             | 目标 | `clang-core`, `ccls` |
+| `intel.nav.inheritance`    | 继承关系                             | 目标 | `clang-core`, `ccls` |
+| `intel.nav.class`          | 类视图                               | 目标 | `clang-core`, `ccls` |
+| `intel.nav.callgraph`      | 函数调用图                           | 目标 | `clang-core`, `ccls` |
+| `intel.nav.outline`        | 代码大纲                             | 目标 | `clang-core`, `ccls` |
+| `intel.nav.doc`            | 文档注释预览                         | 目标 | `clang-core`, `ccls` |
+| `intel.rust.lsp`           | rust-analyzer 语言服务器（stdio）    | 目标 | `rust`               |
+| `intel.rust.completion`    | 代码补全                             | 目标 | `rust`               |
+| `intel.rust.hover`         | 悬停提示与类型信息                   | 目标 | `rust`               |
+| `intel.rust.goto`          | 转到定义 / 实现                      | 目标 | `rust`               |
+| `intel.rust.references`    | 查找引用                             | 目标 | `rust`               |
+| `intel.rust.diagnostics`   | 实时诊断                             | 目标 | `rust`               |
+| `intel.rust.rename`        | 重命名                               | 目标 | `rust`               |
+| `intel.rust.codeaction`    | 快速修复                             | 目标 | `rust`               |
+| `intel.rust.symbol`        | 工作区符号搜索                       | 目标 | `rust`               |
+| `intel.rust.inlay`         | inlay hints                          | 目标 | `rust`               |
+| `intel.rust.macro`         | 宏展开                               | 目标 | `rust`               |
+| `intel.rust.format`        | rustfmt 格式化                       | 目标 | `rust`               |
+| `intel.go.lsp`             | gopls 语言服务器（stdio）            | 目标 | `go`                 |
+| `intel.go.completion`      | 代码补全                             | 目标 | `go`                 |
+| `intel.go.hover`           | 悬停提示与类型信息                   | 目标 | `go`                 |
+| `intel.go.goto`            | 转到定义 / 实现                      | 目标 | `go`                 |
+| `intel.go.references`      | 查找引用                             | 目标 | `go`                 |
+| `intel.go.diagnostics`     | 实时诊断                             | 目标 | `go`                 |
+| `intel.go.rename`          | 重命名                               | 目标 | `go`                 |
+| `intel.go.codeaction`      | 快速修复                             | 目标 | `go`                 |
+| `intel.go.symbol`          | 工作区符号搜索                       | 目标 | `go`                 |
+| `intel.go.inlay`           | inlay hints                          | 目标 | `go`                 |
+| `intel.go.format`          | gofmt 格式化                         | 目标 | `go`                 |
+| `intel.python.lsp`         | pyright 语言服务器（stdio）          | 目标 | `python`             |
+| `intel.python.completion`  | 代码补全                             | 目标 | `python`             |
+| `intel.python.hover`       | 悬停提示与类型信息                   | 目标 | `python`             |
+| `intel.python.goto`        | 转到定义 / 实现                      | 目标 | `python`             |
+| `intel.python.references`  | 查找引用                             | 目标 | `python`             |
+| `intel.python.diagnostics` | 实时诊断                             | 目标 | `python`             |
+| `intel.python.rename`      | 重命名                               | 目标 | `python`             |
+| `intel.python.codeaction`  | 快速修复                             | 目标 | `python`             |
+| `intel.python.symbol`      | 工作区符号搜索                       | 目标 | `python`             |
+| `intel.python.inlay`       | inlay hints                          | 目标 | `python`             |
+| `intel.python.format`      | ruff / black 格式化                  | 目标 | `python`             |
+| `intel.zig.lsp`            | zls 语言服务器（stdio）              | 目标 | `zig`                |
+| `intel.zig.completion`     | 代码补全                             | 目标 | `zig`                |
+| `intel.zig.hover`          | 悬停提示与类型信息                   | 目标 | `zig`                |
+| `intel.zig.goto`           | 转到定义 / 实现                      | 目标 | `zig`                |
+| `intel.zig.references`     | 查找引用                             | 目标 | `zig`                |
+| `intel.zig.diagnostics`    | 实时诊断                             | 目标 | `zig`                |
+| `intel.zig.rename`         | 重命名                               | 目标 | `zig`                |
+| `intel.zig.codeaction`     | 快速修复                             | 目标 | `zig`                |
+| `intel.zig.symbol`         | 工作区符号搜索                       | 目标 | `zig`                |
+| `intel.zig.inlay`          | inlay hints                          | 目标 | `zig`                |
+| `intel.zig.format`         | zig fmt 格式化                       | 目标 | `zig`                |
+| `intel.java.lsp`           | Eclipse JDT Language Server（jdtls） | 目标 | `java`               |
+| `intel.java.completion`    | 代码补全                             | 目标 | `java`               |
+| `intel.java.hover`         | 悬停提示与类型信息                   | 目标 | `java`               |
+| `intel.java.goto`          | 转到定义 / 实现                      | 目标 | `java`               |
+| `intel.java.references`    | 查找引用                             | 目标 | `java`               |
+| `intel.java.diagnostics`   | 实时诊断                             | 目标 | `java`               |
+| `intel.java.rename`        | 重命名                               | 目标 | `java`               |
+| `intel.java.codeaction`    | 快速修复                             | 目标 | `java`               |
+| `intel.java.symbol`        | 工作区符号搜索                       | 目标 | `java`               |
+| `intel.java.inlay`         | inlay hints                          | 目标 | `java`               |
+| `intel.java.format`        | google-java-format 格式化            | 目标 | `java`               |
 
 ## 静态分析与代码质量
 
@@ -389,6 +422,11 @@
 | `test.zig.filter`         | 单个测试 / 过滤运行      | 目标 | `zig`        |
 | `test.zig.explorer`       | 测试列表                 | 目标 | `zig`        |
 | `test.zig.build`          | zig build test           | 目标 | `zig`        |
+| `test.java.run`           | JUnit 运行               | 目标 | `java`       |
+| `test.java.filter`        | 单个测试 / 类过滤运行    | 目标 | `java`       |
+| `test.java.junit5`        | JUnit 5 适配             | 目标 | `java`       |
+| `test.java.explorer`      | 测试列表                 | 目标 | `java`       |
+| `test.java.coverage`      | 覆盖率（JaCoCo）         | 目标 | `java`       |
 
 ## 文档与帮助
 
@@ -418,4 +456,4 @@
 | `qt.qmake.build`       | 基于 qmake 的 Qt 项目构建                  | 目标 | `qt-cpp-core` |
 | `qt.cmake.integration` | Qt CMake 目标识别与构建（前置 CMake 插件） | 目标 | `qt-cmake`    |
 
-合计 **354** 条功能。
+合计 **392** 条功能。

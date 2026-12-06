@@ -130,6 +130,17 @@
         "zig"
       ],
       "description": "Zig 扩展包成员与规划一致"
+    },
+    {
+      "id": "java-pack-members",
+      "type": "packMembers",
+      "pack": "java-pack",
+      "members": [
+        "git",
+        "java",
+        "terminal"
+      ],
+      "description": "Java 扩展包成员与规划一致"
     }
   ]
 }

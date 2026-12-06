@@ -1,0 +1,346 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "java",
+  "name": "Java",
+  "nameZh": "Java",
+  "version": "0.1.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "language",
+  "description": "Java 语言生态插件：Java 语法高亮、pom.xml / build.gradle / build.xml 项目后端、Maven / Gradle / Ant 构建、javac 编译与 --release 版本目标、jdtls 语言服务器、google-java-format 格式化、JUnit 5 测试适配与 JDI / jdb 调试后端。",
+  "dependencies": {
+    "build-core": "^0.1.0"
+  },
+  "capabilitySets": [
+    "lang.java",
+    "build.java",
+    "intel.java",
+    "test.java",
+    "debug.java"
+  ],
+  "activation": [
+    "onLanguage:java",
+    "workspaceContains:pom.xml",
+    "workspaceContains:build.gradle"
+  ],
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "java",
+        "extensions": [
+          ".java"
+        ]
+      }
+    ],
+    "syntaxHighlighters": [
+      {
+        "id": "java",
+        "language": "java",
+        "patterns": [
+          "*.java"
+        ],
+        "implementation": "JavaPlugin"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "javac",
+        "label": "javac",
+        "kind": "toolchain"
+      },
+      {
+        "id": "ecj",
+        "label": "Eclipse Compiler for Java",
+        "kind": "toolchain"
+      }
+    ],
+    "projectBackends": [
+      {
+        "id": "java",
+        "label": "Java",
+        "descriptors": [
+          "pom.xml",
+          "build.gradle",
+          "build.gradle.kts",
+          "settings.gradle",
+          "settings.gradle.kts",
+          "build.xml"
+        ],
+        "priority": 65,
+        "implementation": "JavaPlugin"
+      }
+    ],
+    "buildSystems": [
+      {
+        "id": "maven",
+        "label": "Maven",
+        "buildFile": "pom.xml",
+        "buildTool": "mvn"
+      },
+      {
+        "id": "gradle",
+        "label": "Gradle",
+        "buildFile": "build.gradle",
+        "buildTool": "gradle"
+      },
+      {
+        "id": "ant",
+        "label": "Ant",
+        "buildFile": "build.xml",
+        "buildTool": "ant"
+      }
+    ],
+    "lsp": {
+      "engine": "jdtls",
+      "executable": "jdtls",
+      "languageScope": [
+        "java"
+      ]
+    },
+    "languageServers": [
+      {
+        "id": "jdtls",
+        "language": "java",
+        "executable": "jdtls",
+        "patterns": [
+          "*.java"
+        ],
+        "priority": 10,
+        "implementation": "JavaPlugin"
+      }
+    ],
+    "formatters": [
+      {
+        "id": "google-java-format",
+        "language": "java",
+        "patterns": [
+          "*.java"
+        ],
+        "bufferCommand": [
+          "-"
+        ],
+        "fileCommand": [
+          "-i",
+          "<file>"
+        ],
+        "checkCommand": [
+          "--dry-run",
+          "--set-exit-if-changed",
+          "<file>"
+        ],
+        "implementation": "JavaPlugin"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "java",
+        "language": "java",
+        "grammars": [
+          "javac",
+          "maven",
+          "gradle",
+          "jdt"
+        ],
+        "implementation": "JavaPlugin"
+      }
+    ],
+    "testFramework": {
+      "id": "junit",
+      "label": "JUnit 5"
+    },
+    "debuggers": [
+      {
+        "type": "jdi",
+        "label": "JDI / jdb",
+        "platforms": [
+          "linux",
+          "darwin",
+          "win32"
+        ],
+        "id": "jdi",
+        "executables": [
+          "jdb",
+          "jdb.exe"
+        ],
+        "arguments": [
+          "-attach"
+        ],
+        "priority": 100,
+        "implementation": "JavaPlugin"
+      }
+    ],
+    "toolchain": [
+      "java",
+      "javac",
+      "mvn",
+      "gradle",
+      "ant",
+      "jdtls",
+      "google-java-format",
+      "jdb"
+    ],
+    "commands": [
+      {
+        "id": "java.build",
+        "title": "构建项目"
+      },
+      {
+        "id": "java.compile",
+        "title": "javac 编译"
+      },
+      {
+        "id": "java.run",
+        "title": "运行 main class"
+      },
+      {
+        "id": "java.test",
+        "title": "运行测试"
+      },
+      {
+        "id": "java.clean",
+        "title": "清理构建产物"
+      },
+      {
+        "id": "java.package",
+        "title": "打包 jar / war"
+      },
+      {
+        "id": "java.format",
+        "title": "google-java-format 格式化"
+      },
+      {
+        "id": "java.debug",
+        "title": "JDI 调试"
+      },
+      {
+        "id": "java.maven.install",
+        "title": "mvn install"
+      },
+      {
+        "id": "java.gradle.build",
+        "title": "gradle build"
+      },
+      {
+        "id": "java.ant.build",
+        "title": "ant build"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.java.home",
+        "type": "string",
+        "default": "",
+        "description": "JDK 根目录（留空则使用 JAVA_HOME 或 PATH 中的 java）"
+      },
+      {
+        "key": "lightcpp.java.buildTool",
+        "type": "string",
+        "default": "auto",
+        "enum": [
+          "auto",
+          "maven",
+          "gradle",
+          "ant"
+        ],
+        "description": "项目构建工具（auto 按描述文件自动选择）"
+      },
+      {
+        "key": "lightcpp.java.release",
+        "type": "string",
+        "default": "",
+        "description": "javac --release 目标版本（如 17、21；留空使用 JDK 默认）"
+      },
+      {
+        "key": "lightcpp.java.maven.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 mvn 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.java.gradle.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 gradle 路径（留空则优先使用 gradlew）"
+      },
+      {
+        "key": "lightcpp.java.ant.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 ant 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.java.jdtls.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 jdtls 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.java.formatter.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 google-java-format 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.java.jdb.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 jdb 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.java.mainClass",
+        "type": "string",
+        "default": "",
+        "description": "默认 main class（运行 / 调试时使用）"
+      },
+      {
+        "key": "lightcpp.java.buildArgs",
+        "type": "string",
+        "default": "",
+        "description": "追加到 Maven / Gradle / Ant 命令的额外参数（空格分隔）"
+      },
+      {
+        "key": "lightcpp.java.testArgs",
+        "type": "string",
+        "default": "",
+        "description": "追加到测试命令的额外参数（空格分隔）"
+      },
+      {
+        "key": "lightcpp.java.format.onSave",
+        "type": "boolean",
+        "default": false,
+        "description": "保存时运行 google-java-format"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "*.java",
+        "language": "java"
+      },
+      {
+        "pattern": "pom.xml",
+        "language": "xml"
+      },
+      {
+        "pattern": "build.gradle",
+        "language": "groovy"
+      },
+      {
+        "pattern": "build.gradle.kts",
+        "language": "kotlin"
+      },
+      {
+        "pattern": "build.xml",
+        "language": "xml"
+      }
+    ]
+  },
+  "tags": [
+    "language",
+    "java"
+  ]
+}

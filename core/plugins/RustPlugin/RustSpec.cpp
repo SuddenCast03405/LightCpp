@@ -110,9 +110,9 @@ Command planAction(const std::string& action, const std::string& sourceDir,
     if (step == "test" || step == "bench") {
         const std::vector<std::string> tail = testArguments(filter, false, false);
         // testArguments 已包含 "test"/过滤参数；这里只取命令行尾部的过滤部分。
-        for (std::size_t i = 0; i < tail.size(); ++i) {
-            if (tail[i] == "--") {
-                command.arguments.insert(command.arguments.end(), tail.begin() + i, tail.end());
+        for (auto it = tail.begin(); it != tail.end(); ++it) {
+            if (*it == "--") {
+                command.arguments.insert(command.arguments.end(), it, tail.end());
                 break;
             }
         }

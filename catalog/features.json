@@ -2558,6 +2558,246 @@
           ]
         }
       ]
+    },
+    {
+      "id": "lang.java",
+      "domain": "lang",
+      "label": "Java 语言支持",
+      "plugins": [
+        "java"
+      ],
+      "features": [
+        {
+          "id": "lang.java.highlight",
+          "label": "Java 语法高亮",
+          "status": "required"
+        },
+        {
+          "id": "lang.java.snippets",
+          "label": "Java 代码片段与模板",
+          "status": "required"
+        },
+        {
+          "id": "lang.java.outline",
+          "label": "Java 代码大纲",
+          "status": "required"
+        },
+        {
+          "id": "lang.java.doc",
+          "label": "Javadoc 注释与文档提示",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "build.java",
+      "domain": "build",
+      "label": "Java 项目与构建",
+      "plugins": [
+        "java"
+      ],
+      "features": [
+        {
+          "id": "build.java.project",
+          "label": "pom.xml / build.gradle / build.xml 项目识别",
+          "status": "required"
+        },
+        {
+          "id": "build.java.maven",
+          "label": "Maven 生命周期（compile / test / package / install）",
+          "status": "required"
+        },
+        {
+          "id": "build.java.gradle",
+          "label": "Gradle 任务（build / test / run / clean）",
+          "status": "required"
+        },
+        {
+          "id": "build.java.ant",
+          "label": "Ant target 执行",
+          "status": "required"
+        },
+        {
+          "id": "build.java.compile",
+          "label": "javac 编译",
+          "status": "required"
+        },
+        {
+          "id": "build.java.run",
+          "label": "运行 main class / jar",
+          "status": "required"
+        },
+        {
+          "id": "build.java.test",
+          "label": "测试执行",
+          "status": "required"
+        },
+        {
+          "id": "build.java.clean",
+          "label": "清理构建产物",
+          "status": "required"
+        },
+        {
+          "id": "build.java.package",
+          "label": "打包 jar / war",
+          "status": "required"
+        },
+        {
+          "id": "build.java.release",
+          "label": "javac --release 版本目标",
+          "status": "required"
+        },
+        {
+          "id": "build.java.classpath",
+          "label": "依赖与 classpath / modulepath 管理",
+          "status": "required"
+        },
+        {
+          "id": "build.java.settings",
+          "label": "JDK / Maven / Gradle 路径与参数设置",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "intel.java",
+      "domain": "intel",
+      "label": "Java 代码智能",
+      "plugins": [
+        "java"
+      ],
+      "features": [
+        {
+          "id": "intel.java.lsp",
+          "label": "Eclipse JDT Language Server（jdtls）",
+          "status": "required"
+        },
+        {
+          "id": "intel.java.completion",
+          "label": "代码补全",
+          "status": "required"
+        },
+        {
+          "id": "intel.java.hover",
+          "label": "悬停提示与类型信息",
+          "status": "required"
+        },
+        {
+          "id": "intel.java.goto",
+          "label": "转到定义 / 实现",
+          "status": "required"
+        },
+        {
+          "id": "intel.java.references",
+          "label": "查找引用",
+          "status": "required"
+        },
+        {
+          "id": "intel.java.diagnostics",
+          "label": "实时诊断",
+          "status": "required"
+        },
+        {
+          "id": "intel.java.rename",
+          "label": "重命名",
+          "status": "required"
+        },
+        {
+          "id": "intel.java.codeaction",
+          "label": "快速修复",
+          "status": "required"
+        },
+        {
+          "id": "intel.java.symbol",
+          "label": "工作区符号搜索",
+          "status": "required"
+        },
+        {
+          "id": "intel.java.inlay",
+          "label": "inlay hints",
+          "status": "required"
+        },
+        {
+          "id": "intel.java.format",
+          "label": "google-java-format 格式化",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "test.java",
+      "domain": "test",
+      "label": "Java 测试",
+      "plugins": [
+        "java"
+      ],
+      "features": [
+        {
+          "id": "test.java.run",
+          "label": "JUnit 运行",
+          "status": "required"
+        },
+        {
+          "id": "test.java.filter",
+          "label": "单个测试 / 类过滤运行",
+          "status": "required"
+        },
+        {
+          "id": "test.java.junit5",
+          "label": "JUnit 5 适配",
+          "status": "required"
+        },
+        {
+          "id": "test.java.explorer",
+          "label": "测试列表",
+          "status": "required"
+        },
+        {
+          "id": "test.java.coverage",
+          "label": "覆盖率（JaCoCo）",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "debug.java",
+      "domain": "debug",
+      "label": "Java 调试（JDI）",
+      "plugins": [
+        "java"
+      ],
+      "features": [
+        {
+          "id": "debug.java.jdi",
+          "label": "JDI / jdb 调试后端",
+          "status": "required"
+        },
+        {
+          "id": "debug.java.breakpoint",
+          "label": "断点与条件断点",
+          "status": "required"
+        },
+        {
+          "id": "debug.java.variables",
+          "label": "变量与调用栈",
+          "status": "required"
+        },
+        {
+          "id": "debug.java.evaluate",
+          "label": "表达式求值",
+          "status": "required"
+        },
+        {
+          "id": "debug.java.threads",
+          "label": "线程视图",
+          "status": "required"
+        },
+        {
+          "id": "debug.java.attach",
+          "label": "进程附加 / 远程调试",
+          "status": "required"
+        }
+      ]
     }
   ]
 }

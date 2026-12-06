@@ -113,6 +113,8 @@ class RealRepoTests(unittest.TestCase):
                              "debug.python.variables", "debug.python.attach"},
             "debug.zig": {"debug.zig.launch", "debug.zig.breakpoint",
                           "debug.zig.memory"},
+            "debug.java": {"debug.java.jdi", "debug.java.breakpoint",
+                           "debug.java.variables", "debug.java.attach"},
             "build.rust": {"build.rust.cross", "build.rust.settings",
                            "build.rust.toolchain"},
             "build.go": {"build.go.cross", "build.go.settings",
@@ -121,6 +123,8 @@ class RealRepoTests(unittest.TestCase):
                              "build.python.toolchain"},
             "build.zig": {"build.zig.cross", "build.zig.settings",
                           "build.zig.toolchain"},
+            "build.java": {"build.java.release", "build.java.settings",
+                           "build.java.classpath"},
         }
         for sid, ids in expected.items():
             self.assertIn(sid, sets)
@@ -132,6 +136,7 @@ class RealRepoTests(unittest.TestCase):
             "go-pack": {"go", "git", "terminal"},
             "python-pack": {"python", "git", "terminal"},
             "zig-pack": {"zig", "lldb", "git", "terminal"},
+            "java-pack": {"java", "git", "terminal"},
         }.items():
             closure, _ = pm.resolve(self.repo, [pack])
             self.assertTrue(members <= set(closure), f"{pack} 缺少 {members - set(closure)}")

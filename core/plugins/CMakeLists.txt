@@ -19,6 +19,7 @@ add_subdirectory(RustPlugin)
 add_subdirectory(GoPlugin)
 add_subdirectory(PythonPlugin)
 add_subdirectory(ZigPlugin)
+add_subdirectory(JavaPlugin)
 
 foreach(_system IN ITEMS CMakePlugin MesonPlugin MakePlugin NinjaPlugin)
     add_subdirectory(${_system})

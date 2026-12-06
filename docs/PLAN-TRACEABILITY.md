@@ -172,6 +172,19 @@ Python 与 Zig 沿用同一套边界：
 | 编译器 / 工具链设置 | `build.python.settings` / `toolchain` | `build.zig.settings` / `toolchain` |
 | 扩展包 | `python-pack` = python + git + terminal | `zig-pack` = zig + lldb + git + terminal |
 
+Java 作为 JVM 生态补充：
+
+| 能力 | Java 落地 |
+| --- | --- |
+| 语言与高亮 | `lang.java` |
+| 项目后端 | `pom.xml` / `build.gradle(.kts)` / `build.xml` → `projectBackends: java` |
+| 构建与运行 | `build.java`：Maven / Gradle / Ant 生命周期、javac、`--release`、打包、classpath |
+| LSP | `jdtls`（`intel.java`） |
+| 格式化 | `google-java-format`（`intel.java.format`） |
+| 测试 | JUnit 5（`test.java`） |
+| 调试 | JDI / jdb（`debug.java`），支持附加与 JDWP 启动 |
+| 扩展包 | `java-pack` = java + git + terminal |
+
 ## 建模时的取舍
 
 1. **`qmake` 独立成插件**：规划中它既出现在"元构建系统"，又写在"Qt C++ Core（含 QMake）"里。
