@@ -67,6 +67,11 @@ public:
     std::string foreground() const;
     void setColors(const std::string& background,
                    const std::string& foreground);
+    /// The per-editor display switches, by name. Journaled per option so a
+    /// disabled plugin hands the editor back the way it found it.
+    std::vector<std::string> optionNames() const;
+    bool option(const std::string& name) const;
+    void setOption(const std::string& name, bool enabled);
 
     ::LightCpp::Plugin::IdeServices* services;
     /// Where a font change is journaled; owned by the plugin's Impl.
@@ -167,6 +172,10 @@ struct UiTextUndo {
     /// The side panel's tab position before the first change; empty means the
     /// script never touched it.
     QString tabPositionBefore;
+    /// Editor display switches as they were before this script first changed
+    /// them, keyed by option name. One snapshot per option: flipping the same
+    /// switch five times still only changed one thing.
+    QHash<QString, bool> editorOptionsBefore;
 
     void noteSetting(const QString& key, const QString& jsonBefore,
                      bool existedBefore)
@@ -514,6 +523,10 @@ public:
         }
         if (!uiUndo.tabPositionBefore.isEmpty()) {
             services->setSidePanelTabPosition(uiUndo.tabPositionBefore);
+        }
+        for (auto it = uiUndo.editorOptionsBefore.constBegin();
+             it != uiUndo.editorOptionsBefore.constEnd(); ++it) {
+            services->setEditorOption(it.key(), it.value());
         }
         // Only when the line still says what this script wrote: the IDE's own
         // commands share it, and clearing a message a user action just set
@@ -987,6 +1000,15 @@ int luaSettingIsSet(lua_State* L)
     return 1;
 }
 
+int luaEditorOptionNames(lua_State* L)
+{
+    const std::vector<std::string> empty;
+    if (LuaPlugin::Impl* impl = implOf(L)) {
+        return pushIdArray(L, impl->editor.optionNames());
+    }
+    return pushIdArray(L, empty);
+}
+
 int luaLayoutIds(lua_State* L)
 {
     const std::vector<std::string> empty;
@@ -1131,6 +1153,16 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                              [impl](const std::string& background,
                                     const std::string& foreground) {
                                  impl->editor.setColors(background, foreground);
+                             })
+                .addFunction("optionNames",
+                             static_cast<lua_CFunction>(&luaEditorOptionNames))
+                .addFunction("option",
+                             [impl](const std::string& name) {
+                                 return impl->editor.option(name);
+                             })
+                .addFunction("setOption",
+                             [impl](const std::string& name, bool enabled) {
+                                 impl->editor.setOption(name, enabled);
                              })
             .endNamespace()
             .beginNamespace("ui")
@@ -1358,6 +1390,39 @@ void EditorApi::setColors(const std::string& background,
         undo->haveColorSnapshot = true;
     }
     services->setEditorColors(bg, fg);
+}
+
+std::vector<std::string> EditorApi::optionNames() const
+{
+    std::vector<std::string> result;
+    if (services == nullptr) {
+        return result;
+    }
+    const QStringList names = services->editorOptionNames();
+    result.reserve(static_cast<size_t>(names.size()));
+    for (const QString& name : names) {
+        result.push_back(name.toStdString());
+    }
+    return result;
+}
+
+bool EditorApi::option(const std::string& name) const
+{
+    return services != nullptr
+           && services->editorOption(QString::fromStdString(name));
+}
+
+void EditorApi::setOption(const std::string& name, bool enabled)
+{
+    if (services == nullptr) {
+        return;
+    }
+    const QString optionName = QString::fromStdString(name);
+    if (undo != nullptr && !undo->editorOptionsBefore.contains(optionName)) {
+        undo->editorOptionsBefore.insert(optionName,
+                                         services->editorOption(optionName));
+    }
+    services->setEditorOption(optionName, enabled);
 }
 
 void EditorApi::setFont(const std::string& family, double size)

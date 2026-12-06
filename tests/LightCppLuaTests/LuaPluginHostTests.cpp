@@ -331,6 +331,38 @@ public:
             editorFg = foreground;
         }
     }
+    // --- editor options ----------------------------------------------------
+    QStringList editorOptions = {QStringLiteral("syntaxHighlighting"),
+                                 QStringLiteral("semanticHighlighting"),
+                                 QStringLiteral("longLinesWrap"),
+                                 QStringLiteral("showWhitespaces"),
+                                 QStringLiteral("showIndentGuides")};
+    QHash<QString, bool> editorOptionState = {
+        {QStringLiteral("syntaxHighlighting"), true},
+        {QStringLiteral("semanticHighlighting"), true},
+        {QStringLiteral("longLinesWrap"), false},
+        {QStringLiteral("showWhitespaces"), false},
+        {QStringLiteral("showIndentGuides"), false},
+    };
+    /// Names passed to setEditorOption() that the host does not know.
+    QStringList refusedEditorOptions;
+    [[nodiscard]] QStringList editorOptionNames() const override
+    {
+        return editorOptions;
+    }
+    [[nodiscard]] bool editorOption(const QString& name) const override
+    {
+        return editorOptionState.value(name, false);
+    }
+    void setEditorOption(const QString& name, bool enabled) override
+    {
+        // Like the real host: an unknown option is ignored, not stored.
+        if (!editorOptionState.contains(name)) {
+            refusedEditorOptions.append(name);
+            return;
+        }
+        editorOptionState.insert(name, enabled);
+    }
     QStringList panels = {QStringLiteral("side.explorer"),
                           QStringLiteral("output")};
     QHash<QString, bool> panelVisibility = {
@@ -1912,4 +1944,88 @@ ui.setActionToolTip("actionNew", "translated")
               QStringLiteral("Ctrl+N"));
     EXPECT_EQ(services.toolTips.value(QStringLiteral("actionNew")),
               QStringLiteral("New file"));
+}
+
+// ---------------------------------------------------------------------------
+// ide.editor.option / setOption — the per-editor display switches
+// ---------------------------------------------------------------------------
+
+TEST(LuaPluginHost, EditorOptionsAreEnumerableReadableAndWritable)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("edopt.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "edopt", version = "1.0" }
+local e = ide.editor
+local names = e.optionNames()
+table.sort(names)
+ide.log("names=" .. table.concat(names, "|"))
+ide.log("syntax=" .. tostring(e.option("syntaxHighlighting")))
+ide.log("wrap=" .. tostring(e.option("longLinesWrap")))
+-- An option this build does not know reads as false and is ignored.
+ide.log("unknown=" .. tostring(e.option("minimap")))
+e.setOption("longLinesWrap", true)
+e.setOption("showIndentGuides", true)
+e.setOption("syntaxHighlighting", false)
+ide.log("wrapAfter=" .. tostring(e.option("longLinesWrap")))
+ide.log("guidesAfter=" .. tostring(e.option("showIndentGuides")))
+ide.log("syntaxAfter=" .. tostring(e.option("syntaxHighlighting")))
+e.setOption("minimap", true)
+ide.log("stillUnknown=" .. tostring(e.option("minimap")))
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_TRUE(services.logs.contains(QStringLiteral(
+        "names=longLinesWrap|semanticHighlighting|showIndentGuides|"
+        "showWhitespaces|syntaxHighlighting")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("syntax=true")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("wrap=false")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("unknown=false")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("wrapAfter=true")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("guidesAfter=true")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("syntaxAfter=false")));
+    // Ignored rather than stored: a plugin written for a newer build must
+    // not grow an option this one has never heard of.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("stillUnknown=false")));
+    EXPECT_EQ(services.refusedEditorOptions, QStringList{QStringLiteral("minimap")});
+}
+
+TEST(LuaPluginHost, UnloadingAPluginRestoresTheEditorOptions)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("edopt_undo.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "edoptUndo", version = "1.0" }
+local e = ide.editor
+e.setOption("longLinesWrap", true)
+e.setOption("longLinesWrap", false)
+e.setOption("syntaxHighlighting", false)
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+    EXPECT_FALSE(services.editorOptionState.value(
+        QStringLiteral("longLinesWrap")));
+
+    loaded.plugin->shutdown();
+
+    // One snapshot per option, so flipping the same switch twice still lands
+    // on the state from before the script ran.
+    EXPECT_FALSE(services.editorOptionState.value(
+        QStringLiteral("longLinesWrap")));
+    EXPECT_TRUE(services.editorOptionState.value(
+        QStringLiteral("syntaxHighlighting")));
+    // The options it never touched stay exactly as they were.
+    EXPECT_TRUE(services.editorOptionState.value(
+        QStringLiteral("semanticHighlighting")));
+    EXPECT_FALSE(services.editorOptionState.value(
+        QStringLiteral("showWhitespaces")));
 }

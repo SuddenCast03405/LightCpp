@@ -191,6 +191,38 @@ public:
         (void)visible;
     }
 
+    // --- editor options -----------------------------------------------------
+    //
+    // The per-editor display switches, applied to every open buffer and to
+    // every tab opened later — the same reach the preferences have, so a
+    // plugin's choice does not silently apply only to "the editors that
+    // happened to be open".
+    //
+    // The names are the ones editorOptionNames() lists:
+    //   "syntaxHighlighting"   the C++ highlighter
+    //   "semanticHighlighting" the language server's token colours
+    //   "longLinesWrap"        break long lines at the editor edge
+    //   "showWhitespaces"      draw spaces and tabs as visible glyphs
+    //   "showIndentGuides"     vertical lines at the indent stops
+    //
+    // A name this build does not know is ignored by the setter and reads as
+    // false, so a plugin written for a newer IDE still loads. Two caveats
+    // worth knowing: a file large enough to trip the performance limits turns
+    // syntax highlighting off for itself regardless of this switch, and
+    // applyPreferences() overwrites every one of these whenever the user
+    // saves the settings dialog.
+    [[nodiscard]] virtual QStringList editorOptionNames() const { return {}; }
+    [[nodiscard]] virtual bool editorOption(const QString& name) const
+    {
+        (void)name;
+        return false;
+    }
+    virtual void setEditorOption(const QString& name, bool enabled)
+    {
+        (void)name;
+        (void)enabled;
+    }
+
     // --- layout -------------------------------------------------------------
     //
     // The shell is two nested splitters, so "rearrange the workspace" is a

@@ -151,6 +151,9 @@ public:
     void setLayoutSizes(const QString& id, const QList<int>& sizes) override;
     [[nodiscard]] QString sidePanelTabPosition() const override;
     void setSidePanelTabPosition(const QString& position) override;
+    [[nodiscard]] QStringList editorOptionNames() const override;
+    [[nodiscard]] bool editorOption(const QString& name) const override;
+    void setEditorOption(const QString& name, bool enabled) override;
     /// The splitter behind a layout id, or nullptr.
     [[nodiscard]] QSplitter* splitterFor(const QString& id) const;
     /// The widget behind a status-bar item id, or nullptr. Built-in ids and
@@ -1267,6 +1270,11 @@ private:
     /// editor created later as well as to the open ones.
     bool editorsShowWhitespaces_ = false;
     bool editorsShowIndentGuides_ = false;
+    /// The highlighter switches, applied to every editor created later as
+    /// well as to the open ones. Not driven by a preference, so unlike the
+    /// three above they survive a settings-dialog save.
+    bool editorsSyntaxHighlight_ = true;
+    bool editorsSemanticHighlight_ = true;
     /// general.autoSave — the tick writes every modified named buffer.
     QTimer* autoSaveTimer_ = nullptr;
     /// Watches every open editor's file for changes made outside the IDE.

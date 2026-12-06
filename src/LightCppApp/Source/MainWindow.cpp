@@ -3132,6 +3132,76 @@ void MainWindow::removeStatusItem(const QString& pluginName, const QString& id)
 }
 
 // ---------------------------------------------------------------------------
+// Editor options
+// ---------------------------------------------------------------------------
+
+QStringList MainWindow::editorOptionNames() const
+{
+    return {QStringLiteral("syntaxHighlighting"),
+            QStringLiteral("semanticHighlighting"),
+            QStringLiteral("longLinesWrap"),
+            QStringLiteral("showWhitespaces"),
+            QStringLiteral("showIndentGuides")};
+}
+
+bool MainWindow::editorOption(const QString& name) const
+{
+    if (name == QLatin1String("syntaxHighlighting")) {
+        return editorsSyntaxHighlight_;
+    }
+    if (name == QLatin1String("semanticHighlighting")) {
+        return editorsSemanticHighlight_;
+    }
+    if (name == QLatin1String("longLinesWrap")) {
+        return longLinesWrap_;
+    }
+    if (name == QLatin1String("showWhitespaces")) {
+        return editorsShowWhitespaces_;
+    }
+    if (name == QLatin1String("showIndentGuides")) {
+        return editorsShowIndentGuides_;
+    }
+    return false;
+}
+
+void MainWindow::setEditorOption(const QString& name, bool enabled)
+{
+    const auto apply = [this](auto setter, bool value) {
+        for (int i = 0; i < tabWidget_->count(); ++i) {
+            if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+                (ed->*setter)(value);
+            }
+        }
+    };
+    if (name == QLatin1String("syntaxHighlighting")) {
+        editorsSyntaxHighlight_ = enabled;
+        apply(&CodeEditor::setSyntaxHighlightEnabled, enabled);
+        return;
+    }
+    if (name == QLatin1String("semanticHighlighting")) {
+        editorsSemanticHighlight_ = enabled;
+        apply(&CodeEditor::setSemanticHighlightingEnabled, enabled);
+        return;
+    }
+    if (name == QLatin1String("longLinesWrap")) {
+        longLinesWrap_ = enabled;
+        apply(&CodeEditor::setLongLinesWrap, enabled);
+        return;
+    }
+    if (name == QLatin1String("showWhitespaces")) {
+        editorsShowWhitespaces_ = enabled;
+        apply(&CodeEditor::setShowWhitespaces, enabled);
+        return;
+    }
+    if (name == QLatin1String("showIndentGuides")) {
+        editorsShowIndentGuides_ = enabled;
+        apply(&CodeEditor::setShowIndentGuides, enabled);
+        return;
+    }
+    log(tr("Plugin: no editor option named %1").arg(name));
+}
+
+// ---------------------------------------------------------------------------
 // Layout
 // ---------------------------------------------------------------------------
 
@@ -6789,6 +6859,8 @@ CodeEditor* MainWindow::createEditorTab(const QString& title)
     editor->setLongLinesWrap(longLinesWrap_);
     editor->setShowWhitespaces(editorsShowWhitespaces_);
     editor->setShowIndentGuides(editorsShowIndentGuides_);
+    editor->setSyntaxHighlightEnabled(editorsSyntaxHighlight_);
+    editor->setSemanticHighlightingEnabled(editorsSemanticHighlight_);
     connect(editor, &QPlainTextEdit::cursorPositionChanged,
             this, &MainWindow::onCursorPositionChanged);
     // The tab's modification dot follows the document's modified flag, not
