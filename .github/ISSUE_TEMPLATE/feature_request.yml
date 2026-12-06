@@ -1,0 +1,83 @@
+name: 功能请求
+description: 给 IDE 或内核加一项新能力
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢提需求。先说清是**哪一层**的请求 —— IDE（Qt 6 Widgets）和内核（插件清单 / 校验）
+        是两套互不相干的东西。
+
+        另外：如果这个需求是"让 Lua / C++ 插件能做 X"，那它落在 IDE 的**插件能力面**上，
+        实现时要同时改 4 个地方（声明 / MainWindow 实现 / Lua 绑定 + 撤销日志 / 测试）。
+        详见 `CONTRIBUTING.md` §5 —— 在下面的"涉及的能力面"里写清楚就行。
+
+  - type: dropdown
+    id: layer
+    attributes:
+      label: 哪一层
+      options:
+        - IDE（src/ apps/ tests/）
+        - 内核（core/ plugins/ catalog/ schemas/ tools/）
+        - 两者都涉及
+        - 不确定
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题
+      description: >
+        先写问题，不要先写方案。"我需要每次手动做 X，很烦"比"加一个 Y 按钮"更有用。
+      placeholder: |
+        现在每次要 X 的时候，我都得手工 ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 希望的方案
+      description: 你设想的行为。有多种可能的话，把取舍也写出来。
+    validations:
+      required: true
+
+  - type: textarea
+    id: capability-surface
+    attributes:
+      label: 涉及的能力面（仅插件相关需求）
+      description: >
+        如果这个需求要扩大 `IdeServices`（`src/LightCppPlugin/Include/LightCpp/Plugin/Plugin.hpp`）
+        的白名单，请写清：新增的虚函数签名、它会修改 IDE 的哪些状态
+        （决定要不要进 `UiTextUndo` 撤销日志）、以及 Lua 侧想暴露成
+        `ide.<哪个子命名空间>.<什么函数>`。
+        不确定就写"不确定"，会有人一起想。
+      render: shell
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的替代方案
+      description: 包括"先不做"和"用现有能力凑合"。
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 范围估计
+      description: 只是估一下，用来排优先级，不承诺时间。
+      options:
+        - 小（单模块内，改几个函数）
+        - 中（跨 2-3 个模块，或要动插件能力面）
+        - 大（新增一个模块 / 跨层改动）
+        - 说不清
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其它上下文
+      description: >
+        `docs/IMPLEMENTATION-STATUS.md` 里相关的条目（README 说 `lightcpp.1.md` 188 项中
+        约 65% 已实现）、`lightcpp.1.md` 的对应章节、参考的其它 IDE 的做法等。

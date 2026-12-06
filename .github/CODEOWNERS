@@ -1,0 +1,79 @@
+# CODEOWNERS — 谁负责哪一块。
+#
+# 现状：这个仓库目前只有一个人（@SuddenCast03405），所有条目都指向同一个账号。
+# 这份文件**现在是建议性的、给未来用的**：
+#   - 它不会自动指派 reviewer，除非仓库开了 "Require review from Code Owners"。
+#   - 它的真正价值是在 PR 里显示"这块归谁管"，以及等第二个、第三个维护者进来时，
+#     直接按下面的分区把 @ 换成真人即可，不用重新划分。
+#
+# 分区依据：src/ 下各模块（见 README 的模块表）+ tests/ 下与之一一对应的测试目录 +
+# core/ 内核 + CI 与协作设施。
+#
+# 用法：把某个模块的 owner 换成具体的人；一个路径可以写多个 owner（任一人批准即可）。
+# 想加新模块，照下面的格式追加一段即可 —— 保持"一个 src 模块 + 一个 tests 目录"成对出现。
+
+# ---------------------------------------------------------------- 默认兜底
+# 没有任何更具体规则命中的路径。
+*                               @SuddenCast03405
+
+# ---------------------------------------------------------------- 协作设施 / CI
+# 改这些会影响所有人和所有门禁，评审要更谨慎。
+/.github/                       @SuddenCast03405
+/CONTRIBUTING.md                @SuddenCast03405
+/.editorconfig                  @SuddenCast03405
+/.gitattributes                 @SuddenCast03405
+/.gitignore                     @SuddenCast03405
+/CMakeLists.txt                 @SuddenCast03405
+/CMakePresets.json              @SuddenCast03405
+/_fetch_deps.cmake              @SuddenCast03405
+/cmake/                         @SuddenCast03405
+/build_msys2.ps1                @SuddenCast03405
+/scripts/                       @SuddenCast03405
+
+# ---------------------------------------------------------------- 插件能力面（跨模块，改动要一起看）
+# IdeServices 的声明在这里；MainWindow 是它的实现；LuaPluginHost 是它的 Lua 绑定 +
+# 撤销日志。这三处加上 LuaPluginHostTests 构成"新增一项能力"的固定四处，
+# 任何一处单独改动都意味着能力面被改漏了，所以它们共享同一组 owner。
+# 详见 CONTRIBUTING.md §5。
+/src/LightCppPlugin/            @SuddenCast03405
+/src/LightCppLua/               @SuddenCast03405
+/src/LightCppApp/               @SuddenCast03405
+/tests/LightCppPluginTests/     @SuddenCast03405
+/tests/LightCppLuaTests/        @SuddenCast03405
+/tests/LightCppAppTests/        @SuddenCast03405
+
+# ---------------------------------------------------------------- IDE 基础模块（Qt-free / 文本 / 项目）
+/src/LightCppCore/              @SuddenCast03405
+/src/LightCppText/              @SuddenCast03405
+/src/LightCppProject/           @SuddenCast03405
+/src/LightCppSettings/          @SuddenCast03405
+/tests/LightCppCoreTests/       @SuddenCast03405
+/tests/LightCppTextTests/       @SuddenCast03405
+/tests/LightCppProjectTests/    @SuddenCast03405
+/tests/LightCppSettingsTests/   @SuddenCast03405
+
+# ---------------------------------------------------------------- 测试域 / 工作台（开发分支新增，master 上没有）
+# src/LightCppTesting/Include/ 的三个公开头已补齐并跟踪（提交 58cdc3f），见 CONTRIBUTING.md §7。
+/src/LightCppTesting/           @SuddenCast03405
+/src/LightCppWorkbench/         @SuddenCast03405
+/tests/LightCppTestingTests/    @SuddenCast03405
+/tests/LightCppWorkbenchTests/  @SuddenCast03405
+
+# ---------------------------------------------------------------- 随 IDE 分发的内置插件
+/src/LightCppPlugins/           @SuddenCast03405
+/apps/                          @SuddenCast03405
+
+# ---------------------------------------------------------------- 内核（core/，Qt-free 契约层）
+# 与 IDE 完全独立：只构建 core/ 的 PR 由 build.yml + validate.yml 覆盖。
+/core/                          @SuddenCast03405
+/plugins/                       @SuddenCast03405
+/catalog/                       @SuddenCast03405
+/schemas/                       @SuddenCast03405
+/tools/                         @SuddenCast03405
+/tests/test_pm.py               @SuddenCast03405
+
+# ---------------------------------------------------------------- 文档
+# 文档单独成组：改文档不该需要 C++ 评审，反之亦然。
+/docs/                          @SuddenCast03405
+/README.md                      @SuddenCast03405
+/LICENSE                        @SuddenCast03405
