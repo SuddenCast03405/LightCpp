@@ -176,7 +176,15 @@ public:
         if (!open_) {
             return {};
         }
-        const QString go = Support::findTool({QStringLiteral("go")});
+        const QString configured =
+            services_ != nullptr
+                ? services_->pluginSetting(QStringLiteral("lightcpp.go.goPath"))
+                      .toString()
+                      .trimmed()
+                : QString();
+        const QString go = configured.isEmpty()
+                               ? Support::findTool({QStringLiteral("go")})
+                               : configured;
         if (go.isEmpty()) {
             log(tr("Cannot build: the Go toolchain (go) was not found on PATH."));
             return {};

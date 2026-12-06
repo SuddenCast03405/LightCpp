@@ -2,5 +2,29 @@
     "name": "WxWidgetsProject",
     "version": "1.0.0",
     "publisher": "LightCpp",
-    "description": "wxWidgets support through Code::Blocks .cbp projects (the format wxSmith writes): reads targets and builds them with the Code::Blocks command line."
+    "description": "wxWidgets support through Code::Blocks .cbp projects (the format wxSmith writes): reads targets and builds them with the Code::Blocks command line.",
+    "gui": {
+        "commands": [
+            {
+                "id": "wxwidgets.configure",
+                "title": "Configure project",
+                "action": "actionConfigureProject"
+            },
+            {
+                "id": "wxwidgets.build",
+                "title": "Build project",
+                "action": "actionBuildProject"
+            },
+            {
+                "id": "wxwidgets.run",
+                "title": "Run project",
+                "action": "actionRunProject"
+            },
+            {
+                "id": "wxwidgets.close",
+                "title": "Close project",
+                "action": "actionCloseProject"
+            }
+        ]
+    }
 }

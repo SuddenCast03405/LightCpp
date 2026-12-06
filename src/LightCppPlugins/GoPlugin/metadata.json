@@ -2,5 +2,38 @@
     "name": "GoProject",
     "version": "1.0.0",
     "publisher": "LightCpp",
-    "description": "Go module support: reads go.mod, builds the main package with the go tool and runs the resulting binary."
+    "description": "Go module support: reads go.mod, builds the main package with the go tool and runs the resulting binary.",
+    "gui": {
+        "commands": [
+            {
+                "id": "go.configure",
+                "title": "Configure project",
+                "action": "actionConfigureProject"
+            },
+            {
+                "id": "go.build",
+                "title": "Build project",
+                "action": "actionBuildProject"
+            },
+            {
+                "id": "go.run",
+                "title": "Run project",
+                "action": "actionRunProject"
+            },
+            {
+                "id": "go.close",
+                "title": "Close project",
+                "action": "actionCloseProject"
+            }
+        ],
+        "settings": [
+            {
+                "key": "lightcpp.go.goPath",
+                "label": "Go executable",
+                "type": "path",
+                "default": "",
+                "description": "Path to the go tool. Empty means find go on PATH."
+            }
+        ]
+    }
 }

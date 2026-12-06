@@ -2,5 +2,38 @@
     "name": "PythonProject",
     "version": "1.0.0",
     "publisher": "LightCpp",
-    "description": "Python support: reads pyproject.toml, setup.py or requirements.txt, checks the sources with compileall and runs the entry script with the found interpreter."
+    "description": "Python support: reads pyproject.toml, setup.py or requirements.txt, checks the sources with compileall and runs the entry script with the found interpreter.",
+    "gui": {
+        "commands": [
+            {
+                "id": "python.configure",
+                "title": "Configure project",
+                "action": "actionConfigureProject"
+            },
+            {
+                "id": "python.build",
+                "title": "Build project",
+                "action": "actionBuildProject"
+            },
+            {
+                "id": "python.run",
+                "title": "Run project",
+                "action": "actionRunProject"
+            },
+            {
+                "id": "python.close",
+                "title": "Close project",
+                "action": "actionCloseProject"
+            }
+        ],
+        "settings": [
+            {
+                "key": "lightcpp.python.interpreter",
+                "label": "Python interpreter",
+                "type": "path",
+                "default": "",
+                "description": "Interpreter used for compileall and for running the entry script. Empty means discover python/python3."
+            }
+        ]
+    }
 }

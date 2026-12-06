@@ -147,7 +147,15 @@ public:
         if (!open_) {
             return {};
         }
-        const QString cargo = Support::findTool({QStringLiteral("cargo")});
+        const QString configured =
+            services_ != nullptr
+                ? services_->pluginSetting(QStringLiteral("lightcpp.rust.cargoPath"))
+                      .toString()
+                      .trimmed()
+                : QString();
+        const QString cargo = configured.isEmpty()
+                                  ? Support::findTool({QStringLiteral("cargo")})
+                                  : configured;
         if (cargo.isEmpty()) {
             log(tr("Cannot build: cargo was not found on PATH."));
             return {};

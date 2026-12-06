@@ -73,6 +73,17 @@ QString GdbPlugin::resolveExecutable(
     if (profileId.compare(QStringLiteral("gdb"), Qt::CaseInsensitive) != 0) {
         return {};
     }
+    // An explicit path from the plugin settings wins over discovery: the
+    // user who typed one wants that binary, even if PATH has another gdb.
+    const QString configured =
+        services_ != nullptr
+            ? services_->pluginSetting(QStringLiteral("lightcpp.gdb.path"))
+                  .toString()
+                  .trimmed()
+            : QString();
+    if (!configured.isEmpty()) {
+        return configured;
+    }
     return Support::resolveDebugger(gdbProfile(), searchDirectories);
 }
 

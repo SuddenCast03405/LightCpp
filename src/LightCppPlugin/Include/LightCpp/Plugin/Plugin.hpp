@@ -12,6 +12,7 @@
 #include <QObject>  // for Q_DECLARE_INTERFACE
 #include <QString>
 #include <QStringList>
+#include <QVariant>
 #include <functional>
 
 class QAction;
@@ -92,6 +93,26 @@ public:
     virtual void removePluginCommands(const QString& pluginName)
     {
         (void)pluginName;
+    }
+
+    // --- plugin settings -----------------------------------------------------
+    /// A value the plugin declared under `gui.settings` in its metadata and
+    /// the user edited in the Plugins panel. `key` is the declared setting
+    /// key (e.g. "lightcpp.cmake.generator"); `fallback` is returned when the
+    /// user never changed it. The default keeps simple hosts and test stubs
+    /// working without a settings store.
+    [[nodiscard]] virtual QVariant pluginSetting(
+        const QString& key, const QVariant& fallback = {}) const
+    {
+        (void)key;
+        return fallback;
+    }
+    /// Persist one setting value. Plugins normally only read settings; this
+    /// exists so a plugin can migrate or clamp a value it owns.
+    virtual void setPluginSetting(const QString& key, const QVariant& value)
+    {
+        (void)key;
+        (void)value;
     }
 };
 

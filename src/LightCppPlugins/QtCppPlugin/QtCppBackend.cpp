@@ -340,6 +340,15 @@ private:
 
     [[nodiscard]] QString findQMake() const
     {
+        const QString configured =
+            services_ != nullptr
+                ? services_->pluginSetting(QStringLiteral("lightcpp.qt.qmakePath"))
+                      .toString()
+                      .trimmed()
+                : QString();
+        if (!configured.isEmpty()) {
+            return configured;
+        }
         return Support::findTool({QStringLiteral("qmake6"), QStringLiteral("qmake-qt6"),
                                   QStringLiteral("qmake")});
     }

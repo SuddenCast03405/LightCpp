@@ -2,5 +2,29 @@
     "name": "Boost.Test",
     "version": "0.1.0",
     "publisher": "LightCpp",
-    "description": "Boost.Test adapter: walks the --list_content tree to build suite paths, runs one case with --run_test, and reads the test_suite log level's Entering/Leaving lines plus file(line): error: in 'suite/case' failures."
+    "description": "Boost.Test adapter: walks the --list_content tree to build suite paths, runs one case with --run_test, and reads the test_suite log level's Entering/Leaving lines plus file(line): error: in 'suite/case' failures.",
+    "gui": {
+        "commands": [
+            {
+                "id": "boostTest.test.refresh",
+                "title": "Refresh tests",
+                "action": "actionTestRefresh"
+            },
+            {
+                "id": "boostTest.test.runAll",
+                "title": "Run all tests",
+                "action": "actionTestRunAll"
+            },
+            {
+                "id": "boostTest.test.runSelected",
+                "title": "Run selected test",
+                "action": "actionTestRunSelected"
+            },
+            {
+                "id": "boostTest.test.coverage",
+                "title": "Show coverage",
+                "action": "actionTestCoverage"
+            }
+        ]
+    }
 }

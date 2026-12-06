@@ -2,5 +2,29 @@
     "name": "Test Explorer Core",
     "version": "0.1.0",
     "publisher": "LightCpp",
-    "description": "Coverage reader for gcc/clang builds: parses lcov .info records (DA lines per source file) and gcov .gcov text (count:line:source) into per-file line coverage, marking never-executed lines so the editor can jump to them."
+    "description": "Coverage reader for gcc/clang builds: parses lcov .info records (DA lines per source file) and gcov .gcov text (count:line:source) into per-file line coverage, marking never-executed lines so the editor can jump to them.",
+    "gui": {
+        "commands": [
+            {
+                "id": "testCore.test.refresh",
+                "title": "Refresh tests",
+                "action": "actionTestRefresh"
+            },
+            {
+                "id": "testCore.test.runAll",
+                "title": "Run all tests",
+                "action": "actionTestRunAll"
+            },
+            {
+                "id": "testCore.test.runSelected",
+                "title": "Run selected test",
+                "action": "actionTestRunSelected"
+            },
+            {
+                "id": "testCore.test.coverage",
+                "title": "Show coverage",
+                "action": "actionTestCoverage"
+            }
+        ]
+    }
 }

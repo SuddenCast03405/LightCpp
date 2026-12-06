@@ -92,6 +92,9 @@ public:
     void registerCommand(const QString& pluginName, const QString& id,
                          const QString& label, const QString& shortcut,
                          std::function<void()> callback) override;
+    [[nodiscard]] QVariant pluginSetting(
+        const QString& key, const QVariant& fallback = {}) const override;
+    void setPluginSetting(const QString& key, const QVariant& value) override;
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -1214,4 +1217,15 @@ private:
     QWidget* createPluginPanel();
     /// Rebuild the plugin list from pluginManager_->loaded().
     void refreshPluginPanel();
+    /// Open the generic settings page for one plugin's declared `gui`
+    /// settings. A plugin with no settings has no button to call this.
+    void openPluginSettings(
+        const QString& pluginName,
+        const QList<LightCpp::Plugin::PluginManager::Loaded::GuiSetting>&
+            settings);
+    /// Put every declared plugin command that maps to a host action into the
+    /// Plugins menu (one entry per command, with its declared shortcut).
+    /// Called once after plugins load; commands that only exist at run time
+    /// stay listed in the plugin panel instead.
+    void registerPluginGuiCommands();
 };

@@ -18,6 +18,7 @@
 #include "LightCpp/App/LanguageServerClient.hpp"
 #include "LightCpp/App/LibClangCompleter.hpp"
 #include "LightCpp/App/MsvcToolchain.hpp"
+#include "LightCpp/App/PluginSettingsDialog.hpp"
 #include "LightCpp/App/SettingsDialog.hpp"
 #include "LightCpp/App/StartupPage.hpp"
 #include "LightCpp/App/TerminalLaunch.hpp"
@@ -89,6 +90,7 @@
 #include <QTextCursor>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -1986,6 +1988,7 @@ void MainWindow::loadPlugins()
         outputPanel_->appendPluginOutput(tr("No plugins found."));
     }
     refreshPluginPanel();
+    registerPluginGuiCommands();
 
     // Now that the language plugins are known, ask the selected engine for
     // its launch configuration. This cannot happen in applyPreferences():
@@ -2148,6 +2151,58 @@ void MainWindow::refreshPluginPanel()
         }
         if (toggle != nullptr) {
             actions->addWidget(toggle);
+        }
+        // GUI contributions from metadata.json: a settings page for every
+        // declared preference, and a menu of declared commands. Both are
+        // generic — the host has no per-plugin code for either.
+        if (entry.has_value() && !entry->settings.isEmpty()) {
+            auto* settingsButton = new QPushButton(tr("Settings..."), row);
+            settingsButton->setObjectName(
+                QStringLiteral("pluginSettingsButton.%1").arg(entry->name));
+            settingsButton->setToolTip(
+                tr("Edit the settings this plugin declares"));
+            connect(settingsButton, &QPushButton::clicked, this,
+                    [this, name = entry->name, settings = entry->settings] {
+                        openPluginSettings(name, settings);
+                    });
+            actions->addWidget(settingsButton);
+        }
+        if (entry.has_value() && !entry->commands.isEmpty()) {
+            auto* commandsButton = new QToolButton(row);
+            commandsButton->setText(tr("Commands"));
+            commandsButton->setObjectName(
+                QStringLiteral("pluginCommandsButton.%1").arg(entry->name));
+            commandsButton->setPopupMode(QToolButton::InstantPopup);
+            auto* menu = new QMenu(commandsButton);
+            for (const auto& command : entry->commands) {
+                auto* entryAction = menu->addAction(command.title);
+                entryAction->setObjectName(
+                    QStringLiteral("pluginCommandEntry.%1.%2")
+                        .arg(entry->name, command.id));
+                if (!command.shortcut.isEmpty()) {
+                    entryAction->setToolTip(
+                        QStringLiteral("%1 (%2)")
+                            .arg(command.title, command.shortcut));
+                }
+                QAction* hostAction =
+                    command.action.isEmpty()
+                        ? nullptr
+                        : findNamedAction(command.action);
+                if (hostAction == nullptr) {
+                    entryAction->setEnabled(false);
+                    entryAction->setToolTip(
+                        command.action.isEmpty()
+                            ? tr("This command is provided by the plugin at "
+                                 "run time.")
+                            : tr("The host action %1 is not available.")
+                                  .arg(command.action));
+                } else {
+                    connect(entryAction, &QAction::triggered, hostAction,
+                            &QAction::trigger);
+                }
+            }
+            commandsButton->setMenu(menu);
+            actions->addWidget(commandsButton);
         }
         auto* uninstall = new QPushButton(tr("Uninstall"), row);
         connect(uninstall, &QPushButton::clicked, this,
@@ -2390,6 +2445,54 @@ void MainWindow::removePluginCommands(const QString& pluginName)
         pluginsMenu_->deleteLater();
         pluginsMenu_ = nullptr;
     }
+}
+
+void MainWindow::openPluginSettings(
+    const QString& pluginName,
+    const QList<LightCpp::Plugin::PluginManager::Loaded::GuiSetting>& settings)
+{
+    LightCpp::App::PluginSettingsDialog dialog(pluginName, settings, this);
+    if (dialog.exec() == QDialog::Accepted) {
+        outputPanel_->appendPluginOutput(
+            tr("Plugin settings saved: %1").arg(pluginName));
+    }
+}
+
+void MainWindow::registerPluginGuiCommands()
+{
+    if (pluginManager_ == nullptr) {
+        return;
+    }
+    for (const auto& entry : pluginManager_->loaded()) {
+        for (const auto& command : entry.commands) {
+            if (command.action.isEmpty()) {
+                // The plugin declared a command it implements itself; it is
+                // listed in the plugin panel and needs no host callback.
+                continue;
+            }
+            if (findNamedAction(command.action) == nullptr) {
+                continue;
+            }
+            const QString actionId = command.action;
+            registerCommand(entry.name, command.id, command.title,
+                            command.shortcut, [this, actionId] {
+                                if (QAction* action = findNamedAction(actionId)) {
+                                    action->trigger();
+                                }
+                            });
+        }
+    }
+}
+
+QVariant MainWindow::pluginSetting(const QString& key,
+                                   const QVariant& fallback) const
+{
+    return LightCpp::App::PluginSettingsDialog::valueFor(key, fallback);
+}
+
+void MainWindow::setPluginSetting(const QString& key, const QVariant& value)
+{
+    LightCpp::App::PluginSettingsDialog::setValueFor(key, value);
 }
 
 void MainWindow::onRestartIde()

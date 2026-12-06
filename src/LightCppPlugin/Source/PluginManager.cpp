@@ -6,7 +6,9 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QLibrary>
 #include <QPluginLoader>
 #include <QRegularExpression>
@@ -24,6 +26,56 @@ namespace {
 /// QRegularExpression::wildcardToRegularExpression anchored with
 /// \A...\z, because the default wildcard translation is unanchored and "*"
 /// would then match an empty substring of every name.
+/// Read the `gui` block a plugin embeds in its metadata.json into the
+/// manager's loaded record. The block is optional: a plugin that contributes
+/// no GUI simply leaves both lists empty, and the panel then shows no
+/// Settings / Commands entry.
+void readGuiMetadata(const QJsonObject& metadata,
+                     QList<PluginManager::Loaded::GuiCommand>* commands,
+                     QList<PluginManager::Loaded::GuiSetting>* settings)
+{
+    const QJsonObject gui = metadata.value(QStringLiteral("gui")).toObject();
+    for (const QJsonValue& value : gui.value(QStringLiteral("commands")).toArray()) {
+        const QJsonObject command = value.toObject();
+        PluginManager::Loaded::GuiCommand parsed;
+        parsed.id = command.value(QStringLiteral("id")).toString();
+        parsed.title = command.value(QStringLiteral("title")).toString();
+        parsed.shortcut = command.value(QStringLiteral("shortcut")).toString();
+        parsed.action = command.value(QStringLiteral("action")).toString();
+        if (parsed.title.isEmpty()) {
+            parsed.title = parsed.id;
+        }
+        if (!parsed.id.isEmpty() && !parsed.title.isEmpty()) {
+            commands->append(parsed);
+        }
+    }
+    for (const QJsonValue& value : gui.value(QStringLiteral("settings")).toArray()) {
+        const QJsonObject setting = value.toObject();
+        PluginManager::Loaded::GuiSetting parsed;
+        parsed.key = setting.value(QStringLiteral("key")).toString();
+        parsed.label = setting.value(QStringLiteral("label")).toString();
+        parsed.type = setting.value(QStringLiteral("type")).toString();
+        parsed.description = setting.value(QStringLiteral("description")).toString();
+        parsed.defaultValue = setting.value(QStringLiteral("default"));
+        // The plugin schema accepts either spelling; "enum" is the canonical
+        // one used by the registry manifests, "options" the app metadata
+        // carries. A value list is optional for non-enum settings.
+        QJsonArray options = setting.value(QStringLiteral("options")).toArray();
+        if (options.isEmpty()) {
+            options = setting.value(QStringLiteral("enum")).toArray();
+        }
+        for (const QJsonValue& option : options) {
+            parsed.options.append(option.toVariant().toString());
+        }
+        if (parsed.label.isEmpty()) {
+            parsed.label = parsed.key;
+        }
+        if (!parsed.key.isEmpty()) {
+            settings->append(parsed);
+        }
+    }
+}
+
 bool matchesAnyPattern(const QString& filePath, const QStringList& patterns)
 {
     if (patterns.isEmpty() || filePath.isEmpty()) {
@@ -126,12 +178,10 @@ QStringList PluginManager::loadSharedPlugins(
         record.version = plugin->version();
         record.kind = Loaded::Kind::Cpp;
         // Publisher comes straight from the plugin's metadata.json.
-        record.publisher =
-            loader->metaData()
-                .value(QStringLiteral("MetaData"))
-                .toObject()
-                .value(QStringLiteral("publisher"))
-                .toString();
+        const QJsonObject metadata =
+            loader->metaData().value(QStringLiteral("MetaData")).toObject();
+        record.publisher = metadata.value(QStringLiteral("publisher")).toString();
+        readGuiMetadata(metadata, &record.commands, &record.settings);
 
         if (auto* backend = qobject_cast<ProjectBackend*>(instance);
             backend != nullptr) {

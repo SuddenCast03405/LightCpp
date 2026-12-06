@@ -2,5 +2,38 @@
     "name": "ZigProject",
     "version": "1.0.0",
     "publisher": "LightCpp",
-    "description": "Zig support: reads build.zig, builds with the zig tool (Debug/Release optimized) and runs the artifact from zig-out/bin."
+    "description": "Zig support: reads build.zig, builds with the zig tool (Debug/Release optimized) and runs the artifact from zig-out/bin.",
+    "gui": {
+        "commands": [
+            {
+                "id": "zig.configure",
+                "title": "Configure project",
+                "action": "actionConfigureProject"
+            },
+            {
+                "id": "zig.build",
+                "title": "Build project",
+                "action": "actionBuildProject"
+            },
+            {
+                "id": "zig.run",
+                "title": "Run project",
+                "action": "actionRunProject"
+            },
+            {
+                "id": "zig.close",
+                "title": "Close project",
+                "action": "actionCloseProject"
+            }
+        ],
+        "settings": [
+            {
+                "key": "lightcpp.zig.zigPath",
+                "label": "Zig executable",
+                "type": "path",
+                "default": "",
+                "description": "Path to the zig tool. Empty means find zig on PATH."
+            }
+        ]
+    }
 }

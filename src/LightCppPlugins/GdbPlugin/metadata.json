@@ -2,5 +2,43 @@
     "name": "GDB",
     "version": "0.1.0",
     "publisher": "LightCpp",
-    "description": "GDB as the C/C++ debugger backend on Linux and MinGW: recognised by executable name, started in MI mode so the host can parse stop records, and resolved from the kit's own bin directory before PATH."
+    "description": "GDB as the C/C++ debugger backend on Linux and MinGW: recognised by executable name, started in MI mode so the host can parse stop records, and resolved from the kit's own bin directory before PATH.",
+    "gui": {
+        "commands": [
+            {
+                "id": "gdb.debug.start",
+                "title": "Start debugging",
+                "action": "actionDebugStart"
+            },
+            {
+                "id": "gdb.debug.stop",
+                "title": "Stop debugging",
+                "action": "actionDebugStop"
+            },
+            {
+                "id": "gdb.debug.continue",
+                "title": "Continue",
+                "action": "actionDebugContinue"
+            },
+            {
+                "id": "gdb.debug.pause",
+                "title": "Pause",
+                "action": "actionDebugPause"
+            },
+            {
+                "id": "gdb.breakpoint.toggle",
+                "title": "Toggle breakpoint",
+                "action": "actionToggleBreakpoint"
+            }
+        ],
+        "settings": [
+            {
+                "key": "lightcpp.gdb.path",
+                "label": "GDB executable",
+                "type": "path",
+                "default": "",
+                "description": "Explicit gdb path. Empty means search the kit directory and then PATH."
+            }
+        ]
+    }
 }

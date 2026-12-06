@@ -2,5 +2,38 @@
     "name": "RustProject",
     "version": "1.0.0",
     "publisher": "LightCpp",
-    "description": "Rust/Cargo support: reads Cargo.toml, builds the package or workspace with cargo and runs the produced binary."
+    "description": "Rust/Cargo support: reads Cargo.toml, builds the package or workspace with cargo and runs the produced binary.",
+    "gui": {
+        "commands": [
+            {
+                "id": "rust.configure",
+                "title": "Configure project",
+                "action": "actionConfigureProject"
+            },
+            {
+                "id": "rust.build",
+                "title": "Build project",
+                "action": "actionBuildProject"
+            },
+            {
+                "id": "rust.run",
+                "title": "Run project",
+                "action": "actionRunProject"
+            },
+            {
+                "id": "rust.close",
+                "title": "Close project",
+                "action": "actionCloseProject"
+            }
+        ],
+        "settings": [
+            {
+                "key": "lightcpp.rust.cargoPath",
+                "label": "Cargo executable",
+                "type": "path",
+                "default": "",
+                "description": "Path to cargo. Empty means find cargo on PATH."
+            }
+        ]
+    }
 }

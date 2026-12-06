@@ -91,9 +91,19 @@ public:
         }
 
         const QString entry = findEntryScript(dir, projectName);
-        const QString python = Support::findTool({QStringLiteral("python"),
-                                                  QStringLiteral("python3"),
-                                                  QStringLiteral("py")});
+        const QString configured =
+            services_ != nullptr
+                ? services_
+                      ->pluginSetting(QStringLiteral("lightcpp.python.interpreter"))
+                      .toString()
+                      .trimmed()
+                : QString();
+        const QString python =
+            configured.isEmpty()
+                ? Support::findTool({QStringLiteral("python"),
+                                     QStringLiteral("python3"),
+                                     QStringLiteral("py")})
+                : configured;
 
         projectDir_ = dir;
         projectFile_ = absolute;

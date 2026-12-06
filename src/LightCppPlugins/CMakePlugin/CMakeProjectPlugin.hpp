@@ -86,6 +86,11 @@ public:
     [[nodiscard]] QString outputPath(const QString& configuration) const override;
 
 private:
+    /// The generator the user picked under the plugin's GUI settings, or
+    /// "Ninja" when the setting is untouched. Read at each configure so a
+    /// change in the plugin panel applies to the next build.
+    [[nodiscard]] QString configuredGenerator() const;
+
     IdeServices* services_ = nullptr;
     QString sourceDir_;
     bool open_ = false;

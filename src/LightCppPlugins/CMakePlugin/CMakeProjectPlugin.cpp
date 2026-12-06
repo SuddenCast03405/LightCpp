@@ -188,7 +188,7 @@ QList<BuildStep> CMakeProjectPlugin::buildSteps(const BuildRequest& request)
     // allows. A tree that is already configured skips it, so incremental
     // builds stay one command.
     if (!QFileInfo(QDir(tree).filePath(QStringLiteral("CMakeCache.txt"))).isFile()) {
-        steps.append(configureStepsFor(sourceDir_, QStringLiteral("Ninja"), request));
+        steps.append(configureStepsFor(sourceDir_, configuredGenerator(), request));
     }
     steps.append(buildStepsFor(sourceDir_, request));
     return steps;
@@ -199,7 +199,19 @@ QList<BuildStep> CMakeProjectPlugin::configureSteps(const BuildRequest& request)
     if (!open_) {
         return {};
     }
-    return configureStepsFor(sourceDir_, QStringLiteral("Ninja"), request);
+    return configureStepsFor(sourceDir_, configuredGenerator(), request);
+}
+
+QString CMakeProjectPlugin::configuredGenerator() const
+{
+    const QString configured =
+        services_ != nullptr
+            ? services_
+                  ->pluginSetting(QStringLiteral("lightcpp.cmake.generator"))
+                  .toString()
+                  .trimmed()
+            : QString();
+    return configured.isEmpty() ? QStringLiteral("Ninja") : configured;
 }
 
 QString CMakeProjectPlugin::outputPath(const QString& configuration) const

@@ -73,6 +73,15 @@ QString CdbPlugin::resolveExecutable(
     if (profileId.compare(QStringLiteral("cdb"), Qt::CaseInsensitive) != 0) {
         return {};
     }
+    const QString configured =
+        services_ != nullptr
+            ? services_->pluginSetting(QStringLiteral("lightcpp.cdb.path"))
+                  .toString()
+                  .trimmed()
+            : QString();
+    if (!configured.isEmpty()) {
+        return configured;
+    }
     return Support::resolveDebugger(cdbProfile(), searchDirectories);
 }
 

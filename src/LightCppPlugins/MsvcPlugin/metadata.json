@@ -3,5 +3,29 @@
     "version": "1.1.0",
     "publisher": "LightCpp",
     "description": "Microsoft C/C++ project support: .vcxproj/.vcproj via MSBuild or vcbuild, .sln solutions, and .dsp/.dsw (Visual Studio 6).",
-    "vendor": "LightCpp"
+    "vendor": "LightCpp",
+    "gui": {
+        "commands": [
+            {
+                "id": "msvc.configure",
+                "title": "Configure project",
+                "action": "actionConfigureProject"
+            },
+            {
+                "id": "msvc.build",
+                "title": "Build project",
+                "action": "actionBuildProject"
+            },
+            {
+                "id": "msvc.run",
+                "title": "Run project",
+                "action": "actionRunProject"
+            },
+            {
+                "id": "msvc.close",
+                "title": "Close project",
+                "action": "actionCloseProject"
+            }
+        ]
+    }
 }

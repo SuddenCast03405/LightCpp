@@ -3,5 +3,29 @@
     "version": "1.0.0",
     "publisher": "LightCpp",
     "description": "Dev-C++ (*.dev) project support: importing and building classic Bloodshed Dev-C++ projects.",
-    "vendor": "LightCpp"
+    "vendor": "LightCpp",
+    "gui": {
+        "commands": [
+            {
+                "id": "devcpp.configure",
+                "title": "Configure project",
+                "action": "actionConfigureProject"
+            },
+            {
+                "id": "devcpp.build",
+                "title": "Build project",
+                "action": "actionBuildProject"
+            },
+            {
+                "id": "devcpp.run",
+                "title": "Run project",
+                "action": "actionRunProject"
+            },
+            {
+                "id": "devcpp.close",
+                "title": "Close project",
+                "action": "actionCloseProject"
+            }
+        ]
+    }
 }

@@ -2,5 +2,38 @@
     "name": "QtCppProject",
     "version": "1.0.0",
     "publisher": "LightCpp",
-    "description": "Qt for C++ support: reads qmake .pro projects, generates a per-configuration shadow-build Makefile with qmake and builds it with make/nmake."
+    "description": "Qt for C++ support: reads qmake .pro projects, generates a per-configuration shadow-build Makefile with qmake and builds it with make/nmake.",
+    "gui": {
+        "commands": [
+            {
+                "id": "qtcpp.configure",
+                "title": "Configure project",
+                "action": "actionConfigureProject"
+            },
+            {
+                "id": "qtcpp.build",
+                "title": "Build project",
+                "action": "actionBuildProject"
+            },
+            {
+                "id": "qtcpp.run",
+                "title": "Run project",
+                "action": "actionRunProject"
+            },
+            {
+                "id": "qtcpp.close",
+                "title": "Close project",
+                "action": "actionCloseProject"
+            }
+        ],
+        "settings": [
+            {
+                "key": "lightcpp.qt.qmakePath",
+                "label": "qmake executable",
+                "type": "path",
+                "default": "",
+                "description": "Path to qmake for .pro projects. Empty means find qmake on PATH."
+            }
+        ]
+    }
 }

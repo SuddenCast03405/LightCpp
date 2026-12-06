@@ -73,6 +73,15 @@ QString LldbPlugin::resolveExecutable(
     if (profileId.compare(QStringLiteral("lldb"), Qt::CaseInsensitive) != 0) {
         return {};
     }
+    const QString configured =
+        services_ != nullptr
+            ? services_->pluginSetting(QStringLiteral("lightcpp.lldb.path"))
+                  .toString()
+                  .trimmed()
+            : QString();
+    if (!configured.isEmpty()) {
+        return configured;
+    }
     return Support::resolveDebugger(lldbProfile(), searchDirectories);
 }
 

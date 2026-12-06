@@ -2,5 +2,43 @@
     "name": "Windows Debugger (CDB / WinDbg)",
     "version": "0.1.0",
     "publisher": "LightCpp",
-    "description": "cdb.exe as the MSVC debugger backend: recognised by executable name, started with -lines so source breakpoints resolve, and resolved from the Windows SDK Debuggers directory the host supplies before PATH."
+    "description": "cdb.exe as the MSVC debugger backend: recognised by executable name, started with -lines so source breakpoints resolve, and resolved from the Windows SDK Debuggers directory the host supplies before PATH.",
+    "gui": {
+        "commands": [
+            {
+                "id": "cdb.debug.start",
+                "title": "Start debugging",
+                "action": "actionDebugStart"
+            },
+            {
+                "id": "cdb.debug.stop",
+                "title": "Stop debugging",
+                "action": "actionDebugStop"
+            },
+            {
+                "id": "cdb.debug.continue",
+                "title": "Continue",
+                "action": "actionDebugContinue"
+            },
+            {
+                "id": "cdb.debug.pause",
+                "title": "Pause",
+                "action": "actionDebugPause"
+            },
+            {
+                "id": "cdb.breakpoint.toggle",
+                "title": "Toggle breakpoint",
+                "action": "actionToggleBreakpoint"
+            }
+        ],
+        "settings": [
+            {
+                "key": "lightcpp.cdb.path",
+                "label": "CDB executable",
+                "type": "path",
+                "default": "",
+                "description": "Explicit cdb.exe path. Empty means search the Windows SDK Debuggers directory and then PATH."
+            }
+        ]
+    }
 }

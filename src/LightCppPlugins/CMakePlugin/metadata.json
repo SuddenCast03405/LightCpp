@@ -2,5 +2,45 @@
     "name": "CMake",
     "version": "0.1.0",
     "publisher": "LightCpp",
-    "description": "CMake as a project backend: opens CMakeLists.txt, lays out the build tree per configuration, and produces the configure/build command lines. The IDE no longer knows CMake by name."
+    "description": "CMake as a project backend: opens CMakeLists.txt, lays out the build tree per configuration, and produces the configure/build command lines. The IDE no longer knows CMake by name.",
+    "gui": {
+        "commands": [
+            {
+                "id": "cmake.configure",
+                "title": "Configure project",
+                "action": "actionConfigureProject"
+            },
+            {
+                "id": "cmake.build",
+                "title": "Build project",
+                "action": "actionBuildProject"
+            },
+            {
+                "id": "cmake.run",
+                "title": "Run project",
+                "action": "actionRunProject"
+            },
+            {
+                "id": "cmake.close",
+                "title": "Close project",
+                "action": "actionCloseProject"
+            }
+        ],
+        "settings": [
+            {
+                "key": "lightcpp.cmake.generator",
+                "label": "CMake generator",
+                "type": "enum",
+                "default": "Ninja",
+                "description": "Generator used when a build tree is configured. A tree that does not exist yet is configured with it automatically.",
+                "options": [
+                    "Ninja",
+                    "Unix Makefiles",
+                    "MinGW Makefiles",
+                    "Visual Studio 17 2022",
+                    "Xcode"
+                ]
+            }
+        ]
+    }
 }

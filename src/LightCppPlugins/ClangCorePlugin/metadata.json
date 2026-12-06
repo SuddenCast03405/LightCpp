@@ -2,5 +2,39 @@
     "name": "Clang Core",
     "version": "0.2.0",
     "publisher": "LightCpp",
-    "description": "Clang toolchain integration: clangd as the C/C++ language server (syntax checking, completion, navigation) and clang-format command lines for single buffers and multi-file in-place runs. A .clang-format in the project wins; --fallback-style covers projects without one."
+    "description": "Clang toolchain integration: clangd as the C/C++ language server (syntax checking, completion, navigation) and clang-format command lines for single buffers and multi-file in-place runs. A .clang-format in the project wins; --fallback-style covers projects without one.",
+    "gui": {
+        "commands": [
+            {
+                "id": "clangCore.format",
+                "title": "Format current file",
+                "action": "actionFormat"
+            },
+            {
+                "id": "clangCore.syntaxCheck",
+                "title": "Check syntax",
+                "action": "actionSyntaxCheck"
+            },
+            {
+                "id": "clangCore.gotoDeclaration",
+                "title": "Go to declaration",
+                "action": "actionGotoDeclaration"
+            },
+            {
+                "id": "clangCore.findReferences",
+                "title": "Find references",
+                "action": "actionFindReferences"
+            },
+            {
+                "id": "clangCore.formatProject",
+                "title": "Format project",
+                "action": "actionFormatProject"
+            },
+            {
+                "id": "clangCore.formatFolder",
+                "title": "Format folder",
+                "action": "actionFormatFolder"
+            }
+        ]
+    }
 }

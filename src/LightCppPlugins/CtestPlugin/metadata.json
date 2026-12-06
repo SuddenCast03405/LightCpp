@@ -2,5 +2,29 @@
     "name": "CTest",
     "version": "0.1.0",
     "publisher": "LightCpp",
-    "description": "CTest adapter: runs ctest -N in the build directory to list tests, ctest --output-on-failure -R for one test, and parses the 'N/M Test #K:' lines including ***Timeout and ***Exception verdicts."
+    "description": "CTest adapter: runs ctest -N in the build directory to list tests, ctest --output-on-failure -R for one test, and parses the 'N/M Test #K:' lines including ***Timeout and ***Exception verdicts.",
+    "gui": {
+        "commands": [
+            {
+                "id": "ctest.test.refresh",
+                "title": "Refresh tests",
+                "action": "actionTestRefresh"
+            },
+            {
+                "id": "ctest.test.runAll",
+                "title": "Run all tests",
+                "action": "actionTestRunAll"
+            },
+            {
+                "id": "ctest.test.runSelected",
+                "title": "Run selected test",
+                "action": "actionTestRunSelected"
+            },
+            {
+                "id": "ctest.test.coverage",
+                "title": "Show coverage",
+                "action": "actionTestCoverage"
+            }
+        ]
+    }
 }

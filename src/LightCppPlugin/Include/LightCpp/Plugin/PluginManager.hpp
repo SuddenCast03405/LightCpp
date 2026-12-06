@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <QJsonValue>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -39,12 +40,38 @@ public:
         /// kind tag in the plugin management panel.
         enum class Kind { Cpp, Lua };
 
+        /// A command the plugin declared under `gui.commands`. `action` names
+        /// an existing host action (an objectName from IdeServices::actionIds,
+        /// e.g. "actionBuildProject"); empty means the plugin supplies the
+        /// behaviour itself at run time.
+        struct GuiCommand {
+            QString id;
+            QString title;
+            QString shortcut;
+            QString action;
+        };
+
+        /// A preference the plugin declared under `gui.settings`. `type` is
+        /// one of boolean / string / number / enum / path; `defaultValue`
+        /// carries the declared default in its JSON type; `options` is the
+        /// closed value list for "enum".
+        struct GuiSetting {
+            QString key;
+            QString label;
+            QString type;
+            QString description;
+            QJsonValue defaultValue;
+            QStringList options;
+        };
+
         QString path;      // the dll / registration source
         QString name;
         QString version;
         QString publisher; // empty when the plugin declares none
         Kind kind = Kind::Cpp;
         bool hasBackend = false;  // also implements ProjectBackend
+        QList<GuiCommand> commands;
+        QList<GuiSetting> settings;
     };
 
     /// Scan `directory` for *.dll files and load each one, skipping the

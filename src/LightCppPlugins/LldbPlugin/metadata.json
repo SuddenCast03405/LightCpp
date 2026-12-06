@@ -2,5 +2,43 @@
     "name": "LLDB",
     "version": "0.1.0",
     "publisher": "LightCpp",
-    "description": "LLDB as the C/C++ debugger backend: recognised by executable name (including lldb-mi), started with the target as its last argument, and resolved from the kit's own bin directory before PATH."
+    "description": "LLDB as the C/C++ debugger backend: recognised by executable name (including lldb-mi), started with the target as its last argument, and resolved from the kit's own bin directory before PATH.",
+    "gui": {
+        "commands": [
+            {
+                "id": "lldb.debug.start",
+                "title": "Start debugging",
+                "action": "actionDebugStart"
+            },
+            {
+                "id": "lldb.debug.stop",
+                "title": "Stop debugging",
+                "action": "actionDebugStop"
+            },
+            {
+                "id": "lldb.debug.continue",
+                "title": "Continue",
+                "action": "actionDebugContinue"
+            },
+            {
+                "id": "lldb.debug.pause",
+                "title": "Pause",
+                "action": "actionDebugPause"
+            },
+            {
+                "id": "lldb.breakpoint.toggle",
+                "title": "Toggle breakpoint",
+                "action": "actionToggleBreakpoint"
+            }
+        ],
+        "settings": [
+            {
+                "key": "lightcpp.lldb.path",
+                "label": "LLDB executable",
+                "type": "path",
+                "default": "",
+                "description": "Explicit lldb path. Empty means search the kit directory and then PATH."
+            }
+        ]
+    }
 }

@@ -2,5 +2,29 @@
     "name": "GoogleTest",
     "version": "0.1.0",
     "publisher": "LightCpp",
-    "description": "GoogleTest adapter: discovers TEST/TEST_F/parameterized cases through --gtest_list_tests, runs one case through --gtest_filter, and turns [ RUN ]/[ OK ]/[ FAILED ] progress lines plus file:line Failure blocks into a per-case verdict."
+    "description": "GoogleTest adapter: discovers TEST/TEST_F/parameterized cases through --gtest_list_tests, runs one case through --gtest_filter, and turns [ RUN ]/[ OK ]/[ FAILED ] progress lines plus file:line Failure blocks into a per-case verdict.",
+    "gui": {
+        "commands": [
+            {
+                "id": "gtest.test.refresh",
+                "title": "Refresh tests",
+                "action": "actionTestRefresh"
+            },
+            {
+                "id": "gtest.test.runAll",
+                "title": "Run all tests",
+                "action": "actionTestRunAll"
+            },
+            {
+                "id": "gtest.test.runSelected",
+                "title": "Run selected test",
+                "action": "actionTestRunSelected"
+            },
+            {
+                "id": "gtest.test.coverage",
+                "title": "Show coverage",
+                "action": "actionTestCoverage"
+            }
+        ]
+    }
 }

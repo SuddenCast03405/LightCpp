@@ -129,7 +129,15 @@ public:
         if (!open_) {
             return {};
         }
-        const QString zig = Support::findTool({QStringLiteral("zig")});
+        const QString configured =
+            services_ != nullptr
+                ? services_->pluginSetting(QStringLiteral("lightcpp.zig.zigPath"))
+                      .toString()
+                      .trimmed()
+                : QString();
+        const QString zig = configured.isEmpty()
+                                ? Support::findTool({QStringLiteral("zig")})
+                                : configured;
         if (zig.isEmpty()) {
             log(tr("Cannot build: the Zig compiler (zig) was not found on PATH."));
             return {};
