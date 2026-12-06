@@ -1,0 +1,82 @@
+name: build
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  # ---------------------------------------------------------------- C++ 内核
+  cxx:
+    name: C++ 内核（${{ matrix.os }} / ${{ matrix.cxx }}）
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            cxx: g++
+            extra: -DLIGHTC_WITH_SANITIZERS=ON
+          - os: ubuntu-latest
+            cxx: clang++
+            extra: ""
+          - os: macos-latest
+            cxx: clang++
+            extra: ""
+          - os: windows-latest
+            cxx: cl
+            extra: ""
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Ninja
+        if: runner.os != 'Windows'
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get update && sudo apt-get install -y ninja-build
+          else
+            brew install ninja || true
+          fi
+
+      - name: 配置（严格模式：警告即错误）
+        run: >
+          cmake -S core -B core/build -G Ninja
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DLIGHTC_WERROR=ON
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          ${{ matrix.extra }}
+
+      - name: 构建
+        run: cmake --build core/build
+
+      - name: 单元测试与 CLI 冒烟测试
+        run: ctest --test-dir core/build --output-on-failure
+
+      # 内核分支不含插件清单；检出 plugins 分支的 plugins/ 后这一步才有意义。
+      # 插件清单在 plugins 分支；检出到 plugins/ 后重新启用。
+      - name: 清单校验（C++ 实现）
+        if: hashFiles('plugins/CMakeLists.txt') != ''
+        shell: bash
+        run: |
+          core/build/bin/lightcpp-pm validate --strict
+          core/build/bin/lightcpp-pm docs --check
+
+  # ---------------------------------------------------------------- 打包
+  package:
+    name: 打包交付物
+    needs: [cxx]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: 构建并打包
+        run: bash scripts/package.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lightcpp-delivery
+          path: dist/*.tar.gz

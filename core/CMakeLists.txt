@@ -116,8 +116,10 @@ if(EXISTS "${LIGHTC_ROOT}/plugins/CMakeLists.txt")
     install(DIRECTORY "${LIGHTC_ROOT}/plugins/" DESTINATION "${CMAKE_INSTALL_DATADIR}/lightcpp/plugins"
             FILES_MATCHING PATTERN "plugin.json")
 endif()
-install(DIRECTORY "${LIGHTC_ROOT}/catalog/" DESTINATION "${CMAKE_INSTALL_DATADIR}/lightcpp/catalog"
-        FILES_MATCHING PATTERN "*.json")
+if(EXISTS "${LIGHTC_ROOT}/catalog")
+    install(DIRECTORY "${LIGHTC_ROOT}/catalog/" DESTINATION "${CMAKE_INSTALL_DATADIR}/lightcpp/catalog"
+            FILES_MATCHING PATTERN "*.json")
+endif()
 
 message(STATUS "LightCpp ${PROJECT_VERSION}: 编译器 ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}，"
                "构建类型 ${CMAKE_BUILD_TYPE}")
