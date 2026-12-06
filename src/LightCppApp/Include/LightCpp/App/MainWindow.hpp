@@ -2,6 +2,7 @@
 
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QColor>
 #include <QIcon>
 #include <QMainWindow>
 #include <QFont>
@@ -108,6 +109,11 @@ public:
     void setActionIcon(const QString& id, const QString& iconFile) override;
     void restoreActionIcon(const QString& id) override;
     void setActionVisible(const QString& id, bool visible) override;
+    [[nodiscard]] QHash<QString, QColor> syntaxColors() const override;
+    void setSyntaxColors(const QHash<QString, QColor>& colors) override;
+    [[nodiscard]] QString editorFontFamily() const override;
+    [[nodiscard]] double editorFontPointSize() const override;
+    void setEditorFont(const QString& family, double pointSize) override;
     void registerCommand(const QString& pluginName, const QString& id,
                          const QString& label, const QString& shortcut,
                          std::function<void()> callback) override;
@@ -1121,6 +1127,10 @@ private:
     /// only way to undo setActionIcon() is to have kept the original here.
     /// An entry is added on the first rewrite and dropped on restore.
     QHash<QString, QIcon> pluginIconSnapshot_;
+    /// Syntax colours a plugin installed, role -> colour. Kept here, not only
+    /// in the editors, because a tab opened after the plugin ran must inherit
+    /// them too; empty means "the highlighter's built-in table".
+    QHash<QString, QColor> syntaxColors_;
     /// Breakpoints as "normalizedPath:line" keys — survives tab switches and
     /// is replayed into every new debug session.
     QSet<QString> breakpointKeys_;

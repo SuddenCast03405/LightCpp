@@ -4,6 +4,7 @@
 #include "LightCpp/App/AnalysisPanel.hpp"
 #include "LightCpp/App/BatchFormatter.hpp"
 #include "LightCpp/App/CodeEditor.hpp"
+#include "LightCpp/App/CppSyntaxHighlighter.hpp"
 #include "LightCpp/App/CodeFormatter.hpp"
 #include "LightCpp/App/CommandPalette.hpp"
 #include "LightCpp/App/ConsoleDecoder.hpp"
@@ -2256,6 +2257,68 @@ void MainWindow::setActionVisible(const QString& id, bool visible)
         }
     }
     log(tr("Plugin: no action or menu named %1").arg(id));
+}
+
+QHash<QString, QColor> MainWindow::syntaxColors() const
+{
+    // A complete table, always: an empty answer would make the plugin-side
+    // "snapshot, change, restore" dance a no-op, because restoring nothing
+    // leaves the plugin's colours in place.
+    return syntaxColors_.isEmpty() ? CppSyntaxHighlighter::defaultColors()
+                                   : syntaxColors_;
+}
+
+void MainWindow::setSyntaxColors(const QHash<QString, QColor>& colors)
+{
+    if (syntaxColors_.isEmpty()) {
+        // Start from the built-in table so a plugin that sets one role keeps
+        // the other seven, and so a later restore has a full table to return.
+        syntaxColors_ = CppSyntaxHighlighter::defaultColors();
+    }
+    for (auto it = colors.constBegin(); it != colors.constEnd(); ++it) {
+        // Only roles this build knows: syntaxColors_ began as the built-in
+        // table, so it doubles as the whitelist. A plugin written against a
+        // newer IDE keeps loading, and its extra roles are dropped instead of
+        // accumulating here for ever.
+        if (it.value().isValid() && syntaxColors_.contains(it.key())) {
+            syntaxColors_.insert(it.key(), it.value());
+        }
+    }
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+            ed->setSyntaxColors(syntaxColors_);
+        }
+    }
+}
+
+QString MainWindow::editorFontFamily() const
+{
+    return editorFont_.family();
+}
+
+double MainWindow::editorFontPointSize() const
+{
+    // An empty QFont has no explicit size and pointSizeF() reports -1; the
+    // contract here is "0 = built-in default".
+    return editorFont_.family().isEmpty() ? 0.0 : editorFont_.pointSizeF();
+}
+
+void MainWindow::setEditorFont(const QString& family, double pointSize)
+{
+    // An empty family or a non-positive size means "back to the built-in
+    // default", which is the same convention the settings page uses.
+    QFont font;
+    if (!family.isEmpty() && pointSize > 0) {
+        font = QFont(family);
+        font.setPointSizeF(pointSize);
+        font.setStyleHint(QFont::Monospace);
+    }
+    editorFont_ = font;
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+            ed->setEditorFont(editorFont_);
+        }
+    }
 }
 
 void MainWindow::registerCommand(const QString& pluginName, const QString& id,
@@ -5808,6 +5871,12 @@ CodeEditor* MainWindow::createEditorTab(const QString& title)
     // now on; the toolbar-font path goes through applyPreferences().
     if (!editorFont_.family().isEmpty()) {
         editor->setEditorFont(editorFont_);
+    }
+    // A plugin's theme has to reach tabs opened after it ran, not just the
+    // ones that existed at the time — otherwise the colours would silently
+    // apply to "the editors that happened to be open".
+    if (!syntaxColors_.isEmpty()) {
+        editor->setSyntaxColors(syntaxColors_);
     }
     editor->setLongLinesWrap(longLinesWrap_);
     editor->setShowWhitespaces(editorsShowWhitespaces_);

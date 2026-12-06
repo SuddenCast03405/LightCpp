@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QColor>
+#include <QHash>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QSet>
@@ -55,6 +57,15 @@ public:
     {
         return syntaxHighlightEnabled_;
     }
+
+    /// Recolour the C++ syntax highlighting (role -> colour, see
+    /// CppSyntaxHighlighter::colorRoles()). Edges — gutter text, fold marks,
+    /// diagnostics — follow the widget palette, not this table; a plugin that
+    /// wants those too sets them through the theme path. Safe to call while
+    /// highlighting is off: the colours are stored and take effect when it is
+    /// switched back on.
+    void setSyntaxColors(const QHash<QString, QColor>& colors);
+    [[nodiscard]] QHash<QString, QColor> syntaxColors() const;
 
     /// What a line too long for the viewport does: true wraps it at the
     /// editor edge, false keeps one row per line and scrolls sideways.

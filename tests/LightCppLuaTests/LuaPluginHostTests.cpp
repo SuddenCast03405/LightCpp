@@ -91,6 +91,34 @@ public:
     {
         restoredIcons.append(id);
     }
+    // --- appearance --------------------------------------------------------
+    QHash<QString, QColor> syntax = {
+        {QStringLiteral("keyword"), QColor(0xCF, 0x6A, 0x6A)},
+        {QStringLiteral("comment"), QColor(0x80, 0x80, 0x80)},
+    };
+    QString fontFamily = QStringLiteral("Cascadia Mono");
+    double fontSize = 11.0;
+    [[nodiscard]] QHash<QString, QColor> syntaxColors() const override
+    {
+        return syntax;
+    }
+    void setSyntaxColors(const QHash<QString, QColor>& colors) override
+    {
+        // Only roles this host knows, like the real one: an unknown name is
+        // ignored rather than stored.
+        for (auto it = colors.constBegin(); it != colors.constEnd(); ++it) {
+            if (syntax.contains(it.key())) {
+                syntax.insert(it.key(), it.value());
+            }
+        }
+    }
+    [[nodiscard]] QString editorFontFamily() const override { return fontFamily; }
+    [[nodiscard]] double editorFontPointSize() const override { return fontSize; }
+    void setEditorFont(const QString& family, double pointSize) override
+    {
+        fontFamily = family;
+        fontSize = pointSize;
+    }
     void setActionVisible(const QString& id, bool visible) override
     {
         visibilities.append(VisibleCall{id, visible});
@@ -651,4 +679,90 @@ ide.ui.setActionIcon("actionNew", "")
     // an empty path back: the original is a theme icon only the host holds.
     ASSERT_EQ(services.restoredIcons.size(), 1);
     EXPECT_EQ(services.restoredIcons.first(), QStringLiteral("actionNew"));
+}
+
+// --- appearance: theme colours and the editor font -------------------------
+
+TEST(LuaPluginHost, ScriptsCanReadAndRewriteTheSyntaxTable)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("theme.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "theme", version = "1.0" }
+local before = ide.ui.syntaxColors()
+local seen = 0
+for _, colour in pairs(before) do
+    if type(colour) == "string" and string.sub(colour, 1, 1) == "#" then
+        seen = seen + 1
+    end
+end
+ide.log("roles=" .. seen)
+ide.ui.setSyntaxColors({ keyword = "#ff0000", nosuchrole = "#00ff00" })
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+
+    // Both stub roles came back as "#rrggbb" strings.
+    EXPECT_TRUE(services.logs.join(QLatin1Char('\n'))
+                    .contains(QStringLiteral("roles=2")))
+        << services.logs.join(QLatin1Char('\n')).toStdString();
+    EXPECT_EQ(services.syntax.value(QStringLiteral("keyword")),
+              QColor(0xFF, 0x00, 0x00));
+    // An unknown role is ignored, not inserted and not fatal.
+    EXPECT_FALSE(services.syntax.contains(QStringLiteral("nosuchrole")));
+    // The role the script did not touch keeps its old colour.
+    EXPECT_EQ(services.syntax.value(QStringLiteral("comment")),
+              QColor(0x80, 0x80, 0x80));
+}
+
+TEST(LuaPluginHost, AThemeIsUndoneWhenThePluginShutsDown)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("undo-theme.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "undo-theme", version = "1.0" }
+ide.ui.setSyntaxColors({ keyword = "#00ff00" })
+ide.editor.setFont("Fira Code", 14)
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_EQ(services.syntax.value(QStringLiteral("keyword")),
+              QColor(0x00, 0xFF, 0x00));
+    EXPECT_EQ(services.fontFamily, QStringLiteral("Fira Code"));
+    EXPECT_DOUBLE_EQ(services.fontSize, 14.0);
+
+    loaded.plugin->shutdown();
+
+    // Both the theme and the font go back to what they were before.
+    EXPECT_EQ(services.syntax.value(QStringLiteral("keyword")),
+              QColor(0xCF, 0x6A, 0x6A));
+    EXPECT_EQ(services.fontFamily, QStringLiteral("Cascadia Mono"));
+    EXPECT_DOUBLE_EQ(services.fontSize, 11.0);
+}
+
+TEST(LuaPluginHost, SetSyntaxColorsRejectsANonTableWithoutCrashing)
+{
+    // The argument is checked in C code, so a wrong type has to be a Lua
+    // error at the calling line — not a crash and not a silent no-op.
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = writeScript(dir, QStringLiteral("bad-theme.lua"),
+                                     QStringLiteral(R"LUA(
+plugin = { name = "bad-theme", version = "1.0" }
+ide.ui.setSyntaxColors("not a table")
+)LUA"));
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    EXPECT_FALSE(loaded.error.isEmpty());
+    EXPECT_TRUE(loaded.error.contains(QStringLiteral("table")))
+        << loaded.error.toStdString();
 }

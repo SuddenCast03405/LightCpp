@@ -24,6 +24,10 @@
 //   ide.ui.menuIds()                 array of the menu ids
 //   ide.ui.setActionIcon(id, file)   file relative to the script's directory
 //   ide.ui.setActionVisible(id, bool)
+//   ide.ui.syntaxColors()            table: role -> "#rrggbb"
+//   ide.ui.setSyntaxColors(table)    recolour roles; unknown ones are ignored
+//   ide.editor.fontFamily() / ide.editor.fontSize()
+//   ide.editor.setFont(family, size) every open editor; empty/0 = default
 //   ide.commands.register(id, label, function)        menu entry
 //   ide.commands.registerShortcut(shortcut, id, label, function)
 //   ide.snippets.register(id, body)  a command inserting `body` at the caret

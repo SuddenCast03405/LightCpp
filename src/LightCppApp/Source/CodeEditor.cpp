@@ -245,6 +245,26 @@ void CodeEditor::setSyntaxHighlightEnabled(bool enabled)
     }
 }
 
+void CodeEditor::setSyntaxColors(const QHash<QString, QColor>& colors)
+{
+    if (highlighter_ == nullptr) {
+        // Highlighting was never created (large-file mode): there is nothing
+        // to recolour, and creating the highlighter here would undo the
+        // decision to skip it.
+        return;
+    }
+    highlighter_->applyColors(colors);
+}
+
+QHash<QString, QColor> CodeEditor::syntaxColors() const
+{
+    // The built-in table when there is no highlighter: callers use this to
+    // snapshot "what it looks like now" before a plugin changes it, and an
+    // empty answer would make the restore a no-op.
+    return highlighter_ != nullptr ? highlighter_->colors()
+                                   : QHash<QString, QColor>();
+}
+
 void CodeEditor::applyTabWidthForCurrentFont()
 {
     // A tab is exactly four monospace cells. Qt's own default (80px) works

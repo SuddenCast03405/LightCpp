@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include <QColor>
+#include <QHash>
 #include <QObject>  // for Q_DECLARE_INTERFACE
 #include <QString>
 #include <QStringList>
@@ -98,6 +100,31 @@ public:
     {
         (void)id;
         (void)visible;
+    }
+
+    // --- appearance ---------------------------------------------------------
+    /// The syntax colour roles and their current values ("keyword" ->
+    /// #cf6a6a). This is the table a theme edits; the roles are the ones
+    /// CppSyntaxHighlighter::colorRoles() lists. Empty when the host has no
+    /// editor open — callers must treat that as "unknown", not "no colours".
+    [[nodiscard]] virtual QHash<QString, QColor> syntaxColors() const
+    {
+        return {};
+    }
+    /// Recolour syntax roles in every open editor. Unknown role names are
+    /// ignored, so a plugin written for a newer build still loads.
+    virtual void setSyntaxColors(const QHash<QString, QColor>& colors)
+    {
+        (void)colors;
+    }
+    /// The editor font as currently applied, and the setter for it. An empty
+    /// family means the built-in default; a point size of 0 means the same.
+    [[nodiscard]] virtual QString editorFontFamily() const { return {}; }
+    [[nodiscard]] virtual double editorFontPointSize() const { return 0.0; }
+    virtual void setEditorFont(const QString& family, double pointSize)
+    {
+        (void)family;
+        (void)pointSize;
     }
 
     // --- commands ------------------------------------------------------------

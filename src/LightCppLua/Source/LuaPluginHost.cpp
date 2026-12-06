@@ -40,6 +40,8 @@ namespace LightCpp::Lua {
 // for the plugin's lifetime — they live inside LuaPlugin::Impl, which is
 // heap-allocated and never moved.
 // ---------------------------------------------------------------------------
+struct UiTextUndo;
+
 class LogApi {
 public:
     LogApi() : services(nullptr) {}
@@ -48,14 +50,19 @@ public:
 
 class EditorApi {
 public:
-    EditorApi() : services(nullptr) {}
+    EditorApi() : services(nullptr), undo(nullptr) {}
     std::string activePath() const;
     std::string text() const;
     void setText(const std::string& value);
     void insert(const std::string& value);
     void gotoLine(int line);
+    std::string fontFamily() const;
+    double fontSize() const;
+    void setFont(const std::string& family, double size);
 
     ::LightCpp::Plugin::IdeServices* services;
+    /// Where a font change is journaled; owned by the plugin's Impl.
+    UiTextUndo* undo;
 };
 
 /// The menu / action texts a script rewrote, together with the values they
@@ -86,6 +93,16 @@ struct UiTextUndo {
     QList<Entry> menuTitles;
     QList<Entry> actionTexts;
     QList<VisualEntry> visuals;
+    /// The full syntax table as it was before this plugin first recoloured
+    /// anything. One snapshot, not one per role: the table is restored as a
+    /// whole because a plugin that sets six roles and leaves two alone still
+    /// changed the theme.
+    QHash<QString, QColor> syntaxColorsBefore;
+    bool haveSyntaxSnapshot = false;
+    /// Same idea for the editor font: family and size, captured once.
+    QString fontFamilyBefore;
+    double fontSizeBefore = 0.0;
+    bool haveFontSnapshot = false;
 
     void noteMenuTitle(const QString& id, const QString& original)
     {
@@ -125,6 +142,10 @@ public:
     /// so a disabled plugin leaves no half-styled UI behind.
     void setActionIcon(const std::string& id, const std::string& iconFile);
     void setActionVisible(const std::string& id, bool visible);
+    /// The syntax table, and the setter for it. Only the roles the host knows
+    /// are offered; a script may pass more and they are ignored.
+    QHash<QString, QColor> syntaxColors() const;
+    void setSyntaxColors(const QHash<QString, QColor>& colors);
 
     ::LightCpp::Plugin::IdeServices* services;
     /// Where the rewrites are recorded; owned by the plugin's Impl.
@@ -246,6 +267,15 @@ public:
         for (auto it = uiUndo.actionTexts.crbegin();
              it != uiUndo.actionTexts.crend(); ++it) {
             services->setActionText(it->id, it->text);
+        }
+        // Theme and font last: they are the whole-document rewrites, and the
+        // per-id ones above are cheap to redo if this ever needed replaying.
+        if (uiUndo.haveSyntaxSnapshot) {
+            services->setSyntaxColors(uiUndo.syntaxColorsBefore);
+        }
+        if (uiUndo.haveFontSnapshot) {
+            services->setEditorFont(uiUndo.fontFamilyBefore,
+                                    uiUndo.fontSizeBefore);
         }
         uiUndo = UiTextUndo();
     }
@@ -383,6 +413,53 @@ int luaActionIds(lua_State* L)
     return pushIdArray(L, empty);
 }
 
+int luaSyntaxColors(lua_State* L)
+{
+    lua_newtable(L);
+    if (LuaPlugin::Impl* impl = implOf(L)) {
+        const QHash<QString, QColor> colors = impl->ui.syntaxColors();
+        for (auto it = colors.constBegin(); it != colors.constEnd(); ++it) {
+            const QByteArray key = it.key().toUtf8();
+            const QByteArray value =
+                it.value().name(QColor::HexRgb).toLatin1();
+            lua_pushlstring(L, value.constData(),
+                            static_cast<size_t>(value.size()));
+            lua_setfield(L, -2, key.constData());
+        }
+    }
+    return 1;
+}
+
+int luaSetSyntaxColors(lua_State* L)
+{
+    if (!lua_istable(L, 1)) {
+        return luaL_error(L, "ide.ui.setSyntaxColors expects a table");
+    }
+    LuaPlugin::Impl* impl = implOf(L);
+    if (impl == nullptr) {
+        return 0;
+    }
+    QHash<QString, QColor> colors;
+    lua_pushnil(L);
+    while (lua_next(L, 1) != 0) {
+        // key at -2, value at -1
+        if (lua_type(L, -2) == LUA_TSTRING && lua_type(L, -1) == LUA_TSTRING) {
+            const QString role =
+                QString::fromUtf8(lua_tostring(L, -2));
+            const QString text = QString::fromUtf8(lua_tostring(L, -1));
+            const QColor color(text);
+            if (color.isValid()) {
+                colors.insert(role, color);
+            }
+            // An unparsable colour is skipped, not fatal: one bad entry in a
+            // theme must not throw away the other seven.
+        }
+        lua_pop(L, 1);  // the value; the key stays for lua_next
+    }
+    impl->ui.setSyntaxColors(colors);
+    return 0;
+}
+
 int luaMenuIds(lua_State* L)
 {
     const std::vector<std::string> empty;
@@ -424,6 +501,16 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                 .addFunction("gotoLine", [impl](int line) {
                     impl->editor.gotoLine(line);
                 })
+                .addFunction("fontFamily", [impl] {
+                    return impl->editor.fontFamily();
+                })
+                .addFunction("fontSize", [impl] {
+                    return impl->editor.fontSize();
+                })
+                .addFunction("setFont",
+                             [impl](const std::string& family, double size) {
+                                 impl->editor.setFont(family, size);
+                             })
             .endNamespace()
             .beginNamespace("ui")
                 .addFunction("actionText", [impl](const std::string& id) {
@@ -458,6 +545,10 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                 // inside the builder chain is what keeps the member writable:
                 // once the chain closes, LuaBridge seals the namespace.
                 .addFunction("actionIds", static_cast<lua_CFunction>(&luaActionIds))
+                .addFunction("syntaxColors",
+                             static_cast<lua_CFunction>(&luaSyntaxColors))
+                .addFunction("setSyntaxColors",
+                             static_cast<lua_CFunction>(&luaSetSyntaxColors))
                 .addFunction("menuIds", static_cast<lua_CFunction>(&luaMenuIds))
             .endNamespace()
             .beginNamespace("commands")
@@ -514,6 +605,30 @@ QString metaString(lua_State* L, const char* field, const QString& fallback)
 // ---------------------------------------------------------------------------
 // Binding object implementations
 // ---------------------------------------------------------------------------
+std::string EditorApi::fontFamily() const
+{
+    return services != nullptr ? services->editorFontFamily().toStdString()
+                               : std::string();
+}
+
+double EditorApi::fontSize() const
+{
+    return services != nullptr ? services->editorFontPointSize() : 0.0;
+}
+
+void EditorApi::setFont(const std::string& family, double size)
+{
+    if (services == nullptr) {
+        return;
+    }
+    if (undo != nullptr && !undo->haveFontSnapshot) {
+        undo->fontFamilyBefore = services->editorFontFamily();
+        undo->fontSizeBefore = services->editorFontPointSize();
+        undo->haveFontSnapshot = true;
+    }
+    services->setEditorFont(QString::fromStdString(family), size);
+}
+
 std::string EditorApi::activePath() const
 {
     return services != nullptr ? services->activeEditorPath().toStdString()
@@ -632,6 +747,26 @@ void UiApi::setActionIcon(const std::string& id, const std::string& iconFile)
         undo->noteIcon(key);
     }
     services->setActionIcon(key, file);
+}
+
+QHash<QString, QColor> UiApi::syntaxColors() const
+{
+    return services != nullptr ? services->syntaxColors()
+                               : QHash<QString, QColor>();
+}
+
+void UiApi::setSyntaxColors(const QHash<QString, QColor>& colors)
+{
+    if (services == nullptr || colors.isEmpty()) {
+        return;
+    }
+    if (undo != nullptr && !undo->haveSyntaxSnapshot) {
+        // Snapshot before the first change: the restore has to put back the
+        // table as a whole, since a theme is a set of colours, not one value.
+        undo->syntaxColorsBefore = services->syntaxColors();
+        undo->haveSyntaxSnapshot = true;
+    }
+    services->setSyntaxColors(colors);
 }
 
 void UiApi::setActionVisible(const std::string& id, bool visible)
@@ -791,6 +926,7 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
     }
     impl->log.services = services;
     impl->editor.services = services;
+    impl->editor.undo = &impl->uiUndo;
     impl->ui.services = services;
     impl->ui.undo = &impl->uiUndo;
     impl->ui.scriptDir = info.absolutePath();
