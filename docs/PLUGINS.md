@@ -2,7 +2,7 @@
 
 # 插件清单
 
-共 **57** 个组件：47 个插件，10 个扩展包。
+共 **62** 个组件：51 个插件，11 个扩展包。
 
 ## 核心基础层
 
@@ -40,6 +40,15 @@
 - 功能集：`lang.buildfile`, `clang.format`, `clang.tidy`, `clang.discovery`, `clang.settings`, `intel.core`, `intel.nav`, `analysis.engine`, `analysis.quality`
 - 平台：全平台
 
+### `css` — CSS / SCSS / Less
+
+CSS 语言生态插件：CSS / SCSS / Less 高亮、Sass / Less / PostCSS 编译、Stylelint 检查、Prettier 格式化与 vscode-css-language-server 语言服务。
+
+- 依赖：`build-core`
+- 功能集：`lang.css`, `build.css`, `intel.css`
+- 平台：linux, darwin, win32
+- 推荐：`git`（建议安装）；`terminal`（建议安装）
+
 ### `go` — Go
 
 Go 语言生态插件：Go 语法高亮、go.mod / go.work 项目后端与 go build/run/test/vet/generate 构建执行、gopls 语言服务器、gofmt 格式化、go vet 诊断解析、go test 测试适配与 Delve（DAP）调试后端。
@@ -48,6 +57,15 @@ Go 语言生态插件：Go 语法高亮、go.mod / go.work 项目后端与 go bu
 - 功能集：`lang.go`, `build.go`, `intel.go`, `test.go`, `debug.go`
 - 平台：linux, darwin, win32
 
+### `html` — HTML
+
+HTML 语言生态插件：语法高亮、html-validate 校验、Prettier 格式化、本地静态预览与 vscode-html-language-server 语言服务。
+
+- 依赖：`build-core`
+- 功能集：`lang.html`, `build.html`, `intel.html`
+- 平台：linux, darwin, win32
+- 推荐：`git`（建议安装）；`terminal`（建议安装）
+
 ### `java` — Java
 
 Java 语言生态插件：Java 语法高亮、pom.xml / build.gradle / build.xml 项目后端、Maven / Gradle / Ant 构建、javac 编译与 --release 版本目标、jdtls 语言服务器、google-java-format 格式化、JUnit 5 测试适配与 JDI / jdb 调试后端。
@@ -55,6 +73,15 @@ Java 语言生态插件：Java 语法高亮、pom.xml / build.gradle / build.xml
 - 依赖：`build-core`
 - 功能集：`lang.java`, `build.java`, `intel.java`, `test.java`, `debug.java`
 - 平台：linux, darwin, win32
+
+### `javascript` — JavaScript
+
+JavaScript 语言生态插件：Node / 浏览器项目识别、npm / pnpm / Yarn / Bun 包管理、Vite / Webpack / esbuild 构建、ESLint、Prettier、typescript-language-server 与 js-debug 调试。
+
+- 依赖：`build-core`
+- 功能集：`lang.javascript`, `build.javascript`, `intel.javascript`, `test.javascript`, `debug.javascript`
+- 平台：linux, darwin, win32
+- 推荐：`git`（建议安装）；`terminal`（建议安装）
 
 ### `python` — Python
 
@@ -96,6 +123,15 @@ Rust 语言生态插件：Rust 语法高亮、Cargo.toml 项目后端与 cargo b
 - 功能集：`lang.rust`, `build.rust`, `intel.rust`, `test.rust`, `debug.rust`
 - 平台：linux, darwin, win32
 - 推荐：`lldb`（自动安装）
+
+### `typescript` — TypeScript
+
+TypeScript 语言生态插件：tsconfig.json 项目识别、tsc / SWC / ts-node 编译、类型检查、ESLint、Prettier、typescript-language-server 与 Source Map 调试。
+
+- 依赖：`build-core`
+- 功能集：`lang.typescript`, `build.typescript`, `intel.typescript`, `test.typescript`, `debug.typescript`
+- 平台：linux, darwin, win32
+- 推荐：`javascript`（自动安装）；`git`（建议安装）；`terminal`（建议安装）
 
 ### `zig` — Zig
 
@@ -456,6 +492,13 @@ Rust 开发起步集合：语言与构建、LLDB 调试、Git 版本控制与终
 
 - 依赖：`rust`, `lldb`, `git`, `terminal`
 - 平台：全平台
+
+### `web-pack` — Web 开发扩展包
+
+Web 开发扩展包：一次安装 HTML、CSS / SCSS / Less、JavaScript、TypeScript 及 Git、终端。
+
+- 依赖：`html`, `css`, `javascript`, `typescript`, `git`, `terminal`
+- 平台：linux, darwin, win32
 
 ### `zig-pack` — Zig 扩展包
 

@@ -1,6 +1,6 @@
 # LightCpp · 插件分支（plugins）
 
-本分支只保留 **插件**：`plugins/` 下 57 个插件清单包（含扩展包 pack）、`core/plugins/` 里 13 个内置 C++ 插件实现、功能目录与清单规范，以及清单校验工具与 CI。
+本分支只保留 **插件**：`plugins/` 下 62 个插件清单包（含扩展包 pack）、`core/plugins/` 里 17 个内置 C++ 插件实现、功能目录与清单规范，以及清单校验工具与 CI。
 
 原仓库 `master` 一个仓库装了三件东西，现按目录边界拆成三个同级分支：
 
@@ -15,9 +15,9 @@
 ## 目录
 
 ```
-plugins/<id>/plugin.json   # 57 个清单包：贡献点、依赖、能力集、语言/项目格式声明
+plugins/<id>/plugin.json   # 62 个清单包：贡献点、依赖、能力集、语言/项目格式声明
 plugins/CMakeLists.txt     # 清单目录的构建说明（清单本身不需要编译）
-core/plugins/              # 13 个内置 C++ 插件（MODULE 动态库，宿主用 dlopen/LoadLibrary 加载）
+core/plugins/              # 17 个内置 C++ 插件（MODULE 动态库，宿主用 dlopen/LoadLibrary 加载）
 core/plugins/plugin_helpers.h
 catalog/                   # features.json / invariants.json：功能目录与硬性规则
 schemas/plugin.schema.json # 清单 JSON Schema（plugin.json 的 $schema 指向它）
@@ -34,7 +34,7 @@ docs/                      # 架构、功能清单、插件开发指南、规划
 # 1. 取内核（同级目录，脚本会自动找到）
 git worktree add ../LightCpp-kernel kernel
 
-# 2. 构建本分支的 13 个内置插件
+# 2. 构建本分支的 17 个内置插件
 cmake -S . -B build -DLIGHTC_KERNEL_DIR=../LightCpp-kernel
 cmake --build build -j
 ls build/bin/plugins     # libcpp_base.so libcmake.so libninja.so libgdb.so …
@@ -45,9 +45,9 @@ ls build/bin/plugins     # libcpp_base.so libcmake.so libninja.so libgdb.so …
 ## 校验清单
 
 ```bash
-python3 tools/lightcpp_pm.py validate --strict   # 57 个组件 / 65 个功能集 / 392 条功能，0 错误
+python3 tools/lightcpp_pm.py validate --strict   # 62 个组件 / 81 个功能集 / 499 条功能，0 错误
 python3 tools/lightcpp_pm.py docs --check        # docs/PLUGINS.md、FEATURES.md 与清单一致
-python3 -m unittest discover -s tests            # 41 个用例
+python3 -m unittest discover -s tests            # 42 个用例
 
 # 或用 C++ 实现做同一件事（需先构建内核）
 ../LightCpp-kernel/build/bin/lightcpp-pm validate --strict --root .

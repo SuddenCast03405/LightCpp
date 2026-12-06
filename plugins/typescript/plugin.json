@@ -1,0 +1,345 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "typescript",
+  "name": "TypeScript",
+  "nameZh": "TypeScript",
+  "version": "0.1.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "language",
+  "description": "TypeScript 语言生态插件：tsconfig.json 项目识别、tsc / SWC / ts-node 编译、类型检查、ESLint、Prettier、typescript-language-server 与 Source Map 调试。",
+  "dependencies": {
+    "build-core": "^0.1.0"
+  },
+  "recommends": {
+    "javascript": {
+      "version": "^0.1.0",
+      "reason": "TypeScript 与 JavaScript 共享 Node 工具链和包管理器",
+      "autoInstall": true
+    },
+    "git": {
+      "version": "^0.1.0",
+      "reason": "前端项目通常需要版本管理",
+      "autoInstall": false
+    },
+    "terminal": {
+      "version": "^0.1.0",
+      "reason": "编译、类型检查与调试命令需要终端输出",
+      "autoInstall": false
+    }
+  },
+  "capabilitySets": [
+    "lang.typescript",
+    "build.typescript",
+    "intel.typescript",
+    "test.typescript",
+    "debug.typescript"
+  ],
+  "activation": [
+    "onLanguage:typescript",
+    "workspaceContains:tsconfig.json"
+  ],
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "typescript",
+        "aliases": [
+          "TypeScript",
+          "TS"
+        ],
+        "extensions": [
+          ".ts",
+          ".tsx",
+          ".mts",
+          ".cts"
+        ]
+      }
+    ],
+    "syntaxHighlighters": [
+      {
+        "id": "typescript",
+        "language": "typescript",
+        "patterns": [
+          "*.ts",
+          "*.tsx",
+          "*.mts",
+          "*.cts"
+        ],
+        "implementation": "TypescriptPlugin"
+      }
+    ],
+    "projectBackends": [
+      {
+        "id": "ts-project",
+        "label": "TypeScript 项目",
+        "descriptors": [
+          "tsconfig.json",
+          "package.json"
+        ],
+        "priority": 95,
+        "implementation": "TypescriptPlugin"
+      }
+    ],
+    "buildSystems": [
+      {
+        "id": "tsc",
+        "label": "tsc",
+        "buildFile": "tsconfig.json",
+        "buildTool": "tsc"
+      },
+      {
+        "id": "swc",
+        "label": "SWC",
+        "buildFile": ".swcrc",
+        "buildTool": "swc"
+      },
+      {
+        "id": "ts-node",
+        "label": "ts-node",
+        "buildFile": "tsconfig.json",
+        "buildTool": "ts-node"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "tsc",
+        "label": "TypeScript Compiler",
+        "kind": "compiler"
+      },
+      {
+        "id": "swc",
+        "label": "SWC",
+        "kind": "transpiler"
+      },
+      {
+        "id": "ts-node",
+        "label": "ts-node",
+        "kind": "runtime"
+      },
+      {
+        "id": "eslint-ts",
+        "label": "ESLint",
+        "kind": "linter"
+      },
+      {
+        "id": "prettier-ts-compiler",
+        "label": "Prettier",
+        "kind": "formatter"
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "typescript-language-server-ts",
+        "language": "typescript",
+        "executable": "typescript-language-server",
+        "arguments": [
+          "--stdio"
+        ],
+        "patterns": [
+          "*.ts",
+          "*.tsx",
+          "*.mts",
+          "*.cts"
+        ],
+        "priority": 10,
+        "implementation": "TypescriptPlugin"
+      }
+    ],
+    "lsp": {
+      "engine": "typescript-language-server-ts",
+      "executable": "typescript-language-server",
+      "languageScope": [
+        "typescript"
+      ]
+    },
+    "formatters": [
+      {
+        "id": "prettier-ts",
+        "language": "typescript",
+        "executable": "prettier",
+        "patterns": [
+          "*.ts",
+          "*.tsx",
+          "*.mts",
+          "*.cts"
+        ],
+        "bufferCommand": [
+          "--stdin-filepath",
+          "<file>"
+        ],
+        "fileCommand": [
+          "--write",
+          "<file>"
+        ],
+        "implementation": "TypescriptPlugin"
+      },
+      {
+        "id": "eslint-ts-fix",
+        "language": "typescript",
+        "executable": "eslint",
+        "patterns": [
+          "*.ts",
+          "*.tsx",
+          "*.mts",
+          "*.cts"
+        ],
+        "fileCommand": [
+          "--fix",
+          "<file>"
+        ],
+        "implementation": "TypescriptPlugin"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "typescript",
+        "language": "typescript",
+        "grammars": [
+          "tsc",
+          "eslint"
+        ],
+        "implementation": "TypescriptPlugin"
+      }
+    ],
+    "testFramework": {
+      "id": "vitest",
+      "label": "Vitest"
+    },
+    "debuggers": [
+      {
+        "id": "ts-debug",
+        "type": "node",
+        "label": "TypeScript Debugger",
+        "executables": [
+          "node"
+        ],
+        "arguments": [
+          "<js-debug-server>"
+        ],
+        "priority": 90,
+        "implementation": "TypescriptPlugin"
+      }
+    ],
+    "commands": [
+      {
+        "id": "typescript.install",
+        "title": "TypeScript: 安装依赖"
+      },
+      {
+        "id": "typescript.build",
+        "title": "TypeScript: 构建"
+      },
+      {
+        "id": "typescript.typecheck",
+        "title": "TypeScript: 类型检查"
+      },
+      {
+        "id": "typescript.watch",
+        "title": "TypeScript: 监听编译"
+      },
+      {
+        "id": "typescript.test",
+        "title": "TypeScript: 运行测试"
+      },
+      {
+        "id": "typescript.lint",
+        "title": "TypeScript: ESLint 检查"
+      },
+      {
+        "id": "typescript.format",
+        "title": "TypeScript: 格式化"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.typescript.tscPath",
+        "type": "string",
+        "default": "tsc",
+        "description": "tsc 可执行文件"
+      },
+      {
+        "key": "lightcpp.typescript.tsconfig",
+        "type": "string",
+        "default": "tsconfig.json",
+        "description": "tsconfig 文件"
+      },
+      {
+        "key": "lightcpp.typescript.tscArgs",
+        "type": "string",
+        "default": "",
+        "description": "tsc 附加参数"
+      },
+      {
+        "key": "lightcpp.typescript.noEmit",
+        "type": "boolean",
+        "default": false,
+        "description": "类型检查时是否使用 --noEmit"
+      },
+      {
+        "key": "lightcpp.typescript.swcPath",
+        "type": "string",
+        "default": "swc",
+        "description": "SWC 可执行文件"
+      },
+      {
+        "key": "lightcpp.typescript.packageManager",
+        "type": "string",
+        "default": "auto",
+        "description": "包管理器：auto / npm / pnpm / yarn / bun"
+      },
+      {
+        "key": "lightcpp.typescript.eslintPath",
+        "type": "string",
+        "default": "eslint",
+        "description": "ESLint 可执行文件"
+      },
+      {
+        "key": "lightcpp.typescript.prettierPath",
+        "type": "string",
+        "default": "prettier",
+        "description": "Prettier 可执行文件"
+      },
+      {
+        "key": "lightcpp.typescript.debugServerPath",
+        "type": "string",
+        "default": "",
+        "description": "js-debug DAP 服务器路径"
+      },
+      {
+        "key": "lightcpp.typescript.strict",
+        "type": "boolean",
+        "default": true,
+        "description": "是否启用严格类型检查"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "*.ts",
+        "language": "typescript"
+      },
+      {
+        "pattern": "*.tsx",
+        "language": "typescript"
+      },
+      {
+        "pattern": "*.mts",
+        "language": "typescript"
+      },
+      {
+        "pattern": "*.cts",
+        "language": "typescript"
+      }
+    ]
+  },
+  "tags": [
+    "language",
+    "typescript",
+    "node",
+    "web"
+  ]
+}

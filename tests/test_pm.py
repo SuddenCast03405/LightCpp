@@ -130,6 +130,22 @@ class RealRepoTests(unittest.TestCase):
             self.assertIn(sid, sets)
             self.assertTrue(ids <= {f["id"] for f in sets[sid]["features"]}, sid)
 
+    def test_web_pack_and_capability_sets(self):
+        sets = self.repo.sets()
+        expected = {
+            "lang.html": {"lang.html.highlight"},
+            "build.css": {"build.css.sass", "build.css.less", "build.css.lint"},
+            "intel.javascript": {"intel.javascript.server", "intel.javascript.eslint"},
+            "test.typescript": {"test.typescript.vitest"},
+            "debug.javascript": {"debug.javascript.launch", "debug.javascript.sourcemaps"},
+        }
+        for sid, ids in expected.items():
+            self.assertIn(sid, sets)
+            self.assertTrue(ids <= {f["id"] for f in sets[sid]["features"]}, sid)
+        self.assertIn("web-pack", self.repo.plugins)
+        closure = set(pm.resolve(self.repo, ["web-pack"])[0])
+        self.assertTrue({"html", "css", "javascript", "typescript"} <= closure)
+
     def test_language_packs_include_ecosystem(self):
         for pack, members in {
             "rust-pack": {"rust", "lldb", "git", "terminal"},

@@ -185,6 +185,19 @@ Java 作为 JVM 生态补充：
 | 调试 | JDI / jdb（`debug.java`），支持附加与 JDWP 启动 |
 | 扩展包 | `java-pack` = java + git + terminal |
 
+HTML / CSS / JavaScript / TypeScript 作为 Web 生态补齐：
+
+| 能力 | HTML | CSS | JavaScript | TypeScript |
+| --- | --- | --- | --- | --- |
+| 语言与高亮 | `lang.html` | `lang.css`（含 SCSS / Less） | `lang.javascript`（含 JSX） | `lang.typescript`（含 TSX） |
+| 项目后端 | `index.html` → `static-html` | 由 Web 工程统一管理 | `package.json` + 锁文件 → npm / pnpm / Yarn / Bun | `tsconfig.json` → `ts-project` |
+| 构建与运行 | `build.html`：validate / format / preview | `build.css`：Sass / Less / PostCSS / Stylelint | `build.javascript`：包管理、scripts、Vite / Webpack / esbuild | `build.typescript`：tsc / SWC / ts-node、`--noEmit`、watch |
+| LSP | `vscode-html-language-server` | `vscode-css-language-server` | `typescript-language-server` | `typescript-language-server` |
+| 格式化 | Prettier | Prettier | Prettier / ESLint --fix | Prettier / ESLint --fix |
+| 测试 | html-validate | Stylelint | Jest / Vitest / Mocha / node:test | Vitest / Jest |
+| 调试 | 浏览器预览 | 浏览器预览 | js-debug（Node / Chrome） | js-debug + Source Map |
+| 扩展包 | `web-pack` = html + css + javascript + typescript + git + terminal | | | |
+
 ## 建模时的取舍
 
 1. **`qmake` 独立成插件**：规划中它既出现在"元构建系统"，又写在"Qt C++ Core（含 QMake）"里。

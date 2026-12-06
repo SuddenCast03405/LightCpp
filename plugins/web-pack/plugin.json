@@ -1,0 +1,33 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "web-pack",
+  "name": "Web Development Pack",
+  "nameZh": "Web 开发扩展包",
+  "version": "0.1.0",
+  "publisher": "lightcpp",
+  "kind": "pack",
+  "layer": "pack",
+  "description": "Web 开发扩展包：一次安装 HTML、CSS / SCSS / Less、JavaScript、TypeScript 及 Git、终端。",
+  "dependencies": {
+    "html": "^0.1.0",
+    "css": "^0.1.0",
+    "javascript": "^0.1.0",
+    "typescript": "^0.1.0",
+    "git": "^0.1.0",
+    "terminal": "^0.1.0"
+  },
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {},
+  "tags": [
+    "pack",
+    "web",
+    "html",
+    "css",
+    "javascript",
+    "typescript"
+  ]
+}

@@ -2798,6 +2798,701 @@
           "status": "required"
         }
       ]
+    },
+    {
+      "id": "lang.html",
+      "domain": "lang",
+      "label": "HTML 语言支持",
+      "plugins": [
+        "html"
+      ],
+      "features": [
+        {
+          "id": "lang.html.highlight",
+          "label": "HTML 语法高亮",
+          "status": "required"
+        },
+        {
+          "id": "lang.html.nesting",
+          "label": "标签嵌套与自动闭合",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "build.html",
+      "domain": "build",
+      "label": "HTML 校验、格式化与预览",
+      "plugins": [
+        "html"
+      ],
+      "features": [
+        {
+          "id": "build.html.validate",
+          "label": "html-validate 校验",
+          "status": "required"
+        },
+        {
+          "id": "build.html.format",
+          "label": "Prettier 格式化",
+          "status": "required"
+        },
+        {
+          "id": "build.html.preview",
+          "label": "本地静态预览",
+          "status": "required"
+        },
+        {
+          "id": "build.html.settings",
+          "label": "HTML 工具链设置",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "intel.html",
+      "domain": "intel",
+      "label": "HTML 语言服务",
+      "plugins": [
+        "html"
+      ],
+      "features": [
+        {
+          "id": "intel.html.server",
+          "label": "vscode-html-language-server",
+          "status": "required"
+        },
+        {
+          "id": "intel.html.completion",
+          "label": "标签 / 属性补全",
+          "status": "required"
+        },
+        {
+          "id": "intel.html.validation",
+          "label": "结构校验诊断",
+          "status": "required"
+        },
+        {
+          "id": "intel.html.hover",
+          "label": "标签与属性悬停说明",
+          "status": "required"
+        },
+        {
+          "id": "intel.html.links",
+          "label": "文档与资源跳转",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "lang.css",
+      "domain": "lang",
+      "label": "CSS / SCSS / Less 语言支持",
+      "plugins": [
+        "css"
+      ],
+      "features": [
+        {
+          "id": "lang.css.highlight",
+          "label": "CSS 语法高亮",
+          "status": "required"
+        },
+        {
+          "id": "lang.css.scss",
+          "label": "SCSS 语法支持",
+          "status": "required"
+        },
+        {
+          "id": "lang.css.less",
+          "label": "Less 语法支持",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "build.css",
+      "domain": "build",
+      "label": "CSS 预处理、检查与格式化",
+      "plugins": [
+        "css"
+      ],
+      "features": [
+        {
+          "id": "build.css.sass",
+          "label": "Sass / SCSS 编译",
+          "status": "required"
+        },
+        {
+          "id": "build.css.less",
+          "label": "Less 编译",
+          "status": "required"
+        },
+        {
+          "id": "build.css.postcss",
+          "label": "PostCSS 处理",
+          "status": "required"
+        },
+        {
+          "id": "build.css.lint",
+          "label": "Stylelint 检查",
+          "status": "required"
+        },
+        {
+          "id": "build.css.format",
+          "label": "Prettier 格式化",
+          "status": "required"
+        },
+        {
+          "id": "build.css.sourcemap",
+          "label": "Source Map 输出",
+          "status": "required"
+        },
+        {
+          "id": "build.css.settings",
+          "label": "CSS 工具链设置",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "intel.css",
+      "domain": "intel",
+      "label": "CSS 语言服务",
+      "plugins": [
+        "css"
+      ],
+      "features": [
+        {
+          "id": "intel.css.server",
+          "label": "vscode-css-language-server",
+          "status": "required"
+        },
+        {
+          "id": "intel.css.completion",
+          "label": "选择器 / 属性补全",
+          "status": "required"
+        },
+        {
+          "id": "intel.css.validation",
+          "label": "CSS 校验诊断",
+          "status": "required"
+        },
+        {
+          "id": "intel.css.hover",
+          "label": "属性与选择器悬停说明",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "lang.javascript",
+      "domain": "lang",
+      "label": "JavaScript 语言支持",
+      "plugins": [
+        "javascript"
+      ],
+      "features": [
+        {
+          "id": "lang.javascript.highlight",
+          "label": "JavaScript 语法高亮",
+          "status": "required"
+        },
+        {
+          "id": "lang.javascript.jsx",
+          "label": "JSX / TSX 高亮",
+          "status": "required"
+        },
+        {
+          "id": "lang.javascript.modules",
+          "label": "ESM / CommonJS 识别",
+          "status": "required"
+        },
+        {
+          "id": "lang.javascript.snippets",
+          "label": "常用代码片段",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "build.javascript",
+      "domain": "build",
+      "label": "JavaScript 包管理、构建与脚本",
+      "plugins": [
+        "javascript"
+      ],
+      "features": [
+        {
+          "id": "build.javascript.detect",
+          "label": "package.json / 锁文件识别",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.npm",
+          "label": "npm 支持",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.pnpm",
+          "label": "pnpm 支持",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.yarn",
+          "label": "Yarn 支持",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.bun",
+          "label": "Bun 支持",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.install",
+          "label": "依赖安装",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.scripts",
+          "label": "package.json scripts 执行",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.dev",
+          "label": "开发服务器",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.build",
+          "label": "生产构建",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.preview",
+          "label": "构建产物预览",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.env",
+          "label": "环境变量与 NODE_OPTIONS",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.node-version",
+          "label": "Node 版本与版本管理器",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.bundler",
+          "label": "Vite / Webpack / esbuild 适配",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.lint",
+          "label": "ESLint 检查",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.format",
+          "label": "Prettier / ESLint --fix 格式化",
+          "status": "required"
+        },
+        {
+          "id": "build.javascript.clean",
+          "label": "清理 node_modules 与产物",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "intel.javascript",
+      "domain": "intel",
+      "label": "JavaScript 智能补全与重构",
+      "plugins": [
+        "javascript"
+      ],
+      "features": [
+        {
+          "id": "intel.javascript.server",
+          "label": "typescript-language-server",
+          "status": "required"
+        },
+        {
+          "id": "intel.javascript.completion",
+          "label": "智能补全",
+          "status": "required"
+        },
+        {
+          "id": "intel.javascript.diagnostics",
+          "label": "语法与类型诊断",
+          "status": "required"
+        },
+        {
+          "id": "intel.javascript.eslint",
+          "label": "ESLint 诊断集成",
+          "status": "required"
+        },
+        {
+          "id": "intel.javascript.hover",
+          "label": "悬停信息",
+          "status": "required"
+        },
+        {
+          "id": "intel.javascript.definition",
+          "label": "跳转定义",
+          "status": "required"
+        },
+        {
+          "id": "intel.javascript.references",
+          "label": "查找引用",
+          "status": "required"
+        },
+        {
+          "id": "intel.javascript.rename",
+          "label": "重命名符号",
+          "status": "required"
+        },
+        {
+          "id": "intel.javascript.symbols",
+          "label": "文档 / 工作区符号",
+          "status": "required"
+        },
+        {
+          "id": "intel.javascript.imports",
+          "label": "自动导入",
+          "status": "required"
+        },
+        {
+          "id": "intel.javascript.signature",
+          "label": "函数签名帮助",
+          "status": "required"
+        },
+        {
+          "id": "intel.javascript.settings",
+          "label": "语言服务设置",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "test.javascript",
+      "domain": "test",
+      "label": "JavaScript 测试",
+      "plugins": [
+        "javascript"
+      ],
+      "features": [
+        {
+          "id": "test.javascript.jest",
+          "label": "Jest",
+          "status": "required"
+        },
+        {
+          "id": "test.javascript.vitest",
+          "label": "Vitest",
+          "status": "required"
+        },
+        {
+          "id": "test.javascript.mocha",
+          "label": "Mocha",
+          "status": "required"
+        },
+        {
+          "id": "test.javascript.node-test",
+          "label": "node:test",
+          "status": "required"
+        },
+        {
+          "id": "test.javascript.coverage",
+          "label": "覆盖率",
+          "status": "required"
+        },
+        {
+          "id": "test.javascript.watch",
+          "label": "监听模式",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "debug.javascript",
+      "domain": "debug",
+      "label": "JavaScript 调试",
+      "plugins": [
+        "javascript"
+      ],
+      "features": [
+        {
+          "id": "debug.javascript.launch",
+          "label": "Node / Chrome 启动调试",
+          "status": "required"
+        },
+        {
+          "id": "debug.javascript.attach",
+          "label": "进程附加",
+          "status": "required"
+        },
+        {
+          "id": "debug.javascript.breakpoints",
+          "label": "断点",
+          "status": "required"
+        },
+        {
+          "id": "debug.javascript.variables",
+          "label": "变量与作用域",
+          "status": "required"
+        },
+        {
+          "id": "debug.javascript.stack",
+          "label": "调用栈",
+          "status": "required"
+        },
+        {
+          "id": "debug.javascript.sourcemaps",
+          "label": "Source Map 映射",
+          "status": "required"
+        },
+        {
+          "id": "debug.javascript.threads",
+          "label": "线程 / Worker 视图",
+          "status": "required"
+        },
+        {
+          "id": "debug.javascript.settings",
+          "label": "调试器设置",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "lang.typescript",
+      "domain": "lang",
+      "label": "TypeScript 语言支持",
+      "plugins": [
+        "typescript"
+      ],
+      "features": [
+        {
+          "id": "lang.typescript.highlight",
+          "label": "TypeScript 语法高亮",
+          "status": "required"
+        },
+        {
+          "id": "lang.typescript.tsx",
+          "label": "TSX 支持",
+          "status": "required"
+        },
+        {
+          "id": "lang.typescript.modules",
+          "label": "ESM / CommonJS 与类型模块",
+          "status": "required"
+        },
+        {
+          "id": "lang.typescript.decorators",
+          "label": "装饰器语法",
+          "status": "required"
+        },
+        {
+          "id": "lang.typescript.docs",
+          "label": "JSDoc / TSDoc 支持",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "build.typescript",
+      "domain": "build",
+      "label": "TypeScript 编译与构建",
+      "plugins": [
+        "typescript"
+      ],
+      "features": [
+        {
+          "id": "build.typescript.detect",
+          "label": "tsconfig.json 识别",
+          "status": "required"
+        },
+        {
+          "id": "build.typescript.install",
+          "label": "依赖安装",
+          "status": "required"
+        },
+        {
+          "id": "build.typescript.tsc",
+          "label": "tsc 构建",
+          "status": "required"
+        },
+        {
+          "id": "build.typescript.typecheck",
+          "label": "tsc --noEmit 类型检查",
+          "status": "required"
+        },
+        {
+          "id": "build.typescript.watch",
+          "label": "watch / incremental",
+          "status": "required"
+        },
+        {
+          "id": "build.typescript.swc",
+          "label": "SWC 转译",
+          "status": "required"
+        },
+        {
+          "id": "build.typescript.bundler",
+          "label": "Vite / Webpack / esbuild 集成",
+          "status": "required"
+        },
+        {
+          "id": "build.typescript.scripts",
+          "label": "package.json scripts",
+          "status": "required"
+        },
+        {
+          "id": "build.typescript.sourcemaps",
+          "label": "Source Map 输出",
+          "status": "required"
+        },
+        {
+          "id": "build.typescript.lint",
+          "label": "ESLint 检查",
+          "status": "required"
+        },
+        {
+          "id": "build.typescript.format",
+          "label": "Prettier 格式化",
+          "status": "required"
+        },
+        {
+          "id": "build.typescript.settings",
+          "label": "TypeScript 工具链设置",
+          "status": "required"
+        },
+        {
+          "id": "build.typescript.clean",
+          "label": "清理产物",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "intel.typescript",
+      "domain": "intel",
+      "label": "TypeScript 智能补全与重构",
+      "plugins": [
+        "typescript"
+      ],
+      "features": [
+        {
+          "id": "intel.typescript.server",
+          "label": "tsserver / typescript-language-server",
+          "status": "required"
+        },
+        {
+          "id": "intel.typescript.completion",
+          "label": "类型感知补全",
+          "status": "required"
+        },
+        {
+          "id": "intel.typescript.diagnostics",
+          "label": "类型诊断",
+          "status": "required"
+        },
+        {
+          "id": "intel.typescript.hover",
+          "label": "类型悬停信息",
+          "status": "required"
+        },
+        {
+          "id": "intel.typescript.definition",
+          "label": "跳转定义 / 类型定义",
+          "status": "required"
+        },
+        {
+          "id": "intel.typescript.references",
+          "label": "查找引用",
+          "status": "required"
+        },
+        {
+          "id": "intel.typescript.rename",
+          "label": "重命名符号",
+          "status": "required"
+        },
+        {
+          "id": "intel.typescript.organize-imports",
+          "label": "整理导入",
+          "status": "required"
+        },
+        {
+          "id": "intel.typescript.symbols",
+          "label": "文档 / 工作区符号",
+          "status": "required"
+        },
+        {
+          "id": "intel.typescript.settings",
+          "label": "语言服务设置",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "test.typescript",
+      "domain": "test",
+      "label": "TypeScript 测试",
+      "plugins": [
+        "typescript"
+      ],
+      "features": [
+        {
+          "id": "test.typescript.vitest",
+          "label": "Vitest",
+          "status": "required"
+        },
+        {
+          "id": "test.typescript.jest",
+          "label": "Jest",
+          "status": "required"
+        },
+        {
+          "id": "test.typescript.coverage",
+          "label": "覆盖率",
+          "status": "required"
+        },
+        {
+          "id": "test.typescript.watch",
+          "label": "监听模式",
+          "status": "required"
+        }
+      ]
+    },
+    {
+      "id": "debug.typescript",
+      "domain": "debug",
+      "label": "TypeScript 调试",
+      "plugins": [
+        "typescript"
+      ],
+      "features": [
+        {
+          "id": "debug.typescript.launch",
+          "label": "Node / Chrome 启动调试",
+          "status": "required"
+        },
+        {
+          "id": "debug.typescript.attach",
+          "label": "进程附加",
+          "status": "required"
+        },
+        {
+          "id": "debug.typescript.sourcemaps",
+          "label": "Source Map 映射",
+          "status": "required"
+        },
+        {
+          "id": "debug.typescript.settings",
+          "label": "调试器设置",
+          "status": "required"
+        }
+      ]
     }
   ]
 }

@@ -8,7 +8,7 @@
 ```
 扩展包 (pack)                 ← 只声明依赖，无业务逻辑
     │
-    ├── 语言层 (language)      clang-core / ccls / rust / go / python / zig / java / qt-qml / qt-ui / asm
+    ├── 语言层 (language)      clang-core / ccls / rust / go / python / zig / java<br/>    │                          html / css / javascript / typescript<br/>    │                          qt-qml / qt-ui / asm
     ├── 框架层 (build-framework) build-core
     ├── 构建系统层 (build-system) cmake / meson / qmake / bazel / make / ninja
     │                            vs-project / devcpp / xcodebuild
@@ -66,13 +66,16 @@
 
 ## 3. 语言层：clangd 与 ccls 共存但互斥
 
-语言层不只服务 C/C++：`rust`、`go`、`python`、`zig`、`java` 是独立语言生态插件，各自提供
+语言层不只服务 C/C++：`rust`、`go`、`python`、`zig`、`java`、`html`、`css`、
+`javascript`、`typescript` 是独立语言生态插件，各自提供
 `languages` / `syntaxHighlighters` / `projectBackends` / `buildSystems` /
 `languageServers` / `formatters` / `diagnosticsParsers` / `testFramework`，并分别以
-`rust-analyzer`、`gopls`、`pyright`、`zls`、`jdtls` 作为 LSP 引擎。它们只硬依赖
+`rust-analyzer`、`gopls`、`pyright`、`zls`、`jdtls`、`vscode-html-language-server`、
+`vscode-css-language-server`、`typescript-language-server` 作为 LSP 引擎。它们只硬依赖
 `build-core` 以复用构建调度，不依赖 `cpp-base` —— 这也是“语言层不强制 C/C++ 基础”的
 边界示例。调试侧：Rust / Zig 复用 `lldb` / `gdb`（内存、寄存器、反汇编由这两个调试器
-插件提供），Go 由 Delve、Python 由 debugpy、Java 由 JDI / jdb 提供断点、变量与线程视图。
+插件提供），Go 由 Delve、Python 由 debugpy、Java 由 JDI / jdb、JavaScript / TypeScript
+由 js-debug 提供断点、变量与线程视图。
 
 C/C++ 的两套 LSP 实现都声明 `contributes.lsp.exclusiveGroup = "cpp-lsp"`：
 
@@ -356,6 +359,7 @@ natvis 可视化器只归 CDB / VS Debugger；日志断点在 CDB 与 VS Debugge
 | `python-pack` | python, git, terminal |
 | `zig-pack` | zig, lldb, git, terminal |
 | `java-pack` | java, git, terminal |
+| `web-pack` | html, css, javascript, typescript, git, terminal |
 
 **Qt 生态刻意不进入 `cpp-extension-pack`**：Qt 相关插件按规划属于"特定生态插件"，需用户按需手动安装。
 

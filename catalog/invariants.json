@@ -141,6 +141,20 @@
         "terminal"
       ],
       "description": "Java 扩展包成员与规划一致"
+    },
+    {
+      "id": "web-pack-members",
+      "type": "packMembers",
+      "pack": "web-pack",
+      "members": [
+        "css",
+        "git",
+        "html",
+        "javascript",
+        "terminal",
+        "typescript"
+      ],
+      "description": "Web 扩展包成员与规划一致"
     }
   ]
 }
