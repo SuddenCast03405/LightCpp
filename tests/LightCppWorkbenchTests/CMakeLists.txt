@@ -3,9 +3,14 @@
 add_executable(LightCppWorkbenchTests
     WorkbenchTests.cpp
     WorkbenchExtraTests.cpp
-    PtyProcessTests.cpp
     PtySessionTests.cpp
 )
+
+# PtyProcessTests drives a real pty through a POSIX shell; there is no
+# equivalent on Windows yet, so the file (and its <unistd.h>) is POSIX-only.
+if(NOT WIN32)
+    target_sources(LightCppWorkbenchTests PRIVATE PtyProcessTests.cpp)
+endif()
 
 target_include_directories(LightCppWorkbenchTests PRIVATE
     ${CMAKE_SOURCE_DIR}/src/LightCppWorkbench/Include

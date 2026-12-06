@@ -51,13 +51,21 @@ add_library(LightCppWorkbench STATIC
     Source/MarkupRender.cpp
     Source/PackageManager.cpp
     Source/PtySession.cpp
-    Source/PtyProcess.cpp
     Source/QtPreview.cpp
     Source/QtProjectFiles.cpp
     Source/ShellIntegration.cpp
     Source/TerminalEmulator.cpp
     Source/Viewers.cpp
 )
+
+# The pty backend is the one platform-specific piece: POSIX uses
+# posix_openpt/fork, Windows has no poll.h or termios. Pick one source, the
+# same way ProcessTree does.
+if(WIN32)
+    target_sources(LightCppWorkbench PRIVATE Source/PtyProcessWindows.cpp)
+else()
+    target_sources(LightCppWorkbench PRIVATE Source/PtyProcess.cpp)
+endif()
 
 add_library(LightCpp::Workbench ALIAS LightCppWorkbench)
 
