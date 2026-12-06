@@ -2,6 +2,18 @@
 
 **Code identifier:** `LightCpp` · **Display name:** LightC++ · **Binary:** `lightcpp`
 
+## 分支说明（2026-12 拆分）
+
+原仓库一个 `master` 装了三件东西，现按目录边界拆成三个同级分支，均基于同一个提交：
+
+| 分支 | 本分支负责 | 不含 |
+|------|------------|------|
+| `app`（本分支） | Qt6 Widgets IDE 本体：`src/`（含 `LightCppPlugins` 内置插件模块）、`apps/`、`tests/`、`third_party/`、构建预设与 App CI | `core/` 内核、`plugins/` 清单包、`catalog/`、`schemas/`、`tools/`、`docs/` |
+| `kernel` | C++17 插件生态内核、校验器、解析器、`lightcpp-pm`、功能目录与规范 | Qt 应用、插件清单与实现 |
+| `plugins` | `plugins/` 58 个插件清单包 + `core/plugins/` 内置 C++ 插件 + 插件规范 | 应用与内核实现 |
+
+`plugins/` 清单与 `core/plugins/` 实现拆走之后，本分支仍可完整构建：IDE 从 `<exeDir>/plugins` 读取已安装插件，没有任何编译期依赖；`src/LightCppPlugins/` 是编译进 IDE 的随包插件模块，留在本分支，因为它直接实现 IDE 的插件接口并由 `tests/LightCppAppTests` 覆盖。想得到 `master` 的旧行为，把 `plugins` 分支的 `plugins/` 检出到本仓库根即可。
+
 ## Current status
 
 A working Qt6 Widgets IDE:
