@@ -1,0 +1,40 @@
+{
+  "root": "/workspace/core/..",
+  "plugins": 47,
+  "sets": 40,
+  "features": 189,
+  "errors": 0,
+  "warnings": 6,
+  "problems": [
+    {
+      "severity": "warning",
+      "code": "W003",
+      "message": "cdb 声明平台 [win32]，当前目标平台 linux 不可用（不影响校验结果）"
+    },
+    {
+      "severity": "warning",
+      "code": "W003",
+      "message": "devcpp 声明平台 [win32]，当前目标平台 linux 不可用（不影响校验结果）"
+    },
+    {
+      "severity": "warning",
+      "code": "W003",
+      "message": "vs-debugger 声明平台 [win32]，当前目标平台 linux 不可用（不影响校验结果）"
+    },
+    {
+      "severity": "warning",
+      "code": "W003",
+      "message": "vs-project 声明平台 [win32]，当前目标平台 linux 不可用（不影响校验结果）"
+    },
+    {
+      "severity": "warning",
+      "code": "W003",
+      "message": "wsl 声明平台 [win32]，当前目标平台 linux 不可用（不影响校验结果）"
+    },
+    {
+      "severity": "warning",
+      "code": "W003",
+      "message": "xcodebuild 声明平台 [darwin]，当前目标平台 linux 不可用（不影响校验结果）"
+    }
+  ]
+}
