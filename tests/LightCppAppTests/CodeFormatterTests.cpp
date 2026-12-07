@@ -32,6 +32,8 @@
 
 #include <optional>
 
+#include <cstring>
+
 using LightCpp::App::CodeFormatter;
 using LightCpp::Plugin::ClangCore::ClangFormatFormatter;
 using LightCpp::Plugin::FormatOptions;
@@ -247,6 +249,16 @@ int main(int argc, char** argv)
     // every caller — the build, `ctest`, and a person running the binary.
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
+    // Discovery only asks for the test names. Building QApplication there can
+    // block on a headless Windows runner (the platform plugin never finishes
+    // coming up), so listing skips it entirely: no test runs, and nothing in
+    // the listing path needs a GUI application object.
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--gtest_list_tests") == 0) {
+            ::testing::InitGoogleTest(&argc, argv);
+            return RUN_ALL_TESTS();
+        }
     }
     // A QApplication, not a QCoreApplication: DebugView is a widget and Qt
     // refuses to build one without the application object being a
