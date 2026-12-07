@@ -114,6 +114,10 @@ public:
         (void)key;
         (void)value;
     }
+    /// Remove the stored value for `key`, so the next read falls back to the
+    /// declared default again. The default does nothing, which keeps hosts
+    /// without a settings store (and test stubs) working.
+    virtual void clearPluginSetting(const QString& key) { (void)key; }
 };
 
 }  // namespace LightCpp::Plugin

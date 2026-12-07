@@ -96,6 +96,10 @@ public:
     {
         pluginSettings.insert(key, value);
     }
+    void clearPluginSetting(const QString& key) override
+    {
+        pluginSettings.remove(key);
+    }
 };
 
 /// Writes a script into a per-test directory and returns its full path.
@@ -609,6 +613,45 @@ end
     EXPECT_EQ(services.pluginSettings.value(QStringLiteral("demo.count")).typeId(),
               QMetaType::Int);
     EXPECT_EQ(services.pluginSettings.value(QStringLiteral("demo.count")).toInt(), 7);
+}
+
+TEST(LuaPluginHost, IdeSettingsReportsAndClearsExplicitValues)
+{
+    StubServices services;
+    const QTemporaryDir dir;
+
+    const QString path = writeScript(dir, "clear-settings.lua", R"lua(
+plugin = {
+    name = "clearSettings",
+    settings = {
+        { key = "demo.count", type = "integer", label = "Count",
+          default = 3 },
+    },
+}
+function plugin.onInit()
+    ide.log("unset=" .. tostring(ide.settings.isSet("demo.count")))
+    ide.settings.set("demo.count", 9)
+    ide.log("set=" .. tostring(ide.settings.isSet("demo.count")) .. ":"
+            .. tostring(ide.settings.get("demo.count")))
+    ide.settings.clear("demo.count")
+    ide.log("cleared=" .. tostring(ide.settings.isSet("demo.count")) .. ":"
+            .. tostring(ide.settings.get("demo.count")))
+end
+)lua");
+
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("unset=false")))
+        << services.logs.join(QStringLiteral(" | ")).toStdString();
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("set=true:9")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("cleared=false:3")));
+
+    // clear() removed the stored value, so isSet is false and get() is back
+    // on the declared default.
+    EXPECT_FALSE(services.pluginSettings.contains(QStringLiteral("demo.count")));
 }
 
 TEST(LuaPluginHost, IdeSettingsRejectsUndeclaredAndMistypedKeys)

@@ -56,6 +56,13 @@ void PluginSettingsDialog::setValueFor(const QString& key,
     settings.sync();
 }
 
+void PluginSettingsDialog::clearValueFor(const QString& key)
+{
+    QSettings settings;
+    settings.remove(storageKey(key));
+    settings.sync();
+}
+
 PluginSettingsDialog::PluginSettingsDialog(
     const QString& pluginName,
     const QList<LightCpp::Plugin::PluginManager::Loaded::GuiSetting>& settings,

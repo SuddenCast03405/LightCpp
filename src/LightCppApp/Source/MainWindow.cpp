@@ -2497,6 +2497,11 @@ void MainWindow::setPluginSetting(const QString& key, const QVariant& value)
     LightCpp::App::PluginSettingsDialog::setValueFor(key, value);
 }
 
+void MainWindow::clearPluginSetting(const QString& key)
+{
+    LightCpp::App::PluginSettingsDialog::clearValueFor(key);
+}
+
 void MainWindow::onRestartIde()
 {
     // Deferred to an accepted close so the unsaved-file prompts still run

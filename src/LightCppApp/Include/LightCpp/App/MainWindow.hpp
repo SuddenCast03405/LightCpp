@@ -95,6 +95,7 @@ public:
     [[nodiscard]] QVariant pluginSetting(
         const QString& key, const QVariant& fallback = {}) const override;
     void setPluginSetting(const QString& key, const QVariant& value) override;
+    void clearPluginSetting(const QString& key) override;
 
 protected:
     void closeEvent(QCloseEvent* event) override;

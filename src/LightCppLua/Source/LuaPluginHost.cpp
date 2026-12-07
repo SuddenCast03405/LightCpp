@@ -472,6 +472,34 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                                          id, converted);
                                  }
                              })
+                .addFunction("isSet", [impl](const std::string& key) {
+                    lua_State* L = impl->sandbox->state();
+                    const QString id = QString::fromStdString(key);
+                    if (impl->findSetting(id) == nullptr) {
+                        luabridge::raise_lua_error(
+                            L,
+                            "ide.settings.isSet: '%s' is not a declared setting",
+                            key.c_str());
+                    }
+                    // An unset key answers with the fallback, which is an
+                    // invalid QVariant: the host's store has no value.
+                    return impl->services != nullptr
+                           && impl->services->pluginSetting(id, QVariant())
+                                  .isValid();
+                })
+                .addFunction("clear", [impl](const std::string& key) {
+                    lua_State* L = impl->sandbox->state();
+                    const QString id = QString::fromStdString(key);
+                    if (impl->findSetting(id) == nullptr) {
+                        luabridge::raise_lua_error(
+                            L,
+                            "ide.settings.clear: '%s' is not a declared setting",
+                            key.c_str());
+                    }
+                    if (impl->services != nullptr) {
+                        impl->services->clearPluginSetting(id);
+                    }
+                })
                 .addFunction("keys", [impl]() -> luabridge::LuaRef {
                     lua_State* L = impl->sandbox->state();
                     lua_createtable(

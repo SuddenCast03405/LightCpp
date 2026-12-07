@@ -23,7 +23,7 @@
 //   ide.commands.register(id, label, function)        menu entry
 //   ide.commands.registerShortcut(shortcut, id, label, function)
 //   ide.snippets.register(id, body)  a command inserting `body` at the caret
-//   ide.settings.get(key) / ide.settings.set(key, value) / ide.settings.keys()
+//   ide.settings.get(key) / set(key, value) / clear(key) / isSet(key) / keys()
 //       read/write a preference the script declared; only declared keys exist
 //
 // GUI contract: a script may declare preferences for the Plugins panel's

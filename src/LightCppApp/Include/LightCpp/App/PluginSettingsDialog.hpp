@@ -3,7 +3,7 @@
 //
 // The host does not know what a plugin's preferences mean. It knows only the
 // small vocabulary the plugin's metadata.json declares: a key, a label, a
-// type (boolean / string / number / enum / path) and a default. This dialog
+// type (boolean / string / number / integer / enum / path) and a default. This dialog
 // renders exactly that, so every plugin — first-party or third-party — gets a
 // working settings page without writing any Qt code of its own.
 
@@ -31,6 +31,8 @@ public:
     [[nodiscard]] static QVariant valueFor(const QString& key,
                                            const QVariant& fallback = {});
     static void setValueFor(const QString& key, const QVariant& value);
+    /// Drop the stored value so reads fall back to the declared default.
+    static void clearValueFor(const QString& key);
 
     PluginSettingsDialog(
         const QString& pluginName,
