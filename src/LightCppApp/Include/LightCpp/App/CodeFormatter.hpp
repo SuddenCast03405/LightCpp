@@ -5,6 +5,8 @@
 #include <QString>
 #include <QStringList>
 
+#include "LightCpp/Plugin/LanguageSupport.hpp"
+
 class QTimer;
 
 namespace LightCpp::App {
@@ -54,6 +56,16 @@ public:
     /// clangFormatStyle). "file" and empty keep the built-in default.
     void setFallbackStyle(const QString& style) { fallbackStyle_ = style; }
 
+    /// Let a language plugin own the command line (clang-core does for
+    /// clang-format). nullptr keeps the compiled-in invocation.
+    void setProvider(const LightCpp::Plugin::DocumentFormatter* provider)
+    {
+        provider_ = provider;
+    }
+    /// True when the tool this instance would run exists. A provider answers
+    /// with the settings overrides it would actually use.
+    [[nodiscard]] bool isToolAvailable() const;
+
     /// Format `text`. The answer arrives as formatted() or failed(), carrying
     /// the returned id. A second call supersedes the first.
     int format(const QString& text, const QString& assumeFileName);
@@ -86,6 +98,9 @@ private:
     /// Id of the run currently in progress, or 0 when the process is idle.
     int inFlightId_ = 0;
     int nextId_ = 1;
+    /// The plugin that owns the command line, or nullptr for the built-in
+    /// clang-format invocation.
+    const LightCpp::Plugin::DocumentFormatter* provider_ = nullptr;
 };
 
 }  // namespace LightCpp::App

@@ -108,6 +108,7 @@ set_target_properties(LightCppAppTests PROPERTIES AUTOMOC ON)
 
 target_include_directories(LightCppAppTests PRIVATE
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugin/Include
 )
 
 target_compile_features(LightCppAppTests PRIVATE cxx_std_20)

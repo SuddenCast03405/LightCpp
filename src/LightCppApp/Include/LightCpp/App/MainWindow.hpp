@@ -750,6 +750,11 @@ private:
     /// following the selected toolchain, and restart it when that changes —
     /// clangd reads its include paths once, at start-up.
     void applyToolchainHeaders();
+    /// Ask the language plugin which engine to run and hand the resulting
+    /// launch (program, arguments, initializationOptions) to lsp_. An engine
+    /// with no plugin answer clears the override and keeps the host's own
+    /// clangd command line, so a missing plugin degrades instead of failing.
+    void refreshLanguageServerLaunch();
     /// The background MSVC detection finished: store it, report it in the
     /// build channel, and hand clangd the MSVC headers it implies.
     void onMsvcDetected(const LightCpp::App::Msvc::Toolchain& toolchain);

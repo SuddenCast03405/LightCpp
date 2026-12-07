@@ -22,6 +22,7 @@
 #include "LightCpp/Workbench/LspModel.hpp"
 #include "LightCpp/App/ToolchainHeaders.hpp"
 #include "LightCpp/Core/ReadyGate.hpp"
+#include "LightCpp/Plugin/LanguageServer.hpp"
 
 namespace LightCpp::App {
 
@@ -140,6 +141,19 @@ public:
     [[nodiscard]] const QString& serverPath() const noexcept
     {
         return serverPath_;
+    }
+
+    /// Use a plugin-provided launch (program, arguments, initializationOptions)
+    /// instead of the clangd command line this client synthesises. Takes
+    /// effect at the next start(); an invalid launch clears the override so
+    /// the built-in path is used again.
+    void setLaunch(const LightCpp::Plugin::LanguageServerLaunch& launch)
+    {
+        launch_ = launch;
+    }
+    [[nodiscard]] const LightCpp::Plugin::LanguageServerLaunch& launch() const
+    {
+        return launch_;
     }
 
     /// The --fallback-style passed to clangd (used by its built-in
@@ -426,6 +440,9 @@ private:
 
     QString serverPath_;
     QString rootPath_;
+    /// Plugin-provided launch; invalid means "synthesise the clangd command
+    /// line as before".
+    LightCpp::Plugin::LanguageServerLaunch launch_;
     /// Style passed as clangd's --fallback-style; empty/"file" = its own.
     QString fallbackStyle_;
     /// Headers the server should resolve against; empty means "its own".

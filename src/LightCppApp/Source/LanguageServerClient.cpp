@@ -266,9 +266,12 @@ void LanguageServerClient::start()
     if (process_ != nullptr) {
         return;  // already running or starting up
     }
-    if (!QFileInfo::exists(serverPath_)) {
+    // A plugin may name the program and every argument; without one the
+    // client keeps its own clangd command line below.
+    const QString program = launch_.isValid() ? launch_.program : serverPath_;
+    if (!QFileInfo::exists(program)) {
         // Nothing to tear down; this only queues the notification.
-        reportServerFailure(tr("language server not found: %1").arg(serverPath_));
+        reportServerFailure(tr("language server not found: %1").arg(program));
         return;
     }
 
@@ -290,7 +293,7 @@ void LanguageServerClient::start()
     // directory.
     {
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        const QString serverDir = QFileInfo(serverPath_).absolutePath();
+        const QString serverDir = QFileInfo(program).absolutePath();
         env.insert("PATH", serverDir + QDir::listSeparator() + env.value("PATH"));
         process_->setProcessEnvironment(env);
     }
@@ -308,7 +311,7 @@ void LanguageServerClient::start()
         }
     });
     connect(process_, &QProcess::errorOccurred,
-            this, [this](QProcess::ProcessError error) {
+            this, [this, program](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart) return;
         // A stale process from an earlier start() must not take the
         // current one down with it.
@@ -318,7 +321,7 @@ void LanguageServerClient::start()
         // Qt's startProcess() on freed memory. reportServerFailure
         // detaches the process and queues the notification instead.
         reportServerFailure(tr("failed to start language server: %1")
-                                .arg(serverPath_));
+                                .arg(program));
     });
     connect(process_, &QIODevice::aboutToClose, this, [this] {
         // Process ended (possibly on its own).
@@ -373,69 +376,84 @@ void LanguageServerClient::start()
         }
     });
 
-    // Light options: no background indexing, no clang-tidy checks — this is
-    // a plain syntax-check integration; full compilation-database support
-    // can come later. These flags are clangd-specific: ccls understands the
-    // LSP protocol but not clangd's command line — it rejects even
-    // "--background-index" with "Unknown command line argument" and exits
-    // right away (its options live behind --init=<json>), so it starts
-    // with no flags at all.
-    const bool isCcls = QFileInfo(serverPath_).fileName()
-                            .contains(QLatin1String("ccls"),
-                                      Qt::CaseInsensitive);
     QStringList args;
-    if (!isCcls) {
-        args << QStringLiteral("--background-index=false")
-             << QStringLiteral("--clang-tidy=false")
-             << QStringLiteral("--pch-storage=memory");
-    }
-
-    // The settings' clangd fallback style, when it names a real preset.
-    // "file" would make clangd look for a .clang-format it usually cannot
-    // find, which only changes its format-on-type answers for the worse.
-    // ccls has no such flag.
-    if (!isCcls && !fallbackStyle_.isEmpty()
-        && fallbackStyle_.compare(QLatin1String("file"), Qt::CaseInsensitive) != 0) {
-        args.append(QStringLiteral("--fallback-style=") + fallbackStyle_);
-    }
-
-    // Include paths reach clangd only through a compilation database. When
-    // the project owns one (CMake's CMAKE_EXPORT_COMPILE_COMMANDS output in
-    // a build directory), it is the authoritative source — it carries the
-    // per-target -I flags for the project's own headers — so it wins over
-    // the synthesized file. The compiler's builtin headers still resolve:
-    // clangd queries the compiler named inside the database itself.
-    const QString projectDbDir =
-        LightCpp::App::CompileDatabase::findProjectDirectory(rootPath_);
-    if (!projectDbDir.isEmpty()) {
-        // clangd takes a command-line flag; ccls has no such flag and reads
-        // the database directory from its --init JSON instead. Forward
-        // slashes keep the JSON escaping trivial.
-        if (isCcls) {
-            args.append(QStringLiteral(
-                            "--init={\"compilationDatabaseDirectory\":\"")
-                        + projectDbDir + QStringLiteral("\"}"));
-        } else {
-            args.append(QStringLiteral("--compile-commands-dir=") + projectDbDir);
+    if (launch_.isValid()) {
+        // The plugin owns the command line: it knows whether its server takes
+        // clangd's flags or, like ccls, only --init JSON.
+        args = launch_.arguments;
+    } else {
+        // Light options: no background indexing, no clang-tidy checks — this
+        // is a plain syntax-check integration; full compilation-database
+        // support can come later. These flags are clangd-specific: ccls
+        // understands the LSP protocol but not clangd's command line — it
+        // rejects even "--background-index" with "Unknown command line
+        // argument" and exits right away (its options live behind --init=<json>),
+        // so it starts with no flags at all.
+        const bool isCcls = QFileInfo(serverPath_).fileName()
+                                .contains(QLatin1String("ccls"),
+                                          Qt::CaseInsensitive);
+        if (!isCcls) {
+            args << QStringLiteral("--background-index=false")
+                 << QStringLiteral("--clang-tidy=false")
+                 << QStringLiteral("--pch-storage=memory");
         }
-        emit serverLog(tr("using project compilation database: %1")
-                           .arg(QDir::toNativeSeparators(QDir(projectDbDir)
-                               .filePath(QStringLiteral("compile_commands.json")))));
-    } else if (!isCcls && !headers_.isEmpty()) {
-        // No project database: synthesise a one-file database pointing at the
-        // selected toolchain's headers and start clangd against it, without
-        // writing anything into the user's project.
-        if (writeClangdFlags(headers_)) {
-            args.append(QStringLiteral("--compile-commands-dir=") + clangdFlagsDir());
-        } else {
-            emit serverLog(tr("warning: could not write %1; the editor will "
-                              "resolve includes against its own headers")
+
+        // The settings' clangd fallback style, when it names a real preset.
+        // "file" would make clangd look for a .clang-format it usually cannot
+        // find, which only changes its format-on-type answers for the worse.
+        // ccls has no such flag.
+        if (!isCcls && !fallbackStyle_.isEmpty()
+            && fallbackStyle_.compare(QLatin1String("file"),
+                                      Qt::CaseInsensitive)
+                   != 0) {
+            args.append(QStringLiteral("--fallback-style=") + fallbackStyle_);
+        }
+
+        // Include paths reach clangd only through a compilation database. When
+        // the project owns one (CMake's CMAKE_EXPORT_COMPILE_COMMANDS output
+        // in a build directory), it is the authoritative source — it carries
+        // the per-target -I flags for the project's own headers — so it wins
+        // over the synthesized file. The compiler's builtin headers still
+        // resolve: clangd queries the compiler named inside the database
+        // itself.
+        const QString projectDbDir =
+            LightCpp::App::CompileDatabase::findProjectDirectory(rootPath_);
+        if (!projectDbDir.isEmpty()) {
+            // clangd takes a command-line flag; ccls has no such flag and
+            // reads the database directory from its --init JSON instead.
+            // Forward slashes keep the JSON escaping trivial.
+            if (isCcls) {
+                args.append(QStringLiteral(
+                                "--init={\"compilationDatabaseDirectory\":\"")
+                            + projectDbDir + QStringLiteral("\"}"));
+            } else {
+                args.append(QStringLiteral("--compile-commands-dir=")
+                            + projectDbDir);
+            }
+            emit serverLog(tr("using project compilation database: %1")
                                .arg(QDir::toNativeSeparators(
-                                   QDir(clangdFlagsDir())
-                                       .filePath(QStringLiteral("compile_flags.txt")))));
+                                   QDir(projectDbDir)
+                                       .filePath(QStringLiteral(
+                                           "compile_commands.json")))));
+        } else if (!isCcls && !headers_.isEmpty()) {
+            // No project database: synthesise a one-file database pointing at
+            // the selected toolchain's headers and start clangd against it,
+            // without writing anything into the user's project.
+            if (writeClangdFlags(headers_)) {
+                args.append(QStringLiteral("--compile-commands-dir=")
+                            + clangdFlagsDir());
+            } else {
+                emit serverLog(
+                    tr("warning: could not write %1; the editor will resolve "
+                       "includes against its own headers")
+                        .arg(QDir::toNativeSeparators(
+                            QDir(clangdFlagsDir())
+                                .filePath(QStringLiteral(
+                                    "compile_flags.txt")))));
+            }
         }
     }
-    process_->start(serverPath_, args);
+    process_->start(program, args);
 
     // --- LSP initialize request -----------------------------------------
     // Declare the capabilities the client supports: full-text document

@@ -48,6 +48,17 @@ QString CodeFormatter::resolvedFallbackStyle() const
     return QString::fromLatin1(kFallbackStyle);
 }
 
+bool CodeFormatter::isToolAvailable() const
+{
+    if (provider_ != nullptr) {
+        LightCpp::Plugin::FormatOptions options;
+        options.toolPath = toolPathOverride_;
+        options.fallbackStyle = resolvedFallbackStyle();
+        return provider_->isAvailable(options);
+    }
+    return !resolvedToolPath().isEmpty();
+}
+
 QStringList CodeFormatter::argumentsFor(const QString& assumeFileName)
 {
     // `-style=file` makes clang-format look for the nearest .clang-format and
@@ -106,12 +117,49 @@ int CodeFormatter::format(const QString& text, const QString& assumeFileName)
         discardProcess();
     }
 
-    const QString tool = resolvedToolPath();
+    QString tool;
+    QStringList args;
+    if (provider_ != nullptr) {
+        LightCpp::Plugin::FormatOptions options;
+        options.toolPath = toolPathOverride_;
+        options.fallbackStyle = resolvedFallbackStyle();
+        if (!provider_->isAvailable(options)) {
+            QMetaObject::invokeMethod(
+                this,
+                [this, id] {
+                    emit failed(id, tr("clang-format was not found."));
+                },
+                Qt::QueuedConnection);
+            return id;
+        }
+        const LightCpp::Plugin::FormatCommand command =
+            provider_->commandForBuffer(assumeFileName, options);
+        tool = command.program;
+        args = command.arguments;
+    } else {
+        tool = resolvedToolPath();
+        if (tool.isEmpty()) {
+            // Queued, so the caller is guaranteed to get the id back before the
+            // failure arrives — otherwise there would be nothing to match it
+            // to.
+            QMetaObject::invokeMethod(
+                this,
+                [this, id] {
+                    emit failed(id, tr("clang-format was not found."));
+                },
+                Qt::QueuedConnection);
+            return id;
+        }
+        args << QStringLiteral("-style=file")
+             << QStringLiteral("--fallback-style=") + resolvedFallbackStyle();
+        if (!assumeFileName.isEmpty()) {
+            args << (QStringLiteral("--assume-filename=") + assumeFileName);
+        }
+    }
     if (tool.isEmpty()) {
-        // Queued, so the caller is guaranteed to get the id back before the
-        // failure arrives — otherwise there would be nothing to match it to.
         QMetaObject::invokeMethod(
-            this, [this, id] { emit failed(id, tr("clang-format was not found.")); },
+            this,
+            [this, id] { emit failed(id, tr("clang-format was not found.")); },
             Qt::QueuedConnection);
         return id;
     }
@@ -148,15 +196,6 @@ int CodeFormatter::format(const QString& text, const QString& assumeFileName)
 
     inFlightId_ = id;
     process_->setProgram(tool);
-    // Instance arguments: same shape as the static helper, but with the
-    // configured fallback style.
-    QStringList args{
-        QStringLiteral("-style=file"),
-        QStringLiteral("--fallback-style=") + resolvedFallbackStyle(),
-    };
-    if (!assumeFileName.isEmpty()) {
-        args << (QStringLiteral("--assume-filename=") + assumeFileName);
-    }
     process_->setArguments(args);
     process_->start();
     // Waited for on purpose: writing to stdin only works once the channel

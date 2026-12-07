@@ -9,6 +9,7 @@
 #include <QTextCursor>
 
 #include <string>
+#include <functional>
 #include <vector>
 
 #include "LightCpp/App/LanguageServerClient.hpp"
@@ -17,6 +18,7 @@
 #include "LightCpp/Workbench/LspModel.hpp"
 
 class CppSyntaxHighlighter;
+class QSyntaxHighlighter;
 class LineNumberArea;
 class QPainter;
 class QPaintEvent;
@@ -94,8 +96,16 @@ public:
 
     void paintEvent(QPaintEvent* event) override;
 
-    void setFilePath(const QString& path) { filePath_ = path; }
+    void setFilePath(const QString& path);
     [[nodiscard]] const QString& filePath() const noexcept { return filePath_; }
+
+    /// Builds this editor's syntax highlighter. The host passes one that asks
+    /// the plugin registry (cpp-base owns the C/C++ grammar); an empty factory
+    /// keeps the editor in plain text. Re-resolved by setFilePath(), so a
+    /// buffer renamed from .txt to .cpp gains colouring without a reopen.
+    using HighlighterFactory =
+        std::function<QSyntaxHighlighter*(QTextDocument*, const QString&)>;
+    void setHighlighterFactory(HighlighterFactory factory);
 
     /// Path used to identify this buffer to the language server.
     /// Unsaved ("Untitled") buffers get a virtual path so clangd can still
@@ -415,6 +425,10 @@ private:
     /// `bottom` are the header line's vertical extent in gutter coordinates.
     void paintFoldMarker(QPainter* painter, int top, int bottom, int regionIndex);
 
+    /// Drop the current highlighter and ask the factory for one that matches
+    /// the file's current name.
+    void rebuildHighlighter();
+
     /// A collapsed region. `headerCursor` is parked on the header line and
     /// rides every edit (QTextCursor positions adjust as the document
     /// changes), so its block number keeps pointing at that same construct
@@ -435,7 +449,8 @@ private:
     /// The blame column's data; empty when the column is off.
     LightCpp::Workbench::Git::BlameLookup blame_;
     int blameAuthorWidth_ = 14;
-    CppSyntaxHighlighter* highlighter_;
+    QSyntaxHighlighter* highlighter_;
+    HighlighterFactory highlighterFactory_;
     bool syntaxHighlightEnabled_ = true;
     bool longLinesWrap_ = false;
     bool showWhitespaces_ = false;

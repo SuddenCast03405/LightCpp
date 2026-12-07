@@ -4,6 +4,7 @@
 #include "LightCpp/App/AnalysisPanel.hpp"
 #include "LightCpp/App/BatchFormatter.hpp"
 #include "LightCpp/App/CodeEditor.hpp"
+#include "LightCpp/App/CompileDatabase.hpp"
 #include "LightCpp/App/CppSyntaxHighlighter.hpp"
 #include "LightCpp/App/CodeFormatter.hpp"
 #include "LightCpp/App/CommandPalette.hpp"
@@ -1715,6 +1716,18 @@ void MainWindow::loadPlugins()
     }
     if (pluginManager_->loaded().isEmpty()) {
         outputPanel_->appendPluginOutput(tr("No plugins found."));
+    }
+    // The language server may already have been started from the settings
+    // before the plugins were loaded; re-resolve its launch so the engine
+    // plugin (clang-core / ccls) owns the command line. Restarting a running
+    // server is the only way to apply the new launch, and it is the same
+    // restart the settings path performs when the server changes.
+    refreshLanguageServerLaunch();
+    if (lsp_ != nullptr && (lsp_->isRunning() || lsp_->isStarting())) {
+        lsp_->stop();
+        if (actSyntaxCheck_ != nullptr && actSyntaxCheck_->isChecked()) {
+            lsp_->start();
+        }
     }
     refreshPluginPanel();
 }
@@ -7738,6 +7751,20 @@ CodeEditor* MainWindow::createEditorTab(const QString& title)
     editor->setShowIndentGuides(editorsShowIndentGuides_);
     editor->setSyntaxHighlightEnabled(editorsSyntaxHighlight_);
     editor->setSemanticHighlightingEnabled(editorsSemanticHighlight_);
+    // Highlighting belongs to the language plugin that claims the file, not
+    // to the IDE: cpp-base owns the C/C++ grammar, so disabling that plugin
+    // leaves the editor plain instead of falling back to a compiled-in copy.
+    editor->setHighlighterFactory(
+        [this](QTextDocument* document, const QString& path)
+            -> QSyntaxHighlighter* {
+            if (pluginManager_ == nullptr) {
+                return nullptr;
+            }
+            auto* provider = pluginManager_->highlighterFor(path);
+            return provider != nullptr
+                       ? provider->createHighlighter(document)
+                       : nullptr;
+        });
     connect(editor, &QPlainTextEdit::cursorPositionChanged,
             this, &MainWindow::onCursorPositionChanged);
     // The tab's modification dot follows the document's modified flag, not
@@ -8367,24 +8394,50 @@ void MainWindow::processCompilerLogLine(const QString& line)
     if (text.isEmpty()) {
         return;
     }
-    const std::optional<LightCpp::Project::CompilerDiagnostic> parsed =
-        LightCpp::Project::parseCompilerDiagnostic(text.toStdString());
-    if (!parsed.has_value()) {
-        return;
-    }
 
     ProblemEntry entry;
-    entry.severity = parsed->severity == 2 ? 2 : 1;
-    entry.message = QString::fromStdString(parsed->message);
-    entry.line = parsed->line;
-    entry.column = parsed->column;
-    if (!parsed->file.empty()) {
-        // The compiler prints absolute paths for single-file compiles, but
-        // build systems often print paths relative to the step's working
-        // directory — resolve those so entries (and editor markers) always
-        // point at a real file.
-        entry.filePath = QDir(currentBuildWorkingDir_).absoluteFilePath(
-            QString::fromStdString(parsed->file));
+    bool recognised = false;
+    // The grammar belongs to the toolchain plugin, not to the IDE. cpp-base
+    // is the one that knows GCC/Clang/MSVC wording; when it is not loaded the
+    // project library's parser is the last resort so a build still produces
+    // navigable errors.
+    const LightCpp::Plugin::DiagnosticsParser* parser =
+        pluginManager_ != nullptr
+            ? pluginManager_->diagnosticsParserFor(QStringLiteral("cpp"))
+            : nullptr;
+    LightCpp::Plugin::PluginDiagnostic pluginDiagnostic;
+    if (parser != nullptr && parser->parseLine(text, &pluginDiagnostic)) {
+        recognised = true;
+        entry.severity = pluginDiagnostic.severity == 2 ? 2 : 1;
+        entry.message = pluginDiagnostic.message;
+        entry.line = pluginDiagnostic.line;
+        entry.column = pluginDiagnostic.column;
+        if (!pluginDiagnostic.file.isEmpty()) {
+            entry.filePath = QDir(currentBuildWorkingDir_).absoluteFilePath(
+                pluginDiagnostic.file);
+        }
+    } else {
+        const std::optional<LightCpp::Project::CompilerDiagnostic> parsed =
+            LightCpp::Project::parseCompilerDiagnostic(text.toStdString());
+        if (!parsed.has_value()) {
+            return;
+        }
+        recognised = true;
+        entry.severity = parsed->severity == 2 ? 2 : 1;
+        entry.message = QString::fromStdString(parsed->message);
+        entry.line = parsed->line;
+        entry.column = parsed->column;
+        if (!parsed->file.empty()) {
+            // The compiler prints absolute paths for single-file compiles, but
+            // build systems often print paths relative to the step's working
+            // directory — resolve those so entries (and editor markers) always
+            // point at a real file.
+            entry.filePath = QDir(currentBuildWorkingDir_).absoluteFilePath(
+                QString::fromStdString(parsed->file));
+        }
+    }
+    if (!recognised) {
+        return;
     }
     // Entries without a location (driver errors) keep an empty filePath and
     // are listed under the "Build" group without navigation.
@@ -8515,7 +8568,13 @@ void MainWindow::onFormatDocument()
         connect(formatter_, &LightCpp::App::CodeFormatter::failed, this,
                 &MainWindow::onFormatFailed);
     }
-    if (!LightCpp::App::CodeFormatter::isAvailable()) {
+    // The formatter command line belongs to the language plugin; clang-core
+    // owns clang-format's flags. Without a plugin the compiled-in invocation
+    // below still works, so a missing plugin degrades rather than breaks.
+    formatter_->setProvider(
+        pluginManager_ != nullptr ? pluginManager_->formatterFor(ed->filePath())
+                                  : nullptr);
+    if (!formatter_->isToolAvailable()) {
         const QString message = missingFormatterMessage();
         outputPanel_->showChannel(OutputPanel::ChannelBuild);
         outputPanel_->appendBuildOutput(message);
@@ -12695,6 +12754,34 @@ QString MainWindow::resolveDebuggerPath() const
             }
         }
     }
+    // 2b) The debugger plugins publish which executables they know and in
+    // which order. Consult them with the kit's own bin directory first, so a
+    // toolchain-matched gdb still wins; resolveDebugger() falls back to PATH.
+    // cdb is never chosen for a non-MSVC kit (it cannot read those symbols)
+    // and an MSVC kit only accepts cdb.
+    if (pluginManager_ != nullptr) {
+        const bool msvcKit = activeKitIsMsvc();
+        QStringList searchDirectories;
+        if (const auto kit = activeKit(); kit.has_value()
+            && !kit->cppCompiler.isEmpty()) {
+            searchDirectories << QFileInfo(kit->cppCompiler).absolutePath();
+        }
+        searchDirectories << QCoreApplication::applicationDirPath();
+        for (const LightCpp::Plugin::DebuggerProfile& profile :
+             pluginManager_->debuggerProfiles()) {
+            const bool isCdb =
+                profile.id.compare(QStringLiteral("cdb"),
+                                   Qt::CaseInsensitive) == 0;
+            if (isCdb != msvcKit) {
+                continue;
+            }
+            const QString resolved =
+                pluginManager_->resolveDebugger(profile.id, searchDirectories);
+            if (!resolved.isEmpty()) {
+                return resolved;
+            }
+        }
+    }
 #ifdef Q_OS_WIN
     // 3) MSVC kits: the Windows SDK debuggers (cdb.exe), read from the same
     // KitsRoot10 registry value the MSVC toolchain detection uses.
@@ -12794,6 +12881,75 @@ void MainWindow::applyToolchainHeaders()
         headers.isEmpty()
             ? tr("Restarting the language server with its own headers")
             : tr("Restarting the language server for %1").arg(msvcToolchain_.label));
+}
+
+void MainWindow::refreshLanguageServerLaunch()
+{
+    if (lsp_ == nullptr) {
+        return;
+    }
+    CodeEditor* editor = currentEditor();
+    const QString filePath = editor != nullptr ? editor->lintPath() : QString();
+    // A probe name lets the provider's pattern matching answer even when the
+    // window has no editor open (a menu-triggered start).
+    const QString probePath =
+        filePath.isEmpty() ? QStringLiteral("x.cpp") : filePath;
+
+    LightCpp::Plugin::LanguageServerProvider* provider = nullptr;
+    if (pluginManager_ != nullptr
+        && completionBackend_ != QStringLiteral("libclang")) {
+        provider =
+            pluginManager_->languageServerFor(probePath, completionBackend_);
+    }
+    if (provider == nullptr) {
+        // No plugin claims the file: keep the host's built-in command line.
+        lsp_->setLaunch({});
+        return;
+    }
+
+    LightCpp::Plugin::LanguageServerContext context;
+    context.rootPath = projectRootDirectory();
+    if (context.rootPath.isEmpty()) {
+        context.rootPath = QDir::currentPath();
+    }
+    context.filePath = filePath;
+    // The host resolves the executable it would have used for this engine;
+    // the plugin may still prefer its own when this is empty.
+    context.toolPath = resolveCompletionServerPath(provider->id());
+    context.projectDatabaseDirectory =
+        LightCpp::App::CompileDatabase::findProjectDirectory(context.rootPath);
+    const LightCpp::App::ToolchainHeaders headers = lsp_->toolchainHeaders();
+    if (!headers.target.isEmpty()) {
+        context.toolchainArguments << QStringLiteral("-target") << headers.target;
+    }
+    for (const QString& include : headers.includeDirs) {
+        context.toolchainArguments << QStringLiteral("-isystem") << include;
+    }
+    context.toolchainArguments.append(headers.extraFlags);
+    context.scratchDirectory =
+        QDir(QDir::tempPath())
+            .filePath(QStringLiteral("lightcpp-lsp/%1").arg(provider->id()));
+
+    LightCpp::Plugin::LanguageServerLaunch launch = provider->launch(context);
+    // The named engine can be loaded while its executable is missing (ccls is
+    // optional). Asking without a preference returns an available engine, so
+    // the fallback is a real substitution rather than the same plugin again.
+    if (!launch.isValid()
+        && provider->id().compare(completionBackend_, Qt::CaseInsensitive) == 0) {
+        if (LightCpp::Plugin::LanguageServerProvider* fallback =
+                pluginManager_->languageServerFor(probePath, QString());
+            fallback != nullptr && fallback != provider) {
+            LightCpp::Plugin::LanguageServerLaunch candidate =
+                fallback->launch(context);
+            if (candidate.isValid()) {
+                launch = candidate;
+            }
+        }
+    }
+    for (const QString& note : launch.notes) {
+        appendLanguageServerLog(note);
+    }
+    lsp_->setLaunch(launch);
 }
 
 // ---------------------------------------------------------------------------
@@ -13309,13 +13465,24 @@ void MainWindow::applyPreferences()
         if (serverChanged) {
             lsp_->setServerPath(serverPath);
         }
+        // The engine plugin decides the command line (clangd flags, ccls'
+        // --init JSON, initializationOptions). The host only supplies the
+        // context; clearing the override falls back to the built-in line.
+        const LightCpp::Plugin::LanguageServerLaunch previousLaunch = lsp_->launch();
+        refreshLanguageServerLaunch();
+        const LightCpp::Plugin::LanguageServerLaunch currentLaunch = lsp_->launch();
+        const bool launchChanged = previousLaunch.program != currentLaunch.program
+                                   || previousLaunch.arguments != currentLaunch.arguments
+                                   || previousLaunch.initializationOptions
+                                          != currentLaunch.initializationOptions;
+        const bool needsRestart = serverChanged || launchChanged;
         // A language-server backend is useless while the process is down —
         // most visibly when coming back from libclang with syntax check off,
         // which left completion silently answering nothing. Bring it up (and
         // restart it, so the switch takes effect at once when it is already
         // running the previous server).
         if (actSyntaxCheck_ != nullptr && actSyntaxCheck_->isChecked()) {
-            if (lsp_->isRunning() && serverChanged) {
+            if (lsp_->isRunning() && needsRestart) {
                 lsp_->stop();
             }
             if (!lsp_->isRunning()) {

@@ -163,8 +163,9 @@ CodeEditor::CodeEditor(QWidget* parent)
     // longLinesWrap_ is already false, hence the direct call.
     setLineWrapMode(QPlainTextEdit::NoWrap);
 
-    // Attach the C++ highlighter to the underlying document.
-    highlighter_ = new CppSyntaxHighlighter(document());
+    // The highlighter is not created here: it belongs to whichever language
+    // plugin claims the file. setHighlighterFactory() / setFilePath() rebuild
+    // it, so an editor with no provider stays plain text.
 
     connect(this, &QPlainTextEdit::blockCountChanged,
             this, &CodeEditor::updateLineNumberAreaWidth);
@@ -232,28 +233,54 @@ void CodeEditor::setSyntaxHighlightEnabled(bool enabled)
         return;
     }
     syntaxHighlightEnabled_ = enabled;
-    if (highlighter_ == nullptr) {
+    // Enabling goes back through the factory rather than re-attaching a
+    // cached object, so the highlighter always matches the file's current
+    // language: a buffer renamed from .txt to .cpp starts colouring without a
+    // reopen.
+    rebuildHighlighter();
+}
+
+void CodeEditor::setHighlighterFactory(HighlighterFactory factory)
+{
+    highlighterFactory_ = std::move(factory);
+    rebuildHighlighter();
+}
+
+void CodeEditor::setFilePath(const QString& path)
+{
+    if (filePath_ == path) {
         return;
     }
-    if (enabled) {
-        highlighter_->setDocument(document());
-        highlighter_->rehighlight();
-    } else {
-        // Detaching the document leaves the text plain; the highlighter
-        // object itself stays alive for a later re-enable.
+    filePath_ = path;
+    rebuildHighlighter();
+}
+
+void CodeEditor::rebuildHighlighter()
+{
+    if (highlighter_ != nullptr) {
+        // The highlighter parents itself to the document, so detach it first
+        // lest the document keep a dangling child.
         highlighter_->setDocument(nullptr);
+        delete highlighter_;
+        highlighter_ = nullptr;
+    }
+    if (!syntaxHighlightEnabled_ || !highlighterFactory_) {
+        return;
+    }
+    highlighter_ = highlighterFactory_(document(), filePath_);
+    if (highlighter_ != nullptr) {
+        highlighter_->rehighlight();
     }
 }
 
 void CodeEditor::setSyntaxColors(const QHash<QString, QColor>& colors)
 {
-    if (highlighter_ == nullptr) {
-        // Highlighting was never created (large-file mode): there is nothing
-        // to recolour, and creating the highlighter here would undo the
-        // decision to skip it.
-        return;
+    // Only the built-in table takes runtime colours. A plugin's highlighter
+    // owns its own theme, so a settings colour table has nothing to apply to
+    // and silently leaving it alone is the honest behaviour.
+    if (auto* cpp = qobject_cast<CppSyntaxHighlighter*>(highlighter_)) {
+        cpp->applyColors(colors);
     }
-    highlighter_->applyColors(colors);
 }
 
 void CodeEditor::setEditorColors(const QColor& background,
@@ -290,11 +317,13 @@ QColor CodeEditor::editorForeground() const
 
 QHash<QString, QColor> CodeEditor::syntaxColors() const
 {
-    // The built-in table when there is no highlighter: callers use this to
-    // snapshot "what it looks like now" before a plugin changes it, and an
+    // The built-in table when there is no plugin highlighter: callers use this
+    // to snapshot "what it looks like now" before a plugin changes it, and an
     // empty answer would make the restore a no-op.
-    return highlighter_ != nullptr ? highlighter_->colors()
-                                   : QHash<QString, QColor>();
+    if (const auto* cpp = qobject_cast<CppSyntaxHighlighter*>(highlighter_)) {
+        return cpp->colors();
+    }
+    return QHash<QString, QColor>();
 }
 
 void CodeEditor::applyTabWidthForCurrentFont()
