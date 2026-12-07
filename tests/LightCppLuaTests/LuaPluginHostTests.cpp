@@ -10,8 +10,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QTemporaryDir>
 #include <QTextStream>
+#include <QVariant>
 
 #include <functional>
 #include <utility>
@@ -34,6 +36,9 @@ public:
     QString editorBuffer = QStringLiteral("int main() {}\n");
     QString menuFileTitle = QStringLiteral("&File");
     QString actionNewText = QStringLiteral("&New");
+    /// The plugin-settings store: what `ide.settings.set` wrote and what
+    /// `ide.settings.get` reads back.
+    QHash<QString, QVariant> pluginSettings;
 
     // --- IdeServices -------------------------------------------------------
     void log(const QString& message) override { logs.append(message); }
@@ -80,6 +85,16 @@ public:
     void removePluginCommands(const QString& pluginName) override
     {
         removedCommands.append(pluginName);
+    }
+    [[nodiscard]] QVariant pluginSetting(const QString& key,
+                                         const QVariant& fallback) const override
+    {
+        const auto it = pluginSettings.constFind(key);
+        return it != pluginSettings.constEnd() ? it.value() : fallback;
+    }
+    void setPluginSetting(const QString& key, const QVariant& value) override
+    {
+        pluginSettings.insert(key, value);
     }
 };
 
@@ -497,6 +512,138 @@ ide.notARealMember = 1
     EXPECT_TRUE(loaded.plugin == nullptr);
     EXPECT_TRUE(loaded.error.contains(QStringLiteral("script failed")))
         << loaded.error.toStdString();
+}
+
+// --- plugin.settings / ide.settings ----------------------------------------
+
+TEST(LuaPluginHost, DeclaredSettingsAreParsedForTheSettingsPage)
+{
+    StubServices services;
+    const QTemporaryDir dir;
+
+    // A script's `plugin.settings` is a sequence of descriptors, the same
+    // shape metadata.json uses. Everything the Plugins panel needs must
+    // survive: key, label, type, default and the enum value list.
+    const QString path = writeScript(dir, "settings.lua", R"lua(
+plugin = {
+    name = "settings",
+    settings = {
+        { key = "demo.enabled", type = "boolean", label = "Enabled",
+          default = true },
+        { key = "demo.mode", type = "enum", label = "Mode",
+          options = { "fast", "safe" }, default = "safe" },
+        { key = "demo.path", type = "path", label = "Path",
+          default = "/tmp/tool" },
+        { key = "demo.count", type = "integer", label = "Count",
+          default = 3 },
+        { key = "no.type" },
+        { type = "string" },
+    },
+}
+)lua");
+
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_NE(loaded.plugin, nullptr);
+
+    const auto& settings = loaded.plugin->guiSettings();
+    ASSERT_EQ(settings.size(), 4);  // the two malformed descriptors are dropped
+    EXPECT_EQ(settings.at(0).key, QStringLiteral("demo.enabled"));
+    EXPECT_EQ(settings.at(0).type, QStringLiteral("boolean"));
+    EXPECT_TRUE(settings.at(0).defaultValue.toBool());
+    EXPECT_EQ(settings.at(1).key, QStringLiteral("demo.mode"));
+    EXPECT_EQ(settings.at(1).options,
+              (QStringList{QStringLiteral("fast"), QStringLiteral("safe")}));
+    EXPECT_EQ(settings.at(1).defaultValue.toString(), QStringLiteral("safe"));
+    EXPECT_EQ(settings.at(2).type, QStringLiteral("path"));
+    EXPECT_EQ(settings.at(2).defaultValue.toString(),
+              QStringLiteral("/tmp/tool"));
+    EXPECT_EQ(settings.at(3).type, QStringLiteral("integer"));
+    EXPECT_EQ(settings.at(3).defaultValue.toInt(), 3);
+}
+
+TEST(LuaPluginHost, IdeSettingsReadsAndWritesDeclaredSettings)
+{
+    StubServices services;
+    const QTemporaryDir dir;
+
+    const QString path = writeScript(dir, "use-settings.lua", R"lua(
+plugin = {
+    name = "useSettings",
+    settings = {
+        { key = "demo.enabled", type = "boolean", label = "Enabled",
+          default = true },
+        { key = "demo.count", type = "integer", label = "Count",
+          default = 3 },
+    },
+}
+function plugin.onInit()
+    ide.log("initial=" .. tostring(ide.settings.get("demo.enabled")))
+    ide.log("count=" .. tostring(ide.settings.get("demo.count")))
+    ide.settings.set("demo.enabled", false)
+    ide.settings.set("demo.count", 7)
+    ide.log("after=" .. tostring(ide.settings.get("demo.enabled")))
+    ide.log("keys=" .. table.concat(ide.settings.keys(), ","))
+end
+)lua");
+
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    // Reading before any write produced the declared defaults.
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("initial=true")))
+        << services.logs.join(QStringLiteral(" | ")).toStdString();
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("count=3")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("after=false")));
+    EXPECT_TRUE(services.logs.contains(
+        QStringLiteral("keys=demo.enabled,demo.count")));
+
+    // The writes went through the host's settings store, keeping the
+    // declared types (integer, not a Lua double).
+    ASSERT_TRUE(services.pluginSettings.contains(QStringLiteral("demo.enabled")));
+    EXPECT_FALSE(services.pluginSettings.value(QStringLiteral("demo.enabled")).toBool());
+    ASSERT_TRUE(services.pluginSettings.contains(QStringLiteral("demo.count")));
+    EXPECT_EQ(services.pluginSettings.value(QStringLiteral("demo.count")).typeId(),
+              QMetaType::Int);
+    EXPECT_EQ(services.pluginSettings.value(QStringLiteral("demo.count")).toInt(), 7);
+}
+
+TEST(LuaPluginHost, IdeSettingsRejectsUndeclaredAndMistypedKeys)
+{
+    StubServices services;
+    const QTemporaryDir dir;
+
+    // An undeclared key is a typo: there is no type to check it against and
+    // no Settings-page row that could ever show it, so it is a script error.
+    const QString undeclared = writeScript(dir, "undeclared.lua", R"lua(
+plugin = { name = "undeclared" }
+ide.settings.set("not.declared", true)
+)lua");
+    auto first = LightCpp::Lua::LuaPluginHost::loadPlugin(
+        undeclared, &services, tightLimits());
+    EXPECT_TRUE(first.plugin == nullptr);
+    EXPECT_TRUE(first.error.contains(QStringLiteral("not a declared setting")))
+        << first.error.toStdString();
+    EXPECT_TRUE(services.pluginSettings.isEmpty());
+
+    // A value of the wrong type is rejected the same way, instead of being
+    // stored where the boolean editor cannot represent it.
+    const QString mistyped = writeScript(dir, "mistyped.lua", R"lua(
+plugin = {
+    name = "mistyped",
+    settings = { { key = "flag", type = "boolean", default = false } },
+}
+ide.settings.set("flag", "yes")
+)lua");
+    auto second = LightCpp::Lua::LuaPluginHost::loadPlugin(
+        mistyped, &services, tightLimits());
+    EXPECT_TRUE(second.plugin == nullptr);
+    EXPECT_TRUE(second.error.contains(QStringLiteral("expects a boolean")))
+        << second.error.toStdString();
+    EXPECT_TRUE(services.pluginSettings.isEmpty());
 }
 
 // --- the language pack that ships with the IDE -----------------------------

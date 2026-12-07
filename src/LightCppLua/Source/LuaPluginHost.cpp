@@ -25,7 +25,9 @@ extern "C" {
 #include <QFileInfo>
 #include <QList>
 #include <QStringList>
+#include <QVariant>
 
+#include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
@@ -145,6 +147,17 @@ public:
 // LuaPlugin::Impl — the script's state plus its binding objects. Defined
 // first so the registration helpers below can use a complete type.
 // ---------------------------------------------------------------------------
+
+namespace {
+/// Read `plugin.settings` into the manager's GUI-setting shape. Defined at
+/// the bottom of this file; declared here because Impl::findSetting needs it
+/// while the script is still running (the declaration table exists as soon
+/// as the script assigns `plugin`, before loadPlugin's post-run parse).
+void readDeclaredSettings(
+    lua_State* L,
+    QList<::LightCpp::Plugin::PluginManager::Loaded::GuiSetting>* settings);
+}  // namespace
+
 class LuaPlugin::Impl {
 public:
     ::LightCpp::Plugin::IdeServices* services = nullptr;
@@ -158,6 +171,38 @@ public:
     SnippetApi snippets;
     /// What the script changed in the IDE's menus — undone on unload.
     UiTextUndo uiUndo;
+    /// GUI preferences the script declared under `plugin.settings`, in
+    /// declaration order. The plugin panel shows a Settings page for them.
+    QList<::LightCpp::Plugin::PluginManager::Loaded::GuiSetting> guiSettings;
+
+    /// The declaration for `key`, or nullptr when the script never declared
+    /// it. `ide.settings.get/set` only touch declared keys: an undeclared one
+    /// has no type and no default, so silently accepting it would let a typo
+    /// write an unreachable value.
+    ///
+    /// While the script is still executing its `plugin.settings` table has
+    /// not been parsed yet, so the first lookup parses it from the live
+    /// state. (The table must therefore be assigned before it is used —
+    /// which is also the only order in which the script could read its own
+    /// declared defaults.)
+    [[nodiscard]] const ::LightCpp::Plugin::PluginManager::Loaded::GuiSetting*
+    findSetting(const QString& key)
+    {
+        for (const auto& setting : guiSettings) {
+            if (setting.key == key) {
+                return &setting;
+            }
+        }
+        if (sandbox != nullptr && guiSettings.isEmpty()) {
+            readDeclaredSettings(sandbox->state(), &guiSettings);
+            for (const auto& setting : guiSettings) {
+                if (setting.key == key) {
+                    return &setting;
+                }
+            }
+        }
+        return nullptr;
+    }
 
     ExecutionResult callLifecycle(const char* functionName)
     {
@@ -290,6 +335,17 @@ void registerCommandCallback(CommandApi& api, const char* expected,
     api.registerInternal(shortcut, id, label, luaL_ref(L, LUA_REGISTRYINDEX));
 }
 
+// The plugin.settings helpers are defined below (they are only needed by the
+// ide.settings bindings and the loader); declared here so registerIdeApi can
+// refer to them.
+QVariant settingDefaultValue(
+    const ::LightCpp::Plugin::PluginManager::Loaded::GuiSetting& setting);
+void pushSettingValue(lua_State* L, const QVariant& value);
+QVariant settingFromLua(
+    lua_State* L, const QString& key,
+    const ::LightCpp::Plugin::PluginManager::Loaded::GuiSetting& declaration,
+    const luabridge::LuaRef& value);
+
 /// Builds the whitelisted `ide` table for one state. The lambdas capture the
 /// plugin's Impl: it is heap-allocated and outlives the Lua state (the state
 /// is closed in releaseState(), before Impl itself goes away), so the pointer
@@ -364,6 +420,72 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                                  impl->snippets.registerSnippet(id, body);
                              })
             .endNamespace()
+            .beginNamespace("settings")
+                // The settings a script declared in `plugin.settings` are
+                // read through the same store the C++ plugins use
+                // (IdeServices::pluginSetting). Only declared keys exist:
+                // an undeclared one is a typo, and letting it through would
+                // write a value nothing can ever show or validate.
+                .addFunction("get",
+                             [impl](const std::string& key)
+                                 -> luabridge::LuaRef {
+                                 const QString id =
+                                     QString::fromStdString(key);
+                                 const auto* declaration =
+                                     impl->findSetting(id);
+                                 lua_State* L = impl->sandbox->state();
+                                 if (declaration == nullptr) {
+                                     luabridge::raise_lua_error(
+                                         L,
+                                         "ide.settings.get: '%s' is not a "
+                                         "declared setting",
+                                         key.c_str());
+                                 }
+                                 QVariant value =
+                                     settingDefaultValue(*declaration);
+                                 if (impl->services != nullptr) {
+                                     value = impl->services->pluginSetting(
+                                         id, value);
+                                 }
+                                 pushSettingValue(L, value);
+                                 return luabridge::LuaRef::fromStack(L);
+                             })
+                .addFunction("set",
+                             [impl](const std::string& key,
+                                    const luabridge::LuaRef& value) {
+                                 lua_State* L = value.state();
+                                 const QString id =
+                                     QString::fromStdString(key);
+                                 const auto* declaration =
+                                     impl->findSetting(id);
+                                 if (declaration == nullptr) {
+                                     luabridge::raise_lua_error(
+                                         L,
+                                         "ide.settings.set: '%s' is not a "
+                                         "declared setting",
+                                         key.c_str());
+                                 }
+                                 const QVariant converted = settingFromLua(
+                                     L, id, *declaration, value);
+                                 if (impl->services != nullptr) {
+                                     impl->services->setPluginSetting(
+                                         id, converted);
+                                 }
+                             })
+                .addFunction("keys", [impl]() -> luabridge::LuaRef {
+                    lua_State* L = impl->sandbox->state();
+                    lua_createtable(
+                        L, static_cast<int>(impl->guiSettings.size()), 0);
+                    int index = 1;
+                    for (const auto& setting : impl->guiSettings) {
+                        const QByteArray utf8 = setting.key.toUtf8();
+                        lua_pushlstring(L, utf8.constData(),
+                                        static_cast<size_t>(utf8.size()));
+                        lua_rawseti(L, -2, index++);
+                    }
+                    return luabridge::LuaRef::fromStack(L);
+                })
+            .endNamespace()
         .endNamespace();
 }
 
@@ -381,6 +503,236 @@ QString metaString(lua_State* L, const char* field, const QString& fallback)
     }
     lua_pop(L, 1);
     return value;
+}
+
+/// One string field of the table at `tableIndex`.
+QString tableString(lua_State* L, int tableIndex, const char* field)
+{
+    lua_getfield(L, tableIndex, field);
+    QString value;
+    if (lua_type(L, -1) == LUA_TSTRING) {
+        size_t length = 0;
+        const char* text = lua_tolstring(L, -1, &length);
+        value = QString::fromUtf8(text, static_cast<qsizetype>(length));
+    }
+    lua_pop(L, 1);
+    return value;
+}
+
+/// One JSON-compatible field of the table at `tableIndex`: the declared
+/// default. Booleans, numbers and strings are kept; everything else (a
+/// table, a function) becomes null, which the Settings dialog reads as "no
+/// declared default".
+QJsonValue tableValue(lua_State* L, int tableIndex, const char* field)
+{
+    lua_getfield(L, tableIndex, field);
+    QJsonValue value;
+    switch (lua_type(L, -1)) {
+    case LUA_TBOOLEAN:
+        value = QJsonValue(lua_toboolean(L, -1) != 0);
+        break;
+    case LUA_TNUMBER:
+        if (lua_isinteger(L, -1)) {
+            value = QJsonValue(static_cast<qint64>(lua_tointeger(L, -1)));
+        } else {
+            value = QJsonValue(static_cast<double>(lua_tonumber(L, -1)));
+        }
+        break;
+    case LUA_TSTRING: {
+        size_t length = 0;
+        const char* text = lua_tolstring(L, -1, &length);
+        value = QJsonValue(
+            QString::fromUtf8(text, static_cast<qsizetype>(length)));
+        break;
+    }
+    default:
+        break;
+    }
+    lua_pop(L, 1);
+    return value;
+}
+
+/// The string array in the table at `tableIndex` (Lua 1-based sequence).
+QStringList tableStrings(lua_State* L, int tableIndex, const char* field)
+{
+    QStringList values;
+    lua_getfield(L, tableIndex, field);
+    if (lua_istable(L, -1)) {
+        const int arrayIndex = lua_gettop(L);
+        const lua_Integer count = lua_rawlen(L, arrayIndex);
+        for (lua_Integer i = 1; i <= count; ++i) {
+            lua_rawgeti(L, arrayIndex, i);
+            if (lua_type(L, -1) == LUA_TSTRING) {
+                size_t length = 0;
+                const char* text = lua_tolstring(L, -1, &length);
+                values.append(
+                    QString::fromUtf8(text, static_cast<qsizetype>(length)));
+            }
+            lua_pop(L, 1);
+        }
+    }
+    lua_pop(L, 1);
+    return values;
+}
+
+/// Read `plugin.settings` into the manager's GUI-setting shape. The table is
+/// a sequence of descriptors, mirroring metadata.json's `gui.settings`:
+///
+///   plugin.settings = {
+///     { key = "lightcpp.example.path", type = "path", label = "Tool path",
+///       description = "...", default = "" },
+///     { key = "mode", type = "enum", label = "Mode",
+///       options = { "fast", "safe" }, default = "fast" },
+///   }
+///
+/// A descriptor with no key or an unknown type is skipped: it could neither
+/// be shown correctly nor validated by ide.settings.
+void readDeclaredSettings(
+    lua_State* L,
+    QList<::LightCpp::Plugin::PluginManager::Loaded::GuiSetting>* settings)
+{
+    lua_getglobal(L, "plugin");
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        return;
+    }
+    lua_getfield(L, -1, "settings");
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 2);
+        return;
+    }
+    const int tableIndex = lua_gettop(L);
+    const lua_Integer count = lua_rawlen(L, tableIndex);
+    for (lua_Integer i = 1; i <= count; ++i) {
+        lua_rawgeti(L, tableIndex, i);
+        if (lua_istable(L, -1)) {
+            const int itemIndex = lua_gettop(L);
+            ::LightCpp::Plugin::PluginManager::Loaded::GuiSetting parsed;
+            parsed.key = tableString(L, itemIndex, "key");
+            parsed.label = tableString(L, itemIndex, "label");
+            parsed.type = tableString(L, itemIndex, "type").toLower();
+            parsed.description = tableString(L, itemIndex, "description");
+            parsed.defaultValue = tableValue(L, itemIndex, "default");
+            parsed.options = tableStrings(L, itemIndex, "options");
+            if (parsed.options.isEmpty()) {
+                parsed.options = tableStrings(L, itemIndex, "enum");
+            }
+            if (parsed.label.isEmpty()) {
+                parsed.label = parsed.key;
+            }
+            const bool knownType =
+                parsed.type == QLatin1String("boolean")
+                || parsed.type == QLatin1String("string")
+                || parsed.type == QLatin1String("number")
+                || parsed.type == QLatin1String("integer")
+                || parsed.type == QLatin1String("enum")
+                || parsed.type == QLatin1String("path");
+            if (!parsed.key.isEmpty() && knownType) {
+                settings->append(parsed);
+            }
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 2);
+}
+
+/// The QVariant a declared default is exposed as. JSON numbers are doubles;
+/// an integer declaration (or an integral "number") is kept as an integer so
+/// a plugin setting round-trips as 42, not 42.0.
+QVariant settingDefaultValue(
+    const ::LightCpp::Plugin::PluginManager::Loaded::GuiSetting& setting)
+{
+    const QJsonValue& value = setting.defaultValue;
+    if (value.isBool()) {
+        return value.toBool();
+    }
+    if (value.isString()) {
+        return value.toString();
+    }
+    if (value.isDouble()) {
+        const double number = value.toDouble();
+        if (setting.type == QLatin1String("integer")
+            || (setting.type == QLatin1String("number")
+                && std::floor(number) == number)) {
+            return static_cast<int>(number);
+        }
+        return number;
+    }
+    return {};
+}
+
+/// Push `value` in the Lua type the script expects.
+void pushSettingValue(lua_State* L, const QVariant& value)
+{
+    switch (value.typeId()) {
+    case QMetaType::Bool:
+        lua_pushboolean(L, value.toBool() ? 1 : 0);
+        break;
+    case QMetaType::Int:
+    case QMetaType::LongLong:
+    case QMetaType::UInt:
+    case QMetaType::ULongLong:
+        lua_pushinteger(L, value.toLongLong());
+        break;
+    case QMetaType::Double:
+        lua_pushnumber(L, value.toDouble());
+        break;
+    case QMetaType::QString: {
+        const QByteArray utf8 = value.toString().toUtf8();
+        lua_pushlstring(L, utf8.constData(), static_cast<size_t>(utf8.size()));
+        break;
+    }
+    default:
+        lua_pushnil(L);
+        break;
+    }
+}
+
+/// Convert one `ide.settings.set` value, checking it against the declared
+/// type. Raises a Lua error (a normal script error inside the sandbox) so a
+/// plugin that writes a string into a boolean setting is told, instead of
+/// silently storing something the Settings dialog then cannot show.
+QVariant settingFromLua(
+    lua_State* L, const QString& key,
+    const ::LightCpp::Plugin::PluginManager::Loaded::GuiSetting& declaration,
+    const luabridge::LuaRef& value)
+{
+    const QString type = declaration.type.toLower();
+    if (type == QLatin1String("boolean")) {
+        if (!value.isBool()) {
+            luabridge::raise_lua_error(
+                L, "ide.settings.set: '%s' expects a boolean", key.toUtf8().constData());
+        }
+        return value.unsafe_cast<bool>();
+    }
+    if (type == QLatin1String("string") || type == QLatin1String("path")
+        || type == QLatin1String("enum")) {
+        if (!value.isString()) {
+            luabridge::raise_lua_error(
+                L, "ide.settings.set: '%s' expects a string", key.toUtf8().constData());
+        }
+        return QString::fromStdString(value.unsafe_cast<std::string>());
+    }
+    if (type == QLatin1String("integer") || type == QLatin1String("number")) {
+        if (!value.isNumber()) {
+            luabridge::raise_lua_error(
+                L, "ide.settings.set: '%s' expects a number", key.toUtf8().constData());
+        }
+        value.push(L);
+        const bool integral = lua_isinteger(L, -1) != 0;
+        const lua_Integer integer = lua_tointeger(L, -1);
+        const lua_Number number = lua_tonumber(L, -1);
+        lua_pop(L, 1);
+        if (type == QLatin1String("integer") && !integral) {
+            luabridge::raise_lua_error(
+                L, "ide.settings.set: '%s' expects an integer", key.toUtf8().constData());
+        }
+        return integral ? QVariant(static_cast<int>(integer)) : QVariant(number);
+    }
+    // readDeclaredSettings never stores an unknown type; reaching here means
+    // the declaration changed under us.
+    luabridge::raise_lua_error(
+        L, "ide.settings.set: '%s' has an unsupported type", key.toUtf8().constData());
 }
 
 }  // namespace
@@ -541,6 +893,12 @@ QString LuaPlugin::publisher() const
     return publisher_;
 }
 
+const QList<::LightCpp::Plugin::PluginManager::Loaded::GuiSetting>&
+LuaPlugin::guiSettings() const
+{
+    return impl_->guiSettings;
+}
+
 bool LuaPlugin::initialize(::LightCpp::Plugin::IdeServices* /*services*/)
 {
     // Services were wired at load time: the script needs `ide` as soon as
@@ -642,6 +1000,11 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
     lua_State* L = impl->sandbox->state();
     const QString name = metaString(L, "name", stem);
     const QString version = metaString(L, "version", QStringLiteral("0.0"));
+    // Re-read after the script finished: ide.settings may already have
+    // populated the list while the script was running, and this second pass
+    // is the canonical post-load snapshot.
+    impl->guiSettings.clear();
+    readDeclaredSettings(L, &impl->guiSettings);
 
     auto plugin = std::unique_ptr<LuaPlugin>(new LuaPlugin(std::move(impl)));
     plugin->name_ = name;
@@ -674,7 +1037,10 @@ QStringList LuaPluginHost::loadPluginsFromDirectory(
             errors.append(QStringLiteral("%1: %2").arg(file, loaded.error));
             continue;
         }
-        manager->registerPlugin(std::move(loaded.plugin), services, path);
+        const QList<::LightCpp::Plugin::PluginManager::Loaded::GuiSetting>
+            settings = loaded.plugin->guiSettings();
+        manager->registerPlugin(std::move(loaded.plugin), services, path,
+                                settings);
     }
     return errors;
 }

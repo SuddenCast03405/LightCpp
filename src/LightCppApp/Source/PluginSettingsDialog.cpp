@@ -128,7 +128,8 @@ void PluginSettingsDialog::buildUi()
             auto* combo = new QComboBox(container);
             combo->addItems(setting.options);
             editor = combo;
-        } else if (type == QLatin1String("number")) {
+        } else if (type == QLatin1String("number")
+                   || type == QLatin1String("integer")) {
             if (isIntegral(setting.defaultValue)) {
                 auto* spin = new QSpinBox(container);
                 spin->setRange(-1000000000, 1000000000);
@@ -268,6 +269,7 @@ void PluginSettingsDialog::accept()
         }
         const QString type = field.setting.type.toLower();
         if (type != QLatin1String("boolean") && type != QLatin1String("number")
+            && type != QLatin1String("integer")
             && type != QLatin1String("enum") && type != QLatin1String("path")
             && type != QLatin1String("string")) {
             continue;

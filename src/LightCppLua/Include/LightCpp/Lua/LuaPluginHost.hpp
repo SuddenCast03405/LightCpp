@@ -23,6 +23,22 @@
 //   ide.commands.register(id, label, function)        menu entry
 //   ide.commands.registerShortcut(shortcut, id, label, function)
 //   ide.snippets.register(id, body)  a command inserting `body` at the caret
+//   ide.settings.get(key) / ide.settings.set(key, value) / ide.settings.keys()
+//       read/write a preference the script declared; only declared keys exist
+//
+// GUI contract: a script may declare preferences for the Plugins panel's
+// Settings page with a `plugin.settings` sequence:
+//
+//   plugin.settings = {
+//     { key = "example.path", type = "path", label = "Tool path",
+//       description = "...", default = "" },
+//     { key = "example.mode", type = "enum", label = "Mode",
+//       options = { "fast", "safe" }, default = "fast" },
+//   }
+//
+// `type` is boolean / string / number / integer / enum / path. The declared
+// default must match the type. `ide.settings.*` validates against the same
+// declarations, so a script cannot write a setting the panel cannot show.
 //
 // Script contract: the file defines a `plugin` table (name/version) and
 // optional lifecycle hooks `plugin.onInit()` / `plugin.onShutdown()`; the
@@ -34,6 +50,7 @@
 
 #include "LightCpp/Lua/LuaSandbox.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
+#include "LightCpp/Plugin/PluginManager.hpp"
 
 #include <QString>
 #include <QStringList>
@@ -59,6 +76,11 @@ public:
     [[nodiscard]] QString name() const override;
     [[nodiscard]] QString version() const override;
     [[nodiscard]] QString publisher() const override;
+    /// The GUI preferences the script declared under `plugin.settings`.
+    /// Empty when it declared none; the plugin panel then shows no
+    /// Settings entry for this script.
+    [[nodiscard]] const QList<::LightCpp::Plugin::PluginManager::Loaded::GuiSetting>&
+    guiSettings() const;
     bool initialize(::LightCpp::Plugin::IdeServices* services) override;
     void shutdown() override;
 

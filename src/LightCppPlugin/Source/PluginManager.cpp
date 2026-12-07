@@ -270,9 +270,9 @@ QStringList PluginManager::loadSharedPlugins(
     return errors_;
 }
 
-void PluginManager::registerPlugin(std::unique_ptr<Plugin> plugin,
-                                   IdeServices* services,
-                                   const QString& source)
+void PluginManager::registerPlugin(
+    std::unique_ptr<Plugin> plugin, IdeServices* services,
+    const QString& source, const QList<Loaded::GuiSetting>& settings)
 {
     services_ = services;
     Loaded record;
@@ -281,6 +281,7 @@ void PluginManager::registerPlugin(std::unique_ptr<Plugin> plugin,
     record.version = plugin->version();
     record.kind = Loaded::Kind::Lua;
     record.publisher = plugin->publisher();
+    record.settings = settings;
     if (!plugin->initialize(services_)) {
         errors_.append(QStringLiteral("%1: initialize() failed").arg(source));
         // Same reason as the shared-library path. The Lua host also cleans up

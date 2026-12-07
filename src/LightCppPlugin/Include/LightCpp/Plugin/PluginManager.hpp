@@ -52,9 +52,9 @@ public:
         };
 
         /// A preference the plugin declared under `gui.settings`. `type` is
-        /// one of boolean / string / number / enum / path; `defaultValue`
-        /// carries the declared default in its JSON type; `options` is the
-        /// closed value list for "enum".
+        /// one of boolean / string / number / integer / enum / path;
+        /// `defaultValue` carries the declared default in its JSON type;
+        /// `options` is the closed value list for "enum".
         struct GuiSetting {
             QString key;
             QString label;
@@ -86,9 +86,14 @@ public:
 
     /// Register an already-constructed plugin that was not loaded from a
     /// shared library (the Lua host's script adapters). The manager takes
-    /// ownership and destroys it at shutdownPlugins().
-    void registerPlugin(std::unique_ptr<Plugin> plugin, IdeServices* services,
-                        const QString& source);
+    /// ownership and destroys it at shutdownPlugins(). `settings` are the
+    /// GUI preferences the host parsed from the script (Lua plugins declare
+    /// them in the `plugin.settings` table); they feed the same panels the
+    /// C++ metadata path does.
+    void registerPlugin(
+        std::unique_ptr<Plugin> plugin, IdeServices* services,
+        const QString& source,
+        const QList<Loaded::GuiSetting>& settings = {});
 
     /// Call shutdown() on every loaded plugin, in reverse load order. Safe
     /// to call twice.

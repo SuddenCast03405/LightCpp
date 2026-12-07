@@ -1814,8 +1814,10 @@ void MainWindow::onPluginEnable(const QString& relPath)
         auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(
             absolute, this);
         if (loaded.error.isEmpty()) {
+            const auto settings = loaded.plugin->guiSettings();
             pluginManager_->registerPlugin(std::move(loaded.plugin), this,
-                                           QDir::fromNativeSeparators(absolute));
+                                           QDir::fromNativeSeparators(absolute),
+                                           settings);
             outputPanel_->appendPluginOutput(
                 tr("Plugin enabled (loaded): %1").arg(relPath));
         } else {
