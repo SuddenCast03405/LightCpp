@@ -15,6 +15,7 @@
   "capabilitySets": [
     "lang.buildfile"
   ],
+  "hostProvided": true,
   "contributes": {
     "buildSystems": [
       "qmake"

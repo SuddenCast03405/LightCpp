@@ -43,7 +43,7 @@ KINDS = ["plugin", "pack"]
 PLATFORMS = ["linux", "darwin", "win32"]
 REQUIRED_FIELDS = ["id", "name", "nameZh", "version", "publisher", "kind", "layer", "description"]
 OPTIONAL_FIELDS = ["platforms", "engines", "dependencies", "recommends", "capabilitySets",
-                   "activation", "contributes", "tags"]
+                   "activation", "contributes", "tags", "hostProvided"]
 # contributes 下各键的期望形状，用于类型规整
 CONTRIBUTE_SHAPES = {
     "commands": "list", "languages": "list", "fileAssociations": "list",
@@ -62,6 +62,20 @@ GUI_COMMAND_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*$")
 GUI_SETTING_KEY_RE = re.compile(r"^[a-z][a-z0-9]*(\.[A-Za-z0-9_-]+)+$")
 GUI_SETTING_TYPES = ["boolean", "string", "number", "integer", "enum",
                      "path", "object", "array"]
+# 宿主统一调度的贡献点：通用注册插件（core/plugins/RegistrationPlugin.cpp）
+# 只把这些 id 登记进注册表，真正的行为由 IDE 宿主实现。声明了其中任意一项
+# 的清单才能标记 hostProvided。
+HOST_SCHEDULED_CONTRIBUTES = {
+    "buildSystems", "debuggers", "lsp", "languageServers",
+    "testFramework", "packageManager", "languages",
+}
+# hostProvided 插件允许同时携带的元数据型贡献点（由宿主生成界面，不需要
+# 独立实现逻辑）。除此之外的贡献点都意味着插件要自己写代码。
+HOST_ALLOWED_EXTRA = {"commands", "settings", "fileAssociations"}
+# core/plugins/RegistrationPlugins/CMakeLists.txt 中的通用注册入口：
+#   lightcpp_registration_plugin(<target> <output> <plugin_id> <type> <id>)
+REGISTRATION_CALL_RE = re.compile(
+    r"lightcpp_registration_plugin\(\s*[^\s)]+\s+[^\s)]+\s+([\w.-]+)\s+")
 # 每层允许的成员；None 表示不限制。防止插件改个字段就冒充核心层。
 LAYER_MEMBERS = {
     "core": {"cpp-base"},
@@ -163,6 +177,10 @@ def normalize_plugin(raw: dict) -> Normalized:
             bad.append(f"{key} 必须是字符串，实际是 {type(data[key]).__name__}")
             data[key] = str(data[key])
 
+    if "hostProvided" in data and not isinstance(data["hostProvided"], bool):
+        bad.append(f"hostProvided 必须是布尔值，实际是 {type(data['hostProvided']).__name__}")
+        data["hostProvided"] = bool(data["hostProvided"])
+
     contributes = data.get("contributes")
     if contributes is not None and not isinstance(contributes, dict):
         bad.append("contributes 必须是对象")
@@ -195,6 +213,7 @@ class Repo:
         self.invariants: list[dict] = []
         self.load_errors: list[str] = []
         self.type_errors: dict[str, list[str]] = {}
+        self.registration_ids: set[str] = set()
         self._load()
 
     def _load(self):
@@ -229,6 +248,22 @@ class Repo:
         raw_inv = json.loads(inv_path.read_text(encoding="utf-8"))
         rules = raw_inv.get("rules", []) if isinstance(raw_inv, dict) else []
         self.invariants = [r for r in rules if isinstance(r, dict)]
+        self.registration_ids = self._load_registration_ids()
+
+    def _load_registration_ids(self) -> set[str]:
+        """通用注册插件（共享 RegistrationPlugin.cpp 入口）的清单 id。
+
+        清单里的 hostProvided 必须与这里对应：这些插件没有独立实现代码，
+        行为由宿主按注册的 id 调度。仓库不含 core/plugins（例如只装清单的
+        发布包）时返回空集，对应的一致性校验自动跳过。
+        """
+        path = (self.root / "core" / "plugins" / "RegistrationPlugins"
+                / "CMakeLists.txt")
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            return set()
+        return {m.group(1) for m in REGISTRATION_CALL_RE.finditer(text)}
 
     def _load_catalog(self, path: Path) -> dict:
         """容错加载：结构不对时退化成空目录并记录错误，避免整个 CLI 崩掉。"""
@@ -393,6 +428,19 @@ def validate(repo: Repo, strict: bool = False) -> list[tuple[str, str, str]]:
                         setting.get("enum") or setting.get("options"), list):
                     err("E037", f"{where}: enum 设置 {key!r} 需要 enum 或 options 数组")
 
+            # hostProvided 表示运行时行为由宿主统一调度，插件侧只做注册。
+            # 因此它必须真的声明一个宿主调度贡献点，并且不能声明需要独立
+            # 实现代码的扩展点（否则标记就是在掩盖缺失的实现库）。
+            if p.get("hostProvided") is True:
+                declared = set(contributes)
+                if not declared & HOST_SCHEDULED_CONTRIBUTES:
+                    err("E039", f"{where}: hostProvided 需要至少一个宿主调度贡献点 "
+                                f"（{', '.join(sorted(HOST_SCHEDULED_CONTRIBUTES))}）")
+                unexpected = declared - HOST_SCHEDULED_CONTRIBUTES - HOST_ALLOWED_EXTRA
+                if unexpected:
+                    err("E040", f"{where}: hostProvided 不能声明需要独立实现的贡献点: "
+                                f"{', '.join(sorted(unexpected))}")
+
         # 依赖
         for dep, constraint in (p.get("dependencies") or {}).items():
             target = repo.plugins.get(dep)
@@ -436,6 +484,17 @@ def validate(repo: Repo, strict: bool = False) -> list[tuple[str, str, str]]:
     # 依赖环
     for cycle in find_cycles(repo):
         err("E020", "存在依赖环: " + " -> ".join(cycle))
+
+    # 通用注册入口与清单标记必须一致：RegistrationPlugins 构建出来的插件
+    # 没有独立实现，清单漏标 hostProvided 会让"宿主提供"和"实现缺失"混在
+    # 一起，正是标记要消除的歧义。
+    for pid in sorted(repo.registration_ids):
+        p = repo.plugins.get(pid)
+        if p is None:
+            err("E041", f"通用注册插件 {pid} 没有对应的 plugins/{pid}/plugin.json")
+        elif p.get("hostProvided") is not True:
+            err("E041", f"{p['_dir']}: 由 RegistrationPlugins 构建，"
+                        f"必须标记 hostProvided: true")
 
     # 功能集引用与覆盖率
     used_sets: set[str] = set()

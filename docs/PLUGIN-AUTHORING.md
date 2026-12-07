@@ -44,6 +44,7 @@
 | `recommends` | | `{ "<id>": { "version": "...", "reason": "...", "autoInstall": true } }` |
 | `capabilitySets` | | 引用 `catalog/features.json` 中定义的功能集 |
 | `activation` | | `onLanguage:cpp` / `workspaceContains:CMakeLists.txt` / `onStartup` |
+| `hostProvided` | | `true` 表示运行时行为由 IDE 宿主统一调度，本仓库只提供通用注册入口（见 §6.2） |
 | `contributes` | | 贡献点，扩展包禁止使用；已实现并接线的是 `languages` / `compilers` / `syntaxHighlighters` / `formatters` / `diagnosticsParsers` / `languageServers` / `debuggers` / `projectBackends` / `lsp` / `commands` / `settings` 等，见 [ARCHITECTURE.md](ARCHITECTURE.md) §2.1 |
 | `tags` | | 自由标签，如 `recommended` / `gnu` / `optional` |
 
@@ -132,6 +133,28 @@
 
 命令 `lua.reload` 与 `lua.openScriptFolder` 没有 `action` 映射，由 Lua 宿主在运行时
 提供；这也是清单里"留空 action 表示运行时提供"的用法示例。
+
+### 6.2 宿主提供的运行时贡献（hostProvided）
+
+调试器、构建系统、测试框架、包管理器等贡献点由 IDE 宿主统一调度：插件库只需
+把 id 登记进注册表，真正的行为在宿主侧。这类清单必须标记：
+
+```json
+{
+  "id": "gtest",
+  "hostProvided": true,
+  "contributes": { "commands": [], "testFramework": { "id": "gtest" } }
+}
+```
+
+- 标记为 `hostProvided` 的清单至少声明一个宿主调度贡献点（`buildSystems` /
+  `debuggers` / `lsp` / `languageServers` / `testFramework` / `packageManager` /
+  `languages`），否则报 `E039`。
+- 不得声明需要独立实现的贡献点（如 `syntaxHighlighters` / `formatters` /
+  `diagnosticsParsers` / `projectBackends`），否则报 `E040`。
+- 由 `core/plugins/RegistrationPlugins/CMakeLists.txt` 构建的插件必须标记
+  `hostProvided: true`，漏标报 `E041`。没有 `core/plugins` 的纯清单发布包会
+  跳过这条一致性检查。
 
 ## 7. 文档
 

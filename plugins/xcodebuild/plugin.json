@@ -12,6 +12,7 @@
     "cpp-base": "^0.1.0",
     "build-core": "^0.1.0"
   },
+  "hostProvided": true,
   "contributes": {
     "buildSystems": [
       "xcodebuild"

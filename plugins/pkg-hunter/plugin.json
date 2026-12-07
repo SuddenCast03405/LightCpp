@@ -15,6 +15,7 @@
   "capabilitySets": [
     "tool.pkg"
   ],
+  "hostProvided": true,
   "contributes": {
     "packageManager": {
       "id": "hunter",

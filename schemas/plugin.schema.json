@@ -61,6 +61,10 @@
       "items": { "type": "string" },
       "description": "激活事件，如 onLanguage:cpp / workspaceContains:CMakeLists.txt / onStartup"
     },
+    "hostProvided": {
+      "type": "boolean",
+      "description": "true 表示清单声明的运行时行为由 IDE 宿主统一调度，本仓库只提供通用注册入口（core/plugins/RegistrationPlugin.cpp），不实现独立插件逻辑；必须至少声明一个宿主调度贡献点。"
+    },
     "contributes": {
       "type": "object",
       "description": "对宿主的贡献点：languages / buildSystems / debuggers / lsp / commands / settings / scm 等，扩展包禁止声明",

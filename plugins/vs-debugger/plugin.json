@@ -19,6 +19,7 @@
     "debug.symbols",
     "debug.log"
   ],
+  "hostProvided": true,
   "contributes": {
     "debuggers": [
       {

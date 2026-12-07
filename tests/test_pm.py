@@ -67,6 +67,14 @@ class RealRepoTests(unittest.TestCase):
         self.assertEqual([p for p in problems if p[0] == "error"], [])
         self.assertEqual([p for p in problems if p[0] == "warning"], [])
 
+    def test_registration_plugins_are_marked_host_provided(self):
+        # core/plugins/RegistrationPlugins 里的插件只登记 id，行为在宿主。
+        # 清单必须显式标记，validate 的 E041 与这里互为守门。
+        self.assertTrue(self.repo.registration_ids)
+        for pid in self.repo.registration_ids:
+            plugin = self.repo.plugins[pid]
+            self.assertIs(plugin.get("hostProvided"), True, pid)
+
     def test_every_required_feature_covered(self):
         for s, f in self.repo.features():
             if f.get("status", "required") == "required":
@@ -389,6 +397,44 @@ class RobustnessTests(unittest.TestCase):
     def test_unknown_field_is_rejected(self):
         repo = make_repo(self.tmp, {"a": {"dependecies": {"b": "*"}}, "b": {}})
         self.assertIn("E026", codes(pm.validate(repo)))
+
+    def test_host_provided_requires_a_host_scheduled_contribution(self):
+        # 只声明 GUI 命令的插件不能自称宿主提供：没有宿主调度贡献点，
+        # hostProvided 只会掩盖"没有实现"。
+        repo = make_repo(self.tmp, {"a": {
+            "hostProvided": True,
+            "contributes": {"commands": [{"id": "a.run", "title": "运行"}]},
+        }})
+        self.assertIn("E039", codes(pm.validate(repo)))
+
+    def test_host_provided_rejects_code_backed_contributions(self):
+        # projectBackends / syntaxHighlighters 等需要插件自己的实现代码，
+        # 通用注册入口无法承担。
+        repo = make_repo(self.tmp, {"a": {
+            "hostProvided": True,
+            "contributes": {"buildSystems": [{"id": "a"}]},
+            "capabilitySets": [],
+        }})
+        repo.plugins["a"]["contributes"]["projectBackends"] = ["a"]
+        self.assertIn("E040", codes(pm.validate(repo)))
+
+    def test_host_provided_must_be_boolean(self):
+        repo = make_repo(self.tmp, {"a": {"hostProvided": "yes"}})
+        self.assertIn("E001", codes(pm.validate(repo)))
+
+    def test_registration_plugin_must_be_marked_host_provided(self):
+        repo = make_repo(self.tmp, {"a": {
+            "contributes": {"buildSystems": [{"id": "a"}]},
+        }})
+        registration = self.tmp / "core" / "plugins" / "RegistrationPlugins"
+        registration.mkdir(parents=True)
+        (registration / "CMakeLists.txt").write_text(
+            "lightcpp_registration_plugin(lightcpp_plugin_a a a buildSystems a)\n",
+            encoding="utf-8")
+        repo = pm.Repo(self.tmp)
+        self.assertIn("E041", codes(pm.validate(repo)))
+        repo.plugins["a"]["hostProvided"] = True
+        self.assertNotIn("E041", codes(pm.validate(repo)))
 
     def test_short_description_is_rejected(self):
         repo = make_repo(self.tmp, {"a": {"description": "太短"}})
