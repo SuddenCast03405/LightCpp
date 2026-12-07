@@ -72,6 +72,21 @@ class RealRepoTests(unittest.TestCase):
             if f.get("status", "required") == "required":
                 self.assertTrue(self.repo.feature_owners(s, f), f["id"])
 
+    def test_lua_plugin_declares_settings_page(self):
+        lua = self.repo.plugins.get("lua")
+        self.assertIsNotNone(lua, "Lua 脚本宿主的清单必须存在")
+        contributes = lua.get("contributes") or {}
+        keys = {s["key"] for s in contributes.get("settings") or []}
+        self.assertEqual(keys, {
+            "lightcpp.lua.enabled",
+            "lightcpp.lua.scriptDirectory",
+            "lightcpp.lua.sandbox",
+            "lightcpp.lua.reloadOnSave",
+        })
+        commands = {c["id"] for c in contributes.get("commands") or []}
+        self.assertEqual(commands, {"lua.reload", "lua.openScriptFolder"})
+        self.assertIn("tool.lua", self.repo.sets())
+
     def test_pack_resolves_transitively(self):
         closure, reason = pm.resolve(self.repo, ["cpp-extension-pack"])
         self.assertEqual(len(closure), 13)
@@ -361,6 +376,15 @@ class RobustnessTests(unittest.TestCase):
             {"key": "lightcpp.a.mode", "type": "enum", "default": "x"},
         ]}}})
         self.assertIn("E037", codes(pm.validate(repo)))
+
+    def test_setting_key_is_globally_unique(self):
+        repo = make_repo(self.tmp, {
+            "a": {"contributes": {"settings": [
+                {"key": "lightcpp.shared.mode", "type": "string"}]}},
+            "b": {"contributes": {"settings": [
+                {"key": "lightcpp.shared.mode", "type": "string"}]}},
+        })
+        self.assertIn("E038", codes(pm.validate(repo)))
 
     def test_unknown_field_is_rejected(self):
         repo = make_repo(self.tmp, {"a": {"dependecies": {"b": "*"}}, "b": {}})

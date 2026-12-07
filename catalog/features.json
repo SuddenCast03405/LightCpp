@@ -1271,6 +1271,41 @@
       ]
     },
     {
+      "id": "tool.lua",
+      "domain": "tool",
+      "label": "Lua 脚本插件宿主",
+      "plugins": [
+        "lua"
+      ],
+      "features": [
+        {
+          "id": "tool.lua.load",
+          "label": "加载 plugins/lua 下的脚本插件",
+          "status": "required"
+        },
+        {
+          "id": "tool.lua.sandbox",
+          "label": "脚本沙箱（可禁用 io / os）",
+          "status": "required"
+        },
+        {
+          "id": "tool.lua.settings",
+          "label": "设置页声明与 ide.settings 读写",
+          "status": "required"
+        },
+        {
+          "id": "tool.lua.commands",
+          "label": "命令注册与执行",
+          "status": "required"
+        },
+        {
+          "id": "tool.lua.reload",
+          "label": "保存后热重载脚本",
+          "status": "required"
+        }
+      ]
+    },
+    {
       "id": "test.core",
       "domain": "test",
       "label": "测试框架集成",

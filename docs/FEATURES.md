@@ -508,23 +508,28 @@
 
 ## 终端与工具集成
 
-| 功能 ID           | 说明                | 状态     | 归属插件          |
-|-------------------|---------------------|----------|-------------------|
-| `tool.terminal`   | 内置终端            | 已知问题 | `terminal`        |
-| `tool.palette`    | 命令面板            | 目标     | `terminal`        |
-| `tool.external`   | 外部工具配置        | 目标     | `terminal`        |
-| `tool.run`        | 运行程序            | 目标     | `terminal`        |
-| `tool.launch`     | 调试程序（插件）    | 目标     | `terminal`        |
-| `tool.shell`      | Shell 集成          | 目标     | `terminal`        |
-| `tool.pkg.vcpkg`  | vcpkg               | 目标     | `pkg-vcpkg`       |
-| `tool.pkg.conan`  | conan               | 目标     | `pkg-conan`       |
-| `tool.pkg.hunter` | Hunter              | 目标     | `pkg-hunter`      |
-| `tool.pkg.system` | apt / brew / winget | 目标     | `pkg-native`      |
-| `tool.wsl`        | WSL 集成（插件）    | 目标     | `wsl`             |
-| `tool.serial`     | 串口终端            | 目标     | `serial-terminal` |
-| `tool.log`        | 日志查看器          | 目标     | `log-viewer`      |
-| `tool.hex`        | Hex 查看器          | 目标     | `hex-viewer`      |
-| `tool.media`      | 图像 / 资源预览     | 目标     | `media-preview`   |
+| 功能 ID             | 说明                           | 状态     | 归属插件          |
+|---------------------|--------------------------------|----------|-------------------|
+| `tool.terminal`     | 内置终端                       | 已知问题 | `terminal`        |
+| `tool.palette`      | 命令面板                       | 目标     | `terminal`        |
+| `tool.external`     | 外部工具配置                   | 目标     | `terminal`        |
+| `tool.run`          | 运行程序                       | 目标     | `terminal`        |
+| `tool.launch`       | 调试程序（插件）               | 目标     | `terminal`        |
+| `tool.shell`        | Shell 集成                     | 目标     | `terminal`        |
+| `tool.pkg.vcpkg`    | vcpkg                          | 目标     | `pkg-vcpkg`       |
+| `tool.pkg.conan`    | conan                          | 目标     | `pkg-conan`       |
+| `tool.pkg.hunter`   | Hunter                         | 目标     | `pkg-hunter`      |
+| `tool.pkg.system`   | apt / brew / winget            | 目标     | `pkg-native`      |
+| `tool.wsl`          | WSL 集成（插件）               | 目标     | `wsl`             |
+| `tool.serial`       | 串口终端                       | 目标     | `serial-terminal` |
+| `tool.log`          | 日志查看器                     | 目标     | `log-viewer`      |
+| `tool.hex`          | Hex 查看器                     | 目标     | `hex-viewer`      |
+| `tool.media`        | 图像 / 资源预览                | 目标     | `media-preview`   |
+| `tool.lua.load`     | 加载 plugins/lua 下的脚本插件  | 目标     | `lua`             |
+| `tool.lua.sandbox`  | 脚本沙箱（可禁用 io / os）     | 目标     | `lua`             |
+| `tool.lua.settings` | 设置页声明与 ide.settings 读写 | 目标     | `lua`             |
+| `tool.lua.commands` | 命令注册与执行                 | 目标     | `lua`             |
+| `tool.lua.reload`   | 保存后热重载脚本               | 目标     | `lua`             |
 
 ## 测试
 
@@ -611,4 +616,4 @@
 | `qt.qmake.build`       | 基于 qmake 的 Qt 项目构建                  | 目标 | `qt-cpp-core` |
 | `qt.cmake.integration` | Qt CMake 目标识别与构建（前置 CMake 插件） | 目标 | `qt-cmake`    |
 
-合计 **547** 条功能。
+合计 **552** 条功能。

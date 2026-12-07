@@ -115,7 +115,23 @@
 - 插件通过 `IdeServices::pluginSetting(key, fallback)` 读取设置值；用户在插件
   面板修改后立即持久化，下一次构建/运行即生效。
 - 结构错误码：命令 id 非法或缺少 title 为 `E033`，命令 id 重复为 `E034`，
-  设置键非法为 `E035`，设置键重复为 `E036`，设置类型/枚举非法为 `E037`。
+  设置键非法为 `E035`，设置键重复为 `E036`，设置类型/枚举非法为 `E037`，
+  设置键被其他插件占用为 `E038`。
+
+### 6.1 Lua 脚本插件
+
+`plugins/lua/plugin.json` 是 Lua 脚本宿主的清单，设置页同样由 `contributes.settings`
+生成，脚本通过 `ide.settings.get / set / clear / isSet / keys` 读写同一份偏好：
+
+| 设置键 | 作用 |
+| --- | --- |
+| `lightcpp.lua.enabled` | 启动时是否加载脚本插件 |
+| `lightcpp.lua.scriptDirectory` | 脚本目录，默认 `plugins/lua` |
+| `lightcpp.lua.sandbox` | 是否禁用 `io` / `os` / `package` |
+| `lightcpp.lua.reloadOnSave` | 保存 `.lua` 后是否热重载 |
+
+命令 `lua.reload` 与 `lua.openScriptFolder` 没有 `action` 映射，由 Lua 宿主在运行时
+提供；这也是清单里"留空 action 表示运行时提供"的用法示例。
 
 ## 7. 文档
 

@@ -312,6 +312,9 @@ def validate(repo: Repo, strict: bool = False) -> list[tuple[str, str, str]]:
     warn = lambda code, msg: problems.append(("warning", code, msg))
 
     catalog_sets = repo.sets()
+    # 设置键按契约是全局唯一的；这里跨插件登记，避免两个插件各自"合法"
+    # 却争抢同一个键。
+    setting_owners: dict[str, str] = {}
 
     for pid, p in repo.plugins.items():
         where = p["_dir"]
@@ -378,6 +381,11 @@ def validate(repo: Repo, strict: bool = False) -> list[tuple[str, str, str]]:
                     err("E036", f"{where}: 设置键重复: {key}")
                 else:
                     setting_keys.add(key)
+                    owner = setting_owners.get(key)
+                    if owner is not None:
+                        err("E038", f"{where}: 设置键 {key} 已被 {owner} 声明（全局唯一）")
+                    else:
+                        setting_owners[key] = where
                 kind = setting.get("type")
                 if kind not in GUI_SETTING_TYPES:
                     err("E037", f"{where}: 设置 {key!r} 的 type 非法（{kind!r}）")

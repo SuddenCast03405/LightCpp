@@ -2,7 +2,7 @@
 
 # 插件清单
 
-共 **66** 个组件：54 个插件，12 个扩展包。
+共 **67** 个组件：55 个插件，12 个扩展包。
 
 ## 核心基础层
 
@@ -454,6 +454,16 @@ GoogleTest 适配器：发现 TEST/TEST_F 用例并解析 gtest 输出。
 - 平台：全平台
 - 命令（3）：跟随日志、停止跟随、设置过滤条件
 - 设置（1）：`lightcpp.logViewer.maxLines`
+
+### `lua` — Lua 脚本插件宿主
+
+加载 plugins/lua 下的 Lua 脚本插件，提供沙箱、设置页、命令与 UI API，并在脚本保存后热重载。
+
+- 依赖：无
+- 功能集：`tool.lua`
+- 平台：全平台
+- 命令（2）：重新加载 Lua 插件、打开 Lua 插件目录
+- 设置（4）：`lightcpp.lua.enabled`、`lightcpp.lua.scriptDirectory`、`lightcpp.lua.sandbox`、`lightcpp.lua.reloadOnSave`
 
 ### `media-preview` — 图像 / 资源预览
 

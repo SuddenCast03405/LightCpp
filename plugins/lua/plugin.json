@@ -1,0 +1,61 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "lua",
+  "name": "Lua Scripting Host",
+  "nameZh": "Lua 脚本插件宿主",
+  "version": "0.1.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "tooling",
+  "description": "加载 plugins/lua 下的 Lua 脚本插件，提供沙箱、设置页、命令与 UI API，并在脚本保存后热重载。",
+  "capabilitySets": [
+    "tool.lua"
+  ],
+  "activation": [
+    "onStartup"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "lua.reload",
+        "title": "重新加载 Lua 插件",
+        "description": "重新扫描脚本目录并重载全部 Lua 插件。"
+      },
+      {
+        "id": "lua.openScriptFolder",
+        "title": "打开 Lua 插件目录",
+        "description": "在文件管理器中打开当前脚本目录。"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.lua.enabled",
+        "label": "启用 Lua 插件",
+        "type": "boolean",
+        "default": true,
+        "description": "启动时加载 plugins/lua 下的脚本插件。"
+      },
+      {
+        "key": "lightcpp.lua.scriptDirectory",
+        "label": "脚本目录",
+        "type": "path",
+        "default": "plugins/lua",
+        "description": "Lua 插件脚本所在目录；相对路径以可执行文件所在目录为基准。"
+      },
+      {
+        "key": "lightcpp.lua.sandbox",
+        "label": "沙箱模式",
+        "type": "boolean",
+        "default": true,
+        "description": "禁用 io / os / package 等危险库；关闭后脚本拥有宿主的完整文件与进程权限。"
+      },
+      {
+        "key": "lightcpp.lua.reloadOnSave",
+        "label": "保存后重载",
+        "type": "boolean",
+        "default": true,
+        "description": "监听脚本目录，保存 .lua 文件后自动重载对应插件。"
+      }
+    ]
+  }
+}

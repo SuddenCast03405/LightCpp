@@ -1,6 +1,6 @@
 # LightCpp · 插件分支（plugins）
 
-本分支只保留 **插件**：`plugins/` 下 66 个插件清单包（含扩展包 pack）、`core/plugins/` 里 39 个内置 C++ 插件实现、功能目录与清单规范，以及清单校验工具与 CI。
+本分支只保留 **插件**：`plugins/` 下 67 个插件清单包（含扩展包 pack）、`core/plugins/` 里 39 个内置 C++ 插件实现、功能目录与清单规范，以及清单校验工具与 CI。
 
 原仓库 `master` 一个仓库装了三件东西，现按目录边界拆成三个同级分支：
 
@@ -15,7 +15,7 @@
 ## 目录
 
 ```
-plugins/<id>/plugin.json   # 66 个清单包：贡献点、依赖、能力集、语言/项目格式声明
+plugins/<id>/plugin.json   # 67 个清单包：贡献点、依赖、能力集、语言/项目格式声明
 plugins/CMakeLists.txt     # 清单目录的构建说明（清单本身不需要编译）
 core/plugins/              # 39 个内置 C++ 插件（MODULE 动态库，宿主用 dlopen/LoadLibrary 加载）
 core/plugins/plugin_helpers.h
@@ -45,9 +45,9 @@ ls build/bin/plugins     # libcpp_base.so libcmake.so libninja.so libgdb.so …
 ## 校验清单
 
 ```bash
-python3 tools/lightcpp_pm.py validate --strict   # 66 个组件 / 90 个功能集 / 547 条功能，0 错误
+python3 tools/lightcpp_pm.py validate --strict   # 67 个组件 / 91 个功能集 / 552 条功能，0 错误
 python3 tools/lightcpp_pm.py docs --check        # docs/PLUGINS.md、FEATURES.md 与清单一致
-python3 -m unittest discover -s tests            # 47 个用例
+python3 -m unittest discover -s tests            # 49 个用例
 
 # 或用 C++ 实现做同一件事（需先构建内核）
 ../LightCpp-kernel/build/bin/lightcpp-pm validate --strict --root .
