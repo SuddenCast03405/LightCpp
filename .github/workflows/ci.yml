@@ -9,14 +9,16 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    # master is the integration line and app is the shipped application line;
+    # feat/** is covered so a branch can be validated before a PR exists.
+    branches: [master, app, 'feat/**']
     paths-ignore:
       - '**/*.md'
       - '.chatgpt/**'
       - 'docs/**'
       - '.github/ISSUE_TEMPLATE/**'
   pull_request:
-    branches: [master]
+    branches: [master, app]
     paths-ignore:
       - '**/*.md'
       - '.chatgpt/**'
@@ -105,12 +107,11 @@ jobs:
           retention-days: 14
 
   msvc-2022:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
-    name: MSVC 2022 / Qt 6 / Debug / ctest
+    name: MSVC 2022 / Qt 6 / Release / ctest + Windows app package
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
-      - name: Check out master
+      - name: Check out the branch under test
         uses: actions/checkout@v4
 
       - name: Install LLVM development headers
@@ -129,22 +130,76 @@ jobs:
         shell: pwsh
         run: cmake -P _fetch_deps.cmake
 
-      - name: Configure with Visual Studio 2022
+      # LIGHTCPP_DEPLOY_QT turns on the windeployqt step, which is what makes
+      # build/msvc2022/dist a self-contained application instead of an exe
+      # that only runs on a machine with Qt on PATH.
+      - name: Configure with Visual Studio 2022 (Qt deployment on)
         shell: pwsh
         run: >-
           cmake --preset msvc2022
           -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
           -DLLVM_ROOT="C:/Program Files/LLVM"
+          -DLIGHTCPP_DEPLOY_QT=ON
 
-      - name: Build with MSVC
+      - name: Build Release with MSVC
         shell: pwsh
-        run: cmake --build --preset msvc2022 --parallel 2
+        run: cmake --build --preset msvc2022 --config Release --parallel 2
 
-      - name: CTest with MSVC
+      - name: CTest with MSVC (Release)
         shell: pwsh
-        run: ctest --preset msvc2022
+        run: >-
+          ctest --test-dir build/msvc2022 -C Release
+          --output-on-failure --parallel 4 --no-tests=error --timeout 180
         env:
           QT_QPA_PLATFORM: offscreen
+
+      # Fail here, with a named missing file, rather than uploading a zip that
+      # looks fine until someone runs it. This is the gate that guarantees the
+      # artifact really is a complete Windows application.
+      - name: Verify the Windows application package
+        shell: pwsh
+        run: |
+          $dist = "build/msvc2022/dist"
+          $required = @(
+            "$dist/lightcpp.exe",
+            "$dist/Qt6Core.dll",
+            "$dist/Qt6Gui.dll",
+            "$dist/Qt6Widgets.dll",
+            "$dist/platforms/qwindows.dll"
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path $path)) {
+              throw "incomplete Windows app: missing $path"
+            }
+          }
+          $plugins = @(Get-ChildItem "$dist/plugins" -Filter *.dll -ErrorAction SilentlyContinue)
+          $lua = @(Get-ChildItem "$dist/plugins/lua" -Filter *.lua -ErrorAction SilentlyContinue)
+          if ($plugins.Count -lt 1) {
+            throw "incomplete Windows app: no C++ plugin DLLs staged"
+          }
+          if ($lua.Count -lt 1) {
+            throw "incomplete Windows app: no Lua plugins staged"
+          }
+          Write-Host "verified: $($plugins.Count) C++ plugins, $($lua.Count) Lua plugins"
+          Get-ChildItem -Recurse $dist |
+            Select-Object FullName, Length |
+            Format-Table -AutoSize
+
+      - name: Package the Windows application
+        shell: pwsh
+        run: |
+          $zip = "build/msvc2022/LightCpp-windows-x64.zip"
+          if (Test-Path $zip) { Remove-Item $zip }
+          Compress-Archive -Path "build/msvc2022/dist/*" -DestinationPath $zip
+          Get-Item $zip | Select-Object FullName, Length
+
+      - name: Upload the Windows application
+        uses: actions/upload-artifact@v4
+        with:
+          name: LightCpp-windows-x64-${{ github.sha }}
+          path: build/msvc2022/LightCpp-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload MSVC CTest log
         if: always()
