@@ -1,6 +1,8 @@
 # Build output
 build/
 Build/
+# Packaged artifacts and CI downloads
+dist/
 
 # More build directories — anchored to the repo root so that plugin
 # directories such as plugins/build-core/ are not swallowed.
