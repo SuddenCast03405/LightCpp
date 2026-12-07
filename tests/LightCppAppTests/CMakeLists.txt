@@ -179,6 +179,10 @@ get_filename_component(LIGHTCPP_TOOLCHAIN_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
 # discovery.
 gtest_discover_tests(LightCppAppTests
     DISCOVERY_MODE PRE_TEST
+    # Default is 5 s. On MSYS2 the executable needs longer than that just to
+    # load the Qt/MinGW runtime and print the list, so discovery timed out
+    # before a single test ran.
+    DISCOVERY_TIMEOUT 120
     PROPERTIES
         # DebugView builds real widgets, so the suite needs a Qt platform. The
         # offscreen one is the point: a CI machine has no X display, and this
