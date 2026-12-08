@@ -8,7 +8,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileDevice>
-#include <QStandardPaths>
 #include <QTemporaryDir>
 
 using LightCpp::Settings::Toolchain;
@@ -26,15 +25,15 @@ bool touch(const QString& path)
         return false;
     }
 #ifdef Q_OS_WIN
-    // An empty file is not executable on Windows even with an .exe suffix,
-    // so copy a real system executable into the fixture.
-    const QString source =
-        QStandardPaths::findExecutable(QStringLiteral("where"));
-    if (source.isEmpty()) {
+    // An empty file with an executable suffix is enough for the scanner on
+    // Windows. Copying a system binary only made the fixture vulnerable to
+    // ACL and endpoint-protection interference.
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         return false;
     }
-    QFile::remove(path);
-    return QFile::copy(source, path);
+    file.close();
+    return true;
 #else
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly)) {

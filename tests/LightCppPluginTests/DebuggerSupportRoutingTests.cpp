@@ -127,7 +127,14 @@ TEST(DebuggerSupportRouting, IdentifyAndResolveGoThroughThePlugin)
 
     QTemporaryDir bin;
     ASSERT_TRUE(bin.isValid());
-    const QString fake = QDir(bin.path()).filePath(QStringLiteral("gdb"));
+#ifdef Q_OS_WIN
+    // Windows decides executability from the suffix, so a bare "gdb" fixture
+    // would be skipped by the resolver in favour of a real gdb on PATH.
+    const QString fixtureName = QStringLiteral("gdb.exe");
+#else
+    const QString fixtureName = QStringLiteral("gdb");
+#endif
+    const QString fake = QDir(bin.path()).filePath(fixtureName);
     QFile file(fake);
     ASSERT_TRUE(file.open(QIODevice::WriteOnly));
     file.write("#!/bin/sh\n");
