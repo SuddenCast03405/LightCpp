@@ -30,8 +30,10 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/OutputPanel.hpp
     Include/LightCpp/App/MainWindow.hpp
     Include/LightCpp/App/ProcessShutdown.hpp
+    Include/LightCpp/App/PluginUiRegistry.hpp
     Include/LightCpp/App/ProcessTree.hpp
     Include/LightCpp/App/ProjectSearchDialog.hpp
+    Include/LightCpp/App/SideBarHost.hpp
     Include/LightCpp/App/SettingsDialog.hpp
     Include/LightCpp/App/StartupPage.hpp
     Include/LightCpp/App/ToolchainHeaders.hpp
@@ -64,8 +66,10 @@ set(LIGHTCPP_APP_SOURCES
     Source/MsvcToolchain.cpp
     Source/OutputPanel.cpp
     Source/MainWindow.cpp
+    Source/PluginUiRegistry.cpp
     Source/ProcessShutdown.cpp
     Source/ProcessTree.cpp
+    Source/SideBarHost.cpp
     ${LIGHTCPP_PROCESS_TREE_PLATFORM_SOURCE}
     Source/ProjectSearchDialog.cpp
     Source/SettingsDialog.cpp
@@ -134,6 +138,7 @@ target_link_libraries(lightcpp PRIVATE
     LightCppSettings
     LightCppText
     Qt6::Widgets
+    Qt6::Network
     LightCppWarnings
 )
 

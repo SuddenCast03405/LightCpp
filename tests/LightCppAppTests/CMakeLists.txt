@@ -44,7 +44,9 @@ add_executable(LightCppAppTests
     LspResponseTests.cpp
     MsvcNamesTests.cpp
     MsvcRegistryTests.cpp
+    PluginUiRegistryTests.cpp
     ProcessShutdownTests.cpp
+    SideBarHostTests.cpp
     ProcessTreeTests.cpp
     TerminalLaunchTests.cpp
     TestControllerTests.cpp
@@ -81,6 +83,13 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/LspResponse.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/MsvcNames.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/MsvcToolchain.cpp
+    # The provider registry and the compact activity bar are plain Qt
+    # Widgets/Core logic, so their selection rules are testable without a
+    # MainWindow.
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/PluginUiRegistry.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/PluginUiRegistry.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/SideBarHost.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/SideBarHost.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProcessShutdown.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProcessTree.cpp
     ${LIGHTCPP_PROCESS_TREE_PLATFORM_SOURCE}

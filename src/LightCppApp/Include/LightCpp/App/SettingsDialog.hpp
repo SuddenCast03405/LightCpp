@@ -66,6 +66,11 @@ public:
     /// Open the dialog editing `scope` (default: the base layer).
     void setInitialScope(Scope scope);
 
+    /// Add a plugin-supplied page. `pageId` "general", "toolchains" or "kits"
+    /// replaces that built-in page in place; any other id appends one.
+    void addExternalPage(const QString& pageId, const QString& title,
+                         QWidget* page);
+
     /// Write `scope`'s working state to its four standard files, creating
     /// the directory when needed. Returns false and fills `errorMessage`
     /// when the directory is unknown or a file could not be written.
@@ -225,6 +230,8 @@ private:
     QComboBox* scopeCombo_ = nullptr;
     QListWidget* nav_ = nullptr;
     QStackedWidget* pages_ = nullptr;
+    /// Built-in page ids in nav order, so a provider can replace one.
+    QHash<QString, int> pageIds_;
     QLabel* statusLabel_ = nullptr;
 
     // --- defaults section (general page) --------------------------------------
