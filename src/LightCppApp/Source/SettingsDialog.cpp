@@ -736,7 +736,7 @@ QWidget* SettingsDialog::buildKitsPage()
     configInherit_->setToolTip(
         tr("When unchecked, this configuration replaces the kit's flags "
            "instead of extending them."));
-    configForm->addRow(QStringLiteral(), configInherit_);
+    configForm->addRow(QString(), configInherit_);
     configCompileFlags_ = makeTextEdit(QStringLiteral("kit.config.compileFlags"), 56);
     configCompileFlags_->setToolTip(tr("One flag per line."));
     configForm->addRow(tr("Compile flags"), configCompileFlags_);
@@ -866,14 +866,14 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
                   tr("Show whitespace characters"));
     showWhitespaces_->setToolTip(
         tr("Draw spaces as middle dots and tabs as arrows in the editor."));
-    filesForm->addRow(QStringLiteral(), showWhitespaces_);
+    filesForm->addRow(QString(), showWhitespaces_);
     showIndentGuides_ =
         makeCheck(QStringLiteral("prefs.files.showIndentGuides"),
                   tr("Show indent guides"));
     showIndentGuides_->setToolTip(
         tr("Draw a muted vertical line at every indent stop of a line's "
            "leading whitespace."));
-    filesForm->addRow(QStringLiteral(), showIndentGuides_);
+    filesForm->addRow(QString(), showIndentGuides_);
     column->addWidget(files);
 
     // --- general -----------------------------------------------------------------
@@ -885,7 +885,7 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
     checkCompilersAtStartup_->setToolTip(
         tr("When enabled, start-up verifies the default kit's compilers and "
            "offers to open the settings when one is missing."));
-    generalForm->addRow(QStringLiteral(), checkCompilersAtStartup_);
+    generalForm->addRow(QString(), checkCompilersAtStartup_);
     showStartupPage_ =
         makeCheck(QStringLiteral("prefs.general.showStartupPage"),
                   tr("Show the start-up page at launch"));
@@ -893,7 +893,7 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
         tr("The start page replaces the auto-opened Untitled tab at "
            "launch: it lists recently opened files and projects and the "
            "four ways to begin. When off, an empty Untitled editor opens."));
-    generalForm->addRow(QStringLiteral(), showStartupPage_);
+    generalForm->addRow(QString(), showStartupPage_);
     restoreSession_ =
         makeCheck(QStringLiteral("prefs.general.restoreSession"),
                   tr("Reopen the previous session's files at launch"));
@@ -901,7 +901,7 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
         tr("When enabled, the files open at exit are recorded and reopened "
            "the next time LightC++ starts, taking the place of the start "
            "page. Unsaved (untitled) buffers are not restored."));
-    generalForm->addRow(QStringLiteral(), restoreSession_);
+    generalForm->addRow(QString(), restoreSession_);
     checkToolchainsAtStartup_ =
         makeCheck(QStringLiteral("prefs.general.checkToolchainsAtStartup"),
                   tr("Check toolchains and kits at start-up"));
@@ -909,14 +909,14 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
         tr("When enabled, the start-up page verifies every toolchain and "
            "enabled kit when it opens (compiler files exist, kit "
            "toolchain references resolve) and shows the progress inline."));
-    generalForm->addRow(QStringLiteral(), checkToolchainsAtStartup_);
+    generalForm->addRow(QString(), checkToolchainsAtStartup_);
     autoSave_ =
         makeCheck(QStringLiteral("prefs.general.autoSave"),
                   tr("Auto-save modified files"));
     autoSave_->setToolTip(
         tr("Periodically write every modified buffer that already has a "
            "file name back to disk. Untitled buffers are not touched."));
-    generalForm->addRow(QStringLiteral(), autoSave_);
+    generalForm->addRow(QString(), autoSave_);
     autoSaveSeconds_ = new QSpinBox(this);
     autoSaveSeconds_->setRange(5, 3600);
     autoSaveSeconds_->setSuffix(QStringLiteral(" s"));
