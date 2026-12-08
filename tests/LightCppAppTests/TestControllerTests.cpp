@@ -127,7 +127,7 @@ protected:
     {
 #ifdef Q_OS_WIN
         GTEST_SKIP() << "the fixture is a POSIX shell script";
-#endif
+#else
         ASSERT_TRUE(dir_.isValid());
         script_ = dir_.filePath(QStringLiteral("run.sh"));
         QFile file(script_);
@@ -157,6 +157,7 @@ protected:
             script_, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                          QFileDevice::ExeOwner | QFileDevice::ReadGroup |
                          QFileDevice::ReadOther));
+#endif
     }
 
     void TearDown() override

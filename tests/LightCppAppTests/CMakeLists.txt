@@ -188,6 +188,9 @@ get_filename_component(LIGHTCPP_TOOLCHAIN_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
 # discovery.
 gtest_discover_tests(LightCppAppTests
     DISCOVERY_MODE PRE_TEST
+    # The first launch of the widget suite on a Windows runner can exceed the
+    # default five seconds while DLLs are loaded and scanned.
+    DISCOVERY_TIMEOUT 60
     PROPERTIES
         # DebugView builds real widgets, so the suite needs a Qt platform. The
         # offscreen one is the point: a CI machine has no X display, and this
