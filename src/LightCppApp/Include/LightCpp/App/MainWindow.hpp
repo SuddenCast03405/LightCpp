@@ -141,7 +141,7 @@ public:
 
     [[nodiscard]] QByteArray readFile(const QString& path,
                                       QString* error) const override;
-    bool writeFile(const QString& path, const QByteArray& data,
+    bool writeFile(const QString& path, const QByteArray& contents,
                    bool createDirectories, QString* error) override;
     bool downloadFile(
         const QString& url, const QString& destination,
