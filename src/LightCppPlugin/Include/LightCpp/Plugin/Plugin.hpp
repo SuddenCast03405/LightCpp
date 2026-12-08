@@ -9,12 +9,18 @@
 
 #pragma once
 
+#include <QByteArray>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QObject>  // for Q_DECLARE_INTERFACE
 #include <QString>
 #include <QStringList>
 #include <functional>
 
+#include "LightCpp/Plugin/UiExtension.hpp"
+
 class QAction;
+class QWidget;
 
 namespace LightCpp::Plugin {
 
@@ -92,6 +98,179 @@ public:
     virtual void removePluginCommands(const QString& pluginName)
     {
         (void)pluginName;
+    }
+
+    // --- widget-level UI extension points -------------------------------------
+    //
+    // Each registration keeps a raw pointer owned by the plugin. The host
+    // picks the highest-priority provider when it builds the corresponding
+    // UI, and removePluginUiExtensions() drops everything registered under a
+    // plugin name (used when a Lua plugin is hot-unloaded). Defaults are
+    // no-ops so the many test stubs stay source-compatible.
+
+    virtual void registerStartupPageProvider(const QString& pluginName,
+                                             StartupPageProvider* provider)
+    {
+        (void)pluginName;
+        (void)provider;
+    }
+    virtual void registerEditorProvider(const QString& pluginName,
+                                        EditorProvider* provider)
+    {
+        (void)pluginName;
+        (void)provider;
+    }
+    virtual void registerFileDialogProvider(const QString& pluginName,
+                                            FileDialogProvider* provider)
+    {
+        (void)pluginName;
+        (void)provider;
+    }
+    virtual void registerProjectTemplateProvider(
+        const QString& pluginName, ProjectTemplateProvider* provider)
+    {
+        (void)pluginName;
+        (void)provider;
+    }
+    virtual void registerSettingsPageProvider(const QString& pluginName,
+                                              SettingsPageProvider* provider)
+    {
+        (void)pluginName;
+        (void)provider;
+    }
+    virtual void registerSideBarProvider(const QString& pluginName,
+                                         SideBarProvider* provider)
+    {
+        (void)pluginName;
+        (void)provider;
+    }
+    virtual void registerTitleBarProvider(const QString& pluginName,
+                                          TitleBarProvider* provider)
+    {
+        (void)pluginName;
+        (void)provider;
+    }
+    /// Drop every UI provider registered under `pluginName`.
+    virtual void removePluginUiExtensions(const QString& pluginName)
+    {
+        (void)pluginName;
+    }
+
+    // --- menu bar contributions ---------------------------------------------
+    /// Add a top-level menu named `id`, before `beforeMenuId` (or at the end
+    /// when that is empty/unknown). Returns the menu id, or empty on failure.
+    virtual QString addMenu(const QString& pluginName, const QString& id,
+                            const QString& title,
+                            const QString& beforeMenuId = QString())
+    {
+        (void)pluginName;
+        (void)id;
+        (void)title;
+        (void)beforeMenuId;
+        return {};
+    }
+    /// Remove a menu previously added by a plugin. Built-in menus are refused
+    /// (use setMenuVisible to hide one).
+    virtual bool removeMenu(const QString& id)
+    {
+        (void)id;
+        return false;
+    }
+    virtual bool setMenuVisible(const QString& id, bool visible)
+    {
+        (void)id;
+        (void)visible;
+        return false;
+    }
+    /// Add a command to any menu, built-in or plugin-created.
+    virtual bool addMenuAction(const QString& pluginName, const QString& menuId,
+                               const QString& id, const QString& label,
+                               const QString& shortcut,
+                               std::function<void()> callback)
+    {
+        (void)pluginName;
+        (void)menuId;
+        (void)id;
+        (void)label;
+        (void)shortcut;
+        (void)callback;
+        return false;
+    }
+    virtual bool removeMenuAction(const QString& id)
+    {
+        (void)id;
+        return false;
+    }
+
+    // --- window / title bar ---------------------------------------------------
+    /// Replace the visible title text (the project/file suffix rule still
+    /// applies inside the IDE). Empty restores the IDE-generated title.
+    virtual void setTitleText(const QString& text) { (void)text; }
+    /// Replace the native title bar with a plugin widget; nullptr restores it.
+    virtual void setTitleBarWidget(const QString& pluginName, QWidget* widget)
+    {
+        (void)pluginName;
+        (void)widget;
+    }
+    virtual void setTitleBarVisible(bool visible) { (void)visible; }
+
+    // --- settings -------------------------------------------------------------
+    /// Read one preference through a dot path, e.g. "files.autoSave".
+    /// Returns an undefined value when the key does not exist.
+    [[nodiscard]] virtual QJsonValue settingValue(const QString& keyPath) const
+    {
+        (void)keyPath;
+        return {};
+    }
+    /// Write one preference through a dot path into the base preferences
+    /// layer and reload the settings. Returns false when the document cannot
+    /// be written.
+    virtual bool writeSetting(const QString& keyPath, const QJsonValue& value)
+    {
+        (void)keyPath;
+        (void)value;
+        return false;
+    }
+    /// The merged preferences document (read-only snapshot).
+    [[nodiscard]] virtual QJsonObject settingsSnapshot() const { return {}; }
+
+    // --- files -----------------------------------------------------------------
+    /// Read a whole file. Returns an empty array and fills `error` on failure.
+    virtual QByteArray readFile(const QString& path, QString* error) const
+    {
+        (void)path;
+        if (error != nullptr) {
+            *error = QStringLiteral("file access is not available");
+        }
+        return {};
+    }
+    /// Write a whole file. When `createDirectories` is true the parent
+    /// directory chain is created first. Returns false and fills `error` on
+    /// failure.
+    virtual bool writeFile(const QString& path, const QByteArray& data,
+                           bool createDirectories, QString* error)
+    {
+        (void)path;
+        (void)data;
+        (void)createDirectories;
+        if (error != nullptr) {
+            *error = QStringLiteral("file access is not available");
+        }
+        return false;
+    }
+    /// Download `url` into `destination` asynchronously. `finished` is called
+    /// on the UI thread with success and, on failure, a message. Returns false
+    /// when the request could not be started at all.
+    virtual bool downloadFile(
+        const QString& url, const QString& destination,
+        std::function<void(bool success, const QString& error)> finished)
+    {
+        (void)url;
+        (void)destination;
+        if (finished) {
+            finished(false, QStringLiteral("download is not available"));
+        }
+        return false;
     }
 };
 

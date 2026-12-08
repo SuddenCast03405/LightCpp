@@ -272,6 +272,9 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     pages_->addWidget(wrapInScroll(buildGeneralPage()));
     pages_->addWidget(wrapInScroll(buildToolchainsPage()));
     pages_->addWidget(wrapInScroll(buildKitsPage()));
+    pageIds_.insert(QStringLiteral("general"), 0);
+    pageIds_.insert(QStringLiteral("toolchains"), 1);
+    pageIds_.insert(QStringLiteral("kits"), 2);
     bodyRow->addWidget(pages_, 1);
     rootLayout->addLayout(bodyRow, 1);
 
@@ -315,6 +318,33 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     });
     connect(scopeCombo_, &QComboBox::currentIndexChanged, this,
             [this](int index) { handleScopeChanged(index); });
+}
+
+void SettingsDialog::addExternalPage(const QString& pageId,
+                                     const QString& title, QWidget* page)
+{
+    if (page == nullptr || pageId.isEmpty()) {
+        return;
+    }
+    QWidget* wrapped = wrapInScroll(page);
+    const auto found = pageIds_.constFind(pageId);
+    if (found != pageIds_.constEnd()) {
+        const int index = found.value();
+        QWidget* previous = pages_->widget(index);
+        pages_->removeWidget(previous);
+        if (previous != nullptr) {
+            previous->deleteLater();
+        }
+        pages_->insertWidget(index, wrapped);
+        if (QListWidgetItem* item = nav_->item(index)) {
+            item->setText(title.isEmpty() ? pageId : title);
+        }
+        return;
+    }
+    const int index = pages_->count();
+    pageIds_.insert(pageId, index);
+    nav_->addItem(title.isEmpty() ? pageId : title);
+    pages_->addWidget(wrapped);
 }
 
 QWidget* SettingsDialog::wrapInScroll(QWidget* page)

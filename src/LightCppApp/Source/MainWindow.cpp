@@ -50,6 +50,8 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDialog>
+#include <QEvent>
+#include <QFile>
 #include <QFileDialog>
 #include <QDir>
 #include <QDirIterator>
@@ -72,6 +74,13 @@
 #include <QMenuBar>
 #include <QMetaType>
 #include <QMessageBox>
+#include <QMouseEvent>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QSaveFile>
+#include <QToolButton>
+#include <QVariant>
 #include <QPushButton>
 #include <QPair>
 #include <QProcess>
@@ -295,20 +304,44 @@ MainWindow::MainWindow(QWidget* parent)
     tabWidget_->setMovable(true);
     tabWidget_->setDocumentMode(true);
 
-    // The left-most activity bar, VSCode style: vertical tabs on the west
-    // edge, one page each for the Explorer, Git and plugin management.
-    sideTabs_ = new QTabWidget(this);
-    sideTabs_->setObjectName(QStringLiteral("sideTabs"));
-    sideTabs_->setTabPosition(QTabWidget::West);
-    sideTabs_->setDocumentMode(true);
-    sideTabs_->addTab(fileExplorer_, tr("Explorer"));
-    sideTabs_->addTab(createGitPlaceholder(), tr("Git"));
-    sideTabs_->addTab(debugView_, tr("Debug"));
-    sideTabs_->addTab(testExplorer_, tr("Tests"));
-    sideTabs_->addTab(createOutlinePanel(), tr("Outline"));
-    sideTabs_->addTab(createPluginPanel(), tr("Plugins"));
+    // The left-most activity bar: a fixed 36 px icon strip plus a panel that
+    // can be collapsed to it. The old QTabWidget placed rotated text labels
+    // inside the panel's width, which is why the sidebar used to start at
+    // 260 px; icons carry the same information in 36 px and keep tooltips.
+    sideBar_ = new LightCpp::App::SideBarHost(Qt::Horizontal, false, this);
+    sideBar_->setObjectName(QStringLiteral("sideBar"));
+    sideBar_->addPanel(QStringLiteral("explorer"), tr("Explorer"),
+                       QIcon::fromTheme(QStringLiteral("folder")),
+                       fileExplorer_);
+    gitPanel_ = createGitPlaceholder();
+    outlinePanel_ = createOutlinePanel();
+    pluginPanel_ = createPluginPanel();
+    sideBar_->addPanel(QStringLiteral("git"), tr("Git"),
+                       QIcon::fromTheme(QStringLiteral("git")), gitPanel_);
+    sideBar_->addPanel(QStringLiteral("debug"), tr("Debug"),
+                       QIcon::fromTheme(QStringLiteral("debug-run")),
+                       debugView_);
+    sideBar_->addPanel(QStringLiteral("tests"), tr("Tests"),
+                       QIcon::fromTheme(QStringLiteral("system-run")),
+                       testExplorer_);
+    sideBar_->addPanel(QStringLiteral("outline"), tr("Outline"),
+                       QIcon::fromTheme(QStringLiteral("format-list-unordered")),
+                       outlinePanel_);
+    sideBar_->addPanel(QStringLiteral("plugins"), tr("Plugins"),
+                       QIcon::fromTheme(QStringLiteral("applications-system")),
+                       pluginPanel_);
+
+    // Right and bottom side bars are created up front but stay hidden until a
+    // plugin contributes a panel; adding one reveals the edge.
+    rightSideBar_ = new LightCpp::App::SideBarHost(Qt::Horizontal, true, this);
+    rightSideBar_->setObjectName(QStringLiteral("rightSideBar"));
+    rightSideBar_->hide();
+    bottomSideBar_ = new LightCpp::App::SideBarHost(Qt::Vertical, false, this);
+    bottomSideBar_->setObjectName(QStringLiteral("bottomSideBar"));
+    bottomSideBar_->hide();
 
     auto* mainSplitter = new QSplitter(Qt::Horizontal, this);
+    mainSplitter_ = mainSplitter;
     mainSplitter->setChildrenCollapsible(false);  // panels can't be dragged shut
 
     // The editor area wraps the tab pages plus the find/replace bar, so the
@@ -330,22 +363,27 @@ MainWindow::MainWindow(QWidget* parent)
     findBar_ = new FindBar(editorArea);
     editorLayout->addWidget(findBar_);
 
-    mainSplitter->addWidget(sideTabs_);
+    mainSplitter->addWidget(sideBar_);
     mainSplitter->addWidget(editorArea);
+    mainSplitter->addWidget(rightSideBar_);
     mainSplitter->setStretchFactor(0, 0);
     mainSplitter->setStretchFactor(1, 1);
-    mainSplitter->setSizes({260, 1020});
+    mainSplitter->setStretchFactor(2, 0);
+    // 210 px instead of the old 260: 36 px icon bar + 174 px panel.
+    mainSplitter->setSizes({210, 1070, 0});
 
     auto* outerSplitter = new QSplitter(Qt::Vertical, this);
+    outerSplitter_ = outerSplitter;
     outerSplitter->setChildrenCollapsible(false);
     outerSplitter->addWidget(mainSplitter);
+    outerSplitter->addWidget(bottomSideBar_);
     outerSplitter->addWidget(outputPanel_);
     outerSplitter->setStretchFactor(0, 1);
     outerSplitter->setStretchFactor(1, 0);
-    outerSplitter->setSizes({600, 190});
+    outerSplitter->setStretchFactor(2, 0);
+    outerSplitter->setSizes({600, 0, 190});
 
-    fileExplorer_->setMinimumWidth(160);
-    sideTabs_->setMinimumWidth(160);
+    fileExplorer_->setMinimumWidth(120);
     outputPanel_->setMinimumHeight(80);
 
     setCentralWidget(outerSplitter);
@@ -1050,9 +1088,10 @@ MainWindow::MainWindow(QWidget* parent)
                             .arg(QDir::toNativeSeparators(path)));
                     return;
                 }
-                if (CodeEditor* editor = openFileInTab(path)) {
-                    Q_UNUSED(editor);
-                    gotoLine(qMax(0, line - 1));
+                if (QWidget* editor = openFileInTab(path)) {
+                    if (qobject_cast<CodeEditor*>(editor) != nullptr) {
+                        gotoLine(qMax(0, line - 1));
+                    }
                 }
             });
 
@@ -1371,6 +1410,20 @@ void MainWindow::openStartupTab()
         return;
     }
     startupTab_ = nullptr;  // stale pointer to a page that is going away
+
+    // A plugin may replace the built-in start page. The highest-priority
+    // provider wins; returning nullptr from createPage() declines and the
+    // built-in page is used instead.
+    if (auto* provider = uiRegistry_.startupPage()) {
+        if (QWidget* custom = provider->createPage(tabWidget_)) {
+            startupTab_ = custom;
+            tabWidget_->setCurrentIndex(tabWidget_->addTab(
+                custom, provider->title().isEmpty() ? tr("Start Page")
+                                                    : provider->title()));
+            return;
+        }
+    }
+
     auto* page =
         new StartupPage(settings_->preferences().recentFiles, tabWidget_);
     startupTab_ = page;
@@ -1403,7 +1456,7 @@ void MainWindow::openStartupTab()
 
 void MainWindow::closeStartupTab()
 {
-    StartupPage* page = startupTab_;
+    QWidget* page = startupTab_;
     startupTab_ = nullptr;
     if (page == nullptr) {
         return;
@@ -1995,6 +2048,12 @@ void MainWindow::loadPlugins()
     // Same reason: the Tests panel lists the adapters that just loaded, and
     // restores the setup the user last used.
     configureTestExplorer();
+
+    // Widget-level contributions are registered during initialize(), so they
+    // can only be built now: plugin pages replace/extend the side bars and a
+    // provider may install a custom title bar.
+    applyPluginSideBars();
+    applyPluginTitleBar();
 }
 
 QWidget* MainWindow::createGitPlaceholder()
@@ -2240,6 +2299,12 @@ void MainWindow::log(const QString& message)
 
 QString MainWindow::activeEditorPath() const
 {
+    if (QWidget* page = tabWidget_->currentWidget()) {
+        const QString pluginPath = pluginEditorPath(page);
+        if (!pluginPath.isEmpty()) {
+            return pluginPath;
+        }
+    }
     const CodeEditor* editor = currentEditor();
     return editor == nullptr ? QString() : editor->filePath();
 }
@@ -2392,6 +2457,619 @@ void MainWindow::removePluginCommands(const QString& pluginName)
     }
 }
 
+// ---------------------------------------------------------------------------
+// Widget-level plugin extension points
+// ---------------------------------------------------------------------------
+void MainWindow::registerStartupPageProvider(
+    const QString& pluginName, LightCpp::Plugin::StartupPageProvider* provider)
+{
+    uiRegistry_.registerStartupPage(pluginName, provider);
+}
+
+void MainWindow::registerEditorProvider(
+    const QString& pluginName, LightCpp::Plugin::EditorProvider* provider)
+{
+    uiRegistry_.registerEditor(pluginName, provider);
+}
+
+void MainWindow::registerFileDialogProvider(
+    const QString& pluginName, LightCpp::Plugin::FileDialogProvider* provider)
+{
+    uiRegistry_.registerFileDialog(pluginName, provider);
+}
+
+void MainWindow::registerProjectTemplateProvider(
+    const QString& pluginName,
+    LightCpp::Plugin::ProjectTemplateProvider* provider)
+{
+    uiRegistry_.registerProjectTemplate(pluginName, provider);
+}
+
+void MainWindow::registerSettingsPageProvider(
+    const QString& pluginName,
+    LightCpp::Plugin::SettingsPageProvider* provider)
+{
+    uiRegistry_.registerSettingsPage(pluginName, provider);
+}
+
+void MainWindow::registerSideBarProvider(
+    const QString& pluginName, LightCpp::Plugin::SideBarProvider* provider)
+{
+    uiRegistry_.registerSideBar(pluginName, provider);
+}
+
+void MainWindow::registerTitleBarProvider(
+    const QString& pluginName, LightCpp::Plugin::TitleBarProvider* provider)
+{
+    uiRegistry_.registerTitleBar(pluginName, provider);
+}
+
+void MainWindow::removePluginUiExtensions(const QString& pluginName)
+{
+    uiRegistry_.removePlugin(pluginName);
+
+    // Menus and actions the plugin added go with it.
+    const QStringList menuIds = pluginMenuOwners_.keys(pluginName);
+    for (const QString& id : menuIds) {
+        removeMenu(id);
+    }
+    const QList<QAction*> actions = findChildren<QAction*>();
+    for (QAction* action : actions) {
+        if (action->property("pluginOwner").toString() == pluginName) {
+            if (auto* menu = qobject_cast<QMenu*>(action->parent())) {
+                menu->removeAction(action);
+            }
+            action->deleteLater();
+        }
+    }
+    applyPluginSideBars();
+    applyPluginTitleBar();
+    updateWindowTitle();
+}
+
+QMenu* MainWindow::findNamedMenu(const QString& id) const
+{
+    for (QMenu* menu : menuBar()->findChildren<QMenu*>()) {
+        if (menu->objectName() == id) {
+            return menu;
+        }
+    }
+    return nullptr;
+}
+
+QString MainWindow::addMenu(const QString& pluginName, const QString& id,
+                            const QString& title, const QString& beforeMenuId)
+{
+    if (id.isEmpty()) {
+        return {};
+    }
+    if (QMenu* existing = findNamedMenu(id)) {
+        return existing->objectName();
+    }
+    auto* menu = new QMenu(title, this);
+    menu->setObjectName(id);
+    menu->setProperty("pluginOwner", pluginName);
+    QAction* before = nullptr;
+    if (!beforeMenuId.isEmpty()) {
+        if (QMenu* target = findNamedMenu(beforeMenuId)) {
+            before = target->menuAction();
+        }
+    }
+    if (before != nullptr) {
+        menuBar()->insertMenu(before, menu);
+    } else {
+        menuBar()->addMenu(menu);
+    }
+    pluginMenuOwners_.insert(id, pluginName);
+    return id;
+}
+
+bool MainWindow::removeMenu(const QString& id)
+{
+    QMenu* menu = findNamedMenu(id);
+    if (menu == nullptr || menu->property("pluginOwner").toString().isEmpty()) {
+        return false;
+    }
+    if (QAction* menuAction = menu->menuAction()) {
+        menuBar()->removeAction(menuAction);
+    }
+    pluginMenuOwners_.remove(id);
+    menu->deleteLater();
+    return true;
+}
+
+bool MainWindow::setMenuVisible(const QString& id, bool visible)
+{
+    QMenu* menu = findNamedMenu(id);
+    if (menu == nullptr) {
+        return false;
+    }
+    menu->menuAction()->setVisible(visible);
+    return true;
+}
+
+bool MainWindow::addMenuAction(const QString& pluginName, const QString& menuId,
+                               const QString& id, const QString& label,
+                               const QString& shortcut,
+                               std::function<void()> callback)
+{
+    QMenu* menu = findNamedMenu(menuId);
+    if (menu == nullptr || id.isEmpty()) {
+        return false;
+    }
+    if (findNamedAction(id) != nullptr) {
+        return false;
+    }
+    auto* action = new QAction(label, menu);
+    action->setObjectName(id);
+    action->setProperty("pluginOwner", pluginName);
+    if (!shortcut.isEmpty()) {
+        action->setShortcut(QKeySequence(shortcut));
+    }
+    connect(action, &QAction::triggered, this,
+            [callback = std::move(callback)] {
+                if (callback) {
+                    callback();
+                }
+            });
+    menu->addAction(action);
+    return true;
+}
+
+bool MainWindow::removeMenuAction(const QString& id)
+{
+    QAction* action = findNamedAction(id);
+    if (action == nullptr || action->property("pluginOwner").toString().isEmpty()) {
+        return false;
+    }
+    if (auto* menu = qobject_cast<QMenu*>(action->parent())) {
+        menu->removeAction(action);
+    }
+    action->deleteLater();
+    return true;
+}
+
+void MainWindow::setTitleText(const QString& text)
+{
+    titleTextOverride_ = text;
+    updateWindowTitle();
+}
+
+void MainWindow::updateWindowTitle()
+{
+    if (!titleTextOverride_.isEmpty()) {
+        setWindowTitle(titleTextOverride_);
+    } else if (projectKind_ != ProjectKind::None) {
+        setWindowTitle(tr("LightC++ — %1").arg(projectDisplayName()));
+    } else {
+        setWindowTitle(QStringLiteral("LightC++"));
+    }
+}
+
+void MainWindow::setTitleBarWidget(const QString& pluginName, QWidget* widget)
+{
+    Q_UNUSED(pluginName);
+    if (widget == nullptr) {
+        if (customTitleBarSlot_ != nullptr) {
+            customTitleBarSlot_->deleteLater();
+            customTitleBarSlot_ = nullptr;
+        }
+        if (customTitleBarHost_ != nullptr) {
+            customTitleBarHost_->hide();
+        }
+        return;
+    }
+
+    if (centralWrapper_ == nullptr) {
+        // Reparent the whole shell under a wrapper whose first row is the
+        // title-bar host. takeCentralWidget() hands ownership over without
+        // deleting it, which setCentralWidget() would otherwise do.
+        QWidget* oldCentral = takeCentralWidget();
+        auto* wrapper = new QWidget(this);
+        auto* layout = new QVBoxLayout(wrapper);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(0);
+        customTitleBarHost_ = new QWidget(wrapper);
+        customTitleBarHost_->setObjectName(
+            QStringLiteral("pluginTitleBarHost"));
+        auto* hostLayout = new QHBoxLayout(customTitleBarHost_);
+        hostLayout->setContentsMargins(0, 0, 0, 0);
+        hostLayout->setSpacing(0);
+        layout->addWidget(customTitleBarHost_);
+        if (oldCentral != nullptr) {
+            layout->addWidget(oldCentral, 1);
+        }
+        setCentralWidget(wrapper);
+        centralWrapper_ = wrapper;
+        customTitleBarHost_->installEventFilter(this);
+    } else if (customTitleBarSlot_ != nullptr) {
+        customTitleBarSlot_->deleteLater();
+        customTitleBarSlot_ = nullptr;
+    }
+
+    auto* hostLayout =
+        qobject_cast<QHBoxLayout*>(customTitleBarHost_->layout());
+    customTitleBarSlot_ = widget;
+    widget->installEventFilter(this);
+    if (hostLayout != nullptr) {
+        hostLayout->addWidget(widget, 1);
+    }
+    customTitleBarHost_->setVisible(titleBarVisible_);
+}
+
+void MainWindow::setTitleBarVisible(bool visible)
+{
+    titleBarVisible_ = visible;
+    if (customTitleBarHost_ != nullptr) {
+        customTitleBarHost_->setVisible(visible);
+    }
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event)
+{
+    if (customTitleBarHost_ == nullptr
+        || (watched != customTitleBarHost_ && watched != customTitleBarSlot_)) {
+        return QMainWindow::eventFilter(watched, event);
+    }
+    switch (event->type()) {
+    case QEvent::MouseButtonPress: {
+        auto* mouse = static_cast<QMouseEvent*>(event);
+        if (mouse->button() == Qt::LeftButton) {
+            titleBarDragging_ = true;
+            titleBarDragOffset_ =
+                mouse->globalPosition().toPoint() - frameGeometry().topLeft();
+        }
+        break;
+    }
+    case QEvent::MouseMove: {
+        if (titleBarDragging_) {
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            move(mouse->globalPosition().toPoint() - titleBarDragOffset_);
+        }
+        break;
+    }
+    case QEvent::MouseButtonRelease:
+        titleBarDragging_ = false;
+        break;
+    case QEvent::MouseButtonDblClick:
+        if (isMaximized()) {
+            showNormal();
+        } else {
+            showMaximized();
+        }
+        break;
+    default:
+        break;
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
+void MainWindow::applyPluginTitleBar()
+{
+    auto* provider = uiRegistry_.titleBar();
+    if (provider == nullptr) {
+        return;
+    }
+    QWidget* widget = provider->createTitleBar(this);
+    if (widget != nullptr) {
+        setTitleBarWidget(QString(), widget);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Side bars
+// ---------------------------------------------------------------------------
+void MainWindow::applyPluginSideBars()
+{
+    rebuildPluginSideBar(LightCpp::Plugin::SideBarSide::Left);
+    rebuildPluginSideBar(LightCpp::Plugin::SideBarSide::Right);
+    rebuildPluginSideBar(LightCpp::Plugin::SideBarSide::Bottom);
+}
+
+void MainWindow::rebuildPluginSideBar(
+    LightCpp::Plugin::SideBarSide side)
+{
+    LightCpp::App::SideBarHost* host = nullptr;
+    QIcon fallback = QIcon::fromTheme(QStringLiteral("applications-system"));
+    if (side == LightCpp::Plugin::SideBarSide::Left) {
+        host = sideBar_;
+    } else if (side == LightCpp::Plugin::SideBarSide::Right) {
+        host = rightSideBar_;
+    } else {
+        host = bottomSideBar_;
+    }
+    if (host == nullptr) {
+        return;
+    }
+
+    const QList<LightCpp::Plugin::SideBarProvider*> providers =
+        uiRegistry_.sideBarPanels(side);
+    QSet<QString> provided;
+    // Apply in reverse so the highest-priority provider is added last and
+    // wins when two claim the same id.
+    for (auto it = providers.crbegin(); it != providers.crend(); ++it) {
+        auto* provider = *it;
+        if (provider == nullptr) {
+            continue;
+        }
+        const QString id = provider->panelId();
+        QWidget* page = provider->createPanel(host);
+        if (page == nullptr) {
+            continue;
+        }
+        QWidget* replaced = host->addPanel(
+            id, provider->title().isEmpty() ? id : provider->title(),
+            fallback, page);
+        provided.insert(id);
+        if (replaced != nullptr) {
+            const bool builtin =
+                side == LightCpp::Plugin::SideBarSide::Left
+                && (id == QLatin1String("explorer")
+                    || id == QLatin1String("git")
+                    || id == QLatin1String("debug")
+                    || id == QLatin1String("tests")
+                    || id == QLatin1String("outline")
+                    || id == QLatin1String("plugins"));
+            // Keep the built-in page alive so the IDE's own pointers stay
+            // valid; a lower-priority plugin page replaced by a higher one
+            // is simply deleted.
+            if (builtin && !replacedBuiltinPanels_.contains(id)) {
+                replacedBuiltinPanels_.insert(id, replaced);
+            } else {
+                replaced->deleteLater();
+            }
+        }
+        if (side != LightCpp::Plugin::SideBarSide::Left) {
+            pluginPanelIds_.insert(id);
+        }
+    }
+
+    // Restore built-ins whose replacement went away (plugin unloaded).
+    if (side == LightCpp::Plugin::SideBarSide::Left) {
+        const QList<QPair<QString, QWidget*>> builtins = {
+            {QStringLiteral("explorer"), fileExplorer_},
+            {QStringLiteral("git"), gitPanel_},
+            {QStringLiteral("debug"), debugView_},
+            {QStringLiteral("tests"), testExplorer_},
+            {QStringLiteral("outline"), outlinePanel_},
+            {QStringLiteral("plugins"), pluginPanel_},
+        };
+        for (const auto& builtin : builtins) {
+            if (provided.contains(builtin.first)) {
+                continue;
+            }
+            QWidget* original = replacedBuiltinPanels_.take(builtin.first);
+            if (original != nullptr) {
+                host->addPanel(builtin.first, builtin.first, fallback,
+                               original);
+            }
+        }
+    }
+
+    if (side == LightCpp::Plugin::SideBarSide::Right) {
+        const bool visible = !provided.isEmpty();
+        rightSideBar_->setVisible(visible);
+        if (visible && mainSplitter_ != nullptr) {
+            QList<int> sizes = mainSplitter_->sizes();
+            if (sizes.size() == 3 && sizes.at(2) == 0) {
+                sizes[2] = 200;
+                sizes[1] = qMax(200, sizes.at(1) - 200);
+                mainSplitter_->setSizes(sizes);
+            }
+        }
+    } else if (side == LightCpp::Plugin::SideBarSide::Bottom) {
+        const bool visible = !provided.isEmpty();
+        bottomSideBar_->setVisible(visible);
+        if (visible && outerSplitter_ != nullptr) {
+            QList<int> sizes = outerSplitter_->sizes();
+            if (sizes.size() == 3 && sizes.at(1) == 0) {
+                sizes[1] = 160;
+                sizes[0] = qMax(200, sizes.at(0) - 160);
+                outerSplitter_->setSizes(sizes);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Settings and files
+// ---------------------------------------------------------------------------
+QString MainWindow::preferencesFilePath() const
+{
+    return QDir(LightCpp::Settings::SettingsStore::baseConfigDirectory())
+        .filePath(QStringLiteral("preferences.json"));
+}
+
+QJsonValue MainWindow::settingValue(const QString& keyPath) const
+{
+    if (settings_ == nullptr) {
+        return {};
+    }
+    QJsonValue current = settings_->rawPreferences();
+    const QStringList parts =
+        keyPath.split(QLatin1Char('.'), Qt::SkipEmptyParts);
+    for (const QString& part : parts) {
+        if (!current.isObject()) {
+            return {};
+        }
+        const QJsonObject object = current.toObject();
+        if (!object.contains(part)) {
+            return {};
+        }
+        current = object.value(part);
+    }
+    return current;
+}
+
+QJsonObject MainWindow::settingsSnapshot() const
+{
+    return settings_ == nullptr ? QJsonObject{} : settings_->rawPreferences();
+}
+
+bool MainWindow::writeSetting(const QString& keyPath,
+                              const QJsonValue& value)
+{
+    const QStringList parts =
+        keyPath.split(QLatin1Char('.'), Qt::SkipEmptyParts);
+    if (parts.isEmpty()) {
+        return false;
+    }
+    const QString path = preferencesFilePath();
+    const QJsonDocument doc = QJsonDocument::fromJson(readDocumentBytes(path));
+
+    // Nested assignment: rebuild the leaf, then wrap it back up.
+    std::function<QJsonObject(const QJsonObject&, int)> patch =
+        [&](const QJsonObject& source, int depth) -> QJsonObject {
+        QJsonObject object = source;
+        if (depth + 1 == parts.size()) {
+            object.insert(parts.at(depth), value);
+            return object;
+        }
+        object.insert(parts.at(depth),
+                      patch(object.value(parts.at(depth)).toObject(),
+                            depth + 1));
+        return object;
+    };
+
+    const auto apply = [&](const QJsonObject& source) {
+        return patch(source, 0);
+    };
+    QJsonDocument out;
+    if (doc.isArray()) {
+        QJsonArray array = doc.array();
+        for (int i = 0; i < array.size(); ++i) {
+            const QJsonObject object = array.at(i).toObject();
+            if (object.value(QStringLiteral("type")).toString()
+                != QLatin1String("preferences")) {
+                continue;
+            }
+            array[i] = apply(object);
+        }
+        out = QJsonDocument(array);
+    } else if (doc.isObject()) {
+        out = QJsonDocument(apply(doc.object()));
+    } else {
+        QJsonObject object;
+        object.insert(QStringLiteral("type"), QStringLiteral("preferences"));
+        out = QJsonDocument(apply(object));
+    }
+    if (!LightCpp::Settings::SettingsStore::writeDocument(path, out)) {
+        return false;
+    }
+    if (settings_ != nullptr) {
+        settings_->reload();
+        applyPreferences();
+    }
+    return true;
+}
+
+QByteArray MainWindow::readFile(const QString& path, QString* error) const
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error != nullptr) {
+            *error = file.errorString();
+        }
+        return {};
+    }
+    return file.readAll();
+}
+
+bool MainWindow::writeFile(const QString& path, const QByteArray& data,
+                           bool createDirectories, QString* error)
+{
+    if (createDirectories) {
+        const QString parent = QFileInfo(path).absolutePath();
+        if (!QDir().mkpath(parent)) {
+            if (error != nullptr) {
+                *error = tr("Cannot create %1").arg(parent);
+            }
+            return false;
+        }
+    }
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        if (error != nullptr) {
+            *error = file.errorString();
+        }
+        return false;
+    }
+    if (file.write(data) != data.size() || !file.commit()) {
+        if (error != nullptr) {
+            *error = file.errorString();
+        }
+        return false;
+    }
+    return true;
+}
+
+bool MainWindow::downloadFile(
+    const QString& url, const QString& destination,
+    std::function<void(bool, const QString&)> finished)
+{
+    if (network_ == nullptr) {
+        network_ = new QNetworkAccessManager(this);
+    }
+    QNetworkRequest request{QUrl(url)};
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
+    QNetworkReply* reply = network_->get(request);
+    connect(reply, &QNetworkReply::finished, this,
+            [reply, destination, finished = std::move(finished)] {
+        const bool ok = reply->error() == QNetworkReply::NoError;
+        QString error;
+        if (!ok) {
+            error = reply->errorString();
+        } else {
+            QSaveFile file(destination);
+            if (!file.open(QIODevice::WriteOnly)) {
+                error = file.errorString();
+            } else {
+                const QByteArray payload = reply->readAll();
+                if (file.write(payload) != payload.size() || !file.commit()) {
+                    error = file.errorString();
+                }
+            }
+        }
+        reply->deleteLater();
+        if (finished) {
+            finished(ok && error.isEmpty(), error);
+        }
+    });
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// QFileDialog routing
+// ---------------------------------------------------------------------------
+QStringList MainWindow::askOpenFiles(const QString& title,
+                                     const QString& filter,
+                                     const QString& directory)
+{
+    if (auto* provider = uiRegistry_.fileDialog()) {
+        return provider->openFiles(this, title, directory, filter);
+    }
+    return QFileDialog::getOpenFileNames(this, title, directory, filter);
+}
+
+QString MainWindow::askSaveFile(const QString& title, const QString& filter,
+                                const QString& directory)
+{
+    if (auto* provider = uiRegistry_.fileDialog()) {
+        return provider->saveFile(this, title, directory, filter);
+    }
+    return QFileDialog::getSaveFileName(this, title, directory, filter);
+}
+
+QString MainWindow::askDirectory(const QString& title,
+                                 const QString& directory)
+{
+    if (auto* provider = uiRegistry_.fileDialog()) {
+        return provider->directory(this, title, directory);
+    }
+    return QFileDialog::getExistingDirectory(this, title, directory);
+}
+
 void MainWindow::onRestartIde()
 {
     // Deferred to an accepted close so the unsaved-file prompts still run
@@ -2474,6 +3152,29 @@ void MainWindow::closeEvent(QCloseEvent* event)
 {
     // Prompt to save modified files.
     for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (auto* provider = pluginEditorForTab(tabWidget_->widget(i))) {
+            QWidget* tab = tabWidget_->widget(i);
+            if (provider->isModified(tab)) {
+                tabWidget_->setCurrentIndex(i);
+                const auto reply = QMessageBox::warning(
+                    this, tr("Unsaved Changes"),
+                    tr("File \"%1\" has unsaved changes. Save?")
+                        .arg(tabWidget_->tabText(i)),
+                    QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
+                if (reply == QMessageBox::Yes) {
+                    if (!savePluginEditor(tab)) {
+                        restartPending_ = false;
+                        event->ignore();
+                        return;
+                    }
+                } else if (reply == QMessageBox::Cancel) {
+                    restartPending_ = false;
+                    event->ignore();
+                    return;
+                }
+            }
+            continue;
+        }
         if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
             if (ed->isModified()) {
                 tabWidget_->setCurrentIndex(i);
@@ -2591,6 +3292,14 @@ void MainWindow::createActions()
     actNew_->setShortcut(QKeySequence::New);
     connect(actNew_, &QAction::triggered, this, &MainWindow::onNewFile);
 
+    actNewProject_ =
+        new QAction(QIcon::fromTheme(QStringLiteral("project-new")),
+                    tr("New &Project..."), this);
+    actNewProject_->setStatusTip(
+        tr("Create a project from a template supplied by a plugin"));
+    connect(actNewProject_, &QAction::triggered, this,
+            &MainWindow::onNewProject);
+
     actOpenFolder_ = new QAction(QIcon::fromTheme(QStringLiteral("folder-open")), tr("Open &Folder..."), this);
     actOpenFolder_->setShortcut(QKeySequence(QStringLiteral("Ctrl+K")));
     actOpenFolder_->setStatusTip(
@@ -2622,7 +3331,7 @@ void MainWindow::createActions()
     // The Explorer now lives inside the vertical side tabs, so the toggle
     // shows and hides the whole activity bar.
     connect(actToggleExplorer_, &QAction::toggled,
-            sideTabs_, &QWidget::setVisible);
+            sideBar_, &QWidget::setVisible);
 
     actToggleOutput_ = new QAction(tr("&Output Panel"), this);
     actToggleOutput_->setCheckable(true);
@@ -3269,6 +3978,7 @@ void MainWindow::createMenuBar()
     auto* fileMenu = menuBar()->addMenu(tr("&File"));
     fileMenu->setObjectName(QStringLiteral("menuFile"));
     fileMenu->addAction(actNew_);
+    fileMenu->addAction(actNewProject_);
     fileMenu->addAction(actOpen_);
     fileMenu->addAction(actOpenFolder_);
     fileMenu->addSeparator();
@@ -3724,10 +4434,34 @@ void MainWindow::onNewFile()
     updateEolCombo(ed);
 }
 
+void MainWindow::onNewProject()
+{
+    const QList<LightCpp::Plugin::ProjectTemplateProvider*> templates =
+        uiRegistry_.projectTemplates();
+    if (templates.isEmpty()) {
+        QMessageBox::information(
+            this, tr("New Project"),
+            tr("No project template plugin is installed. Install one that "
+               "registers a ProjectTemplateProvider to create projects from "
+               "the IDE."));
+        return;
+    }
+    // The highest-priority provider owns the "New Project..." entry.
+    QString error;
+    if (!templates.first()->createProject(this, &error)) {
+        if (!error.isEmpty()) {
+            QMessageBox::warning(this, tr("New Project"), error);
+        }
+        return;
+    }
+    // A freshly created project may have written config files; re-read them.
+    onReloadSettings();
+}
+
 void MainWindow::onOpenFile()
 {
-    const QStringList paths = QFileDialog::getOpenFileNames(
-        this, tr("Open Files"), QString(),
+    const QStringList paths = askOpenFiles(
+        tr("Open Files"),
         tr("All Files (*);;C/C++ Sources (*.c *.cpp *.cc *.cxx *.h *.hpp);;"
            "CMake (*.cmake CMakeLists.txt);;Text (*.txt)"));
     for (const auto& path : paths) {
@@ -3800,14 +4534,20 @@ std::optional<QByteArray> MainWindow::encodedSavePayload(CodeEditor* ed)
 
 void MainWindow::onSaveFile()
 {
+    QWidget* current = tabWidget_->currentWidget();
+    if (pluginEditorForTab(current) != nullptr) {
+        savePluginEditor(current);
+        return;
+    }
+
     CodeEditor* ed = currentEditor();
     if (!ed) return;
 
     QString path = ed->filePath();
     if (path.isEmpty()) {
-        path = QFileDialog::getSaveFileName(
-            this, tr("Save File"), QString(),
-            tr("All Files (*);;C++ Sources (*.cpp *.h);;Text (*.txt)"));
+        path = askSaveFile(tr("Save File"),
+                           tr("All Files (*);;C++ Sources (*.cpp *.h);;"
+                              "Text (*.txt)"));
         if (path.isEmpty()) return;
         ed->setFilePath(path);
     }
@@ -3941,7 +4681,23 @@ void MainWindow::onAutoSaveTimeout()
     // prompting for one would defeat the point of auto-save), read-only
     // editors cannot be written anyway.
     for (int i = 0; i < tabWidget_->count(); ++i) {
-        auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i));
+        QWidget* tab = tabWidget_->widget(i);
+        if (auto* provider = pluginEditorForTab(tab)) {
+            const QString tabPath = pluginEditorPath(tab);
+            if (tabPath.isEmpty() || !provider->isModified(tab)) {
+                continue;
+            }
+            QString error;
+            if (provider->saveEditor(tab, tabPath, &error)) {
+                outputPanel_->appendBuildOutput(
+                    tr("Auto-saved: %1").arg(tabPath));
+            } else {
+                outputPanel_->appendBuildOutput(
+                    tr("Auto-save failed for %1: %2").arg(tabPath, error));
+            }
+            continue;
+        }
+        auto* ed = qobject_cast<CodeEditor*>(tab);
         if (ed == nullptr || !ed->isModified() || ed->isReadOnly()
             || ed->filePath().isEmpty()) {
             continue;
@@ -3963,10 +4719,31 @@ void MainWindow::onSaveAll()
 
 void MainWindow::onCloseTab(int index)
 {
-    if (qobject_cast<StartupPage*>(tabWidget_->widget(index)) != nullptr) {
+    if (startupTab_ != nullptr && tabWidget_->widget(index) == startupTab_) {
         // The start page owns no buffer; its close goes through the shared
         // path, which removes the tab and deletes the page.
         closeStartupTab();
+        return;
+    }
+    if (auto* provider = pluginEditorForTab(tabWidget_->widget(index))) {
+        QWidget* tab = tabWidget_->widget(index);
+        if (provider->isModified(tab)) {
+            const auto reply = QMessageBox::warning(
+                this, tr("Unsaved Changes"),
+                tr("File \"%1\" has unsaved changes. Save?")
+                    .arg(tabWidget_->tabText(index)),
+                QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
+            if (reply == QMessageBox::Yes) {
+                tabWidget_->setCurrentIndex(index);
+                if (!savePluginEditor(tab)) {
+                    return;
+                }
+            } else if (reply == QMessageBox::Cancel) {
+                return;
+            }
+        }
+        tabWidget_->removeTab(index);
+        tab->deleteLater();
         return;
     }
     if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(index))) {
@@ -4083,8 +4860,7 @@ void MainWindow::onSearchInProject()
         }
     }
     if (root.isEmpty()) {
-        root = QFileDialog::getExistingDirectory(
-            this, tr("Choose the Folder to Search In"), QString());
+        root = askDirectory(tr("Choose the Folder to Search In"));
         if (root.isEmpty()) {
             return;
         }
@@ -4094,13 +4870,15 @@ void MainWindow::onSearchInProject()
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &ProjectSearchDialog::resultActivated,
             this, [this](const QString& path, int line) {
-        CodeEditor* ed = openFileInTab(path);
-        if (ed == nullptr) {
+        QWidget* page = openFileInTab(path);
+        if (page == nullptr) {
             return;
         }
-        // gotoLine() takes a 0-based block number; search hits are 1-based.
-        gotoLine(line - 1);
-        ed->setFocus();
+        if (qobject_cast<CodeEditor*>(page) != nullptr) {
+            // gotoLine() takes a 0-based block number; search hits are 1-based.
+            gotoLine(line - 1);
+        }
+        page->setFocus();
     });
     dialog->show();
     dialog->raise();
@@ -4871,11 +5649,12 @@ CodeEditor* MainWindow::createEditorTab(const QString& title)
     return editor;
 }
 
-CodeEditor* MainWindow::openFileInTab(const QString& path)
+QWidget* MainWindow::openFileInTab(const QString& path)
 {
     // Check if already open.
     for (int i = 0; i < tabWidget_->count(); ++i) {
-        if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+        QWidget* page = tabWidget_->widget(i);
+        if (auto* ed = qobject_cast<CodeEditor*>(page)) {
             if (ed->filePath() == path) {
                 tabWidget_->setCurrentIndex(i);
                 // Navigating back to an already-open file still counts as
@@ -4883,6 +5662,32 @@ CodeEditor* MainWindow::openFileInTab(const QString& path)
                 noteRecentFile(path);
                 return ed;
             }
+        } else if (pluginEditorPath(page) == path) {
+            tabWidget_->setCurrentIndex(i);
+            noteRecentFile(path);
+            return page;
+        }
+    }
+
+    // A plugin may take over the editor for the file types it claims. The
+    // built-in CodeEditor is the fallback, so a provider that declines this
+    // particular file (nullptr) changes nothing.
+    if (auto* provider = uiRegistry_.editorFor(path)) {
+        if (QWidget* custom = provider->createEditor(path, tabWidget_)) {
+            custom->setProperty("pluginEditorPath", path);
+            custom->setProperty(
+                "pluginEditorProvider",
+                QVariant::fromValue<qulonglong>(
+                    reinterpret_cast<qulonglong>(provider)));
+            const int index = tabWidget_->addTab(custom,
+                                                 QFileInfo(path).fileName());
+            tabWidget_->setCurrentIndex(index);
+            statusFile_->setText(path);
+            statusLanguage_->setText(languageFromSuffix(path));
+            noteRecentFile(path);
+            outputPanel_->appendBuildOutput(
+                tr("Opened with a plugin editor: %1").arg(path));
+            return custom;
         }
     }
 
@@ -4958,6 +5763,58 @@ CodeEditor* MainWindow::openFileInTab(const QString& path)
     watchEditorFile(editor, true);
 
     return editor;
+}
+
+LightCpp::Plugin::EditorProvider*
+MainWindow::pluginEditorForTab(QWidget* tab) const
+{
+    if (tab == nullptr) {
+        return nullptr;
+    }
+    const QVariant stored = tab->property("pluginEditorProvider");
+    if (!stored.isValid()) {
+        return nullptr;
+    }
+    return reinterpret_cast<LightCpp::Plugin::EditorProvider*>(
+        static_cast<quintptr>(stored.toULongLong()));
+}
+
+QString MainWindow::pluginEditorPath(const QWidget* tab)
+{
+    return tab == nullptr ? QString()
+                          : tab->property("pluginEditorPath").toString();
+}
+
+bool MainWindow::savePluginEditor(QWidget* tab, const QString& pathHint)
+{
+    auto* provider = pluginEditorForTab(tab);
+    if (provider == nullptr) {
+        return false;
+    }
+    QString path = pathHint.isEmpty() ? pluginEditorPath(tab) : pathHint;
+    if (path.isEmpty()) {
+        path = askSaveFile(tr("Save File"),
+                           tr("All Files (*);;C++ Sources (*.cpp *.h);;"
+                              "Text (*.txt)"));
+        if (path.isEmpty()) {
+            return false;
+        }
+        tab->setProperty("pluginEditorPath", path);
+    }
+    QString error;
+    if (!provider->saveEditor(tab, path, &error)) {
+        QMessageBox::warning(
+            this, tr("Save Error"),
+            tr("Cannot write to %1.\n\n%2").arg(path, error));
+        return false;
+    }
+    const int index = tabWidget_->indexOf(tab);
+    if (index >= 0) {
+        tabWidget_->setTabText(index, QFileInfo(path).fileName());
+    }
+    statusFile_->setText(path);
+    outputPanel_->appendBuildOutput(tr("Saved: %1").arg(path));
+    return true;
 }
 
 void MainWindow::reloadWithEncoding(LightCpp::Text::TextEncoding encoding)
@@ -5480,8 +6337,10 @@ void MainWindow::jumpToLocation(const QString& filePath, int line, int column,
             return;
         }
     }
-    if (CodeEditor* ed = openFileInTab(filePath)) {
-        ed->gotoLocation(line, editorColumn(ed, column));
+    if (QWidget* page = openFileInTab(filePath)) {
+        if (auto* ed = qobject_cast<CodeEditor*>(page)) {
+            ed->gotoLocation(line, editorColumn(ed, column));
+        }
     } else {
         outputPanel_->appendBuildOutput(
             tr("Cannot jump to %1: the file could not be opened.").arg(filePath));
@@ -5634,8 +6493,7 @@ void MainWindow::onFormatFailed(int requestId, const QString& message)
 // ---------------------------------------------------------------------------
 void MainWindow::onFormatFolder()
 {
-    const QString dir =
-        QFileDialog::getExistingDirectory(this, tr("Format Folder"));
+    const QString dir = askDirectory(tr("Format Folder"));
     if (!dir.isEmpty()) {
         formatFolder(dir);
     }
@@ -5884,7 +6742,7 @@ QSet<QString> MainWindow::openModifiedFilePaths() const
 // ---------------------------------------------------------------------------
 void MainWindow::onOpenFolder()
 {
-    const QString dir = QFileDialog::getExistingDirectory(this, tr("Open Folder"));
+    const QString dir = askDirectory(tr("Open Folder"));
     if (!dir.isEmpty()) {
         openFolder(dir);
     }
@@ -5967,10 +6825,9 @@ void MainWindow::onOpenProject()
         filter += QStringLiteral(";;") + pluginFilters.join(QStringLiteral(";;"));
     }
     filter += QStringLiteral(";;") + tr("All files (*)");
-    const QString path =
-        QFileDialog::getOpenFileName(this, tr("Open Project"), QString(), filter);
-    if (!path.isEmpty()) {
-        openProjectFile(path, true);
+    const QStringList chosen = askOpenFiles(tr("Open Project"), filter);
+    if (!chosen.isEmpty()) {
+        openProjectFile(chosen.first(), true);
     }
 }
 
@@ -5997,7 +6854,7 @@ void MainWindow::clearProjectState()
     pluginSummary_ = {};
     projectPath_.clear();
     lastProjectExe_.clear();
-    setWindowTitle(QStringLiteral("LightC++"));
+    updateWindowTitle();
     updateProjectActions();
     syncGitWorkingDirectory();
     if (!root.isEmpty() && fileExplorer_ != nullptr
@@ -6160,7 +7017,7 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
         fileExplorer_->setRootPath(projectRootDirectory());
     }
 
-    setWindowTitle(QStringLiteral("LightC++ — %1").arg(projectDisplayName()));
+    updateWindowTitle();
     // The descriptor goes on top of the recent list (the start-up page
     // routes it back through openFromRecent on the next launch).
     noteRecentFile(info.absoluteFilePath());
@@ -7905,9 +8762,9 @@ void MainWindow::showDebugLogWindow()
                     const QString suggested =
                         QDir(QDir::homePath())
                             .filePath(QStringLiteral("lightcpp-debug.log"));
-                    const QString path = QFileDialog::getSaveFileName(
-                        this, tr("Save Debug Console"), suggested,
-                        tr("Log files (*.log *.txt);;All files (*)"));
+                    const QString path = askSaveFile(
+                        tr("Save Debug Console"),
+                        tr("Log files (*.log *.txt);;All files (*)"), suggested);
                     if (path.isEmpty()) {
                         return;
                     }
@@ -8739,19 +9596,20 @@ void MainWindow::applyTestSetup()
 
 void MainWindow::showTestsPanel()
 {
-    if (sideTabs_ != nullptr && testExplorer_ != nullptr) {
-        sideTabs_->setCurrentWidget(testExplorer_);
+    if (sideBar_ != nullptr && testExplorer_ != nullptr) {
+        sideBar_->setCurrentPanel(QStringLiteral("tests"));
     }
 }
 
 void MainWindow::loadCoverageReport()
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, tr("Open a coverage report"), QString(),
+    const QStringList chosen = askOpenFiles(
+        tr("Open a coverage report"),
         tr("Coverage reports (*.info *.gcov *.txt);;All files (*)"));
-    if (path.isEmpty()) {
+    if (chosen.isEmpty()) {
         return;
     }
+    const QString path = chosen.first();
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         outputPanel_->appendBuildOutput(
@@ -9093,6 +9951,20 @@ void MainWindow::onSettings()
     LightCpp::App::SettingsDialog dialog(this);
     dialog.setBaseDirectory(
         LightCpp::Settings::SettingsStore::baseConfigDirectory());
+    // Plugin pages: apply low priority first so the highest one wins a
+    // contested id (including the built-in "toolchains" page).
+    const QList<LightCpp::Plugin::SettingsPageProvider*> pages =
+        uiRegistry_.settingsPages();
+    for (auto it = pages.crbegin(); it != pages.crend(); ++it) {
+        auto* provider = *it;
+        if (provider == nullptr) {
+            continue;
+        }
+        if (QWidget* page = provider->createPage(&dialog)) {
+            dialog.addExternalPage(provider->pageId(), provider->title(),
+                                   page);
+        }
+    }
     const QString overlay = overlayConfigDirectory();
     if (!overlay.isEmpty()) {
         dialog.setOverlayDirectory(overlay);

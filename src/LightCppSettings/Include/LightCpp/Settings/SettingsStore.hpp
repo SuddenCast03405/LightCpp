@@ -126,6 +126,10 @@ public:
     [[nodiscard]] QList<Toolchain> toolchains() const;
     [[nodiscard]] std::optional<Toolchain> toolchain(const QString& id) const;
     [[nodiscard]] Preferences preferences() const;
+    /// The merged preferences document exactly as the layers produced it.
+    /// Used by the plugin API's generic key/value access, where a typed view
+    /// would hide keys this build does not know about.
+    [[nodiscard]] QJsonObject rawPreferences() const { return mergedPreferences_; }
 
     /// Kits in document order (base first, then overlays), enabled or not.
     /// A kit with inheritToolchain=true has its empty tool fields filled
