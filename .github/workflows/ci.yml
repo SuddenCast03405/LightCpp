@@ -92,6 +92,11 @@ jobs:
       # nothing" into a failure instead of a green run over zero tests.
       - name: CTest
         run: ctest --preset ci
+        env:
+          # gtest_discover_tests runs the suite before the tests themselves;
+          # without a platform plugin QApplication never returns on a
+          # headless Windows runner and discovery times out.
+          QT_QPA_PLATFORM: offscreen
 
       - name: Upload CTest log
         if: always()

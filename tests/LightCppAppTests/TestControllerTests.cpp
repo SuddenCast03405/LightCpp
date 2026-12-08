@@ -125,6 +125,9 @@ class TestControllerTest : public ::testing::Test {
 protected:
     void SetUp() override
     {
+#ifdef Q_OS_WIN
+        GTEST_SKIP() << "the fixture is a POSIX shell script";
+#endif
         ASSERT_TRUE(dir_.isValid());
         script_ = dir_.filePath(QStringLiteral("run.sh"));
         QFile file(script_);

@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileDevice>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 
 using LightCpp::Settings::Toolchain;
@@ -24,19 +25,27 @@ bool touch(const QString& path)
     if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
         return false;
     }
+#ifdef Q_OS_WIN
+    // An empty file is not executable on Windows even with an .exe suffix,
+    // so copy a real system executable into the fixture.
+    const QString source =
+        QStandardPaths::findExecutable(QStringLiteral("where"));
+    if (source.isEmpty()) {
+        return false;
+    }
+    QFile::remove(path);
+    return QFile::copy(source, path);
+#else
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly)) {
         return false;
     }
     file.close();
-#ifndef Q_OS_WIN
     return QFile::setPermissions(
         path, QFileDevice::ReadOwner | QFileDevice::WriteOwner
                   | QFileDevice::ExeOwner | QFileDevice::ReadGroup
                   | QFileDevice::ExeGroup | QFileDevice::ReadOther
                   | QFileDevice::ExeOther);
-#else
-    return true;
 #endif
 }
 
