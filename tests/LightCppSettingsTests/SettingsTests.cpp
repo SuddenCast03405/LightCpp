@@ -1069,8 +1069,10 @@ TEST(SettingsStore, MsvcFamilyInheritsClBothWays)
     QJsonObject msvcToolchain = exampleToolchainJson();
     msvcToolchain.insert("id", "msvc");
     QJsonObject compilers;
-    compilers.insert("cl", "D:/VS/bin/cl.exe");
-    compilers.insert("cdb", "D:/VS/bin/cdb.exe");
+    // Names that are not on PATH: resolveToolPath() deliberately falls back to
+    // the host's PATH, and cl.exe is there on a Windows CI runner.
+    compilers.insert("cl", "D:/VS/bin/cl-not-on-path.exe");
+    compilers.insert("cdb", "D:/VS/bin/cdb-not-on-path.exe");
     msvcToolchain.insert("compilers", compilers);
     QJsonArray toolchains;
     toolchains.append(msvcToolchain);
@@ -1091,9 +1093,9 @@ TEST(SettingsStore, MsvcFamilyInheritsClBothWays)
     const std::optional<Kit> kit = store.kit("msvc-kit");
     ASSERT_TRUE(kit.has_value());
     // cl compiles both C and C++; the debugger comes from cdb.
-    EXPECT_EQ(kit->cCompiler, "D:/VS/bin/cl.exe");
-    EXPECT_EQ(kit->cppCompiler, "D:/VS/bin/cl.exe");
-    EXPECT_EQ(kit->debugger, "D:/VS/bin/cdb.exe");
+    EXPECT_EQ(kit->cCompiler, "D:/VS/bin/cl-not-on-path.exe");
+    EXPECT_EQ(kit->cppCompiler, "D:/VS/bin/cl-not-on-path.exe");
+    EXPECT_EQ(kit->debugger, "D:/VS/bin/cdb-not-on-path.exe");
 }
 
 TEST(SettingsStore, InheritingKitWithUnknownToolchainIsNotUsable)
