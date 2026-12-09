@@ -9,7 +9,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [master, ci/msvc-trigger]
     paths-ignore:
       - '**/*.md'
       - '.chatgpt/**'
@@ -105,7 +105,11 @@ jobs:
           retention-days: 14
 
   msvc-2022:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
+    # workflow_dispatch runs it as part of the full matrix; a push to the
+    # dedicated trigger branch runs it on its own (that branch exists so the
+    # Windows VC build — including the deployable Release artifact — can be
+    # requested without a manual dispatch).
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.full_validation) || (github.event_name == 'push' && github.ref == 'refs/heads/ci/msvc-trigger') }}
     name: MSVC 2022 / Qt 6 / Debug / ctest
     runs-on: windows-2022
     timeout-minutes: 90
