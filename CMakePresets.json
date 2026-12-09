@@ -84,6 +84,16 @@
       "cacheVariables": {
         "LIGHTCPP_DEPLOY_QT": "OFF"
       }
+    },
+    {
+      "name": "msvc2026-release",
+      "displayName": "Visual Studio 2026 (MSVC x64, Release, deployable)",
+      "description": "Release build with the Qt runtime deployed into dist/, i.e. the artifact CI uploads.",
+      "inherits": "msvc2026",
+      "binaryDir": "${sourceDir}/build/msvc2026-release",
+      "cacheVariables": {
+        "LIGHTCPP_DEPLOY_QT": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -117,6 +127,11 @@
       "name": "msvc2026",
       "configurePreset": "msvc2026",
       "configuration": "Debug"
+    },
+    {
+      "name": "msvc2026-release",
+      "configurePreset": "msvc2026-release",
+      "configuration": "Release"
     }
   ],
   "testPresets": [
@@ -137,6 +152,9 @@
     {
       "name": "ci",
       "configurePreset": "ci",
+      "environment": {
+        "QT_QPA_PLATFORM": "offscreen"
+      },
       "output": {
         "outputOnFailure": true
       },

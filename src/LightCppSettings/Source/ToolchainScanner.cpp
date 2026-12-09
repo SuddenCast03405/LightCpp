@@ -3,6 +3,8 @@
 #include <QDir>
 #include <QFileInfo>
 
+#include <array>
+
 namespace LightCpp::Settings {
 
 namespace {
@@ -10,9 +12,14 @@ namespace {
 // Candidate file names per toolchain role. The first existing candidate
 // per role wins. Compiler/debugger roles fill the `compilers` map keyed
 // by program name; the remaining roles fill their dedicated fields.
+//
+// The names live in a fixed-size std::array rather than a
+// std::initializer_list: MSVC does not keep the backing array of an
+// initializer_list member inside a static array alive, so iteration yielded
+// null names and the Windows scan never found a tool.
 struct ScanSpec {
     const char* key;
-    std::initializer_list<const char*> fileNames;
+    std::array<const char*, 4> fileNames;
 };
 
 constexpr ScanSpec kScanSpecs[] = {
@@ -90,6 +97,9 @@ QStringList fillFromDirectory(const QString& dir, Toolchain* out)
     QStringList filled;
     for (const ScanSpec& spec : kScanSpecs) {
         for (const char* fileName : spec.fileNames) {
+            if (fileName == nullptr) {
+                continue;
+            }
             const QString path = QDir(dir).filePath(QLatin1String(fileName));
             const QFileInfo info(path);
             if (!info.isFile() || !info.isExecutable()) {

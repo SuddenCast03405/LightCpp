@@ -232,7 +232,11 @@ TEST(CMakeBackend, OutputPathIsReadFromTheBuildTree)
                              .filePath(QStringLiteral("Release"));
     writeFile(QDir(tree).filePath(QStringLiteral("CMakeCache.txt")),
               QByteArray("CMAKE_PROJECT_NAME:STATIC=hello\n"));
+#ifdef Q_OS_WIN
+    const QString exe = QDir(tree).filePath(QStringLiteral("hello.exe"));
+#else
     const QString exe = QDir(tree).filePath(QStringLiteral("hello"));
+#endif
     writeFile(exe, QByteArray("binary"));
     QFile::setPermissions(exe, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
 

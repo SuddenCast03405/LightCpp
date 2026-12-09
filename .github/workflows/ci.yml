@@ -226,12 +226,26 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
 
+      # The Debug build above is for the tests. The uploaded application is a
+      # Release build with the Qt runtime and VC runtime deployed into dist/,
+      # so it is directly runnable without a Qt installation.
+      - name: Configure Release artifact
+        shell: pwsh
+        run: >-
+          cmake --preset msvc2026-release
+          -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          -DLLVM_ROOT="C:/Program Files/LLVM"
+
+      - name: Build Release artifact
+        shell: pwsh
+        run: cmake --build --preset msvc2026-release --parallel 2 --target lightcpp
+
       - name: Upload MSVC 2026 application artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: LightCpp-MSVC2026-${{ github.sha }}
-          path: build/msvc2026/dist/**
+          path: build/msvc2026-release/dist/**
           if-no-files-found: error
           retention-days: 30
 

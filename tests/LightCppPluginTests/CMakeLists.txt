@@ -15,8 +15,16 @@ add_executable(LightCppPluginTests
 # castable across the plugin interface.
 set_target_properties(LightCppPluginTests PROPERTIES AUTOMOC ON)
 
+# Multi-config generators (MSVC) append the configuration to
+# RUNTIME_OUTPUT_DIRECTORY, so the plugins live in plugins/Debug there.
+if(CMAKE_CONFIGURATION_TYPES)
+    set(LIGHTCPP_TEST_PLUGIN_DIR "${CMAKE_BINARY_DIR}/plugins/$<CONFIG>")
+else()
+    set(LIGHTCPP_TEST_PLUGIN_DIR "${CMAKE_BINARY_DIR}/plugins")
+endif()
+
 target_compile_definitions(LightCppPluginTests PRIVATE
-    LIGHTCPP_BUILT_PLUGIN_DIR="${CMAKE_BINARY_DIR}/plugins"
+    LIGHTCPP_BUILT_PLUGIN_DIR="${LIGHTCPP_TEST_PLUGIN_DIR}"
 )
 
 target_link_libraries(LightCppPluginTests PRIVATE
@@ -64,8 +72,18 @@ endif()
 include(GoogleTest)
 
 get_filename_component(LIGHTCPP_TOOLCHAIN_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
+get_filename_component(LIGHTCPP_QT_BIN_DIR
+    "${Qt6Core_DIR}/../../../bin" ABSOLUTE)
 
+# Extend PATH with ENVIRONMENT_MODIFICATION, not ENVIRONMENT: the latter is a
+# semicolon-separated list, so the semicolons inside a Windows PATH would split
+# it apart and drop Qt's bin. Plugins that import Qt Gui/Xml (CppBasePlugin,
+# MsvcPlugin) then fail to load during the test run.
 gtest_discover_tests(LightCppPluginTests
+    DISCOVERY_MODE PRE_TEST
+    DISCOVERY_TIMEOUT 60
     PROPERTIES
-        ENVIRONMENT "PATH=${LIGHTCPP_TOOLCHAIN_BIN}\;$ENV{PATH}"
+        ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:${LIGHTCPP_QT_BIN_DIR}"
+            "PATH=path_list_prepend:${LIGHTCPP_TOOLCHAIN_BIN}"
 )

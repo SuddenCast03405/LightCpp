@@ -180,11 +180,24 @@ get_filename_component(LIGHTCPP_TOOLCHAIN_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
 # the default POST_BUILD the executable is run at build time, where
 # QT_QPA_PLATFORM is not set yet and a widget-constructing test aborts during
 # discovery.
+#
+# PATH is extended with ENVIRONMENT_MODIFICATION rather than ENVIRONMENT: the
+# latter is a semicolon-separated list, so a Windows PATH (which is itself
+# semicolon-separated) would be split into fragments and Qt's bin would be
+# dropped. Without Qt's bin the platform plugin and plugins that import Qt
+# Gui/Xml cannot be found, and the first launch hangs on a Windows runner.
+get_filename_component(LIGHTCPP_QT_BIN_DIR "${Qt6Core_DIR}/../../../bin" ABSOLUTE)
 gtest_discover_tests(LightCppAppTests
     DISCOVERY_MODE PRE_TEST
+    # The first launch of the widget suite on a Windows runner can exceed the
+    # default five seconds while DLLs are loaded and scanned.
+    DISCOVERY_TIMEOUT 60
     PROPERTIES
         # DebugView builds real widgets, so the suite needs a Qt platform. The
         # offscreen one is the point: a CI machine has no X display, and this
         # is the same platform the headless smoke run of the IDE uses.
-        ENVIRONMENT "PATH=${LIGHTCPP_TOOLCHAIN_BIN}\;$ENV{PATH};QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:${LIGHTCPP_QT_BIN_DIR}"
+            "PATH=path_list_prepend:${LIGHTCPP_TOOLCHAIN_BIN}"
 )

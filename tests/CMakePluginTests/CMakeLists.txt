@@ -13,8 +13,16 @@ add_executable(CMakePluginTests
 
 set_target_properties(CMakePluginTests PROPERTIES AUTOMOC ON)
 
+# Multi-config generators (MSVC) append the configuration to
+# RUNTIME_OUTPUT_DIRECTORY, so the plugins live in plugins/Debug there.
+if(CMAKE_CONFIGURATION_TYPES)
+    set(LIGHTCPP_TEST_PLUGIN_DIR "${CMAKE_BINARY_DIR}/plugins/$<CONFIG>")
+else()
+    set(LIGHTCPP_TEST_PLUGIN_DIR "${CMAKE_BINARY_DIR}/plugins")
+endif()
+
 target_compile_definitions(CMakePluginTests PRIVATE
-    LIGHTCPP_BUILT_PLUGIN_DIR="${CMAKE_BINARY_DIR}/plugins"
+    LIGHTCPP_BUILT_PLUGIN_DIR="${LIGHTCPP_TEST_PLUGIN_DIR}"
 )
 
 target_include_directories(CMakePluginTests PRIVATE

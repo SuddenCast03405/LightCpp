@@ -127,7 +127,11 @@ TEST(DebuggerSupportRouting, IdentifyAndResolveGoThroughThePlugin)
 
     QTemporaryDir bin;
     ASSERT_TRUE(bin.isValid());
+#ifdef Q_OS_WIN
+    const QString fake = QDir(bin.path()).filePath(QStringLiteral("gdb.exe"));
+#else
     const QString fake = QDir(bin.path()).filePath(QStringLiteral("gdb"));
+#endif
     QFile file(fake);
     ASSERT_TRUE(file.open(QIODevice::WriteOnly));
     file.write("#!/bin/sh\n");

@@ -1069,8 +1069,12 @@ TEST(SettingsStore, MsvcFamilyInheritsClBothWays)
     QJsonObject msvcToolchain = exampleToolchainJson();
     msvcToolchain.insert("id", "msvc");
     QJsonObject compilers;
-    compilers.insert("cl", "D:/VS/bin/cl.exe");
-    compilers.insert("cdb", "D:/VS/bin/cdb.exe");
+    // Deliberately not literally cl.exe/cdb.exe: resolveToolPath() falls back
+    // to PATH for a missing configured file, and an MSVC runner has the real
+    // cl.exe on PATH. These fixture names keep the inheritance assertion
+    // independent of the host toolchain.
+    compilers.insert("cl", "D:/VS/bin/lcpp-fixture-cl.exe");
+    compilers.insert("cdb", "D:/VS/bin/lcpp-fixture-cdb.exe");
     msvcToolchain.insert("compilers", compilers);
     QJsonArray toolchains;
     toolchains.append(msvcToolchain);
@@ -1091,9 +1095,9 @@ TEST(SettingsStore, MsvcFamilyInheritsClBothWays)
     const std::optional<Kit> kit = store.kit("msvc-kit");
     ASSERT_TRUE(kit.has_value());
     // cl compiles both C and C++; the debugger comes from cdb.
-    EXPECT_EQ(kit->cCompiler, "D:/VS/bin/cl.exe");
-    EXPECT_EQ(kit->cppCompiler, "D:/VS/bin/cl.exe");
-    EXPECT_EQ(kit->debugger, "D:/VS/bin/cdb.exe");
+    EXPECT_EQ(kit->cCompiler, "D:/VS/bin/lcpp-fixture-cl.exe");
+    EXPECT_EQ(kit->cppCompiler, "D:/VS/bin/lcpp-fixture-cl.exe");
+    EXPECT_EQ(kit->debugger, "D:/VS/bin/lcpp-fixture-cdb.exe");
 }
 
 TEST(SettingsStore, InheritingKitWithUnknownToolchainIsNotUsable)
