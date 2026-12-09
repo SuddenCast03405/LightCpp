@@ -4957,7 +4957,7 @@ void MainWindow::onCloseTab(int index)
             lsp_->closeDocument(lintPath);
         }
         // The buffer is going away — drop its Problems entries too.
-        if (diagnosticsByFile_.remove(lintPath) > 0) {
+        if (diagnosticsByFile_.remove(lintPath)) {
             rebuildProblems();
         }
         watchEditorFile(ed, false);
