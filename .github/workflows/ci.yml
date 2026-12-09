@@ -3,13 +3,11 @@ name: CI
 # Validate native MSVC, MSYS2 UCRT64, Linux and macOS builds. The two Windows
 # jobs deliberately use different compiler families: Visual Studio/MSVC and
 # MinGW GCC. POSIX jobs exercise the separate process backend and iconv.
-#
-# Scope: master only. main is a stub branch (README + LICENSE) and is not
-# built here.
 
 on:
+  # Any branch push validates the native Windows build so a topic branch (and
+  # the packaged MSVC artifact) can be checked without a manual dispatch.
   push:
-    branches: [master]
     paths-ignore:
       - '**/*.md'
       - '.chatgpt/**'
@@ -92,6 +90,11 @@ jobs:
       # nothing" into a failure instead of a green run over zero tests.
       - name: CTest
         run: ctest --preset ci
+        env:
+          # gtest_discover_tests runs the suite before the tests themselves;
+          # without a platform plugin QApplication never returns on a
+          # headless Windows runner and discovery times out.
+          QT_QPA_PLATFORM: offscreen
 
       - name: Upload CTest log
         if: always()
@@ -105,12 +108,13 @@ jobs:
           retention-days: 14
 
   msvc-2022:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
-    name: MSVC 2022 / Qt 6 / Debug / ctest
+    # Always run the Windows Visual C++ build: it is the only lane that proves
+    # the MSVC toolchain, and it produces the runnable Windows package.
+    name: MSVC 2022 / Qt 6 / Debug ctest + Release package
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
-      - name: Check out master
+      - name: Check out branch
         uses: actions/checkout@v4
 
       - name: Install LLVM development headers
@@ -129,14 +133,17 @@ jobs:
         shell: pwsh
         run: cmake -P _fetch_deps.cmake
 
-      - name: Configure with Visual Studio 2022
+      # The Debug configuration is the test configuration: it is what the
+      # full suite has been validated against, and Qt deployment stays off so
+      # the tests do not depend on windeployqt.
+      - name: Configure with Visual Studio 2022 (Debug, tests)
         shell: pwsh
         run: >-
           cmake --preset msvc2022
           -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
           -DLLVM_ROOT="C:/Program Files/LLVM"
 
-      - name: Build with MSVC
+      - name: Build Debug with MSVC
         shell: pwsh
         run: cmake --build --preset msvc2022 --parallel 2
 
@@ -145,6 +152,64 @@ jobs:
         run: ctest --preset msvc2022
         env:
           QT_QPA_PLATFORM: offscreen
+
+      # Release + LIGHTCPP_DEPLOY_QT=ON is the artifact configuration:
+      # windeployqt copies the Qt DLLs and platform plugin next to lightcpp so
+      # what is uploaded runs on a machine without Qt installed.
+      - name: Configure Release artifact
+        shell: pwsh
+        run: >-
+          cmake --preset msvc2022-release
+          -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          -DLLVM_ROOT="C:/Program Files/LLVM"
+
+      - name: Build Release artifact
+        shell: pwsh
+        run: cmake --build --preset msvc2022-release --parallel 2 --target lightcpp
+
+      # Fail here, with a named missing file, rather than uploading a zip that
+      # looks fine until someone runs it.
+      - name: Verify the Windows application package
+        shell: pwsh
+        run: |
+          $dist = "build/msvc2022-release/dist"
+          $required = @(
+            "$dist/lightcpp.exe",
+            "$dist/Qt6Core.dll",
+            "$dist/Qt6Gui.dll",
+            "$dist/Qt6Widgets.dll",
+            "$dist/platforms/qwindows.dll"
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path $path)) {
+              throw "incomplete Windows app: missing $path"
+            }
+          }
+          $plugins = @(Get-ChildItem "$dist/plugins" -Filter *.dll -ErrorAction SilentlyContinue)
+          $lua = @(Get-ChildItem "$dist/plugins/lua" -Filter *.lua -ErrorAction SilentlyContinue)
+          if ($plugins.Count -lt 1) {
+            throw "incomplete Windows app: no C++ plugin DLLs staged"
+          }
+          if ($lua.Count -lt 1) {
+            throw "incomplete Windows app: no Lua plugins staged"
+          }
+          Write-Host "verified: $($plugins.Count) C++ plugins, $($lua.Count) Lua plugins"
+
+      - name: Package the Windows application
+        shell: pwsh
+        run: |
+          $zip = "build/msvc2022-release/LightCpp-windows-x64.zip"
+          if (Test-Path $zip) { Remove-Item $zip }
+          Compress-Archive -Path "build/msvc2022-release/dist/*" -DestinationPath $zip
+          Get-Item $zip | Select-Object FullName, Length
+
+      - name: Upload the Windows application
+        uses: actions/upload-artifact@v4
+        with:
+          name: LightCpp-windows-x64-${{ github.sha }}
+          path: build/msvc2022-release/LightCpp-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload MSVC CTest log
         if: always()
@@ -199,12 +264,57 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
 
+      - name: Configure MSVC 2026 Release artifact
+        shell: pwsh
+        run: >-
+          cmake --preset msvc2026-release
+          -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          -DLLVM_ROOT="C:/Program Files/LLVM"
+
+      - name: Build MSVC 2026 Release artifact
+        shell: pwsh
+        run: cmake --build --preset msvc2026-release --parallel 2 --target lightcpp
+
+      - name: Verify the MSVC 2026 application package
+        shell: pwsh
+        run: |
+          $dist = "build/msvc2026-release/dist"
+          $required = @(
+            "$dist/lightcpp.exe",
+            "$dist/Qt6Core.dll",
+            "$dist/Qt6Gui.dll",
+            "$dist/Qt6Widgets.dll",
+            "$dist/platforms/qwindows.dll"
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path $path)) {
+              throw "incomplete Windows app: missing $path"
+            }
+          }
+          $plugins = @(Get-ChildItem "$dist/plugins" -Filter *.dll -ErrorAction SilentlyContinue)
+          $lua = @(Get-ChildItem "$dist/plugins/lua" -Filter *.lua -ErrorAction SilentlyContinue)
+          if ($plugins.Count -lt 1) {
+            throw "incomplete Windows app: no C++ plugin DLLs staged"
+          }
+          if ($lua.Count -lt 1) {
+            throw "incomplete Windows app: no Lua plugins staged"
+          }
+          Write-Host "verified: $($plugins.Count) C++ plugins, $($lua.Count) Lua plugins"
+
+      - name: Package the MSVC 2026 application
+        shell: pwsh
+        run: |
+          $zip = "build/msvc2026-release/LightCpp-windows-x64-msvc2026.zip"
+          if (Test-Path $zip) { Remove-Item $zip }
+          Compress-Archive -Path "build/msvc2026-release/dist/*" -DestinationPath $zip
+          Get-Item $zip | Select-Object FullName, Length
+
       - name: Upload MSVC 2026 application artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: LightCpp-MSVC2026-${{ github.sha }}
-          path: build/msvc2026/dist/**
+          path: build/msvc2026-release/LightCpp-windows-x64-msvc2026.zip
           if-no-files-found: error
           retention-days: 30
 

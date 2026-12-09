@@ -248,6 +248,23 @@ int main(int argc, char** argv)
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
     }
+    // Discovery only lists test names; no fixture is constructed. A
+    // QApplication is not needed for that, and asking for one loads the
+    // platform plugin, which on a headless Windows runner can block on a
+    // message box when the plugin is unavailable. Use the Core application
+    // for the listing pass and the full Widgets one for the real run.
+    bool listingOnly = false;
+    for (int i = 1; i < argc; ++i) {
+        if (QByteArray(argv[i]).startsWith("--gtest_list_tests")) {
+            listingOnly = true;
+            break;
+        }
+    }
+    if (listingOnly) {
+        QCoreApplication app(argc, argv);
+        ::testing::InitGoogleTest(&argc, argv);
+        return RUN_ALL_TESTS();
+    }
     // A QApplication, not a QCoreApplication: DebugView is a widget and Qt
     // refuses to build one without the application object being a
     // QApplication. Everything else in the suite only needs the Core half, so

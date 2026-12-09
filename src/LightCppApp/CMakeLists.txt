@@ -167,10 +167,15 @@ if(WIN32 AND LIGHTCPP_DEPLOY_QT)
     if(WINDOWS_DEPLOY_QT)
         add_custom_command(TARGET lightcpp POST_BUILD
             COMMAND ${WINDOWS_DEPLOY_QT}
+                    # Match the configuration actually built: a Debug exe
+                    # links Qt6Cored.dll, so deploying the release DLLs
+                    # beside it would produce a package that cannot start.
+                    # $<CONFIG> is Debug/Release for multi-config MSVC.
+                    $<$<CONFIG:Debug>:--debug>
+                    $<$<NOT:$<CONFIG:Debug>>:--release>
                     --no-translations
                     --no-system-d3d-compiler
                     --no-opengl-sw
-                    --release
                     ${LIGHTCPP_DIST_DIR}/$<TARGET_FILE_NAME:lightcpp>
             COMMENT "Deploying Qt DLLs via windeployqt"
         )

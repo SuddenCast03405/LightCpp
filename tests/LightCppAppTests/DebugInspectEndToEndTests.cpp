@@ -106,7 +106,12 @@ protected:
                "}\n";
         file.close();
 
+#ifdef Q_OS_WIN
+        // GCC appends .exe on Windows; gdb must be pointed at the real file.
+        exe_ = QDir(dir_.path()).filePath(QStringLiteral("demo.exe"));
+#else
         exe_ = QDir(dir_.path()).filePath(QStringLiteral("demo"));
+#endif
         QProcess build;
         build.setWorkingDirectory(dir_.path());
         build.start(compiler_, {QStringLiteral("-g"), QStringLiteral("-O0"),
@@ -332,6 +337,13 @@ TEST_F(GdbInspectTest, ConsecutiveRequestsDoNotAnswerEachOther)
 
 TEST_F(GdbInspectTest, AttachedProcessCanBeInterruptedAndInspected)
 {
+#ifdef Q_OS_WIN
+    // gdb can attach to a native Windows process, but the stop lands in a
+    // system frame without the program's source symbols, so the claim this
+    // test makes (a frame from loop.cpp) is not meaningful there. CDB is the
+    // supported Windows debugger.
+    GTEST_SKIP() << "gdb attach does not yield source frames on Windows";
+#else
     // The attach path end to end: a program that is already running, no
     // breakpoints, no `run`. What has to be true afterwards is that the stack
     // is readable (symbols came from the executable) and that Pause works —
@@ -363,7 +375,12 @@ TEST_F(GdbInspectTest, AttachedProcessCanBeInterruptedAndInspected)
                "}\n"
                "int main() { return static_cast<int>(spin()); }\n";
     }
+#ifdef Q_OS_WIN
+    // GCC appends .exe on Windows; gdb must be handed the real file name.
+    const QString loopExe = QDir(dir_.path()).filePath(QStringLiteral("loopbin.exe"));
+#else
     const QString loopExe = QDir(dir_.path()).filePath(QStringLiteral("loopbin"));
+#endif
     QProcess build;
     build.start(compiler_, {QStringLiteral("-g"), QStringLiteral("-O0"),
                             QStringLiteral("-o"), loopExe, loopSource});
@@ -426,10 +443,17 @@ TEST_F(GdbInspectTest, AttachedProcessCanBeInterruptedAndInspected)
     controller.stop();
     target.kill();
     target.waitForFinished(3000);
+#endif
 }
 
 TEST_F(GdbInspectTest, CoreFileYieldsAFrameWithSources)
 {
+#ifdef Q_OS_WIN
+    // Core dumps are a POSIX concept: gdb on Windows has no `gcore` support
+    // against a native process, and the crashing child can block on a
+    // Windows Error Reporting dialog instead of exiting.
+    GTEST_SKIP() << "core files are not produced on Windows";
+#else
     LightCpp::App::DebuggerController controller;
     controller.setDebuggerPath(gdbPath_);
     if (g_traceDebugger) {
@@ -500,6 +524,7 @@ TEST_F(GdbInspectTest, CoreFileYieldsAFrameWithSources)
     EXPECT_EQ(frames.constFirst().line, 0);
 
     controller.stop();
+#endif
 }
 
 }  // namespace
