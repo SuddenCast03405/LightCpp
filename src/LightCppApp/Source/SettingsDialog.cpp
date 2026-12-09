@@ -326,6 +326,44 @@ QWidget* SettingsDialog::wrapInScroll(QWidget* page)
     return scroll;
 }
 
+void SettingsDialog::addPluginPage(const QString& id, const QString& title,
+                                   const QString& replaces, QWidget* page)
+{
+    if (page == nullptr || nav_ == nullptr || pages_ == nullptr) {
+        return;
+    }
+    page->setObjectName(QStringLiteral("settings.plugin.%1").arg(id));
+    QWidget* wrapped = wrapInScroll(page);
+
+    // Built-in pages, in navigation order.
+    int target = -1;
+    if (replaces == QLatin1String("general")) {
+        target = 0;
+    } else if (replaces == QLatin1String("toolchains")) {
+        target = 1;
+    } else if (replaces == QLatin1String("kits")) {
+        target = 2;
+    }
+
+    if (target >= 0 && target < pages_->count() && target < nav_->count()) {
+        // Keep the built-in page alive as a hidden child of the dialog: its
+        // widgets are the ones commitUiToState()/loadScopeToUi() read and
+        // write, so destroying them would break saving a replaced page.
+        QWidget* old = pages_->widget(target);
+        pages_->removeWidget(old);
+        pages_->insertWidget(target, wrapped);
+        if (old != nullptr) {
+            old->setParent(this);
+            old->hide();
+        }
+        nav_->item(target)->setText(title);
+        return;
+    }
+
+    nav_->addItem(title);
+    pages_->addWidget(wrapped);
+}
+
 // ---------------------------------------------------------------------------
 // Widget factories — every factory wires markDirty, so edits made anywhere
 // in the dialog flag the current layer as modified.

@@ -66,6 +66,16 @@ public:
     /// Open the dialog editing `scope` (default: the base layer).
     void setInitialScope(Scope scope);
 
+    /// Add or replace a page contributed by a plugin. `replaces` names a
+    /// built-in page ("general", "toolchains", "kits") to stand in for, or
+    /// is empty to append a page. The dialog takes ownership of `page`.
+    ///
+    /// A replaced built-in page is not destroyed: its widgets still hold the
+    /// committed values the save path reads, so replacing only changes what
+    /// the user sees at that navigation row.
+    void addPluginPage(const QString& id, const QString& title,
+                       const QString& replaces, QWidget* page);
+
     /// Write `scope`'s working state to its four standard files, creating
     /// the directory when needed. Returns false and fills `errorMessage`
     /// when the directory is unknown or a file could not be written.

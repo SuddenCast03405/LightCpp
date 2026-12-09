@@ -28,6 +28,7 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/LspLocationsDialog.hpp
     Include/LightCpp/App/MsvcToolchain.hpp
     Include/LightCpp/App/OutputPanel.hpp
+    Include/LightCpp/App/PluginExtensions.hpp
     Include/LightCpp/App/MainWindow.hpp
     Include/LightCpp/App/ProcessShutdown.hpp
     Include/LightCpp/App/ProcessTree.hpp
@@ -63,6 +64,7 @@ set(LIGHTCPP_APP_SOURCES
     Source/LspLocationsDialog.cpp
     Source/MsvcToolchain.cpp
     Source/OutputPanel.cpp
+    Source/PluginExtensions.cpp
     Source/MainWindow.cpp
     Source/ProcessShutdown.cpp
     Source/ProcessTree.cpp
@@ -134,6 +136,7 @@ target_link_libraries(lightcpp PRIVATE
     LightCppSettings
     LightCppText
     Qt6::Widgets
+    Qt6::Network
     LightCppWarnings
 )
 
@@ -170,6 +173,7 @@ if(WIN32 AND LIGHTCPP_DEPLOY_QT)
                     --no-translations
                     --no-system-d3d-compiler
                     --no-opengl-sw
+                    --compiler-runtime
                     --release
                     ${LIGHTCPP_DIST_DIR}/$<TARGET_FILE_NAME:lightcpp>
             COMMENT "Deploying Qt DLLs via windeployqt"

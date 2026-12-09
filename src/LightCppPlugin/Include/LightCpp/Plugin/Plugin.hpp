@@ -9,16 +9,63 @@
 
 #pragma once
 
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QObject>  // for Q_DECLARE_INTERFACE
 #include <QString>
 #include <QStringList>
 #include <functional>
 
+// The IDE's own widgets stay behind forward declarations: this framework
+// links Qt Core only, and a plugin that never touches the UI must not be
+// forced to pull in Qt Widgets through this header.
 class QAction;
+class QMenuBar;
+class QWidget;
 
 namespace LightCpp::Plugin {
 
 class IdeServices;
+
+/// Which native file dialog a plugin's replacement is asked to stand in for.
+enum class FileDialogKind {
+    OpenFile,    ///< one file
+    OpenFiles,   ///< several files
+    SaveFile,    ///< a save path ("Save" on an untitled buffer, "Save As")
+    Directory,   ///< a folder picker (Open Folder, project templates)
+};
+
+/// A place a plugin can add a panel to. Left is the activity bar's stack;
+/// Right and Bottom are the extra strips beside/under the editor area.
+enum class SideBarLocation { Left, Right, Bottom };
+
+/// One "Create Project" entry a plugin contributes.
+///
+/// The dialog collects a target directory from the user; `create` fills it
+/// with the template's files and returns false (after reporting through
+/// IdeServices::log) when it could not.
+struct ProjectTemplate {
+    QString id;           ///< unique per plugin
+    QString label;        ///< menu text, e.g. "Empty CMake Project"
+    QString description;  ///< one line shown as the action's tooltip
+    /// Files the template creates, as file-dialog filters ("CMakeLists.txt");
+    /// informational, so the host can describe the result.
+    QStringList filePatterns;
+    std::function<bool(const QString& targetDirectory)> create;
+};
+
+/// One settings page a plugin contributes.
+///
+/// `replaces` names a built-in page id ("general", "toolchains", "kits") to
+/// substitute it; empty appends a new page. The factory is called each time
+/// the settings dialog opens, so the page reflects the settings current at
+/// that moment.
+struct SettingsPageSpec {
+    QString id;        ///< unique per plugin
+    QString title;     ///< navigation label
+    QString replaces;  ///< built-in page id to replace, or empty
+    std::function<QWidget*()> create;
+};
 
 class Plugin {
 public:
@@ -92,6 +139,216 @@ public:
     virtual void removePluginCommands(const QString& pluginName)
     {
         (void)pluginName;
+    }
+
+    // --- start page ----------------------------------------------------------
+    /// Install a factory that builds the start page, replacing the built-in
+    /// one. The host owns the returned widget and deletes it with the tab.
+    /// Passing a null factory clears this plugin's page again.
+    virtual void setStartupPageFactory(const QString& pluginName,
+                                       std::function<QWidget*()> factory)
+    {
+        (void)pluginName;
+        (void)factory;
+    }
+    virtual void clearStartupPageFactory(const QString& pluginName)
+    {
+        (void)pluginName;
+    }
+
+    // --- editor area ---------------------------------------------------------
+    /// Provide the widget that edits files matching `pattern` (a wildcard,
+    /// e.g. "*.md", or "*" for every file). The factory receives the absolute
+    /// path (empty for an untitled buffer) and the file's text, and returns
+    /// nullptr to decline so the next factory, and finally the built-in
+    /// code editor, can take it. The host owns the returned widget.
+    virtual void registerEditorFactory(
+        const QString& pluginName, const QString& pattern,
+        std::function<QWidget*(const QString& path, const QString& text)>
+            factory)
+    {
+        (void)pluginName;
+        (void)pattern;
+        (void)factory;
+    }
+    virtual void removeEditorFactories(const QString& pluginName)
+    {
+        (void)pluginName;
+    }
+
+    // --- file dialogs --------------------------------------------------------
+    /// Replace the native dialogs the IDE opens for Open / Open Folder /
+    /// Save / Save As. The callback receives the dialog kind, title, start
+    /// directory and filter, and returns the chosen paths (empty on cancel).
+    /// A null callback clears the replacement.
+    virtual void setFileDialogProvider(
+        const QString& pluginName,
+        std::function<QStringList(FileDialogKind kind, const QString& title,
+                                  const QString& directory,
+                                  const QString& filter)>
+            provider)
+    {
+        (void)pluginName;
+        (void)provider;
+    }
+    virtual void clearFileDialogProvider(const QString& pluginName)
+    {
+        (void)pluginName;
+    }
+
+    // --- "create project" entries -------------------------------------------
+    /// Add an entry to File > New Project. Registering the same id again
+    /// replaces the entry.
+    virtual void registerProjectTemplate(const QString& pluginName,
+                                         const ProjectTemplate& projectTemplate)
+    {
+        (void)pluginName;
+        (void)projectTemplate;
+    }
+    virtual void removeProjectTemplates(const QString& pluginName)
+    {
+        (void)pluginName;
+    }
+
+    // --- settings pages ------------------------------------------------------
+    /// Add (or replace, see SettingsPageSpec::replaces) a page in the settings
+    /// dialog. The factory runs whenever the dialog opens.
+    virtual void registerSettingsPage(const QString& pluginName,
+                                      const SettingsPageSpec& page)
+    {
+        (void)pluginName;
+        (void)page;
+    }
+    virtual void removeSettingsPages(const QString& pluginName)
+    {
+        (void)pluginName;
+    }
+
+    // --- settings values -----------------------------------------------------
+    /// The settings document for `scope` ("base", "overlay" or "merged") as
+    /// one JSON object keyed by document ("defaults", "preferences",
+    /// "toolchains", "kits"). Empty when the scope is unknown.
+    [[nodiscard]] virtual QJsonObject settingsSnapshot(const QString& scope) const
+    {
+        (void)scope;
+        return {};
+    }
+    /// Change one existing setting. `document` is "defaults" or
+    /// "preferences"; `keyPath` is dotted ("general.showStartupPage"). For
+    /// "toolchains" / "kits" the first path segment is the entry id. Returns
+    /// true once the file is written and the settings were re-read.
+    virtual bool setSetting(const QString& scope, const QString& document,
+                            const QString& keyPath, const QJsonValue& value)
+    {
+        (void)scope;
+        (void)document;
+        (void)keyPath;
+        (void)value;
+        return false;
+    }
+
+    // --- files ---------------------------------------------------------------
+    /// Create `path` with `content`. Refuses to overwrite unless
+    /// `overwrite` is true. Creates missing parent directories.
+    virtual bool createFile(const QString& path, const QString& content,
+                            bool overwrite = false)
+    {
+        (void)path;
+        (void)content;
+        (void)overwrite;
+        return false;
+    }
+    /// Replace the contents of an existing file ("change a file"). Returns
+    /// false when the file does not exist or cannot be written.
+    virtual bool writeFile(const QString& path, const QString& content)
+    {
+        (void)path;
+        (void)content;
+        return false;
+    }
+    /// Read a file's bytes as UTF-8; empty on failure.
+    [[nodiscard]] virtual QString readFile(const QString& path) const
+    {
+        (void)path;
+        return {};
+    }
+    /// Download `url` to `targetPath` (http/https/file). Returns false on
+    /// any failure.
+    virtual bool downloadFile(const QString& url, const QString& targetPath)
+    {
+        (void)url;
+        (void)targetPath;
+        return false;
+    }
+
+    // --- window chrome -------------------------------------------------------
+    /// Replace the window title until restoreWindowTitle() is called (or a
+    /// plugin clears it by passing an empty string).
+    virtual void setWindowTitleOverride(const QString& title)
+    {
+        (void)title;
+    }
+    virtual void restoreWindowTitle() {}
+
+    /// The live menu bar, so a plugin can add/replace menus and actions.
+    /// nullptr in hosts without a menu bar.
+    virtual QMenuBar* menuBarHandle() { return nullptr; }
+    /// Insert `action` into the menu whose objectName is `menuId`, before
+    /// the action whose objectName is `beforeActionId` (empty: append).
+    virtual bool insertMenuAction(const QString& menuId, QAction* action,
+                                  const QString& beforeActionId = {})
+    {
+        (void)menuId;
+        (void)action;
+        (void)beforeActionId;
+        return false;
+    }
+    virtual bool removeMenuAction(QAction* action)
+    {
+        (void)action;
+        return false;
+    }
+    /// Install `bar` as the window's menu bar, taking ownership; nullptr
+    /// restores the IDE's own menu bar.
+    virtual void replaceMenuBar(QMenuBar* bar) { (void)bar; }
+    /// Install `widget` as a full-width row above the toolbar, i.e. a
+    /// replacement title bar. nullptr removes it.
+    virtual void setTitleBarWidget(QWidget* widget) { (void)widget; }
+
+    // --- side bars -----------------------------------------------------------
+    /// Add `widget` as a panel on one of the three side bars. `iconName` is a
+    /// theme icon name used by the left activity bar (empty means the title's
+    /// first letter). The host owns `widget`.
+    virtual void addSideBarPanel(SideBarLocation location,
+                                 const QString& pluginName, const QString& id,
+                                 const QString& title, const QString& iconName,
+                                 QWidget* widget)
+    {
+        (void)location;
+        (void)pluginName;
+        (void)id;
+        (void)title;
+        (void)iconName;
+        (void)widget;
+    }
+    virtual void removeSideBarPanel(SideBarLocation location,
+                                    const QString& id)
+    {
+        (void)location;
+        (void)id;
+    }
+    /// Show/hide the whole strip. An empty strip stays hidden on its own.
+    virtual void setSideBarVisible(SideBarLocation location, bool visible)
+    {
+        (void)location;
+        (void)visible;
+    }
+    /// Replace a side bar's entire content with `widget` (nullptr restores
+    /// the IDE's own panels). The host owns `widget`.
+    virtual void replaceSideBar(SideBarLocation location, QWidget* widget)
+    {
+        (void)location;
+        (void)widget;
     }
 };
 

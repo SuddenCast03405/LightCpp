@@ -32,6 +32,7 @@ add_executable(LightCppAppTests
     CodeFormatterTests.cpp
     CompileDatabaseTests.cpp
     ConsoleDecoderTests.cpp
+    PluginExtensionsTests.cpp
     DebuggerControllerTests.cpp
     DebugInspectEndToEndTests.cpp
     DebuggerDialectTests.cpp
@@ -58,6 +59,8 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/ClangCorePlugin/ClangFormatFormatter.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CompileDatabase.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ConsoleDecoder.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/PluginExtensions.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/PluginExtensions.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/DebuggerController.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/DebugInspector.cpp
     # Listed as a header of this target as well: AUTOMOC only generates moc_*

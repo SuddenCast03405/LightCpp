@@ -19,6 +19,7 @@
 #include "LightCpp/App/LanguageServerClient.hpp"
 #include "LightCpp/App/MsvcToolchain.hpp"
 #include "LightCpp/App/OutputPanel.hpp"
+#include "LightCpp/App/PluginExtensions.hpp"
 #include "LightCpp/App/ProcessShutdown.hpp"
 #include "LightCpp/App/ProcessTree.hpp"
 #include "LightCpp/App/StartupPage.hpp"
@@ -45,7 +46,13 @@ class QHBoxLayout;
 class OutputPanel;
 class QLabel;
 class QListWidget;
+class QMenu;
+class QMenuBar;
+class QNetworkAccessManager;
+class QStackedWidget;
 class QTabWidget;
+class QToolBar;
+class QToolButton;
 class QComboBox;
 class QAction;
 class QActionGroup;
@@ -93,6 +100,59 @@ public:
                          const QString& label, const QString& shortcut,
                          std::function<void()> callback) override;
 
+    // --- extended UI extension points (see Plugin.hpp) ----------------------
+    void setStartupPageFactory(const QString& pluginName,
+                               std::function<QWidget*()> factory) override;
+    void clearStartupPageFactory(const QString& pluginName) override;
+    void registerEditorFactory(
+        const QString& pluginName, const QString& pattern,
+        std::function<QWidget*(const QString& path, const QString& text)>
+            factory) override;
+    void removeEditorFactories(const QString& pluginName) override;
+    void setFileDialogProvider(
+        const QString& pluginName,
+        std::function<QStringList(LightCpp::Plugin::FileDialogKind kind,
+                                  const QString& title,
+                                  const QString& directory,
+                                  const QString& filter)>
+            provider) override;
+    void clearFileDialogProvider(const QString& pluginName) override;
+    void registerProjectTemplate(
+        const QString& pluginName,
+        const LightCpp::Plugin::ProjectTemplate& projectTemplate) override;
+    void removeProjectTemplates(const QString& pluginName) override;
+    void registerSettingsPage(
+        const QString& pluginName,
+        const LightCpp::Plugin::SettingsPageSpec& page) override;
+    void removeSettingsPages(const QString& pluginName) override;
+    [[nodiscard]] QJsonObject settingsSnapshot(const QString& scope) const override;
+    bool setSetting(const QString& scope, const QString& document,
+                    const QString& keyPath,
+                    const QJsonValue& value) override;
+    bool createFile(const QString& path, const QString& content,
+                    bool overwrite) override;
+    bool writeFile(const QString& path, const QString& content) override;
+    [[nodiscard]] QString readFile(const QString& path) const override;
+    bool downloadFile(const QString& url, const QString& targetPath) override;
+    void setWindowTitleOverride(const QString& title) override;
+    void restoreWindowTitle() override;
+    QMenuBar* menuBarHandle() override;
+    bool insertMenuAction(const QString& menuId, QAction* action,
+                          const QString& beforeActionId) override;
+    bool removeMenuAction(QAction* action) override;
+    void replaceMenuBar(QMenuBar* bar) override;
+    void setTitleBarWidget(QWidget* widget) override;
+    void addSideBarPanel(LightCpp::Plugin::SideBarLocation location,
+                         const QString& pluginName, const QString& id,
+                         const QString& title, const QString& iconName,
+                         QWidget* widget) override;
+    void removeSideBarPanel(LightCpp::Plugin::SideBarLocation location,
+                            const QString& id) override;
+    void setSideBarVisible(LightCpp::Plugin::SideBarLocation location,
+                           bool visible) override;
+    void replaceSideBar(LightCpp::Plugin::SideBarLocation location,
+                        QWidget* widget) override;
+
 protected:
     void closeEvent(QCloseEvent* event) override;
 
@@ -100,6 +160,9 @@ private slots:
     void onNewFile();
     void onOpenFile();
     void onSaveFile();
+    /// File > Save As: ask for a destination (through the plugin dialog
+    /// provider when one is installed) and write the active buffer there.
+    void onSaveAs();
     void onSaveAll();
     /// Auto-save tick: every modified, already-named buffer goes back to
     /// disk without any prompting.
@@ -270,6 +333,32 @@ private:
     void createMenuBar();
     void createToolBar();
     void createStatusBar();
+
+    // --- left activity bar / side panels ------------------------------------
+    /// Build the narrow activity bar plus its stacked panels that replace the
+    /// old vertical-tab sidebar.
+    void buildLeftSidebar();
+    /// Register one page in the left stack and give it an activity button.
+    void addLeftPanel(QWidget* page, const QString& title,
+                      const QString& iconName, int builtinIndex = -1);
+    /// The activity button for a left page was clicked: show it, or collapse
+    /// the panel column when it is already the active page.
+    void activateLeftPanel(int index);
+    /// Rebuild File > New Project from the plugin registry.
+    void rebuildProjectTemplatesMenu();
+    /// Run one registered template into a user-chosen directory.
+    void runProjectTemplate(const QString& plugin, const QString& templateId);
+    /// Re-apply the current title (project name / plugin override).
+    void updateWindowTitle();
+
+    // --- plugin dialog wrappers ---------------------------------------------
+    /// Route a dialog through the plugin provider when one is installed;
+    /// otherwise `*handled` stays false and the caller opens the native one.
+    [[nodiscard]] bool pluginFileDialog(LightCpp::Plugin::FileDialogKind kind,
+                                        const QString& title,
+                                        const QString& directory,
+                                        const QString& filter,
+                                        QStringList* out) const;
     /// The Kit drop-down at the right of the toolbar. Kits are the settings'
     /// build environments; the selected one decides the compiler, the flags
     /// and which headers clangd resolves against.
@@ -368,6 +457,9 @@ private:
     /// The start page tab while it is up; auto-nulls when the user closes
     /// the tab by hand.
     QPointer<StartupPage> startupTab_;
+    /// A plugin-provided start page while it is up; the two are mutually
+    /// exclusive (both occupy the same tab).
+    QWidget* customStartupPage_ = nullptr;
     /// Record a successfully opened file/project at the front of the recent
     /// list (deduplicated, capped) and persist it into preferences.json.
     void noteRecentFile(const QString& path);
@@ -704,10 +796,36 @@ private:
     // --- widgets ---
     std::unique_ptr<LightCpp::Settings::SettingsStore> settings_;
     QTabWidget* tabWidget_;
-    /// The vertical activity bar on the far left, VSCode style: the
-    /// Explorer (the former sidebar), a Git placeholder and the plugin
-    /// management panel.
-    QTabWidget* sideTabs_ = nullptr;
+    /// Narrow icon column (Explorer / Git / Debug / Tests / Outline /
+    /// Plugins and plugin-contributed pages) plus the stacked page area it
+    /// switches. Collapsing keeps the icon column and hides the page area.
+    QWidget* leftSidebar_ = nullptr;
+    QWidget* activityBar_ = nullptr;
+    QStackedWidget* leftPanelStack_ = nullptr;
+    QList<QToolButton*> activityButtons_;
+    int activeLeftPanel_ = 0;
+    /// One plugin-contributed panel, kept so it can be removed again.
+    struct SidePanelEntry {
+        QString id;
+        QString title;
+        QWidget* page = nullptr;
+        QToolButton* button = nullptr;  // only panels on the left bar
+    };
+    QList<SidePanelEntry> leftPluginPanels_;
+    QList<SidePanelEntry> rightPluginPanels_;
+    QList<SidePanelEntry> bottomPluginPanels_;
+    QTabWidget* rightTabs_ = nullptr;
+    QTabWidget* bottomTabs_ = nullptr;
+    /// Whole-strip replacements / the IDE's own menu bar, kept so nullptr
+    /// restores them.
+    QMenuBar* defaultMenuBar_ = nullptr;
+    QMenu* projectTemplatesMenu_ = nullptr;
+    QToolBar* titleBarToolBar_ = nullptr;
+    QString titleOverride_;
+    /// Host half of the plugin extension points: registries only, no widgets.
+    LightCpp::App::PluginExtensions pluginExtensions_;
+    /// Lazily created for IdeServices::downloadFile().
+    QNetworkAccessManager* network_ = nullptr;
     /// Outline page: the active document's symbol tree (documentSymbol).
     QTreeWidget* outlineTree_ = nullptr;
     /// Breadcrumb bar: the enclosing-symbol chain of the caret, one flat
@@ -751,6 +869,7 @@ private:
     QAction* actNew_;
     QAction* actOpen_;
     QAction* actSave_;
+    QAction* actSaveAs_;
     QAction* actSaveAll_;
     QAction* actExit_;
     QAction* actAbout_;

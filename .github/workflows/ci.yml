@@ -146,6 +146,29 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
 
+      # The Debug build above is for the tests. The artifact users download
+      # is a Release build with windeployqt run over it (Qt DLLs, plugins and
+      # the VC runtime into dist/), so what is uploaded is directly runnable.
+      - name: Configure Release artifact
+        shell: pwsh
+        run: >-
+          cmake --preset msvc2022-release
+          -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          -DLLVM_ROOT="C:/Program Files/LLVM"
+
+      - name: Build Release artifact
+        shell: pwsh
+        run: cmake --build --preset msvc2022-release --parallel 2 --target lightcpp
+
+      - name: Upload MSVC 2022 application artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LightCpp-MSVC2022-${{ github.sha }}
+          path: build/msvc2022-release/dist/**
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload MSVC CTest log
         if: always()
         uses: actions/upload-artifact@v4
