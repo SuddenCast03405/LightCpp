@@ -17,7 +17,7 @@ This distinction matters more than any feature matrix, so it is stated up front:
 
 | Claim | Reality in 0.2.0 | Evidence |
 | --- | --- | --- |
-| IDE builds and its tests pass | **Yes** — 628 CTest cases, 0 failures (6 skipped on Linux: GBK/Big5 code-path cases that need a CJK locale) | `ctest --test-dir build/native` |
+| IDE builds and its tests pass | **Yes** — 657 CTest cases, 0 failures (6 skipped on Linux: GBK/Big5 code-path cases that need a CJK locale) | `ctest --test-dir build/native` |
 | Kernel builds and its tests pass | **Yes** — 5 CTest cases (`unit`, `cli_validate`, `cli_docs_check`, `cli_resolve`, `cli_host`) | part of the same `ctest` run |
 | 47 manifests / 189 features are internally consistent | **Yes** — `validate --strict` reports 0 errors; dependency cycles, pack purity, layer membership, feature ownership are all enforced | `lightcpp-pm validate --strict` |
 | Every manifest has a native implementation | **No** — 8 plugins load real `.so`/`.dll` implementations, 19 declare native contribution points with no library behind them, 15 are manifest-only by design | `lightcpp-pm host --require-native` (exits 1, lists the 19) |
