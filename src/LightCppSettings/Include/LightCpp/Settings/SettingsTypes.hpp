@@ -165,6 +165,10 @@ struct LargeFileLimits {
     int parseDisabledAboveMB = 0;
 };
 
+/// Legacy: written by 0.2.0 and earlier, still *read* so such documents can be
+/// migrated, but no longer written and no longer what drives the IDE — the
+/// switches live in the C/C++ plugin's settings file now (see
+/// LightCpp::Plugin::Semantics and App::legacyLanguageServiceValues).
 struct ClangdService {
     bool enabledByDefault = true;
     bool completion = true;
@@ -179,13 +183,14 @@ struct ClangdService {
 /// Which engine answers code-completion requests, and how stubbornly the IDE
 /// retries when it cannot.
 struct CompletionService {
-    /// "clangd" (default) | "libclang" | "ccls".
+    /// Legacy (see ClangdService): the backend choice moved to the plugin.
     QString backend = QStringLiteral("clangd");
     /// How many times a failed completion request (empty answer, server that
     /// would not start or died) is retried before giving up. 0 = no retry.
     int retryCount = 2;
 };
 
+/// Legacy: see ClangdService. Only read, for migration.
 struct ClangFormatService {
     bool enabled = true;
     bool formatOnSave = false;
