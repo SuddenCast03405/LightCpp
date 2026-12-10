@@ -1,0 +1,14 @@
+{
+    "id": "cpp-support",
+    "name": "CppSupport",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "capabilities": [
+        "cpp-base"
+    ],
+    "dependencies": [
+        "lang-cpp"
+    ],
+    "recommends": [],
+    "description": "C/C++ language support: owns the C/C++ settings (compiler, standard, ABI, flags, clangd) and declares the cpp-base capability the IDE gates its C/C++ UI on."
+}

@@ -1,0 +1,10 @@
+{
+    "id": "lang-cpp",
+    "name": "CxxLanguage",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "C and C++ language support: claims the C/C++ file extensions, resolves their LSP languageId, switches header/source pairs and supplies the syntax highlighter. Knows nothing about compilers.",
+    "dependencies": [],
+    "recommends": ["cpp-toolchain"],
+    "capabilities": ["lang-c", "lang-cpp"]
+}

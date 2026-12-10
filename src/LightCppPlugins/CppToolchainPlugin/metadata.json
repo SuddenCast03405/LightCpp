@@ -1,0 +1,10 @@
+{
+    "id": "cpp-toolchain",
+    "name": "CppToolchain",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "C/C++ toolchain support: the complete compiler/debugger/language-tool vocabulary, the default GCC/Clang toolchain presets (Debug/Release kits) and the VS Code style C/C++ settings page (compiler path, ABI, standards, flags, clangd, clang-format, clang-tidy).",
+    "dependencies": ["cpp-base"],
+    "recommends": ["cmake", "ninja"],
+    "capabilities": ["cpp-toolchain"]
+}
