@@ -73,6 +73,22 @@ struct ToolchainPreset {
     QString defaultKitName;
 };
 
+/// 一台具体编译器的自述。核心只负责显示，不解析任何工具输出：版本字符串
+/// 的格式、`--version` 与 `cl` 的差异、ABI 的名字，全部由插件回答。
+struct CompilerInfo {
+    QString name;     ///< "GCC" / "Clang" / "MSVC"
+    QString version;  ///< "13.2.0" / "18.1.8" / "19.40.33811"
+    QString abi;      ///< "Itanium C++ ABI" / "MSVC ABI"
+    QString target;   ///< "x86_64-linux-gnu" / "x86_64-pc-windows-msvc"
+    QString path;     ///< 实际被问到的那个可执行文件
+
+    [[nodiscard]] bool isEmpty() const noexcept
+    {
+        return name.isEmpty() && version.isEmpty() && abi.isEmpty()
+               && target.isEmpty() && path.isEmpty();
+    }
+};
+
 class ToolchainProvider {
 public:
     virtual ~ToolchainProvider() = default;
@@ -88,6 +104,21 @@ public:
 
     /// 交给核心的设置页，通常就是本插件自己 settingsSchema() 的某个分类。
     [[nodiscard]] virtual PluginSettingsSchema settingsSchema() const = 0;
+
+    /// 问一个具体编译器"你是谁"：名称、版本、ABI、目标三元组。`path` 为空
+    /// 表示当前 kit 没有配编译器，返回空即可。`family` 是 kit 的
+    /// compilerFamily（"gcc" / "llvm" / "msvc"），让插件在不能执行程序时
+    ///（交叉编译、权限不足、路径指向一个包装脚本）仍能给出 ABI。
+    ///
+    /// 默认返回空：一个只补路径的工具链插件不需要回答这个问题，核心于是
+    /// 只显示路径，而不是猜一个可能错的版本号。
+    [[nodiscard]] virtual CompilerInfo describeCompiler(const QString& path,
+                                                        const QString& family) const
+    {
+        Q_UNUSED(path)
+        Q_UNUSED(family)
+        return {};
+    }
 };
 
 }  // namespace LightCpp::Plugin

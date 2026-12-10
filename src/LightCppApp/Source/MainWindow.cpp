@@ -1,6 +1,7 @@
 // MainWindow — IDE shell implementation.
 
 #include "LightCpp/App/MainWindow.hpp"
+#include "LightCpp/App/AboutInfo.hpp"
 #include "LightCpp/App/BatchFormatter.hpp"
 #include "LightCpp/App/CodeEditor.hpp"
 #include "LightCpp/App/CodeFormatter.hpp"
@@ -9,6 +10,7 @@
 #include "LightCpp/App/FileExplorer.hpp"
 #include "LightCpp/App/FindBar.hpp"
 #include "LightCpp/App/IconRail.hpp"
+#include "LightCpp/App/LegacyLanguageService.hpp"
 #include "LightCpp/App/GitClient.hpp"
 #include "LightCpp/App/OutputPanel.hpp"
 #include "LightCpp/App/LspLocationsDialog.hpp"
@@ -111,6 +113,8 @@ namespace {
 // are fallbacks — a kit or a plugin setting names the tools first — and every
 // answer is a path that exists, so "empty" stays an honest "not found".
 namespace ToolchainLocator = LightCpp::Plugin::ToolchainLocator;
+/// 插件设置里的语义槽（LanguageCpp::Plugin::Semantics）。
+namespace Slots = LightCpp::Plugin::Semantics;
 
 /// Puts `dir` in front of the child's PATH. Empty means the toolchain was not
 /// found: an empty element on PATH is not "nothing", Windows reads it as the
@@ -4321,12 +4325,50 @@ void MainWindow::onEncodingChanged(int index)
 
 void MainWindow::onAbout()
 {
+    using LightCpp::App::AboutInfo;
+
+    AboutInfo info;
+    info.appVersion = QApplication::applicationVersion();
+    info.qtVersion = QString::fromLatin1(qVersion());
+    info.qtAbi = LightCpp::App::qtAbiDescription();
+
+    const QList<const LightCpp::Plugin::ToolchainProvider*> providers =
+        toolchainProviders();
+    info.hasToolchainPlugin = !providers.isEmpty();
+
+    // The compiler rows describe the *active* kit's C++ compiler: that is the
+    // one the Build button actually runs, and the only one whose version
+    // matters when something fails to link.
+    QString kitFamily;
+    if (const auto kit = activeKit(); kit.has_value()) {
+        info.kitName = kit->name.isEmpty() ? kit->id : kit->name;
+        info.compilerPath = !kit->cppCompiler.isEmpty() ? kit->cppCompiler
+                                                        : kit->cCompiler;
+        kitFamily = kit->compilerFamily;
+    }
+    if (!info.compilerPath.isEmpty()) {
+        for (const LightCpp::Plugin::ToolchainProvider* provider : providers) {
+            const LightCpp::Plugin::CompilerInfo described =
+                provider->describeCompiler(info.compilerPath, kitFamily);
+            if (described.isEmpty()) {
+                continue;  // not this provider's compiler
+            }
+            info.hasCompiler = true;
+            info.compilerName = described.name;
+            info.compilerVersion = described.version;
+            info.compilerAbi = described.abi;
+            info.compilerTarget = described.target;
+            break;
+        }
+        // A provider that could not describe it still makes the path a fact
+        // worth showing — better than an empty section.
+        if (!info.hasCompiler && info.hasToolchainPlugin) {
+            info.hasCompiler = true;
+        }
+    }
+
     QMessageBox::about(this, tr("About LightC++"),
-        tr("<h3>LightC++</h3>"
-           "<p>A lightweight C/C++ IDE built with Qt6.</p>"
-           "<p>Modules: LightCppCore (UTF-8), LightCppText (encoding detection), "
-           "LightCppApp (GUI).</p>"
-           "<p>Version: %1 &mdash; plugin-ecosystem release.</p>").arg(QApplication::applicationVersion()));
+                       LightCpp::App::aboutHtml(info));
 }
 
 // ---------------------------------------------------------------------------
@@ -7034,6 +7076,46 @@ QList<LightCpp::App::PluginToolRole> MainWindow::pluginToolRoles() const
     return out;
 }
 
+QHash<QString, QString> MainWindow::pluginSemanticValues() const
+{
+    QHash<QString, QString> out;
+    for (const LightCpp::Plugin::PluginSettingsSchema& schema
+         : pluginSettingsSchemas()) {
+        // Read the file once per schema, and only when it declares a slot:
+        // a plugin with no slots has nothing the host needs to ask about.
+        bool declaresSlot = false;
+        for (const LightCpp::Plugin::PluginSettingGroup& group : schema.groups) {
+            for (const LightCpp::Plugin::PluginSettingField& field : group.fields) {
+                if (!field.semantic.isEmpty()) {
+                    declaresSlot = true;
+                    break;
+                }
+            }
+            if (declaresSlot) {
+                break;
+            }
+        }
+        if (!declaresSlot) {
+            continue;
+        }
+
+        const LightCpp::Plugin::PluginStorage storage(pluginStorageRoot(),
+                                                      schema.pluginId);
+        const QJsonObject values = storage.readJson(schema.fileName);
+        for (const LightCpp::Plugin::PluginSettingGroup& group : schema.groups) {
+            for (const LightCpp::Plugin::PluginSettingField& field : group.fields) {
+                if (field.semantic.isEmpty()
+                    || out.contains(field.semantic)) {
+                    continue;  // first loaded plugin wins, like dependencies
+                }
+                out.insert(field.semantic,
+                           LightCpp::Plugin::settingValue(values, field));
+            }
+        }
+    }
+    return out;
+}
+
 QStringList MainWindow::compilerFileNames() const
 {
     QStringList names;
@@ -8673,9 +8755,107 @@ void MainWindow::loadSettings()
             tr("Settings: wrote starter config %1").arg(path));
     }
 
+    // Before the documents are read: the language-service switches used to
+    // live in preferences.json and now belong to the plugin that owns the
+    // service. Moving them has to happen first, or this run would apply the
+    // old values and then overwrite them with the plugin's defaults.
+    migrateLegacyLanguageServiceSettings();
+
     settings_->reload();
     for (const QString& error : settings_->lastErrors()) {
         outputPanel_->appendBuildOutput(tr("Settings: %1").arg(error));
+    }
+}
+
+void MainWindow::migrateLegacyLanguageServiceSettings()
+{
+    const QString baseDir =
+        LightCpp::Settings::SettingsStore::baseConfigDirectory();
+    if (baseDir.isEmpty()) {
+        return;
+    }
+    const QString prefsPath =
+        QDir(baseDir).filePath(QStringLiteral("preferences.json"));
+    QJsonObject prefs;
+    {
+        QFile file(prefsPath);
+        if (!file.open(QIODevice::ReadOnly)) {
+            return;  // first run: nothing to migrate
+        }
+        const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+        file.close();
+        if (!doc.isObject()) {
+            return;
+        }
+        prefs = doc.object();
+    }
+
+    const QHash<QString, QString> legacy =
+        LightCpp::App::legacyLanguageServiceValues(prefs);
+    if (legacy.isEmpty()) {
+        return;  // already migrated, or never had the block
+    }
+
+    // Only a plugin that declares the slot may receive the value — and it
+    // keeps whatever it already stores, so a user who edited the plugin page
+    // between releases does not get an old preference written over it.
+    QStringList receivers;
+    for (const LightCpp::Plugin::PluginSettingsSchema& schema
+         : pluginSettingsSchemas()) {
+        const LightCpp::Plugin::PluginStorage storage(pluginStorageRoot(),
+                                                      schema.pluginId);
+        if (!storage.isValid()) {
+            continue;
+        }
+        QJsonObject values = storage.readJson(schema.fileName);
+        bool dirty = false;
+        for (const LightCpp::Plugin::PluginSettingGroup& group : schema.groups) {
+            for (const LightCpp::Plugin::PluginSettingField& field : group.fields) {
+                if (field.semantic.isEmpty()
+                    || values.contains(field.key)) {
+                    continue;
+                }
+                const auto it = legacy.constFind(field.semantic);
+                if (it == legacy.constEnd()) {
+                    continue;
+                }
+                values.insert(field.key, it.value());
+                dirty = true;
+            }
+        }
+        if (!dirty) {
+            continue;
+        }
+        QString error;
+        if (!storage.writeJson(schema.fileName, values, &error)) {
+            outputPanel_->appendBuildOutput(
+                tr("Settings: could not move the language-service switches to "
+                   "%1: %2")
+                    .arg(schema.pluginId, error));
+            return;  // leave preferences alone: half a migration is worse
+        }
+        receivers.append(schema.pluginId);
+    }
+    if (receivers.isEmpty()) {
+        // No plugin claims these slots (C/C++ support disabled or not
+        // installed). The old values stay where they are and keep working if
+        // the plugin comes back; deleting them here would lose the user's
+        // choices for good.
+        return;
+    }
+
+    bool changed = false;
+    const QJsonObject cleaned =
+        LightCpp::App::withoutLegacyLanguageService(prefs, &changed);
+    if (changed) {
+        // A one-off backup, because this is the only place the IDE deletes
+        // something the user wrote by hand.
+        QFile::copy(prefsPath, prefsPath + QStringLiteral(".bak-before-plugins"));
+        LightCpp::Settings::SettingsStore::writeDocument(
+            prefsPath, QJsonDocument(cleaned));
+        outputPanel_->appendBuildOutput(
+            tr("Settings: moved the language-service switches into %1")
+                .arg(receivers.join(QStringLiteral(", "))));
     }
 }
 
@@ -8762,12 +8942,40 @@ void MainWindow::applyPreferences()
     }
 
     // --- language service: clangd ----------------------------------------
-    clangdEnabledByDefault_ = prefs.clangd.enabledByDefault;
-    clangdCompletionEnabled_ = prefs.clangd.completion;
-    clangdDiagnosticsEnabled_ = prefs.clangd.diagnostics;
-    clangdNavigationEnabled_ = prefs.clangd.indexing;
+    // Every switch below belongs to the plugin that owns the language
+    // service: it is stored in that plugin's own settings file and disappears
+    // with it. The preferences value is only a fallback for a host whose
+    // plugin predates the semantic slots (or for a project config written by
+    // an older build).
+    // (`slots` is a Qt macro — the map is called semanticValues here for the
+    // same reason the rest of this file avoids that name.)
+    const QHash<QString, QString> semanticValues = pluginSemanticValues();
+    const auto slotFlag = [&semanticValues](const char* name, bool fallback) {
+        const auto it = semanticValues.constFind(QString::fromLatin1(name));
+        if (it == semanticValues.constEnd()) {
+            return fallback;
+        }
+        const QString value = it.value().trimmed().toLower();
+        return value == QLatin1String("on") || value == QLatin1String("true")
+               || value == QLatin1String("1")
+               || value == QLatin1String("yes");
+    };
+    const auto slotText = [&semanticValues](const char* name,
+                                            const QString& fallback) {
+        const auto it = semanticValues.constFind(QString::fromLatin1(name));
+        return it == semanticValues.constEnd() ? fallback : it.value();
+    };
+    clangdEnabledByDefault_ =
+        slotFlag(Slots::LanguageServerEnabled, prefs.clangd.enabledByDefault);
+    clangdCompletionEnabled_ =
+        slotFlag(Slots::LanguageServerCompletion, prefs.clangd.completion);
+    clangdDiagnosticsEnabled_ =
+        slotFlag(Slots::LanguageServerDiagnostics, prefs.clangd.diagnostics);
+    clangdNavigationEnabled_ =
+        slotFlag(Slots::LanguageServerIndexing, prefs.clangd.indexing);
     // A kit's own clangdFallbackStyle wins over the global preference.
-    QString clangdStyle = prefs.clangd.fallbackStyle;
+    QString clangdStyle =
+        slotText(Slots::FormatterStyle, prefs.clangd.fallbackStyle);
     if (const auto kit = activeKit();
         kit.has_value() && !kit->clangdFallbackStyle.isEmpty()) {
         clangdStyle = kit->clangdFallbackStyle;
@@ -8830,8 +9038,10 @@ void MainWindow::applyPreferences()
     // Captured before the new value lands, not after: comparing the setting
     // with itself is how the "backend changed" receipt below never fired.
     const QString previousBackend = completionBackend_;
-    completionBackend_ = prefs.completion.backend.isEmpty()
-        ? QStringLiteral("clangd") : prefs.completion.backend;
+    const QString preferredBackend =
+        slotText(Slots::LanguageServerBackend, prefs.completion.backend);
+    completionBackend_ = preferredBackend.isEmpty()
+        ? QStringLiteral("clangd") : preferredBackend;
     completionRetryCount_ = qMax(0, prefs.completion.retryCount);
     completionAttempts_ = 0;
     if (completionBackend_ == QStringLiteral("libclang")
@@ -8893,8 +9103,9 @@ void MainWindow::applyPreferences()
     }
 
     // --- language service: clang-format ----------------------------------
-    clangFormatEnabled_ = prefs.clangFormat.enabled;
-    formatOnSave_ = prefs.clangFormat.formatOnSave;
+    clangFormatEnabled_ =
+        slotFlag(Slots::FormatterEnabled, prefs.clangFormat.enabled);
+    formatOnSave_ = slotFlag(Slots::FormatterOnSave, prefs.clangFormat.formatOnSave);
     clangFormatFallbackStyle_ = resolvedClangFormatFallbackStyle();
     actFormat_->setEnabled(clangFormatEnabled_);
     actFormatFolder_->setEnabled(clangFormatEnabled_);
@@ -8931,6 +9142,16 @@ QString MainWindow::resolvedClangFormatFallbackStyle() const
     QString style;
     if (const auto kit = activeKit(); kit.has_value()) {
         style = kit->clangFormatStyle;
+    }
+    if (style.isEmpty()) {
+        // The plugin that owns the formatter may name the style itself; only
+        // when none does fall back to the preferences document.
+        const QHash<QString, QString> semanticValues = pluginSemanticValues();
+        const auto it = semanticValues.constFind(
+            QString::fromLatin1(LightCpp::Plugin::Semantics::FormatterStyle));
+        if (it != semanticValues.constEnd()) {
+            style = it.value();
+        }
     }
     const LightCpp::Settings::Preferences prefs = settings_->preferences();
     if (style.isEmpty()) {

@@ -1025,39 +1025,15 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
         tr("Files larger than this are not parsed by clangd. 0 = no limit."));
     column->addWidget(performance);
 
-    // --- language services --------------------------------------------------------------
-    auto* service = new QGroupBox(tr("Language services"), this);
+    // --- code completion -----------------------------------------------------------
+    // Language-server settings (start it, which backend, fallback style, format
+    // on save) moved to the C/C++ plugin's own settings page: they describe
+    // that plugin's tools, they are stored in its file, and they disappear
+    // with it. What stays here is the host's own policy — how stubbornly a
+    // failed request is retried — which is true of every backend alike.
+    auto* service = new QGroupBox(tr("Code completion"), this);
     auto* serviceLayout = new QVBoxLayout(service);
-    clangdEnabledByDefault_ = makeCheck(QStringLiteral("prefs.clangd.enabledByDefault"),
-                                        tr("Enable clangd by default for C/C++ files"));
-    serviceLayout->addWidget(clangdEnabledByDefault_);
-    clangdCompletion_ = makeCheck(QStringLiteral("prefs.clangd.completion"),
-                                  tr("Completion"));
-    serviceLayout->addWidget(clangdCompletion_);
-    clangdDiagnostics_ = makeCheck(QStringLiteral("prefs.clangd.diagnostics"),
-                                   tr("Diagnostics"));
-    serviceLayout->addWidget(clangdDiagnostics_);
-    clangdIndexing_ = makeCheck(QStringLiteral("prefs.clangd.indexing"),
-                                tr("Navigation (go to definition)"));
-    serviceLayout->addWidget(clangdIndexing_);
-    auto* clangdStyleForm = new QFormLayout;
-    clangdFallbackStyle_ = makeCombo(QStringLiteral("prefs.clangd.fallbackStyle"), true);
-    fillStyleCombo(clangdFallbackStyle_);
-    clangdStyleForm->addRow(tr("Clangd fallback style"), clangdFallbackStyle_);
-    serviceLayout->addLayout(clangdStyleForm);
-
-    // --- code-completion engine -------------------------------------------------
     auto* completionForm = new QFormLayout;
-    completionBackend_ = makeCombo(QStringLiteral("prefs.completion.backend"), false);
-    completionBackend_->addItem(QStringLiteral("clangd"));
-    completionBackend_->addItem(QStringLiteral("libclang"));
-    completionBackend_->addItem(QStringLiteral("ccls"));
-    completionBackend_->setToolTip(
-        tr("Engine that answers code-completion requests.\n"
-           "clangd / ccls are language servers; libclang parses the file\n"
-           "in-process. When the chosen engine cannot answer, the request\n"
-           "is retried the number of times set below."));
-    completionForm->addRow(tr("Default completion backend"), completionBackend_);
     completionRetry_ = new QSpinBox(this);
     completionRetry_->setObjectName(QStringLiteral("prefs.completion.retryCount"));
     completionRetry_->setRange(0, 20);
@@ -1069,18 +1045,12 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
             [this](int) { markDirty(); });
     completionForm->addRow(tr("Completion retry count"), completionRetry_);
     serviceLayout->addLayout(completionForm);
-
-    clangFormatEnabled_ = makeCheck(QStringLiteral("prefs.clangFormat.enabled"),
-                                    tr("Enable clang-format"));
-    serviceLayout->addWidget(clangFormatEnabled_);
-    clangFormatOnSave_ = makeCheck(QStringLiteral("prefs.clangFormat.formatOnSave"),
-                                   tr("Format on save"));
-    serviceLayout->addWidget(clangFormatOnSave_);
-    auto* formatStyleForm = new QFormLayout;
-    clangFormatStyle_ = makeCombo(QStringLiteral("prefs.clangFormat.style"), true);
-    fillStyleCombo(clangFormatStyle_);
-    formatStyleForm->addRow(tr("Clang-Format style"), clangFormatStyle_);
-    serviceLayout->addLayout(formatStyleForm);
+    auto* serviceNote = new QLabel(
+        tr("Language server options — enable, backend, fallback style and "
+           "format on save — are on the C/C++ plugin's settings page."),
+        service);
+    serviceNote->setWordWrap(true);
+    serviceLayout->addWidget(serviceNote);
     column->addWidget(service);
 
     // --- formatting -----------------------------------------------------------------------
@@ -2359,18 +2329,7 @@ void SettingsDialog::loadPreferencesPage(const Settings::Preferences& prefs)
     largeFileHighlight_->setValue(prefs.largeFile.syntaxHighlightDisabledAboveMB);
     largeFileIndex_->setValue(prefs.largeFile.indexDisabledAboveMB);
     largeFileParse_->setValue(prefs.largeFile.parseDisabledAboveMB);
-    clangdEnabledByDefault_->setChecked(prefs.clangd.enabledByDefault);
-    clangdCompletion_->setChecked(prefs.clangd.completion);
-    clangdDiagnostics_->setChecked(prefs.clangd.diagnostics);
-    clangdIndexing_->setChecked(prefs.clangd.indexing);
-    clangdFallbackStyle_->setCurrentText(prefs.clangd.fallbackStyle);
-    completionBackend_->setCurrentText(
-        prefs.completion.backend.isEmpty() ? QStringLiteral("clangd")
-                                           : prefs.completion.backend);
     completionRetry_->setValue(prefs.completion.retryCount);
-    clangFormatEnabled_->setChecked(prefs.clangFormat.enabled);
-    clangFormatOnSave_->setChecked(prefs.clangFormat.formatOnSave);
-    clangFormatStyle_->setCurrentText(prefs.clangFormat.style);
     formattingGlobalStyle_->setCurrentText(
         prefs.globalStyle.isEmpty() ? QStringLiteral("file") : prefs.globalStyle);
     formattingDefaultStyleContent_->setPlainText(prefs.defaultStyleContent);
@@ -2430,16 +2389,7 @@ void SettingsDialog::commitPreferencesPage(Settings::Preferences* prefs)
     prefs->largeFile.syntaxHighlightDisabledAboveMB = largeFileHighlight_->value();
     prefs->largeFile.indexDisabledAboveMB = largeFileIndex_->value();
     prefs->largeFile.parseDisabledAboveMB = largeFileParse_->value();
-    prefs->clangd.enabledByDefault = clangdEnabledByDefault_->isChecked();
-    prefs->clangd.completion = clangdCompletion_->isChecked();
-    prefs->clangd.diagnostics = clangdDiagnostics_->isChecked();
-    prefs->clangd.indexing = clangdIndexing_->isChecked();
-    prefs->clangd.fallbackStyle = clangdFallbackStyle_->currentText().trimmed();
-    prefs->completion.backend = completionBackend_->currentText().trimmed();
     prefs->completion.retryCount = completionRetry_->value();
-    prefs->clangFormat.enabled = clangFormatEnabled_->isChecked();
-    prefs->clangFormat.formatOnSave = clangFormatOnSave_->isChecked();
-    prefs->clangFormat.style = clangFormatStyle_->currentText().trimmed();
     prefs->globalStyle = formattingGlobalStyle_->currentText().trimmed();
     prefs->defaultStyleContent = formattingDefaultStyleContent_->toPlainText();
 }

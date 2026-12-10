@@ -26,6 +26,8 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QObject>
+#include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QStringList>
 
@@ -36,6 +38,7 @@ namespace {
 using LightCpp::Plugin::PluginSettingField;
 using LightCpp::Plugin::PluginSettingGroup;
 using LightCpp::Plugin::PluginSettingsSchema;
+using LightCpp::Plugin::CompilerInfo;
 using LightCpp::Plugin::ToolCandidate;
 using LightCpp::Plugin::ToolchainPreset;
 
@@ -62,6 +65,13 @@ PluginSettingField toolField(const QString& key, const QString& label,
         field(key, label, QStringLiteral("path"), QString(), tooltip);
     f.toolRole = role;
     f.toolGroup = group;
+    return f;
+}
+
+/// 语义标记：core 按槽名读这个值，插件可以改名。
+PluginSettingField semantic(PluginSettingField f, const char* slot)
+{
+    f.semantic = QString::fromLatin1(slot);
     return f;
 }
 
@@ -99,6 +109,48 @@ const QStringList kCppCompilerNames = {QStringLiteral("g++"),
                                        QStringLiteral("g++.exe"),
                                        QStringLiteral("clang++"),
                                        QStringLiteral("clang++.exe")};
+
+/// Run a compiler with one argument and return its first non-empty line of
+/// either stream. Never throws, never blocks longer than two seconds: a
+/// compiler that hangs must not hang the About box.
+QString askCompiler(const QString& path, const QStringList& arguments)
+{
+    QProcess process;
+    process.setProgram(path);
+    process.setArguments(arguments);
+    process.setProcessChannelMode(QProcess::MergedChannels);
+    process.start();
+    if (!process.waitForStarted(1500)) {
+        return {};
+    }
+    if (!process.waitForFinished(2000)) {
+        process.kill();
+        process.waitForFinished(500);
+        return {};
+    }
+    const QStringList lines =
+        QString::fromLocal8Bit(process.readAll()).split(QLatin1Char('\n'));
+    for (const QString& line : lines) {
+        const QString trimmed = line.trimmed();
+        if (!trimmed.isEmpty()) {
+            return trimmed;
+        }
+    }
+    return {};
+}
+
+/// ABI of a compiler family. The two that matter when linking objects
+/// together: Itanium (GCC/Clang) and MSVC.
+QString abiForFamily(const QString& family)
+{
+    if (family == QLatin1String("msvc")) {
+        return QStringLiteral("MSVC ABI");
+    }
+    if (family == QLatin1String("gcc") || family == QLatin1String("llvm")) {
+        return QStringLiteral("Itanium C++ ABI");
+    }
+    return {};
+}
 
 }  // namespace
 
@@ -225,6 +277,7 @@ public:
         // Clang kit beats two kits that run the same compiler.
         const bool preferClang = !clangxx.isEmpty();
         const bool useGcc = !preferClang && !gxx.isEmpty();
+        const bool useClang = preferClang;
 #else
         const bool useGcc = !gxx.isEmpty();
         const bool useClang = !clangxx.isEmpty();
@@ -337,37 +390,157 @@ public:
 
         PluginSettingGroup intel;
         intel.title = QStringLiteral("代码智能");
+        intel.description = QStringLiteral(
+            "这些开关原来在 preferences.json 的 languageService 里；现在已经"
+            "搬到这里，随插件启用/禁用而生效。");
         intel.fields = {
             toolField(QStringLiteral("clangd.path"),
                       QStringLiteral("clangd 路径"), QStringLiteral("clangd"),
                       QStringLiteral("language-tool"),
                       QStringLiteral("留空 = 使用 Kit 或 PATH 上的 clangd")),
-            choice(QStringLiteral("clangd.backend"),
-                   QStringLiteral("补全后端"),
-                   {QStringLiteral("clangd"), QStringLiteral("libclang"),
-                    QStringLiteral("ccls")},
-                   QStringLiteral("clangd")),
+            semantic(choice(QStringLiteral("clangd.backend"),
+                            QStringLiteral("补全后端"),
+                            {QStringLiteral("clangd"), QStringLiteral("libclang"),
+                             QStringLiteral("ccls")},
+                            QStringLiteral("clangd")),
+                     LightCpp::Plugin::Semantics::LanguageServerBackend),
+            semantic(choice(QStringLiteral("clangd.enabled"),
+                            QStringLiteral("启用语言服务"),
+                            {QStringLiteral("on"), QStringLiteral("off")},
+                            QStringLiteral("on")),
+                     LightCpp::Plugin::Semantics::LanguageServerEnabled),
+            semantic(choice(QStringLiteral("clangd.completion"),
+                            QStringLiteral("代码补全"),
+                            {QStringLiteral("on"), QStringLiteral("off")},
+                            QStringLiteral("on")),
+                     LightCpp::Plugin::Semantics::LanguageServerCompletion),
+            semantic(choice(QStringLiteral("clangd.diagnostics"),
+                            QStringLiteral("语法诊断"),
+                            {QStringLiteral("on"), QStringLiteral("off")},
+                            QStringLiteral("on")),
+                     LightCpp::Plugin::Semantics::LanguageServerDiagnostics),
+            semantic(choice(QStringLiteral("clangd.indexing"),
+                            QStringLiteral("跳转/索引"),
+                            {QStringLiteral("on"), QStringLiteral("off")},
+                            QStringLiteral("on")),
+                     LightCpp::Plugin::Semantics::LanguageServerIndexing),
+            choice(QStringLiteral("clangd.tidy"), QStringLiteral("clang-tidy"),
+                   {QStringLiteral("off"), QStringLiteral("on")},
+                   QStringLiteral("on")),
+        };
+        schema.groups.append(intel);
+
+        PluginSettingGroup format;
+        format.title = QStringLiteral("格式化");
+        format.fields = {
             toolField(QStringLiteral("clangd.formatPath"),
                       QStringLiteral("clang-format 路径"),
                       QStringLiteral("clangFormat"),
                       QStringLiteral("language-tool"),
                       QStringLiteral("留空 = 使用 Kit 或 PATH 上的 clang-format")),
-            choice(QStringLiteral("clangd.formatStyle"),
-                   QStringLiteral("clang-format 风格"),
-                   {QStringLiteral("file"), QStringLiteral("LLVM"),
-                    QStringLiteral("Google"), QStringLiteral("Chromium"),
-                    QStringLiteral("Mozilla"), QStringLiteral("WebKit")},
-                   QStringLiteral("file")),
-            choice(QStringLiteral("clangd.tidy"), QStringLiteral("clang-tidy"),
-                   {QStringLiteral("off"), QStringLiteral("on")},
-                   QStringLiteral("on")),
-            choice(QStringLiteral("clangd.enabled"), QStringLiteral("启用 clangd"),
-                   {QStringLiteral("on"), QStringLiteral("off")},
-                   QStringLiteral("on")),
+            semantic(choice(QStringLiteral("format.enabled"),
+                            QStringLiteral("启用格式化"),
+                            {QStringLiteral("on"), QStringLiteral("off")},
+                            QStringLiteral("on")),
+                     LightCpp::Plugin::Semantics::FormatterEnabled),
+            semantic(choice(QStringLiteral("format.onSave"),
+                            QStringLiteral("保存时格式化"),
+                            {QStringLiteral("on"), QStringLiteral("off")},
+                            QStringLiteral("off")),
+                     LightCpp::Plugin::Semantics::FormatterOnSave),
+            semantic(choice(QStringLiteral("clangd.formatStyle"),
+                            QStringLiteral("clang-format 风格"),
+                            {QStringLiteral("file"), QStringLiteral("LLVM"),
+                             QStringLiteral("Google"), QStringLiteral("Chromium"),
+                             QStringLiteral("Mozilla"), QStringLiteral("WebKit")},
+                            QStringLiteral("file")),
+                     LightCpp::Plugin::Semantics::FormatterStyle),
         };
-        schema.groups.append(intel);
+        schema.groups.append(format);
 
         return schema;
+    }
+
+    // --- 编译器自述 -----------------------------------------------------------
+    // 关于窗口要显示"编译器 / 版本 / ABI"。这些信息只有认识编译器输出格式的
+    // 人才能给：核心不执行编译器、也不解析版本字符串。
+    CompilerInfo describeCompiler(const QString& path,
+                                  const QString& family) const override
+    {
+        CompilerInfo info;
+        if (path.isEmpty()) {
+            // No compiler configured yet, but the kit still names a family:
+            // answering the ABI tells the user what they would be linking
+            // against once they install one.
+            info.abi = abiForFamily(family);
+            return info;
+        }
+        info.path = path;
+
+        const QString exe = QFileInfo(path).fileName().toLower();
+        QString effective = family;
+        if (effective.isEmpty()) {
+            // No family recorded (a hand-written kit): the executable name is
+            // the only evidence there is, and this plugin is the only place
+            // that knows those names.
+            if (exe.startsWith(QLatin1String("clang"))) {
+                effective = QStringLiteral("llvm");
+            } else if (exe == QLatin1String("cl") || exe == QLatin1String("cl.exe")) {
+                effective = QStringLiteral("msvc");
+            } else {
+                effective = QStringLiteral("gcc");
+            }
+        }
+        info.abi = abiForFamily(effective);
+        const bool msvc = effective == QLatin1String("msvc");
+
+        // cl prints its banner when started with no arguments; every other
+        // driver has --version. Both write to different streams, hence the
+        // merged channel in askCompiler().
+        const QString banner =
+            askCompiler(path, msvc ? QStringList{}
+                                   : QStringList{QStringLiteral("--version")});
+        if (banner.isEmpty()) {
+            // The file exists but would not run (wrong architecture, missing
+            // loader). Naming it beats pretending to know a version.
+            info.name = QFileInfo(path).fileName();
+            return info;
+        }
+
+        static const QRegularExpression msvcRe(
+            QStringLiteral("Microsoft\\s*\\(R\\)[^-]*Version\\s+(\\S+)"));
+        static const QRegularExpression clangRe(
+            QStringLiteral("(Apple )?clang\\s+version\\s+(\\S+)"));
+        static const QRegularExpression gccRe(
+            QStringLiteral("\\)\\s+([0-9][0-9A-Za-z.\\-]*)"));
+        static const QRegularExpression anyVersionRe(
+            QStringLiteral("([0-9]+\\.[0-9]+(?:\\.[0-9]+)*)"));
+
+        QRegularExpressionMatch match = msvcRe.match(banner);
+        if (match.hasMatch()) {
+            info.name = QStringLiteral("MSVC");
+            info.version = match.captured(1);
+        } else if ((match = clangRe.match(banner)).hasMatch()) {
+            info.name = match.captured(1).isEmpty() ? QStringLiteral("Clang")
+                                                    : QStringLiteral("Apple Clang");
+            info.version = match.captured(2);
+        } else if ((match = gccRe.match(banner)).hasMatch()) {
+            info.name = QStringLiteral("GCC");
+            info.version = match.captured(1);
+        } else if ((match = anyVersionRe.match(banner)).hasMatch()) {
+            info.name = QFileInfo(path).completeBaseName();
+            info.version = match.captured(1);
+        } else {
+            info.name = QFileInfo(path).completeBaseName();
+        }
+
+        if (!msvc) {
+            info.target = askCompiler(path, {QStringLiteral("-dumpmachine")});
+            if (info.target.contains(QLatin1Char(' '))) {
+                info.target.clear();  // not a triple: the driver refused
+            }
+        }
+        return info;
     }
 
 private:

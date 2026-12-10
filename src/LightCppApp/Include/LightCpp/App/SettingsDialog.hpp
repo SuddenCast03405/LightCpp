@@ -392,16 +392,16 @@ private:
     QSpinBox* largeFileHighlight_ = nullptr;
     QSpinBox* largeFileIndex_ = nullptr;
     QSpinBox* largeFileParse_ = nullptr;
-    QCheckBox* clangdEnabledByDefault_ = nullptr;
-    QCheckBox* clangdCompletion_ = nullptr;
-    QCheckBox* clangdDiagnostics_ = nullptr;
-    QCheckBox* clangdIndexing_ = nullptr;
-    QComboBox* clangdFallbackStyle_ = nullptr;
-    QComboBox* completionBackend_ = nullptr;
+
+
+
+
+
+
     QSpinBox* completionRetry_ = nullptr;
-    QCheckBox* clangFormatEnabled_ = nullptr;
-    QCheckBox* clangFormatOnSave_ = nullptr;
-    QComboBox* clangFormatStyle_ = nullptr;
+
+
+
     QComboBox* formattingGlobalStyle_ = nullptr;
     QPlainTextEdit* formattingDefaultStyleContent_ = nullptr;
 };

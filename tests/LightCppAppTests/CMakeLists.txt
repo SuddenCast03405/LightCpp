@@ -37,6 +37,7 @@
 # moc_CodeFormatter.cpp for headers that belong to the target, and without it
 # the link fails on CodeFormatter::staticMetaObject and its two signals.
 add_executable(LightCppAppTests
+    AboutInfoTests.cpp
     CodeFormatterTests.cpp
     CompileDatabaseTests.cpp
     ConsoleDecoderTests.cpp
@@ -46,6 +47,7 @@ add_executable(LightCppAppTests
     GitClientTests.cpp
     GitCommandPolicyTests.cpp
     KitToolchainOptionsTests.cpp
+    LegacyLanguageServiceTests.cpp
     LspResponseTests.cpp
     MsvcNamesTests.cpp
     MsvcRegistryTests.cpp
@@ -54,6 +56,7 @@ add_executable(LightCppAppTests
     TerminalLaunchTests.cpp
     TextColumnsTests.cpp
     ToolchainPathsTests.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/AboutInfo.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CodeFormatter.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CompileDatabase.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ConsoleDecoder.cpp
@@ -63,6 +66,7 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitClient.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitCommandPolicy.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/KitToolchainOptions.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/LegacyLanguageService.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/LspResponse.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/MsvcNames.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/MsvcToolchain.cpp
@@ -72,6 +76,7 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TerminalLaunch.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TextColumns.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppPlugin/Source/ToolchainLocator.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/AboutInfo.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CodeFormatter.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CompileDatabase.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ConsoleDecoder.hpp
@@ -81,6 +86,7 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/GitClient.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/GitCommandPolicy.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/KitToolchainOptions.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/LegacyLanguageService.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/LspResponse.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/MsvcNames.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/MsvcToolchain.hpp

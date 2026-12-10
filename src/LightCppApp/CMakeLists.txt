@@ -38,6 +38,7 @@ set(LIGHTCPP_APP_SOURCES
     Source/CompletionPopup.cpp
     Source/ConsoleDecoder.cpp
     Source/DefaultSettings.cpp
+    Source/AboutInfo.cpp
     Source/DebuggerController.cpp
     Source/FileExplorer.cpp
     Source/FindBar.cpp
@@ -46,6 +47,7 @@ set(LIGHTCPP_APP_SOURCES
     Source/GitClient.cpp
     Source/GitCommandPolicy.cpp
     Source/KitToolchainOptions.cpp
+    Source/LegacyLanguageService.cpp
     Source/LspResponse.cpp
     Source/MsvcNames.cpp
     Source/LanguageServerClient.cpp

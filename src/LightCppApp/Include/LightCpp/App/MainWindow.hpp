@@ -444,6 +444,14 @@ private:
     /// The tool roles the loaded plugins know, for the Toolchains page's
     /// rows (deduplicated, in load order).
     [[nodiscard]] QList<LightCpp::App::PluginToolRole> pluginToolRoles() const;
+    /// Every semantic slot (LightCpp::Plugin::Semantics) an enabled plugin
+    /// declares, with its stored value. Read once per call; the host never
+    /// guesses a key name, so a plugin may rename its keys freely.
+    [[nodiscard]] QHash<QString, QString> pluginSemanticValues() const;
+    /// One-off: copy the old preferences.json language-service block into the
+    /// settings of whichever plugin declares those slots, then take it out of
+    /// preferences.json (with a backup). Safe to call on every start.
+    void migrateLegacyLanguageServiceSettings();
     /// Host bin directory derived from the providers' compiler roles: the
     /// fallback every "where is the toolchain" question uses when no kit
     /// names a directory.

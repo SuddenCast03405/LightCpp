@@ -44,7 +44,28 @@ struct PluginSettingField {
     QString toolRole;
     /// 该工具角色属于哪一组："compiler" | "debugger" | "language-tool" | "build"。
     QString toolGroup;
+    /// 语义槽（见上面的 Semantics::）；非空时核心按意义读这个字段，
+    /// 插件可以随意改名/挪组而不影响核心。
+    QString semantic;
 };
+
+/// 语义槽：核心要按「意义」读一个值，而不是按某个插件的键名。
+///
+/// "C/C++ 的配置存在 C/C++ 插件的文件里"这句话只有插件能改键名时才算数，
+/// 但核心仍然需要知道"语言服务开没开""保存时格式化吗"。两边通过这些固定
+/// 的槽名接头：插件在自己的 schema 上标槽，核心按槽取第一个已启用插件提供
+/// 的值。没有插件标某个槽时，核心用内置默认 —— 不会去猜键名。
+namespace Semantics {
+inline constexpr char LanguageServerEnabled[] = "language-server.enabled";
+inline constexpr char LanguageServerCompletion[] = "language-server.completion";
+inline constexpr char LanguageServerDiagnostics[] = "language-server.diagnostics";
+inline constexpr char LanguageServerIndexing[] = "language-server.indexing";
+inline constexpr char LanguageServerBackend[] = "language-server.backend";
+/// 没有 .clang-format 时用的风格；格式化器与语言服务共用同一个答案。
+inline constexpr char FormatterEnabled[] = "formatter.enabled";
+inline constexpr char FormatterOnSave[] = "formatter.on-save";
+inline constexpr char FormatterStyle[] = "formatter.style";
+}  // namespace Semantics
 
 struct PluginSettingGroup {
     QString title;
