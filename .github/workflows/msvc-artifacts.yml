@@ -75,9 +75,21 @@ jobs:
             --no-translations --no-system-d3d-compiler --no-opengl-sw `
             "$stage\lightcpp.exe"
 
+          # windeployqt does not always copy the VC++ runtime on a runner
+          # that already has it installed. Copy it explicitly so the package
+          # also runs on a machine without Visual Studio.
+          foreach ($dll in @('msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll',
+                             'vcruntime140.dll', 'vcruntime140_1.dll')) {
+            $src = Join-Path $env:SystemRoot "System32\$dll"
+            if (Test-Path $src) {
+              Copy-Item -LiteralPath $src -Destination $stage -Force
+            }
+          }
+
+          $qtVersion = (& "$env:QT_ROOT_DIR\bin\qmake.exe" -query QT_VERSION 2>$null)
           @(
             "commit=$env:GITHUB_SHA"
-            "qt=$env:QT_VERSION"
+            "qt=$qtVersion"
             "runner=$env:RUNNER_OS"
           ) | Set-Content "$stage\BUILD-INFO.txt"
 
