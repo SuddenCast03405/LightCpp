@@ -165,6 +165,10 @@ struct LargeFileLimits {
     int parseDisabledAboveMB = 0;
 };
 
+/// Legacy: written by 0.2.0 and earlier, still *read* so such documents can be
+/// migrated, but no longer written and no longer what drives the IDE — the
+/// switches live in the C/C++ plugin's settings file now (see
+/// LightCpp::Plugin::Semantics and App::legacyLanguageServiceValues).
 struct ClangdService {
     bool enabledByDefault = true;
     bool completion = true;
@@ -179,47 +183,20 @@ struct ClangdService {
 /// Which engine answers code-completion requests, and how stubbornly the IDE
 /// retries when it cannot.
 struct CompletionService {
-    /// "clangd" (default) | "libclang" | "ccls".
+    /// Legacy (see ClangdService): the backend choice moved to the plugin.
     QString backend = QStringLiteral("clangd");
     /// How many times a failed completion request (empty answer, server that
     /// would not start or died) is retried before giving up. 0 = no retry.
     int retryCount = 2;
 };
 
+/// Legacy: see ClangdService. Only read, for migration.
 struct ClangFormatService {
     bool enabled = true;
     bool formatOnSave = false;
     /// "file" = keep the built-in fallback; otherwise a preset name used
     /// when the file has no .clang-format of its own.
     QString style;
-};
-
-/// The debugger's symbol layer (lightcpp.1.md §五: pretty-printer, STL and
-/// smart-pointer expansion, enumerator display, source mapping, natvis,
-/// separate debug info).
-///
-/// The same three switches mean different things to gdb, lldb and cdb, and
-/// each backend has its own spelling for them (see
-/// LightCpp::Workbench::Debug). They are stored here as intent, not as
-/// commands, so switching kits — and therefore debuggers — keeps the intent.
-struct DebuggerService {
-    /// STL containers and smart pointers printed as their contents instead of
-    /// as their members.
-    bool prettyPrinting = true;
-    /// `Color::Red` rather than `1`.
-    bool showEnumerators = true;
-    /// Resolve the real type of a polymorphic object rather than the static
-    /// type of the pointer/reference.
-    bool dynamicType = true;
-    /// Where the debug info claims a source file is → where it really is.
-    /// Stored as alternating from/to entries so the JSON stays a plain array
-    /// and one bad pair cannot shift the rest.
-    QStringList sourceMappings;
-    /// Extra directories for .debug / .pdb files.
-    QStringList symbolSearchPaths;
-    /// natvis visualiser files (cdb only; kept for the other backends so a
-    /// project that targets MSVC and gdb both keeps one settings block).
-    QStringList natvisFiles;
 };
 
 /// One user-editable "run program in ..." terminal from the run.output
@@ -235,41 +212,6 @@ struct RunTerminal {
     QString command;      ///< launcher; the program path is appended
     bool embedded = true; ///< true: captured in the Program Output channel
 };
-
-/// One entry of the user's own "external tools" list (lightcpp.1.md §九
-/// `tool.external`): a command the IDE did not ship, run against the current
-/// file or project.
-///
-/// The arguments are stored as a template rather than a list so a tool can
-/// be pointed at what the user is looking at. The substitutions are
-/// deliberately few and explicit; anything else is the shell's job.
-struct ExternalTool {
-    QString id;              ///< stable key, generated when empty
-    QString name;            ///< "Clang-format check"
-    QString command;         ///< executable, resolved like any other tool
-    /// Space-separated template. `${file}`, `${fileDir}`, `${fileName}`,
-    /// `${projectRoot}`, `${buildDir}` and `${selection}` are substituted;
-    /// everything else is passed through untouched.
-    QString arguments;
-    /// Working directory template, with the same substitutions. Empty means
-    /// the project root, then the file's directory.
-    QString workingDirectory;
-    /// Capture into the Output panel (true) or hand to the system terminal
-    /// (false), for tools that are interactive.
-    bool captureOutput = true;
-    /// Ask before running. On by default: an external tool is user-defined
-    /// and may well rewrite files.
-    bool confirmBeforeRun = true;
-};
-
-/// The substitutions available in ExternalTool templates, for the editor's
-/// help text and for tests. One place, so the help cannot drift.
-inline QStringList externalToolPlaceholders()
-{
-    return {QStringLiteral("${file}"), QStringLiteral("${fileDir}"),
-            QStringLiteral("${fileName}"), QStringLiteral("${projectRoot}"),
-            QStringLiteral("${buildDir}"), QStringLiteral("${selection}")};
-}
 
 /// Two host-native shells every configuration starts with (deletable
 /// copies in the user's list; the function returns fresh values each call).
@@ -341,9 +283,6 @@ struct Preferences {
     QString shortcutClangFormat; ///< Format Document; empty = built-ins
 
     LargeFileLimits largeFile;
-    /// The debugger's symbol layer: pretty-printing, enum and dynamic-type
-    /// display, source maps, extra symbol paths, natvis.
-    DebuggerService debugger;
     ClangdService clangd;
     ClangFormatService clangFormat;
     /// Code-completion engine selection + failure retry policy.
@@ -365,9 +304,6 @@ struct Preferences {
     /// fixed options outside it; every entry here can be edited, added or
     /// removed. Seeded with the host's two native shells on first run.
     QList<RunTerminal> terminals = defaultRunTerminals();
-    /// Tools the user added themselves (§九 tool.external). Empty by
-    /// default: unlike the shells, there is nothing sensible to seed.
-    QList<ExternalTool> externalTools;
 
     /// Plugins the user disabled, as paths relative to the plugins
     /// directory ("hello.dll", "lua/timer.lua"). Skipped at load time; a

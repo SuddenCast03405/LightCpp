@@ -7,7 +7,9 @@
 
 #include "LightCpp/Plugin/Plugin.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
+#include "LightCpp/Plugin/ProjectTemplateProvider.hpp"
 #include "PluginSupport.hpp"
+#include "ProjectTemplates.hpp"
 
 #include <QDir>
 #include <QFileInfo>
@@ -17,10 +19,12 @@ namespace LightCpp::Plugins::Rust {
 
 class RustBackend final : public QObject,
                           public LightCpp::Plugin::Plugin,
-                          public LightCpp::Plugin::ProjectBackend {
+                          public LightCpp::Plugin::ProjectBackend,
+                          public LightCpp::Plugin::ProjectTemplateProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend)
+    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
+                 LightCpp::Plugin::ProjectTemplateProvider)
 
 public:
     QString name() const override { return QStringLiteral("RustProject"); }
@@ -48,6 +52,61 @@ public:
     QString projectFilter() const override
     {
         return tr("Rust package (Cargo.toml)");
+    }
+
+    // --- ProjectTemplateProvider -------------------------------------------
+    QStringList languages() const override { return {QStringLiteral("lang-rust")}; }
+
+    QVector<LightCpp::Plugin::ProjectTemplate> templates() const override
+    {
+        LightCpp::Plugin::ProjectTemplate binary;
+        binary.name = tr("Rust: 二进制包 (cargo)");
+        binary.description =
+            tr("Cargo.toml + src/main.rs, built and run with cargo run.");
+        binary.suggestedDirectory = QStringLiteral("rust-app");
+        binary.projectDescriptor = QStringLiteral("Cargo.toml");
+        binary.openAfterCreate = QStringLiteral("src/main.rs");
+        binary.files = {
+            LightCpp::Plugins::Support::file(QStringLiteral("Cargo.toml"),
+                          QStringLiteral("[package]\n"
+                                         "name = \"rust-app\"\n"
+                                         "version = \"0.1.0\"\n"
+                                         "edition = \"2021\"\n\n"
+                                         "[dependencies]\n")),
+            LightCpp::Plugins::Support::file(QStringLiteral("src/main.rs"),
+                          QStringLiteral("fn main() {\n"
+                                         "    println!(\"Hello from %1!\");\n"
+                                         "}\n")
+                              .arg(QStringLiteral("rust-app"))),
+        };
+
+        LightCpp::Plugin::ProjectTemplate library;
+        library.name = tr("Rust: 库 (cargo)");
+        library.description = tr("Cargo.toml + src/lib.rs, built with cargo build.");
+        library.suggestedDirectory = QStringLiteral("rust-lib");
+        library.projectDescriptor = QStringLiteral("Cargo.toml");
+        library.openAfterCreate = QStringLiteral("src/lib.rs");
+        library.files = {
+            LightCpp::Plugins::Support::file(QStringLiteral("Cargo.toml"),
+                          QStringLiteral("[package]\n"
+                                         "name = \"rust-lib\"\n"
+                                         "version = \"0.1.0\"\n"
+                                         "edition = \"2021\"\n\n"
+                                         "[dependencies]\n")),
+            LightCpp::Plugins::Support::file(QStringLiteral("src/lib.rs"),
+                          QStringLiteral("pub fn add(left: u64, right: u64) -> u64 {\n"
+                                         "    left + right\n"
+                                         "}\n\n"
+                                         "#[cfg(test)]\n"
+                                         "mod tests {\n"
+                                         "    use super::*;\n\n"
+                                         "    #[test]\n"
+                                         "    fn it_works() {\n"
+                                         "        assert_eq!(add(2, 2), 4);\n"
+                                         "    }\n"
+                                         "}\n")),
+        };
+        return {binary, library};
     }
 
     bool openProject(const QString& filePath,

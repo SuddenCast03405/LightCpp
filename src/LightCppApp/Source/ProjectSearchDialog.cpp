@@ -134,9 +134,12 @@ void ProjectSearchThread::run()
         const QStringList lines =
             text->split(QLatin1Char('\n'), Qt::KeepEmptyParts);
         for (int i = 0; i < lines.size(); ++i) {
-            const QStringView line(lines.at(i));
-            if (regex_.matchView(line).hasMatch()) {
-                QString trimmed = line.toString().trimmed();
+            // match() on the QString, not matchView() on a QStringView:
+            // matchView() arrived in Qt 6.5 and this file also builds
+            // against the 6.4 package some distributions still ship.
+            const QString& line = lines.at(i);
+            if (regex_.match(line).hasMatch()) {
+                QString trimmed = line.trimmed();
                 if (trimmed.size() > kMaxHitTextLength) {
                     trimmed = trimmed.left(kMaxHitTextLength)
                               + QStringLiteral(" …");

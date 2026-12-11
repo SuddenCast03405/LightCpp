@@ -20,9 +20,8 @@ function(lightcpp_add_plugin target)
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN ON
         LABELS "plugin")
-    if(WIN32)
-        # Windows has no lib prefix for these modules; MinGW would otherwise
-        # emit lib<id>.dll while the host looks for <id>.dll.
+    if(MSVC)
+        # Windows 没有 lib 前缀，保证文件名与宿主约定一致
         set_target_properties(${target} PROPERTIES PREFIX "")
     endif()
 endfunction()

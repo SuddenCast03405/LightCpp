@@ -9,9 +9,9 @@
 --     和时间预算；io / debug / package / load 均不可用，print 输出转投
 --     插件日志。
 --   * plugin 表声明元数据；onInit 在 IDE 完成插件加载时被调用。
---   * 设置对话框在 IDE 里是临时构造的，所以译文用 ide.ui.setWidgetTexts(map)
---     提交；映射存在 host 里，下次构造对话框时套用（见文件尾部说明）。
---     type() 检查只是旧构建的兼容分支，当前构建会走真实调用。
+--   * 设置对话框在 IDE 里是临时构造的，插件 API 目前只覆盖菜单/动作；
+--     其汉化表按特性检测提交（契约见文件尾部说明）：当前构建未提供
+--     ide.ui.setWidgetTexts(map) 时自动跳过并写日志，不影响其余汉化。
 
 plugin = {
     name = "zh-CN 简体中文",
@@ -198,19 +198,19 @@ local function countEntries(t)
 end
 
 -- ---------------------------------------------------------------------------
--- 设置对话框汉化的提交逻辑
+-- 设置对话框汉化的提交逻辑（契约提案）
 --
--- IDE 提供：ide.ui.setWidgetTexts(map) —— map 为 { 英文原文 = 译文 }；
+-- 期望 IDE 提供：ide.ui.setWidgetTexts(map) —— map 为 { 英文原文 = 译文 }；
 -- IDE 遍历设置对话框的控件树，把命中的可见文本（标题/标签/按钮/条目/
--- 表头/特殊值文本）替换为译文。映射按插件归属保存，卸载时撤回。
--- 下面的 type() 检查只为兼容尚未提供该函数的旧构建。
+-- 表头/特殊值文本，tooltip 是否覆盖由 C++ 端决定）替换为译文。
+-- 若最终契约采用其他名称或形态，只需调整本函数，settingsTexts 不用动。
 -- ---------------------------------------------------------------------------
 
 local function applySettingsTexts(ui)
     if type(ui.setWidgetTexts) ~= "function" then
-        ide.log("设置对话框汉化：当前 IDE 版本较旧，未提供 "
-                .. "ide.ui.setWidgetTexts(map)，" .. countEntries(settingsTexts)
-                .. " 条译文已备好、暂不生效")
+        ide.log("设置对话框汉化：当前 IDE 未提供 ide.ui.setWidgetTexts(map)，"
+                .. countEntries(settingsTexts) .. " 条译文已备好、暂不生效"
+                .. "（等待 C++ 端支持）")
         return
     end
     ui.setWidgetTexts(settingsTexts)

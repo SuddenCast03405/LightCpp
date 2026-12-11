@@ -7,7 +7,9 @@
 
 #include "LightCpp/Plugin/Plugin.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
+#include "LightCpp/Plugin/ProjectTemplateProvider.hpp"
 #include "PluginSupport.hpp"
+#include "ProjectTemplates.hpp"
 
 #include <QDir>
 #include <QFileInfo>
@@ -17,10 +19,12 @@ namespace LightCpp::Plugins::Zig {
 
 class ZigBackend final : public QObject,
                          public LightCpp::Plugin::Plugin,
-                         public LightCpp::Plugin::ProjectBackend {
+                         public LightCpp::Plugin::ProjectBackend,
+                         public LightCpp::Plugin::ProjectTemplateProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend)
+    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
+                 LightCpp::Plugin::ProjectTemplateProvider)
 
 public:
     QString name() const override { return QStringLiteral("ZigProject"); }
@@ -48,6 +52,39 @@ public:
     QString projectFilter() const override
     {
         return tr("Zig project (build.zig)");
+    }
+
+    // --- ProjectTemplateProvider -------------------------------------------
+    QStringList languages() const override { return {QStringLiteral("lang-zig")}; }
+
+    QVector<LightCpp::Plugin::ProjectTemplate> templates() const override
+    {
+        return {LightCpp::Plugins::Support::makeTemplate(
+            tr("Zig: 可执行程序 (build.zig)"),
+            tr("build.zig + src/main.zig, built with `zig build`."),
+            QStringLiteral("zig-app"), QStringLiteral("src/main.zig"),
+            QStringLiteral("build.zig"),
+            {LightCpp::Plugins::Support::file(
+                 QStringLiteral("build.zig"),
+                 QStringLiteral("const std = @import(\"std\");\n\n"
+                                "pub fn build(b: *std.Build) void {\n"
+                                "    const target = b.standardTargetOptions(.{});\n"
+                                "    const optimize = b.standardOptimizeOption(.{});\n"
+                                "    const exe = b.addExecutable(.{\n"
+                                "        .name = \"zig-app\",\n"
+                                "        .root_source_file = b.path(\"src/main.zig\"),\n"
+                                "        .target = target,\n"
+                                "        .optimize = optimize,\n"
+                                "    });\n"
+                                "    b.installArtifact(exe);\n"
+                                "}\n")),
+             LightCpp::Plugins::Support::file(
+                 QStringLiteral("src/main.zig"),
+                 QStringLiteral("const std = @import(\"std\");\n\n"
+                                "pub fn main() !void {\n"
+                                "    const stdout = std.io.getStdOut().writer();\n"
+                                "    try stdout.print(\"Hello from zig-app!\\n\", .{});\n"
+                                "}\n"))})};
     }
 
     bool openProject(const QString& filePath,

@@ -1,0 +1,9 @@
+{
+    "id": "lang-zig",
+    "name": "ZigLanguage",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Zig language: claims .zig and .zon files, reports the zig languageId.",
+    "dependencies": [],
+    "capabilities": ["lang-zig"]
+}

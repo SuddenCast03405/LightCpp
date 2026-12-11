@@ -74,11 +74,6 @@ public:
     void stop();
 
     [[nodiscard]] bool isRunning() const;
-    /// Whether the target is currently stopped at a breakpoint or after a
-    /// step. False while idle or running.
-    [[nodiscard]] bool isPaused() const { return paused_; }
-    /// The executable this session was started for; empty when idle.
-    [[nodiscard]] QString targetPath() const;
 
     /// Add/remove one breakpoint while the session is live (no-op otherwise).
     /// Removing one breakpoint must never remove another: what the backend
@@ -95,28 +90,9 @@ public:
     /// Send a raw console command (GDB/MI when the backend is GDB).
     void writeCommand(const QString& command);
 
-    /// Send already-formed dialect lines, in order. Used by the breakpoint
-    /// editor, which builds them with Debug::armCommands() — the controller
-    /// stays the only object that owns the process.
-    void sendCommands(const QStringList& commands);
-
-    /// A unique MI token for a caller that issues its own MI commands (the
-    /// view model does). Sharing the counter is what keeps two independent
-    /// command streams from answering each other's `^done`.
-    [[nodiscard]] quint64 allocateMiToken() { return nextMiToken_++; }
-
-    /// Delete every breakpoint of the live session, in that backend's own
-    /// dialect, and forget the armed list. GDB deletes by number (`delete`),
-    /// LLDB by `breakpoint delete -f`, cdb by `bc *`. No-op when idle.
-    void clearAllBreakpoints();
-
 signals:
     /// Every console line the debugger produced (before parsing).
     void logLine(const QString& line);
-    /// The same line, before any interpretation. The view model parses this
-    /// stream; logLine is the user-facing one (it also carries the decoded
-    /// text of MI console records a second time).
-    void rawLine(const QString& line);
     /// The debuggee's own stdout, when the backend can separate it.
     void targetOutput(const QString& text);
     /// The session is live and the breakpoints are planted.

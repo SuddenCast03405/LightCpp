@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include "LightCpp/Plugin/PluginSettings.hpp"
+
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -34,9 +36,15 @@ public:
         enum class Kind { Cpp, Lua };
 
         QString path;      // the dll / registration source
+        /// Stable id the plugin declared in its metadata (fallback: the file
+        /// name). Dependencies are expressed in these ids.
+        QString id;
         QString name;
         QString version;
         QString publisher; // empty when the plugin declares none
+        /// Capabilities the IDE's own UI is gated on ("cpp-base", ...).
+        QStringList capabilities;
+        QStringList dependencies;  // hard dependencies from the manifest
         Kind kind = Kind::Cpp;
         bool hasBackend = false;  // also implements ProjectBackend
     };
@@ -47,9 +55,17 @@ public:
     /// A dll that does not carry the LightCpp plugin metadata is skipped
     /// with an error string, never fatal. `services` is handed to every
     /// plugin's initialize(); it must outlive the manager.
+    ///
+    /// Plugins are loaded dependency-first: a plugin whose manifest names a
+    /// hard dependency that is disabled, missing or failed is *not* loaded,
+    /// and the reason lands in lastErrors(). A dependency id listed in
+    /// `coreProvidedIds` is satisfied by the IDE itself (C/C++ core, build
+    /// system, git ...), which is what keeps the core from having to ship a
+    /// placeholder plugin for every capability it implements.
     QStringList loadSharedPlugins(
         const QString& directory, IdeServices* services,
-        const QStringList& disabledRelativePaths = {});
+        const QStringList& disabledRelativePaths = {},
+        const QStringList& coreProvidedIds = {});
 
     /// Register an already-constructed plugin that was not loaded from a
     /// shared library (the Lua host's script adapters). The manager takes
@@ -78,6 +94,17 @@ public:
     [[nodiscard]] QStringList projectFilters() const;
 
     [[nodiscard]] const QList<Loaded>& loaded() const { return loaded_; }
+
+    /// The live object a loaded plugin came from, or nullptr. The host uses
+    /// this to ask "does this plugin also implement LanguageSupport /
+    /// ToolchainProvider / IdeUiExtension ...?" without keeping a second
+    /// registry in sync with the loader.
+    [[nodiscard]] QObject* instanceForPath(const QString& path) const;
+
+    /// The settings pages the loaded plugins declare, with pluginId filled
+    /// in from the load record (a plugin cannot choose its own id — that is
+    /// what decides which folder its settings land in).
+    [[nodiscard]] QList<PluginSettingsSchema> settingsSchemas() const;
     [[nodiscard]] const QStringList& lastErrors() const { return errors_; }
 
 private:

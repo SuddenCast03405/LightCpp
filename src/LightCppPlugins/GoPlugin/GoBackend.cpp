@@ -8,7 +8,9 @@
 
 #include "LightCpp/Plugin/Plugin.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
+#include "LightCpp/Plugin/ProjectTemplateProvider.hpp"
 #include "PluginSupport.hpp"
+#include "ProjectTemplates.hpp"
 
 #include <QDir>
 #include <QFileInfo>
@@ -19,10 +21,12 @@ namespace LightCpp::Plugins::Go {
 
 class GoBackend final : public QObject,
                         public LightCpp::Plugin::Plugin,
-                        public LightCpp::Plugin::ProjectBackend {
+                        public LightCpp::Plugin::ProjectBackend,
+                        public LightCpp::Plugin::ProjectTemplateProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend)
+    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
+                 LightCpp::Plugin::ProjectTemplateProvider)
 
 public:
     QString name() const override { return QStringLiteral("GoProject"); }
@@ -54,6 +58,29 @@ public:
         // A literal file name is a valid wildcard pattern: Open Project then
         // only offers the descriptor this backend can actually read.
         return tr("Go module (go.mod)");
+    }
+
+    // --- ProjectTemplateProvider -------------------------------------------
+    QStringList languages() const override { return {QStringLiteral("lang-go")}; }
+
+    QVector<LightCpp::Plugin::ProjectTemplate> templates() const override
+    {
+        return {LightCpp::Plugins::Support::makeTemplate(
+            tr("Go: 模块 (go.mod)"),
+            tr("go.mod + main.go, built with `go build` and run with `go run`."),
+            QStringLiteral("go-app"), QStringLiteral("main.go"),
+            QStringLiteral("go.mod"),
+            {LightCpp::Plugins::Support::file(
+                 QStringLiteral("go.mod"),
+                 QStringLiteral("module example.com/go-app\n\n"
+                                "go 1.22\n")),
+             LightCpp::Plugins::Support::file(
+                 QStringLiteral("main.go"),
+                 QStringLiteral("package main\n\n"
+                                "import \"fmt\"\n\n"
+                                "func main() {\n"
+                                "\tfmt.Println(\"Hello from go-app!\")\n"
+                                "}\n"))})};
     }
 
     bool openProject(const QString& filePath,

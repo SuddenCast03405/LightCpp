@@ -1,9 +1,5 @@
 #pragma once
 
-#include <QJsonObject>
-#include <QJsonValue>
-#include <QColor>
-#include <QIcon>
 #include <QMainWindow>
 #include <QFont>
 #include <QElapsedTimer>
@@ -12,26 +8,28 @@
 #include <QMap>
 #include <QPointer>
 #include <QSet>
-#include <QSplitter>
 #include <QString>
-#include <QStringList>
 #include <QByteArray>
 
-#include <functional>
-
-#include "LightCpp/App/DebugViewsPanel.hpp"
 #include "LightCpp/App/DebuggerController.hpp"
 #include "LightCpp/App/ConsoleDecoder.hpp"
 #include "LightCpp/App/LanguageServerClient.hpp"
 #include "LightCpp/App/MsvcToolchain.hpp"
 #include "LightCpp/App/OutputPanel.hpp"
-#include "LightCpp/App/TerminalWidget.hpp"
-#include "LightCpp/Workbench/PtyProcess.hpp"
 #include "LightCpp/App/ProcessShutdown.hpp"
 #include "LightCpp/App/ProcessTree.hpp"
+#include "LightCpp/App/SettingsDialog.hpp"
 #include "LightCpp/App/StartupPage.hpp"
+#include "LightCpp/Plugin/DialogProvider.hpp"
+#include "LightCpp/Plugin/IdeUiExtension.hpp"
+#include "LightCpp/Plugin/MenuBarContribution.hpp"
+#include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
+#include "LightCpp/Plugin/PluginDependencyGraph.hpp"
+#include "LightCpp/Plugin/ProjectTemplateProvider.hpp"
+#include "LightCpp/Plugin/ToolchainProvider.hpp"
 #include "LightCpp/Plugin/PluginManager.hpp"
+#include "LightCpp/Plugin/PluginSettings.hpp"
 #include "LightCpp/Plugin/PluginTypes.hpp"
 #include "LightCpp/Project/BuildConfiguration.hpp"
 #include "LightCpp/Project/CMakeProject.hpp"
@@ -39,13 +37,6 @@
 #include "LightCpp/Settings/SettingsStore.hpp"
 #include "LightCpp/Text/Encoding.hpp"
 #include "LightCpp/Text/TextFile.hpp"
-#include "LightCpp/Workbench/EditorTools.hpp"
-#include "LightCpp/Workbench/ExternalTools.hpp"
-#include "LightCpp/Workbench/GitExtra.hpp"
-#include "LightCpp/Workbench/PackageManager.hpp"
-#include "LightCpp/Workbench/Viewers.hpp"
-#include "LightCpp/Workbench/LspModel.hpp"
-#include "LightCpp/Workbench/DebugSymbols.hpp"
 
 #include <memory>
 #include <optional>
@@ -54,26 +45,20 @@
 class CodeEditor;
 class FileExplorer;
 class FindBar;
-class AnalysisPanel;
-class GitBranchDialog;
-class TestExplorerPanel;
 class QFileSystemWatcher;
 class QHBoxLayout;
 class OutputPanel;
 class QLabel;
 class QListWidget;
-class QDockWidget;
-class QLineEdit;
-class QMenu;
-class QTreeWidget;
 class QTabWidget;
+class QMenu;
+class IconRail;
 class QComboBox;
 class QAction;
 class QActionGroup;
 class QProcess;
 class QPushButton;
 class QTimer;
-class QToolBar;
 namespace LightCpp::App {
 class BatchFormatter;
 class CodeFormatter;
@@ -111,146 +96,18 @@ public:
     [[nodiscard]] QStringList menuIds() const override;
     [[nodiscard]] QString menuTitle(const QString& id) const override;
     void setMenuTitle(const QString& id, const QString& title) override;
-    void setActionIcon(const QString& id, const QString& iconFile) override;
-    void restoreActionIcon(const QString& id) override;
-    void setActionVisible(const QString& id, bool visible) override;
-    [[nodiscard]] bool actionVisible(const QString& id) const override;
-    [[nodiscard]] QString actionShortcut(const QString& id) const override;
-    void setActionShortcut(const QString& id, const QString& sequence) override;
-    [[nodiscard]] QString actionToolTip(const QString& id) const override;
-    void setActionToolTip(const QString& id, const QString& text) override;
-    [[nodiscard]] QHash<QString, QColor> syntaxColors() const override;
-    void setSyntaxColors(const QHash<QString, QColor>& colors) override;
-    [[nodiscard]] QString editorFontFamily() const override;
-    [[nodiscard]] double editorFontPointSize() const override;
-    void setEditorFont(const QString& family, double pointSize) override;
-    [[nodiscard]] QColor editorBackground() const override;
-    [[nodiscard]] QColor editorForeground() const override;
-    void setEditorColors(const QColor& background,
-                         const QColor& foreground) override;
-    [[nodiscard]] QStringList panelIds() const override;
-    [[nodiscard]] bool panelVisible(const QString& id) const override;
-    void setPanelVisible(const QString& id, bool visible) override;
-    [[nodiscard]] QStringList settingKeys() const override;
-    [[nodiscard]] QString settingValue(const QString& key) const override;
-    [[nodiscard]] bool settingIsSet(const QString& key) const override;
-    bool setSettingValue(const QString& key, const QString& jsonValue) override;
-    bool clearSettingValue(const QString& key) override;
-    [[nodiscard]] bool statusBarVisible() const override;
-    void setStatusBarVisible(bool visible) override;
-    [[nodiscard]] QString statusMessage() const override;
-    void showStatusMessage(const QString& text, int timeoutMs) override;
-    void clearStatusMessage() override;
-    [[nodiscard]] QStringList statusItemIds() const override;
-    [[nodiscard]] QString statusItemText(const QString& id) const override;
-    void setStatusItemText(const QString& id, const QString& text) override;
-    [[nodiscard]] bool statusItemVisible(const QString& id) const override;
-    void setStatusItemVisible(const QString& id, bool visible) override;
-    bool addStatusItem(const QString& pluginName, const QString& id,
-                       const QString& text, bool permanent) override;
-    void removeStatusItem(const QString& pluginName, const QString& id) override;
-    [[nodiscard]] QStringList layoutIds() const override;
-    [[nodiscard]] QList<int> layoutSizes(const QString& id) const override;
-    void setLayoutSizes(const QString& id, const QList<int>& sizes) override;
-    [[nodiscard]] QString sidePanelTabPosition() const override;
-    void setSidePanelTabPosition(const QString& position) override;
-    [[nodiscard]] QStringList menuBarIds() const override;
-    void setMenuBarOrder(const QStringList& ids) override;
-    [[nodiscard]] QStringList toolBarActionIds() const override;
-    void setToolBarActionOrder(const QStringList& ids) override;
-    QString addMenu(const QString& pluginName, const QString& id,
-                    const QString& parentMenuId, const QString& title) override;
-    bool addMenuItem(const QString& pluginName, const QString& menuId,
-                     const QString& id, const QString& label,
-                     const QString& shortcut,
-                     std::function<void()> callback) override;
-    bool addToolBarAction(const QString& pluginName, const QString& id,
-                          const QString& label, const QString& iconFile,
-                          std::function<void()> callback) override;
-    QString addTextPanel(const QString& pluginName, const QString& id,
-                         const QString& title, const QString& text) override;
-    bool setTextPanelText(const QString& panelId, const QString& text) override;
-    bool addDialogText(const QString& pluginName, const QString& dialogId,
-                       const QString& text) override;
-    void removePluginUi(const QString& pluginName) override;
-    [[nodiscard]] QString projectTreeJson() const override;
-    [[nodiscard]] QString outlineJson() const override;
-    [[nodiscard]] QString classBrowserJson() const override;
-    [[nodiscard]] QStringList tabTitles() const override;
-    bool setTabTitle(int index, const QString& title) override;
-    bool moveTab(int from, int to) override;
-    [[nodiscard]] QString completionStateJson() const override;
-    [[nodiscard]] QString debuggerStateJson() const override;
-    [[nodiscard]] bool findBarVisible() const override;
-    [[nodiscard]] QString findQuery() const override;
-    bool setFindQuery(const QString& query) override;
-    [[nodiscard]] QStringList breadcrumbs() const override;
-    [[nodiscard]] QString activeEncoding() const override;
-    bool setActiveEncoding(const QString& encoding) override;
-    [[nodiscard]] QString activeLineEnding() const override;
-    bool setActiveLineEnding(const QString& lineEnding) override;
-    void registerCommandIn(const QString& pluginName, const QString& menuId,
-                           const QString& id, const QString& label,
-                           const QString& shortcut,
-                           std::function<void()> callback) override;
-    bool setWidgetTexts(const QString& pluginName,
-                        const QHash<QString, QString>& texts) override;
-    void removeWidgetTexts(const QString& pluginName) override;
-    [[nodiscard]] QStringList editorOptionNames() const override;
-    [[nodiscard]] bool editorOption(const QString& name) const override;
-    void setEditorOption(const QString& name, bool enabled) override;
-    [[nodiscard]] QStringList outputChannelIds() const override;
-    bool openOutputChannel(const QString& pluginName, const QString& id,
-                           const QString& title) override;
-    void appendOutput(const QString& pluginName, const QString& id,
-                      const QString& text) override;
-    void clearOutputChannel(const QString& pluginName,
-                            const QString& id) override;
-    void showOutputChannel(const QString& pluginName,
-                           const QString& id) override;
-    void closeOutputChannel(const QString& pluginName,
-                            const QString& id) override;
-    [[nodiscard]] QString outputChannelContent(const QString& pluginName,
-                                               const QString& id) const override;
-    void setOutputChannelContent(const QString& pluginName, const QString& id,
-                                 const QString& text) override;
-    /// The channel key a plugin's id maps to, or an empty string when the
-    /// plugin name or id is empty. Keys are "<plugin>.<id>", so two plugins
-    /// cannot collide and neither can reach the IDE's own channels.
-    [[nodiscard]] static QString outputChannelKey(const QString& pluginName,
-                                                  const QString& id);
-    /// Apply every registered plugin text map to a dialog and its children.
-    /// Called once, right after construction and before exec(), because the
-    /// dialog does not exist at plugin load time.
-    void applyPluginWidgetTexts(QWidget* root);
-    /// The splitter behind a layout id, or nullptr.
-    [[nodiscard]] QSplitter* splitterFor(const QString& id) const;
-    /// The widget behind a status-bar item id, or nullptr. Built-in ids and
-    /// plugin-added ones ("<plugin>.<id>") both resolve here.
-    [[nodiscard]] QWidget* statusItemWidget(const QString& id) const;
-    /// Whether an item belongs on the right-hand permanent side. Decides
-    /// which add* call puts a removed item back where it was.
-    [[nodiscard]] bool statusItemIsPermanent(const QString& id) const;
-    /// The bar's own item for an id, ignoring plugin-added ones. Used by the
-    /// setters, which a plugin may only aim at what it owns or what the IDE
-    /// already had.
-    [[nodiscard]] QWidget* builtinStatusItem(const QString& id) const;
-    /// The preferences document the IDE itself writes, as one object; false
-    /// when the file holds none (which means "this layer states nothing").
-    [[nodiscard]] bool readOwnPreferencesDocument(QJsonObject& out) const;
-    /// Apply `mutate` to that document, write it back, re-read the config and
-    /// re-apply it so the running UI sees the change immediately.
-    bool writeOwnPreferencesDocument(
-        const std::function<bool(QJsonObject&)>& mutate);
     void registerCommand(const QString& pluginName, const QString& id,
                          const QString& label, const QString& shortcut,
                          std::function<void()> callback) override;
+    /// The plugin's own folder (<config>/plugins/<id>), created on first
+    /// request. This is where a plugin keeps its settings — never the IDE's
+    /// preferences.json, which the IDE would have to understand.
+    [[nodiscard]] QString pluginDataDirectory(const QString& pluginId) override;
 
 protected:
     void closeEvent(QCloseEvent* event) override;
 
 private slots:
-
     void onNewFile();
     void onOpenFile();
     void onSaveFile();
@@ -374,9 +231,6 @@ private slots:
     void onGitCommit();
     void onGitLog();
     void onGitInit();
-    /// View > Preview Markdown / RST (Ctrl+Shift+M): render the active file
-    /// through LightCppWorkbench and show it in a read-only dialog.
-    void onMarkdownPreview();
     /// A status refresh answered: update the status bar and the Git pane.
     void onGitStatusReady(const LightCpp::Project::GitStatusSummary& summary);
     /// A git command answered: print its transcript.
@@ -569,13 +423,69 @@ private:
     /// editors' diagnosticsChanged echo does not write back into the
     /// LSP-only store.
     void applyCompilerDiagnosticsToEditors();
-    /// true when the file extension is handled by the language server.
-    [[nodiscard]] static bool isCppLikeFile(const QString& path);
-    /// LSP languageId for a path ("cpp", "c", ...).
-    [[nodiscard]] static QString languageIdForFile(const QString& path);
+    /// true when a loaded LanguageSupport plugin claims the file. The core
+    /// has no extension list of its own: C/C++, Rust, Go ... are all just
+    /// plugins that say which suffixes they own.
+    [[nodiscard]] bool isLanguageFile(const QString& path) const;
+    /// The LanguageSupport that owns `path` (first claim wins), or nullptr.
+    [[nodiscard]] LightCpp::Plugin::LanguageSupport*
+    languageSupportFor(const QString& path) const;
+    /// Status-bar language label: the claiming plugin's displayName(), or
+    /// the markup table for files no plugin claims.
+    [[nodiscard]] QString displayLanguageFor(const QString& path) const;
+    /// The primary LanguageSupport for `path`, asked for the LSP languageId.
+    [[nodiscard]] QString languageIdForFile(const QString& path) const;
+    /// All loaded language supports, in load (dependency-first) order.
+    [[nodiscard]] QList<LightCpp::Plugin::LanguageSupport*>
+    languageSupports() const;
+    /// Every plugin ToolchainProvider, in load order.
+    [[nodiscard]] QList<const LightCpp::Plugin::ToolchainProvider*>
+    toolchainProviders() const;
+    /// The tool roles the loaded plugins know, for the Toolchains page's
+    /// rows (deduplicated, in load order).
+    [[nodiscard]] QList<LightCpp::App::PluginToolRole> pluginToolRoles() const;
+    /// Every semantic slot (LightCpp::Plugin::Semantics) an enabled plugin
+    /// declares, with its stored value. Read once per call; the host never
+    /// guesses a key name, so a plugin may rename its keys freely.
+    [[nodiscard]] QHash<QString, QString> pluginSemanticValues() const;
+    /// One-off: copy the old preferences.json language-service block into the
+    /// settings of whichever plugin declares those slots, then take it out of
+    /// preferences.json (with a backup). Safe to call on every start.
+    void migrateLegacyLanguageServiceSettings();
+    /// Host bin directory derived from the providers' compiler roles: the
+    /// fallback every "where is the toolchain" question uses when no kit
+    /// names a directory.
+    [[nodiscard]] QString defaultHostBin() const;
+    /// The compiler file names the providers know (g++, g++.exe, ...) —
+    /// collected once and cached.
+    [[nodiscard]] QStringList compilerFileNames() const;
+    /// All plugin-contributed project templates, in load order.
+    struct NewProjectEntry {
+        QString pluginId;
+        QString pluginName;
+        LightCpp::Plugin::ProjectTemplate template_;
+    };
+    [[nodiscard]] QList<NewProjectEntry> projectTemplates() const;
+    /// Create the project for `entry` in a folder the user picks.
+    void createProjectFromTemplate(const NewProjectEntry& entry);
+    /// Run a dialog through the DialogProvider plugins first; falls back to
+    /// the core QFileDialog when no plugin handles the request.
+    [[nodiscard]] QString selectPathThroughPlugins(
+        const LightCpp::Plugin::FileDialogRequest& request);
+    /// Apply plugin menu-bar contributions (insertions, removals, hides).
+    void applyMenuBarContributions();
+    /// (Re)build the plugin-owned UI: startup-page replacement, side bars,
+    /// bottom bar, status-bar widgets and the title bar.
+    void rebuildPluginUi();
+    /// Current title-bar text: "<title> — <project>" from the first
+    /// TitleBarContent plugin, or the core default.
+    [[nodiscard]] QString pluginWindowTitle() const;
+    /// The window title to use now: a plugin's title bar contribution when
+    /// one is loaded, else "LightC++".
+    [[nodiscard]] QString windowTitleForCurrentProject() const;
     /// C/C++ source files under `dir`, excluding build trees and vendored
     /// dependencies. Sorted for stable log output.
-    [[nodiscard]] static QStringList collectFormatFiles(const QString& dir);
+    [[nodiscard]] QStringList collectFormatFiles(const QString& dir) const;
     /// Re-read open, unmodified tabs whose files were just rewritten on
     /// disk, so the editor stays in step with the formatting that happened
     /// behind it. Modified buffers are left alone — the user's edits win.
@@ -624,9 +534,6 @@ private:
     /// The directory the project lives in — what the Explorer shows while a
     /// project is open. Falls back to the descriptor's own directory.
     [[nodiscard]] QString projectRootDirectory() const;
-    /// The active build tree, for tools that need to find compile_commands.json
-    /// or write output next to the build. Empty when there is no CMake project.
-    [[nodiscard]] QString buildDirectoryPath() const;
     /// Forget the open project and put the window back to having none. The
     /// Explorer is deliberately left alone: it is showing a directory the user
     /// chose, which outlives whichever project happened to be inside it.
@@ -670,17 +577,6 @@ private:
     /// lazily created and separate from runner_: its raw bytes land in the
     /// dedicated terminal channel, not in Program Output.
     QProcess* ensureTerminalRunner();
-    /// On a host with a pty the terminal is a real terminal: a shell in a
-    /// pty process group, which is what makes isatty() true, SIGWINCH mean
-    /// something and Ctrl+C reach the program. Off that path (Windows) the
-    /// QProcess above is still the session, because there a pipe plus the
-    /// IDE's own keystroke handling is all there is.
-    bool startTerminalSession(const QString& program, const QStringList& arguments,
-                              const QString& workDir, const QProcessEnvironment& env);
-    /// Tear the pty session down (it will not be restarted by itself).
-    void closeTerminalSession();
-    /// True while a pty session owns the terminal channel.
-    [[nodiscard]] bool ptySessionRunning() const;
     /// Begin watching the user program launched inside the embedded
     /// terminal: a Toolhelp32 poll finds the program among the shell's
     /// descendants and pins the pid it found, so "can run again" follows the
@@ -824,38 +720,20 @@ private:
     std::unique_ptr<LightCpp::Settings::SettingsStore> settings_;
     QTabWidget* tabWidget_;
     /// The vertical activity bar on the far left, VSCode style: the
-    /// Explorer (the former sidebar), a Git placeholder and the plugin
-    /// management panel.
-    QTabWidget* sideTabs_ = nullptr;
-    /// The two nested splitters the whole shell is built from: `mainSplitter_`
-    /// splits the side panel from the editor area, `outerSplitter_` splits
-    /// that from the output panel. Members rather than constructor locals
-    /// because plugins address them by id (IdeServices::setLayoutSizes).
-    QSplitter* mainSplitter_ = nullptr;
-    QSplitter* outerSplitter_ = nullptr;
-    /// The main tool bar, kept as a member for the same reason the splitters
-    /// are: IdeServices::toolBarActionIds / setToolBarActionOrder address it.
-    /// createToolBar() used to hand it back as a local nobody kept.
-    QToolBar* mainToolBar_ = nullptr;
+    /// Explorer (the former sidebar), a Git placeholder, the outline and the
+    /// plugin management panel.
+    IconRail* sideTabs_ = nullptr;
+    /// The page area next to the rail (rail + panel = the left column).
+    QWidget* sidePanel_ = nullptr;
+    /// The optional right-hand bar; plugins add pages to it.
+    QTabWidget* rightBar_ = nullptr;
+    /// Plugin-contributed status-bar widgets, keyed by plugin id.
+    QList<QWidget*> statusExtensions_;
+    /// Plugin-owned widgets created from IdeUiExtension (bottom bar / side
+    /// pages), destroyed when the contributing plugin goes away.
+    QList<QWidget*> ownedExtensionWidgets_;
     /// Outline page: the active document's symbol tree (documentSymbol).
     QTreeWidget* outlineTree_ = nullptr;
-    /// Class browser dock: types on the left, the selected type's members on
-    /// the right. Kept separate from the outline on purpose — the outline
-    /// answers "what is in this file", the class browser answers "what is in
-    /// this type", and one list cannot be both without becoming noise.
-    QDockWidget* classBrowserDock_ = nullptr;
-    QLineEdit* classFilter_ = nullptr;
-    QListWidget* classList_ = nullptr;
-    QTreeWidget* classMembers_ = nullptr;
-    QLabel* classDetail_ = nullptr;
-    /// The full class list of the current document, filter applied at display
-    /// time so typing does not re-ask the server.
-    QList<LightCpp::Workbench::Lsp::ClassType> classTypes_;
-    /// The documentSymbol request the class browser is currently waiting for.
-    int classBrowserRequestId_ = 0;
-    /// The document that request was about, so a stale answer for another
-    /// file cannot populate the list.
-    QString classBrowserFilePath_;
     /// Breadcrumb bar: the enclosing-symbol chain of the caret, one flat
     /// button per scope level.
     QWidget* breadcrumbBar_ = nullptr;
@@ -928,18 +806,6 @@ private:
     QAction* actGoToSymbol_ = nullptr;         // Edit > Go to Symbol in File (Ctrl+Shift+O)
     QAction* actRenameSymbol_ = nullptr;       // Edit > Rename Symbol (Ctrl+Shift+R)
     QAction* actQuickFix_ = nullptr;           // Edit > Quick Fix (Ctrl+.)
-    QAction* actSortIncludes_ = nullptr;       // Edit > Sort Includes
-    QAction* actCallHierarchy_ = nullptr;      // Edit > Call Hierarchy
-    QAction* actTypeHierarchy_ = nullptr;      // Edit > Type Hierarchy
-    QAction* actPackageManager_ = nullptr;     // Tools > Package Manager
-    /// Tools ▸ External Tools: generated from Preferences::externalTools.
-    QMenu* externalToolsMenu_ = nullptr;
-    QAction* actManageExternalTools_ = nullptr;
-    QAction* actBlameFile_ = nullptr;          // Git > Blame File
-    QAction* actBlameGutter_ = nullptr;        // View > Show Blame Column
-    /// Forget the blame column on every editor (the toggle going off).
-    void clearBlameGutters();
-    QAction* actDebugSymbols_ = nullptr;       // Debug > Symbol Settings...
     QAction* actToggleBookmark_ = nullptr;     // Edit > Toggle Bookmark (Ctrl+F2)
     QAction* actNextBookmark_ = nullptr;       // Edit > Next Bookmark (F2)
     QAction* actPrevBookmark_ = nullptr;       // Edit > Previous Bookmark (Shift+F2)
@@ -958,16 +824,7 @@ private:
     QAction* actGitLog_ = nullptr;
     QAction* actGitDiff_ = nullptr;
     QAction* actGitDiffStaged_ = nullptr;
-    QAction* actGitClone_ = nullptr;           // Git > Clone Repository...
-    QAction* actGitSideBySide_ = nullptr;      // Git > Side-by-Side Diff...
     QAction* actGitInit_ = nullptr;
-    QAction* actGitBranches_ = nullptr;      // Git > Branches/Tags/Remotes... dialog
-    QAction* actTestExplorer_ = nullptr;     // View > Test Explorer (Ctrl+Shift+T)
-    QAction* actAnalyze_ = nullptr;          // Tools > Static Analysis (Ctrl+Shift+A)
-    QAction* actCommandPalette_ = nullptr;   // Tools > Command Palette (Ctrl+Shift+P)
-    QAction* actMarkdownPreview_ = nullptr;  // View > Preview Markdown (Ctrl+Shift+M)
-    QAction* actClassBrowser_ = nullptr;     // View > Class Browser (Ctrl+Shift+B)
-    QAction* actCallGraph_ = nullptr;        // View > Call Graph (Ctrl+Alt+G)
 
     // --- git state ---
     LightCpp::App::GitClient* git_ = nullptr;
@@ -975,10 +832,6 @@ private:
     QLabel* statusGit_ = nullptr;
     /// Latest status, kept so commands can report drift without re-querying.
     LightCpp::Project::GitStatusSummary gitStatus_;
-    /// The Git panel's widgets; nullptr until buildGitPanel() runs.
-    QTreeWidget* gitPanelStaged_ = nullptr;
-    QTreeWidget* gitPanelChanges_ = nullptr;
-    QLabel* gitPanelBranch_ = nullptr;
     bool inRepository_ = false;
     /// Set by an explicit refresh, so the next status answer prints the whole
     /// file list while an automatic one stays to a single line.
@@ -1036,18 +889,6 @@ private:
 
     /// Same routing for textDocument/definition: request id -> editor.
     QMap<int, QPointer<CodeEditor>> pendingDefinitions_;
-    /// Hover requests in flight: the editor that asked and where the tooltip
-    /// belongs, keyed by request id.
-    struct PendingHover {
-        QPointer<CodeEditor> editor;
-        QPoint position;
-    };
-    QMap<int, PendingHover> pendingHovers_;
-    /// Render a decoded hover answer as the tooltip's rich text: the
-    /// signature first, then the documentation, with the type hint called
-    /// out when one can be derived.
-    [[nodiscard]] QString formatHoverTooltip(
-        const LightCpp::Workbench::Lsp::HoverInfo& hover) const;
     /// Id of the most recently issued definition request. A slow answer for
     /// an earlier Ctrl+Click must not yank the view away from wherever the
     /// user has navigated since.
@@ -1063,13 +904,6 @@ private:
     int latestSignatureHelpId_ = 0;
     /// The newest in-flight documentSymbol request id (staleness guard).
     int latestOutlineRequestId_ = 0;
-    /// The newest in-flight semanticTokens request id. Semantic answers are
-    /// per-file and arrive out of order while typing; only the newest one may
-    /// repaint.
-    int latestSemanticTokensRequestId_ = 0;
-    /// Which file the in-flight semantic-token request described, so a late
-    /// answer for the previous tab does not colour the current one.
-    QString semanticTokensFilePath_;
     /// One flattened outline entry — the tree walked into a list so the
     /// Ctrl+Shift+O dialog can filter it without touching the tree widget.
     struct OutlineEntry {
@@ -1104,55 +938,6 @@ private:
     /// Ask clangd for the active editor's symbol tree. No-op for
     /// non-C/C++-like files, unsaved-less paths or a stopped server.
     void requestOutline();
-    /// Ask for the active editor's semantic tokens and push the decoded
-    /// spans into it. Shares the outline's trigger (a settle after typing)
-    /// because both need the same thing: the buffer already known to the
-    /// server. A no-op when the server does not advertise the capability.
-    void requestSemanticTokens();
-    /// Decode one semanticTokens/full answer and hand it to the editor that
-    /// asked for it. Drops the answer when the tab has moved on.
-    void applySemanticTokens(const QString& filePath, const QJsonValue& result);
-
-    // --- include sorting ----------------------------------------------------
-    /// Rewrite the active buffer's top-level `#include` runs into the chosen
-    /// order, as one undo step. Sorts each contiguous run and never crosses a
-    /// blank line or a conditional, because those runs are usually deliberate
-    /// ("system headers last within this block"). Reports what changed.
-    void sortIncludesInEditor();
-    /// The include order used by the command. Read from the environment's
-    /// LIGHTCpp configuration when it names one, otherwise the C++ convention
-    /// of "own header first, then project, then system".
-    [[nodiscard]] LightCpp::Workbench::Editor::IncludeOrder includeOrderSetting() const;
-
-    // --- call / type hierarchy ---------------------------------------------
-    /// Ask the server for the call hierarchy of the symbol at the caret and
-    /// show it in a dialog; picking an entry jumps to it.
-    void showCallHierarchy();
-    /// The same for the type hierarchy (base types and derived types).
-    void showTypeHierarchy();
-
-    // --- call graph ---------------------------------------------------------
-    /// Walk the call hierarchy outwards from the symbol at the caret and show
-    /// the result as a graph: a QTreeWidget of the calls as text, plus DOT
-    /// written next to the source for anyone who wants a picture. The graph
-    /// is a *neighbourhood*, not a whole-program call graph — the server only
-    /// answers one call site at a time, and depth 2 is already hundreds of
-    /// round trips.
-    void showCallGraph();
-
-    // --- class browser ------------------------------------------------------
-    /// Show the classes of the active document with their members, in a
-    /// dock that stays in sync with the active editor. Unlike the outline
-    /// (one flat list of every symbol), this keeps *membership*: what belongs
-    /// to `Foo` and not to the namespace that happens to precede it.
-    void showClassBrowser();
-    /// Ask the server for `filePath`'s documentSymbol and feed the class
-    /// browser when the answer is the newest one for that document.
-    void requestClassBrowser(const QString& filePath);
-    /// Rebuild the class browser tree and repopulate the class list.
-    void applyClassBrowser(const QString& filePath, const QJsonValue& result);
-    /// Jump to a class or member row's position in the active editor.
-    void jumpToClassBrowserItem(int line, int column);
     /// Rebuild the outline tree and the flattened symbol cache from one
     /// documentSymbol answer — but only if it is the newest request AND
     /// still describes the active editor's document.
@@ -1208,15 +993,6 @@ private:
     /// The embedded terminal session's shell, separate from runner_: its
     /// raw output goes to the dedicated terminal channel.
     QProcess* terminalRunner_ = nullptr;
-    /// The pty session, when the host has one. Owning the real terminal
-    /// means the shell's own job control and line editor work, which a pipe
-    /// cannot provide.
-    std::unique_ptr<LightCpp::Workbench::Terminal::PtyProcess> ptySession_;
-    /// Bytes already handed to the grid but not yet a whole character: the
-    /// pty delivers arbitrary slices (an escape sequence can be split across
-    /// two reads), and decoding each slice on its own would print garbage at
-    /// the seams.
-    QByteArray ptyPending_;
     /// Terminal-program lifetime watch: image name of the exe typed into
     /// the shell, the pid it was pinned to, the current aliveness, and the
     /// launch-time grace timer source. There is no "seen it once" flag any
@@ -1233,80 +1009,8 @@ private:
     QTimer* terminalProgramTimer_ = nullptr;
     /// The terminal channel's stack/combo index once it has been opened.
     int terminalChannel_ = -1;
-    /// The grid the embedded terminal renders into. Created on the first
-    /// session: before that there is nothing to show, and an empty grid
-    /// would claim a shell is running when none is.
-    TerminalWidget* terminalWidget_ = nullptr;
-    /// Session-local command history, oldest first. The shell keeps its own
-    /// history; this one is what Up does before the shell has any, and it
-    /// survives a shell that was replaced.
-    QStringList terminalHistory_;
-    int terminalHistoryCursor_ = -1;
-    /// Create the grid on first use and wire it to the session. Returns the
-    /// existing one when a screen is already installed.
-    TerminalWidget* ensureTerminalWidget(const QString& title);
-    /// Route one decoded chunk of shell output to the grid, which is the
-    /// only consumer once a session has started.
-    void feedTerminalGrid(const QString& text);
     /// The debug session (gdb / lldb / cdb). Created in the constructor.
     LightCpp::App::DebuggerController* debugger_ = nullptr;
-    /// The inspection views (locals, stack, threads, registers, memory,
-    /// disassembly) and the breakpoint model that feeds them.
-    LightCpp::App::Debug::DebugViewsModel* debugViews_ = nullptr;
-    LightCpp::App::Debug::BreakpointModel breakpoints_;
-    DebugViewsPanel* debugPanel_ = nullptr;
-    /// §十: the test explorer and §七: the static-analysis panel. Both are
-    /// side-panel tabs; they stay alive for the whole session because their
-    /// QProcess members survive a project switch.
-    TestExplorerPanel* testPanel_ = nullptr;
-    AnalysisPanel* analysisPanel_ = nullptr;
-    /// Icons as they were before a plugin replaced them, keyed by action
-    /// objectName. A QIcon cannot round-trip through a path string, so the
-    /// only way to undo setActionIcon() is to have kept the original here.
-    /// An entry is added on the first rewrite and dropped on restore.
-    QHash<QString, QIcon> pluginIconSnapshot_;
-    /// Menus, menu entries, tool-bar buttons, side pages and dialog texts a
-    /// plugin created, keyed by plugin name. removePluginUi() walks these and
-    /// deletes exactly what that plugin added.
-    QHash<QString, QStringList> pluginCreatedMenus_;
-    QHash<QString, QStringList> pluginCreatedActions_;
-    QHash<QString, QStringList> pluginCreatedPanels_;
-    struct PluginDialogText {
-        QString dialogId;
-        QString text;
-    };
-    QHash<QString, QList<PluginDialogText>> pluginDialogTexts_;
-    /// The named menu, or nullptr. Menus live on the menu bar or inside
-    /// another menu, so this is a lookup by objectName, not a member list.
-    [[nodiscard]] QMenu* findNamedMenu(const QString& id) const;
-    /// Status-bar items a plugin hid, by id. The bar's own bookkeeping rather
-    /// than the widget's: removeWidget() does not reparent, so a widget's
-    /// parent cannot tell whether it is still in the bar — only this can, and
-    /// re-inserting without it would double-insert.
-    QSet<QString> statusItemsHidden_;
-    /// Output channels plugins opened, by "<plugin>.<id>" key, with the title
-    /// they were given. The IDE's own ten channels are deliberately not in
-    /// here: this map is what keeps a plugin inside its own channels.
-    QHash<QString, QString> pluginOutputChannels_;
-    /// Dialog text maps submitted by plugins, in submission order. The list
-    /// matters: two language packs can translate the same string, and the one
-    /// loaded last must win until it is unloaded. A dialog is stack-local, so
-    /// this registry — not the widget tree — is the thing that outlives it.
-    QList<QString> widgetTextOwners_;
-    QHash<QString, QHash<QString, QString>> pluginWidgetTexts_;
-    /// Labels plugins added to the status bar, keyed "<plugin>.<id>".
-    QHash<QString, QLabel*> pluginStatusItems_;
-    /// Which side each plugin item was added to, so a hide/restore round trip
-    /// puts it back where the plugin asked for it.
-    QHash<QString, bool> pluginStatusItemPermanent_;
-    /// Syntax colours a plugin installed, role -> colour. Kept here, not only
-    /// in the editors, because a tab opened after the plugin ran must inherit
-    /// them too; empty means "the highlighter's built-in table".
-    QHash<QString, QColor> syntaxColors_;
-    /// Editor paper and ink installed by a plugin; invalid = the built-in
-    /// palette. Kept here so tabs opened later inherit them, like the theme.
-    QColor editorBackground_;
-    QColor editorForeground_;
     /// Breakpoints as "normalizedPath:line" keys — survives tab switches and
     /// is replayed into every new debug session.
     QSet<QString> breakpointKeys_;
@@ -1349,8 +1053,6 @@ private:
     bool clangdCompletionEnabled_ = true;
     bool clangdDiagnosticsEnabled_ = true;
     bool clangdNavigationEnabled_ = true;
-    /// `languageService.clangd.hover` — the same switch clangd itself uses.
-    bool clangdHoverEnabled_ = true;
     /// languageService.clangFormat.* gates.
     bool clangFormatEnabled_ = true;
     bool formatOnSave_ = false;
@@ -1367,11 +1069,6 @@ private:
     /// editor created later as well as to the open ones.
     bool editorsShowWhitespaces_ = false;
     bool editorsShowIndentGuides_ = false;
-    /// The highlighter switches, applied to every editor created later as
-    /// well as to the open ones. Not driven by a preference, so unlike the
-    /// three above they survive a settings-dialog save.
-    bool editorsSyntaxHighlight_ = true;
-    bool editorsSemanticHighlight_ = true;
     /// general.autoSave — the tick writes every modified named buffer.
     QTimer* autoSaveTimer_ = nullptr;
     /// Watches every open editor's file for changes made outside the IDE.
@@ -1493,77 +1190,54 @@ private:
     // --- side bar (the vertical Explorer / Git / Plugins activity bar) ------
     /// Git tab placeholder — the panel itself is not built yet.
     QWidget* createGitPlaceholder();
-
-    // --- the Git side panel ------------------------------------------------
-    /// Replace the "not built yet" placeholder with the real panel: branch
-    /// header, staged/unstaged change lists, and the blame/blame-hover for
-    /// the active file. The menu and status bar stay as they are; this is the
-    /// view of the same data.
-    void buildGitPanel(QWidget* panel);
-    /// Push one status answer into the panel's lists.
-    void refreshGitPanel(const LightCpp::Project::GitStatusSummary& summary);
-    /// The blame view for the active buffer, opened in the output area's
-    /// own channel: one row per block, double-click jumps to the line.
-    void showBlameForActiveFile();
-    /// Ask for a URL and a destination, then clone.
-    void showCloneDialog();
-    /// The two-column diff of the active file's changes, with a character-level
-    /// highlight inside each changed line.
-    void showSideBySideDiff(bool staged);
-    /// Open the three-way conflict editor for `path` when git left markers in
-    /// it; a no-op (with a status message) when the file has none.
-    void openConflictResolution(const QString& path);
-
-    // --- debugger symbol layer ----------------------------------------------
-    /// The user's symbol settings, converted to the Workbench model. Read
-    /// fresh each time so a settings change applies to the next session
-    /// without a restart.
-    [[nodiscard]] LightCpp::Workbench::Debug::SymbolSettings symbolSettings() const;
-    /// Write one sub-object of the preferences document back to disk, leaving
-    /// every other key untouched — the same surgical update
-    /// persistGeneralPrefs() does, generalised so the debugger block does not
-    /// need a second copy of the array-or-object dance.
-    /// `section` may be an object or an array; the settings document is
-    /// shallow-merged at the top level, so both shapes work the same way.
-    bool persistPreferenceSection(const QString& key, const QJsonValue& section);
-    /// Tools > Debugger Symbol Settings...: the form for the switches above.
-    void showDebugSymbolSettings();
-    /// Push the symbol-layer commands for the current backend into the live
-    /// session. Called right after a session starts — after the inferior
-    /// exists, before the first frame is read, which is the only window where
-    /// pretty-printing takes effect on what the user is about to see.
-    void applySymbolSettings();
-
-    // --- package managers ---------------------------------------------------
-    /// Tools > Package Manager...: pick a manager, search/install/remove a
-    /// package, and copy the CMake flag that makes the build find it.
-    void showPackageManager();
-
-    // --- external tools (§九 tool.external) --------------------------------
-    /// Rebuild the Tools ▸ External Tools submenu from the preferences. The
-    /// list is user-editable, so the menu is generated rather than declared.
-    void rebuildExternalToolMenu();
-    /// Run one configured tool against the active file and selection.
-    /// Asks first when the tool says so, and reports an unresolvable
-    /// placeholder instead of running a command with a hole in it.
-    void runExternalTool(int index);
-    /// The dialog that adds, edits, reorders and removes tools.
-    void showExternalToolsDialog();
-
-    // --- hex / log / image viewers -----------------------------------------
-    /// Open `path` in a read-only viewer tab when its content is better read
-    /// that way than edited: a binary (hex dump), a log (level-coloured), an
-    /// image (shown as an image). Returns nullptr when the file should go to
-    /// the ordinary text editor instead, which is the caller's signal to fall
-    /// through.
-    ///
-    /// The decision is made from the file's bytes, not its extension: a
-    /// `.txt` full of NULs is a binary, and a `.log` written by an embedded
-    /// target is still a log.
-    QWidget* openInViewer(const QString& path);
     /// The Plugins tab: a list of every loaded plugin, one row per plugin
     /// with publisher / version / kind (C++ / Lua) tag chips.
     QWidget* createPluginPanel();
     /// Rebuild the plugin list from pluginManager_->loaded().
     void refreshPluginPanel();
+
+    // --- plugin capabilities / dependencies / storage ----------------------
+    /// <config>/plugins — the parent of every plugin's own folder.
+    [[nodiscard]] QString pluginStorageRoot() const;
+    /// Every plugin file in the plugins directory (loaded, disabled or
+    /// broken) as a dependency graph, built from embedded manifests.
+    [[nodiscard]] LightCpp::Plugin::PluginDependencyGraph
+    pluginDependencyGraph() const;
+    /// Plugins that stop working when `relPath` is disabled, transitively,
+    /// restricted to the ones currently enabled.
+    [[nodiscard]] QStringList dependentsOf(const QString& relPath) const;
+    /// Capability ids the loaded plugins declare ("cpp-base", ...).
+    [[nodiscard]] QStringList availableCapabilities() const;
+    /// Show or hide the IDE's own C/C++ UI. The IDE no longer assumes a
+    /// C/C++ plugin is present: the actions listed in the gate table follow
+    /// the cpp-base capability, so disabling/uninstalling CppSupport makes
+    /// the C/C++ menus disappear instead of leaving dead entries behind.
+    void applyCapabilityGates();
+    /// Settings pages contributed by the *enabled* plugins. A disabled
+    /// plugin is not asked, so its page disappears while its file stays.
+    [[nodiscard]] QList<LightCpp::Plugin::PluginSettingsSchema>
+    pluginSettingsSchemas() const;
+    /// One key from a plugin's settings.json; empty when unset.
+    [[nodiscard]] QString pluginSetting(const QString& pluginId,
+                                        const QString& key) const;
+
+    // --- extension points ---------------------------------------------------
+    /// The live QObject behind a loaded plugin path ("does it also implement
+    /// LanguageSupport / IdeUiExtension / ...?").
+    [[nodiscard]] QObject* pluginObjectForPath(const QString& path) const;
+    /// Every IdeUiExtension plugin, in load order.
+    [[nodiscard]] QList<LightCpp::Plugin::IdeUiExtension*> uiExtensions() const;
+    /// Rebuild the File > New Project submenu from the template providers.
+    /// With no provider the submenu and the menu itself stay absent — the
+    /// core has no "new C++ project" entry of its own.
+    void rebuildNewProjectMenu();
+    /// The widget that replaces the built-in start page, or nullptr.
+    [[nodiscard]] QWidget* pluginStartupPage();
+
+    /// Live plugin objects, parallel to PluginManager::loaded().
+    QList<QObject*> pluginObjects_;
+    QMenu* newProjectMenu_ = nullptr;
+    /// Plugin-provided start page instance (owned by the tab widget).
+    QPointer<QWidget> pluginStartupWidget_;
+    QTabWidget* bottomBar_ = nullptr;
 };

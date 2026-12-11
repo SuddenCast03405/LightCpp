@@ -21,6 +21,10 @@
 # no working directory. GitClient pulls in LightCppProject for its status
 # parser; both stay Qt6::Core only.
 #
+# CppTokenScan moved into the CxxLanguagePlugin when C/C++ support left the
+# core; the suite still compiles it from that plugin's directory, because the
+# decision logic is plain string walking that needs nothing from the plugin ABI.
+#
 # CppTokenScan is the half of CppSyntaxHighlighter that decides what counts as
 # a comment or a literal inside one line. It was split out for this suite's
 # sake: the highlighter itself is QtGui (QSyntaxHighlighter over QTextDocument,
@@ -33,21 +37,18 @@
 # moc_CodeFormatter.cpp for headers that belong to the target, and without it
 # the link fails on CodeFormatter::staticMetaObject and its two signals.
 add_executable(LightCppAppTests
+    AboutInfoTests.cpp
     CodeFormatterTests.cpp
     CompileDatabaseTests.cpp
     ConsoleDecoderTests.cpp
-    CppTokenScanTests.cpp
-    DebugBreakpointsTests.cpp
+    CxxTokenScanTests.cpp
     DebuggerControllerTests.cpp
-    DebugMiTests.cpp
-    DebugViewsModelTests.cpp
-    DebugViewsTests.cpp
     FindScanTests.cpp
     GitClientTests.cpp
     GitCommandPolicyTests.cpp
     KitToolchainOptionsTests.cpp
+    LegacyLanguageServiceTests.cpp
     LspResponseTests.cpp
-    SemanticTokensFlowTests.cpp
     MsvcNamesTests.cpp
     MsvcRegistryTests.cpp
     ProcessShutdownTests.cpp
@@ -55,20 +56,17 @@ add_executable(LightCppAppTests
     TerminalLaunchTests.cpp
     TextColumnsTests.cpp
     ToolchainPathsTests.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/AboutInfo.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CodeFormatter.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CompileDatabase.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ConsoleDecoder.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CppTokenScan.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/DebugBreakpoints.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/DebugViews.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/DebugViewsModel.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/GdbMi.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CxxLanguagePlugin/CppTokenScan.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/DebuggerController.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/FindScan.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitClient.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitCommandPolicy.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/KitToolchainOptions.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/LanguageServerClient.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/LegacyLanguageService.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/LspResponse.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/MsvcNames.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/MsvcToolchain.cpp
@@ -77,21 +75,18 @@ add_executable(LightCppAppTests
     ${LIGHTCPP_PROCESS_TREE_PLATFORM_SOURCE}
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TerminalLaunch.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TextColumns.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ToolchainPaths.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugin/Source/ToolchainLocator.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/AboutInfo.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CodeFormatter.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CompileDatabase.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ConsoleDecoder.hpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CppTokenScan.hpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/DebugBreakpoints.hpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/DebugViews.hpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/DebugViewsModel.hpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/GdbMi.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CxxLanguagePlugin/CppTokenScan.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/DebuggerController.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/FindScan.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/GitClient.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/GitCommandPolicy.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/KitToolchainOptions.hpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/LanguageServerClient.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/LegacyLanguageService.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/LspResponse.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/MsvcNames.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/MsvcToolchain.hpp
@@ -99,7 +94,7 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProcessTree.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/TerminalLaunch.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/TextColumns.hpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ToolchainPaths.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugin/Include/LightCpp/Plugin/ToolchainLocator.hpp
 )
 
 # The app target sets this on itself; CodeFormatter declares Q_OBJECT, so the
@@ -108,6 +103,8 @@ set_target_properties(LightCppAppTests PROPERTIES AUTOMOC ON)
 
 target_include_directories(LightCppAppTests PRIVATE
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugin/Include
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CxxLanguagePlugin
 )
 
 target_compile_features(LightCppAppTests PRIVATE cxx_std_20)
@@ -118,10 +115,6 @@ target_link_libraries(LightCppAppTests PRIVATE
     Qt6::Core
     # GitClient's own header includes the status type it reports.
     LightCppProject
-    # LanguageServerClient carries the semantic-token legend and hands its
-    # answers to the Workbench decoders.
-    LightCppWorkbench
-    LightCppCore
     GTest::gtest
     LightCppWarnings
 )
@@ -148,7 +141,4 @@ get_filename_component(LIGHTCPP_TOOLCHAIN_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
 gtest_discover_tests(LightCppAppTests
     PROPERTIES
         ENVIRONMENT "PATH=${LIGHTCPP_TOOLCHAIN_BIN}\;$ENV{PATH}"
-    # 默认 5 秒在 Windows 的 Debug 构建上不够：冷启动要加载 Qt DLL，CI 机器又慢，
-    # 结果 gtest 发现阶段被判超时（master 的 MSYS2 job 就是这样挂的）。
-    DISCOVERY_TIMEOUT 60
 )

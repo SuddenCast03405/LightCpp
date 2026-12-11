@@ -353,11 +353,6 @@ bool DebuggerController::isRunning() const
            && process_->state() != QProcess::NotRunning;
 }
 
-QString DebuggerController::targetPath() const
-{
-    return exePath_;
-}
-
 void DebuggerController::addBreakpoint(const DebugBreakpoint& bp)
 {
     if (!isRunning()) {
@@ -482,38 +477,6 @@ void DebuggerController::stepOut()
             emit resumed();
         }
     }
-}
-
-void DebuggerController::sendCommands(const QStringList& commands)
-{
-    for (const QString& command : commands) {
-        writeCommand(command);
-    }
-}
-
-void DebuggerController::clearAllBreakpoints()
-{
-    if (!isRunning()) {
-        return;
-    }
-    switch (sessionBackend_) {
-    case Backend::Gdb:
-        // `delete` with no argument asks for confirmation in interactive gdb;
-        // "delete breakpoints" does not, and MI passes it through the console
-        // interpreter so the answer stays an MI record.
-        sendCommands({QStringLiteral("-interpreter-exec console \"delete breakpoints\"")});
-        break;
-    case Backend::Lldb:
-        sendCommands({QStringLiteral("breakpoint delete -f")});
-        break;
-    case Backend::Cdb:
-        sendCommands({QStringLiteral("bc *")});
-        break;
-    default:
-        return;
-    }
-    armed_.clear();
-    pendingBreakpointOperations_.clear();
 }
 
 void DebuggerController::writeCommand(const QString& command)
@@ -733,7 +696,6 @@ void DebuggerController::onReadyRead()
 
 void DebuggerController::handleLine(const QString& line)
 {
-    emit rawLine(line);
     emit logLine(line);
     switch (sessionBackend_) {
     case Backend::Gdb:  handleGdbLine(line); break;

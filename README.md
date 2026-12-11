@@ -6,7 +6,7 @@ This repository ships two layers that are versioned together:
 
 | Layer | Where | What it is |
 | --- | --- | --- |
-| **Desktop IDE** | `src/LightCpp*`, `apps/`, `tests/` | A working Qt 6 Widgets C/C++ IDE: editing, project model, build/run, LSP client, **three-backend debugger with 8 inspection views**, **test explorer for gtest / Catch2 / Boost.Test / CTest**, **static-analysis panel**, **Git branch/tag/remote/stash UI**, Markdown & RST preview, Lua plugins |
+| **Desktop IDE** | `src/LightCpp*`, `apps/`, `tests/` | A working Qt 6 Widgets C/C++ IDE: editing, project model, build/run, LSP client, debugger front-ends, Git integration, Lua plugins |
 | **Plugin-ecosystem kernel** | `core/`, `plugins/*/plugin.json`, `catalog/`, `schemas/`, `tools/` | The machine-readable form of `lightcpp.1.md`: 47 component manifests, 189 catalogued features, dependency/invariant validation, install-order resolution, doc generation, native plugin host |
 
 Both are built from the top-level `CMakeLists.txt`; the kernel is also buildable on its own (`cmake -S core -B core/build`).
@@ -17,29 +17,14 @@ This distinction matters more than any feature matrix, so it is stated up front:
 
 | Claim | Reality in 0.2.0 | Evidence |
 | --- | --- | --- |
-| IDE builds and its tests pass | **Yes** — 781 CTest cases, 0 failures (6 skipped on Linux: GBK/Big5 code-path cases that need a CJK locale) | `ctest --test-dir build/native` |
+| IDE builds and its tests pass | **Yes** — 669 CTest cases, 0 failures (6 skipped on Linux: GBK/Big5 code-path cases that need a CJK locale) | `ctest --test-dir build/native` |
 | Kernel builds and its tests pass | **Yes** — 5 CTest cases (`unit`, `cli_validate`, `cli_docs_check`, `cli_resolve`, `cli_host`) | part of the same `ctest` run |
 | 47 manifests / 189 features are internally consistent | **Yes** — `validate --strict` reports 0 errors; dependency cycles, pack purity, layer membership, feature ownership are all enforced | `lightcpp-pm validate --strict` |
 | Every manifest has a native implementation | **No** — 8 plugins load real `.so`/`.dll` implementations, 19 declare native contribution points with no library behind them, 15 are manifest-only by design | `lightcpp-pm host --require-native` (exits 1, lists the 19) |
-| `lightcpp.1.md` is fully implemented | **Not yet** — 93 of 188 items are implemented, 58 are skeletons, 37 are declarations (≈65%). What is still missing is concentrated: the debugger's symbol layer (pretty-printer / natvis / source maps), a three-way merge editor, Qt preview renderers (no WebEngine in this build), and the package-manager / remote-build / cross-compile group | **[docs/IMPLEMENTATION-STATUS.md](docs/IMPLEMENTATION-STATUS.md)** (per-item table) |
+| `lightcpp.1.md` is fully implemented | **No** — 37 of 188 items are implemented, 49 are skeletons, 102 are declarations. The testing domain is 0%, the debugger has no variable/stack/thread/register/memory/disassembly views, and Git has no branch UI | **[docs/IMPLEMENTATION-STATUS.md](docs/IMPLEMENTATION-STATUS.md)** (per-item table) |
 | Every planning bullet has an owner | **Yes** — every section of `lightcpp.1.md` maps to a plugin and a feature set | `docs/PLAN-TRACEABILITY.md` |
 
-In other words: the ecosystem's **contract layer** is complete and enforced; the **engine layer** now covers the debugger, the test domain, static analysis, Git operations and Markdown rendering, and is still thin on Qt rendering and package management. Anything that says otherwise is out of date.
-
-## What this branch adds
-
-Nine new modules, all unit-tested independently of the GUI:
-
-| Module | Why it is separate from the widget |
-| --- | --- |
-| `src/LightCppApp/Source/Debug/GdbMi.cpp` | GDB/MI is a grammar (7 record kinds, leading tokens, nested tuples/lists, C escapes) — parse it as one, not with per-feature regexes |
-| `src/LightCppApp/Source/Debug/DebugViews.cpp` | Three backends, three dialects, one `FrameInfo` / `ThreadInfo` / `RegisterInfo` / `VariableInfo` shape |
-| `src/LightCppApp/Source/Debug/DebugBreakpoints.cpp` | Eight breakpoint kinds × three command dialects, plus a reversible serializer for the breakpoint list |
-| `src/LightCppApp/Source/Debug/DebugViewsModel.cpp` | Token allocation and request/answer pairing; a rejected snapshot query must not wipe the view the user is reading |
-| `src/LightCppTesting/` | Framework detection, four output parsers, run plans, lcov/gcov coverage |
-| `src/LightCppWorkbench/` | Analysis reports (cppcheck / clang-tidy / scan-build / PVS / Coverity / compiler), Git models, Markdown+RST renderers, qmake/.ui/.qrc parsers |
-
-New shortcuts: `Ctrl+Shift+T` test explorer, `Ctrl+Shift+A` static analysis, `Ctrl+Shift+P` command palette, `Ctrl+Shift+M` Markdown/RST preview. Git → *Branches, Tags and Remotes…* opens the four-tab dialog; `F9` toggles a line breakpoint and the **Breakpoints** tab edits its condition, ignore count, temporary flag, log message and watch size.
+In other words: the ecosystem's **contract layer** is complete and enforced; the **engine layer** is 0.2.0-scoped and partial. Anything that says otherwise is out of date.
 
 Three documents split the question deliberately — none of them alone proves "done":
 
@@ -160,7 +145,7 @@ Decoding behaviour (matches the code, not older promises):
 ## Tests
 
 ```bash
-ctest --preset native          # IDE + kernel, 781 cases on this branch
+ctest --preset native          # IDE + kernel, 633 cases in 0.2.0
 python -m unittest discover -s tests -v   # kernel tooling reference implementation, 38 cases
 ```
 

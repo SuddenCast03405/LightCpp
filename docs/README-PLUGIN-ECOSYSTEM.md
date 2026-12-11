@@ -91,7 +91,7 @@ graph TD
 - **宿主 UI**：原生加载器与贡献点注册已在 `core/src/host.cpp` 实现（`lightcpp-pm host` 可验证，
   Python 版用 ctypes 走同一份 ABI），但把贡献点接到 IDE 界面（菜单、设置页、构建按钮）
   仍属后续里程碑；`plugins/` 里也只登记声明，不代表对应的 clangd / ccls / git 引擎已经实现。
-- **IDE 功能完成度**：188 条功能中实现 93、骨架 58、声明 37（完成度约 65%），逐条证据见
+- **IDE 功能完成度**：189 条功能中实现 37、骨架 49、声明 102，逐条证据见
   [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md)。
 
 ## 路线图

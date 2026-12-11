@@ -11,14 +11,6 @@ cmake_install.cmake
 install_manifest.txt
 Testing/
 /Testing/
-# ...but not the Testing module's own public headers. An unanchored
-# `Testing/` matches src/LightCppTesting/Include/LightCpp/Testing/ too, and
-# an ignored path is invisible to `git status`: the headers were silently
-# missing from every branch, and re-adding them with a plain `git add` does
-# nothing. Re-including the directory itself is what makes git descend into
-# it — negating the files directly would not, because a file cannot be
-# re-included while a parent directory is excluded.
-!src/LightCppTesting/Include/LightCpp/Testing/
 .cache/
 /.cache/
 
@@ -109,6 +101,3 @@ Thumbs.db
 
 # vcpkg
 vcpkg_installed/
-
-# Local session notes
-.chatgpt/

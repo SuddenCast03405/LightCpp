@@ -2,26 +2,17 @@
 
 set(LIGHTCPP_APP_SOURCES
     main.cpp
-    Include/LightCpp/App/AnalysisPanel.hpp
     Include/LightCpp/App/BatchFormatter.hpp
     Include/LightCpp/App/CodeEditor.hpp
     Include/LightCpp/App/CodeFormatter.hpp
-    Include/LightCpp/App/CommandPalette.hpp
     Include/LightCpp/App/CompletionPopup.hpp
     Include/LightCpp/App/ConsoleDecoder.hpp
-    Include/LightCpp/App/CppSyntaxHighlighter.hpp
-    Include/LightCpp/App/CppTokenScan.hpp
     Include/LightCpp/App/DefaultSettings.hpp
-    Include/LightCpp/App/Debug/DebugBreakpoints.hpp
-    Include/LightCpp/App/Debug/DebugViews.hpp
-    Include/LightCpp/App/Debug/DebugViewsModel.hpp
-    Include/LightCpp/App/Debug/GdbMi.hpp
-    Include/LightCpp/App/DebugViewsPanel.hpp
     Include/LightCpp/App/DebuggerController.hpp
     Include/LightCpp/App/FileExplorer.hpp
     Include/LightCpp/App/FindBar.hpp
     Include/LightCpp/App/FindScan.hpp
-    Include/LightCpp/App/GitBranchDialog.hpp
+    Include/LightCpp/App/IconRail.hpp
     Include/LightCpp/App/GitClient.hpp
     Include/LightCpp/App/GitCommandPolicy.hpp
     Include/LightCpp/App/KitToolchainOptions.hpp
@@ -30,51 +21,41 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/LanguageServerClient.hpp
     Include/LightCpp/App/LibClangCompleter.hpp
     Include/LightCpp/App/LspLocationsDialog.hpp
-    Include/LightCpp/App/MarkdownPreviewDialog.hpp
     Include/LightCpp/App/MsvcToolchain.hpp
     Include/LightCpp/App/OutputPanel.hpp
+    Include/LightCpp/App/PluginSettingsPage.hpp
     Include/LightCpp/App/MainWindow.hpp
     Include/LightCpp/App/ProcessShutdown.hpp
     Include/LightCpp/App/ProcessTree.hpp
     Include/LightCpp/App/ProjectSearchDialog.hpp
     Include/LightCpp/App/SettingsDialog.hpp
     Include/LightCpp/App/StartupPage.hpp
-    Include/LightCpp/App/TestExplorerPanel.hpp
-    Include/LightCpp/App/TerminalWidget.hpp
     Include/LightCpp/App/ToolchainHeaders.hpp
-    Include/LightCpp/App/ToolchainPaths.hpp
-    Source/AnalysisPanel.cpp
     Source/BatchFormatter.cpp
     Source/CodeEditor.cpp
     Source/CodeFormatter.cpp
-    Source/CommandPalette.cpp
     Source/CompileDatabase.cpp
     Source/CompletionPopup.cpp
     Source/ConsoleDecoder.cpp
-    Source/CppSyntaxHighlighter.cpp
-    Source/CppTokenScan.cpp
     Source/DefaultSettings.cpp
-    Source/Debug/DebugBreakpoints.cpp
-    Source/Debug/DebugViews.cpp
-    Source/Debug/DebugViewsModel.cpp
-    Source/Debug/GdbMi.cpp
-    Source/DebugViewsPanel.cpp
+    Source/AboutInfo.cpp
     Source/DebuggerController.cpp
     Source/FileExplorer.cpp
     Source/FindBar.cpp
     Source/FindScan.cpp
-    Source/GitBranchDialog.cpp
+    Source/IconRail.cpp
     Source/GitClient.cpp
     Source/GitCommandPolicy.cpp
     Source/KitToolchainOptions.cpp
+    Source/LegacyLanguageService.cpp
     Source/LspResponse.cpp
     Source/MsvcNames.cpp
     Source/LanguageServerClient.cpp
     Source/LibClangCompleter.cpp
     Source/LspLocationsDialog.cpp
-    Source/MarkdownPreviewDialog.cpp
     Source/MsvcToolchain.cpp
     Source/OutputPanel.cpp
+    Source/PluginSettingsPage.cpp
     Source/MainWindow.cpp
     Source/ProcessShutdown.cpp
     Source/ProcessTree.cpp
@@ -82,11 +63,8 @@ set(LIGHTCPP_APP_SOURCES
     Source/ProjectSearchDialog.cpp
     Source/SettingsDialog.cpp
     Source/StartupPage.cpp
-    Source/TestExplorerPanel.cpp
     Source/TerminalLaunch.cpp
-    Source/TerminalWidget.cpp
     Source/TextColumns.cpp
-    Source/ToolchainPaths.cpp
 )
 
 # LibClangCompleter uses the stable C API declarations but resolves the
@@ -137,9 +115,7 @@ target_include_directories(lightcpp PRIVATE
     ${CMAKE_SOURCE_DIR}/src/LightCppPlugin/Include
     ${CMAKE_SOURCE_DIR}/src/LightCppProject/Include
     ${CMAKE_SOURCE_DIR}/src/LightCppSettings/Include
-    ${CMAKE_SOURCE_DIR}/src/LightCppTesting/Include
     ${CMAKE_SOURCE_DIR}/src/LightCppText/Include
-    ${CMAKE_SOURCE_DIR}/src/LightCppWorkbench/Include
 )
 
 target_link_libraries(lightcpp PRIVATE
@@ -148,9 +124,7 @@ target_link_libraries(lightcpp PRIVATE
     LightCppPlugin
     LightCppProject
     LightCppSettings
-    LightCppTesting
     LightCppText
-    LightCppWorkbench
     Qt6::Widgets
     LightCppWarnings
 )

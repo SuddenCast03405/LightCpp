@@ -197,19 +197,6 @@ const LspCompletionItem* CompletionPopup::selectedItem() const noexcept
     return &items_[row];
 }
 
-QStringList CompletionPopup::labels() const
-{
-    QStringList names;
-    if (!isVisible()) {
-        return names;
-    }
-    names.reserve(items_.size());
-    for (const LspCompletionItem& item : items_) {
-        names.append(item.label);
-    }
-    return names;
-}
-
 void CompletionPopup::keyPressEvent(QKeyEvent* event)
 {
     switch (event->key()) {

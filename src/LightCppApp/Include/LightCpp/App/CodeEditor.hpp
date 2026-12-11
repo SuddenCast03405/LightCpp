@@ -1,7 +1,5 @@
 #pragma once
 
-#include <QColor>
-#include <QHash>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QSet>
@@ -12,11 +10,13 @@
 #include <vector>
 
 #include "LightCpp/App/LanguageServerClient.hpp"
+#include "LightCpp/Plugin/LanguageHighlighter.hpp"
 #include "LightCpp/Core/FoldModel.hpp"
-#include "LightCpp/Workbench/GitDiff.hpp"
-#include "LightCpp/Workbench/LspModel.hpp"
 
-class CppSyntaxHighlighter;
+namespace LightCpp::Plugin {
+class LanguageSupport;
+class LanguageHighlighter;
+}
 class LineNumberArea;
 class QPainter;
 class QPaintEvent;
@@ -53,28 +53,15 @@ public:
     /// files above the configured large-file threshold, where tokenising
     /// every keystroke costs more than the colouring is worth.
     void setSyntaxHighlightEnabled(bool enabled);
+
+    /// Attach the highlighter supplied by the plugin that owns this file.
+    /// Passing nullptr (no plugin claims the file) leaves the text plain.
+    /// Called by the tab that creates the editor, before the text is loaded.
+    void setLanguageSupport(LightCpp::Plugin::LanguageSupport* support);
     [[nodiscard]] bool isSyntaxHighlightEnabled() const noexcept
     {
         return syntaxHighlightEnabled_;
     }
-
-    /// Recolour the C++ syntax highlighting (role -> colour, see
-    /// CppSyntaxHighlighter::colorRoles()). Edges — gutter text, fold marks,
-    /// diagnostics — follow the widget palette, not this table; a plugin that
-    /// wants those too sets them through the theme path. Safe to call while
-    /// highlighting is off: the colours are stored and take effect when it is
-    /// switched back on.
-    void setSyntaxColors(const QHash<QString, QColor>& colors);
-    [[nodiscard]] QHash<QString, QColor> syntaxColors() const;
-
-    /// The editor's paper and ink. Both the widget and its viewport get the
-    /// palette — the viewport is what actually paints the text area, and the
-    /// gutter reads QPalette::Window off the widget, so a background applied
-    /// to only one of them leaves a seam. An invalid colour means "leave that
-    /// half alone".
-    void setEditorColors(const QColor& background, const QColor& foreground);
-    [[nodiscard]] QColor editorBackground() const;
-    [[nodiscard]] QColor editorForeground() const;
 
     /// What a line too long for the viewport does: true wraps it at the
     /// editor edge, false keeps one row per line and scrolls sideways.
@@ -136,71 +123,6 @@ public:
     /// language server — scroll it into view and take focus.
     void gotoLocation(int line, int column);
 
-    // --- semantic highlighting -------------------------------------------
-    /// Semantic tokens from the language server, as plain spans.
-    ///
-    /// The IDE already colours text with a lexical highlighter, which gets
-    /// `#include`, string literals and keywords right without help. What it
-    /// cannot know is that `count` on this line is a member variable and
-    /// `count` on that one is a local — that is what the server answers, and
-    /// why these are applied *on top of* the lexical colours (foreground
-    /// only, so a token keeps its bold/italic and its diagnostic underline).
-    ///
-    /// Spans are (line, column) 0-based with UTF-16 columns, exactly as
-    /// LightCpp::Workbench::Lsp::decodeSemanticTokens returns them.
-    struct SemanticSpan {
-        int line = 0;
-        int column = 0;
-        int length = 0;
-        /// LightCpp::Workbench::Lsp::TokenRole. The enum lives in the
-        /// Workbench library, so the host fills this in with
-        /// `static_cast<int>(roleFor(...))` rather than the editor parsing
-        /// tokens itself.
-        LightCpp::Workbench::Lsp::TokenRole role =
-            LightCpp::Workbench::Lsp::TokenRole::Unknown;
-    };
-    /// Replace the semantic spans. Out-of-range spans are dropped, because the
-    /// server's answer is always one edit behind the buffer.
-    void setSemanticSpans(const QList<SemanticSpan>& spans);
-    void clearSemanticSpans();
-    [[nodiscard]] const QList<SemanticSpan>& semanticSpans() const noexcept
-    {
-        return semanticSpans_;
-    }
-    /// Paint the server's colours or fall back to the lexical ones.
-    void setSemanticHighlightingEnabled(bool enabled);
-    [[nodiscard]] bool semanticHighlightingEnabled() const noexcept
-    {
-        return semanticHighlighting_;
-    }
-
-    // --- gutter change marks ---------------------------------------------
-    /// Which lines differ from the version last written to disk, for the
-    /// gutter stripe: 0 none, 1 added, 2 modified, 3 deleted above.
-    /// Computed by the host (LightCpp::Workbench::Editor::diffLines) and
-    /// pushed here, so the editor never has to know about git.
-    void setLineMarks(const QList<int>& marks);
-    [[nodiscard]] const QList<int>& lineMarks() const noexcept { return lineMarks_; }
-
-    // --- blame gutter ------------------------------------------------------
-    /// Show a blame column to the left of the line numbers, filled from
-    /// `lookup`. The lookup is by line number and tolerates a buffer longer
-    /// than the blame (an edited file), so the host can hand over a stale
-    /// blame without the gutter lying about which author owns a line it never
-    /// saw — those lines read "uncommitted".
-    ///
-    /// Passing an empty lookup turns the column off, which is the default: a
-    /// blame column costs horizontal room that most editing does not need.
-    void setBlame(const LightCpp::Workbench::Git::BlameLookup& lookup);
-    [[nodiscard]] bool blameVisible() const { return !blame_.isEmpty(); }
-    [[nodiscard]] const LightCpp::Workbench::Git::BlameLookup& blame() const
-    {
-        return blame_;
-    }
-    /// How wide the author column is, in characters. The date beside it is
-    /// fixed-width, so this is the only knob.
-    void setBlameAuthorWidth(int characters);
-
     // --- formatting -------------------------------------------------------
     /// Replace the buffer with `text` — the whole file, as a formatter would
     /// write it — as a single undo step, keeping the caret on the same line
@@ -257,16 +179,9 @@ public slots:
     void presentPopup(const QList<LightCpp::App::LspCompletionItem>& items);
     /// Hide the completion popup if it is visible.
     void dismissPopup();
-    /// Whether the completion popup is on screen.
-    [[nodiscard]] bool completionPopupVisible() const;
-    /// The labels the completion popup is showing, in display order.
-    [[nodiscard]] QStringList completionLabels() const;
     /// Show the signature-help tooltip (rich text) anchored at the caret.
     /// An empty string hides it.
     void showSignatureHelp(const QString& html);
-    /// Show the hover tooltip (rich text) at a screen position. An empty
-    /// string hides it, which is how a caller says "the server had nothing".
-    void showHoverInfo(const QPoint& globalPos, const QString& html);
 
 signals:
     /// Emitted when the editor wants completion at the current cursor.
@@ -282,13 +197,6 @@ signals:
     /// Go-to-definition was asked for at (line, column) — Ctrl+Click on an
     /// identifier, or F12 with the caret on one. Both are 0-based.
     void definitionRequested(int line, int column);
-
-    /// The mouse settled on an identifier at (line, column), 0-based, with
-    /// no diagnostic under it. `globalPos` is where the tooltip belongs.
-    /// The receiver answers with showHoverInfo() — inside this event's
-    /// handling if it already has the text, or later when the server
-    /// replies. An unanswered request simply shows no tooltip.
-    void hoverRequested(int line, int column, const QPoint& globalPos);
 
     /// The diagnostic set of this buffer changed. `path` is lintPath(),
     /// and the diagnostics are already position-normalised.
@@ -325,10 +233,6 @@ private:
     /// Reset the tab width to four monospace cells of the current font.
     void applyTabWidthForCurrentFont();
     int lineNumberAreaWidth() const;
-    /// Width of the blame column, 0 when it is hidden.
-    [[nodiscard]] int blameAreaWidth() const;
-    /// Draw the blame column for the blocks inside `event`'s rect.
-    void paintBlameArea(QPainter* painter, QPaintEvent* event);
     void lineNumberAreaPaintEvent(QPaintEvent* event);
     /// Rebuild the extra selections (current-line highlight + diagnostic
     /// underlines). Called whenever either input changes.
@@ -432,10 +336,10 @@ private:
     };
 
     LineNumberArea* lineNumberArea_;
-    /// The blame column's data; empty when the column is off.
-    LightCpp::Workbench::Git::BlameLookup blame_;
-    int blameAuthorWidth_ = 14;
-    CppSyntaxHighlighter* highlighter_;
+    /// The syntax highlighter the language plugin supplied, or nullptr for
+    /// a plain-text buffer.
+    LightCpp::Plugin::LanguageHighlighter* highlighter_ = nullptr;
+    LightCpp::Plugin::LanguageSupport* languageSupport_ = nullptr;
     bool syntaxHighlightEnabled_ = true;
     bool longLinesWrap_ = false;
     bool showWhitespaces_ = false;
@@ -457,10 +361,6 @@ private:
     QList<LightCpp::App::LspDiagnostic> diagnostics_;
     QSet<int> breakpointLines_;  // 0-based lines with breakpoints (gutter dots)
     QSet<int> bookmarkLines_;    // 0-based lines with bookmarks
-    QList<SemanticSpan> semanticSpans_;
-    bool semanticHighlighting_ = true;
-    /// One entry per line: 0 unchanged, 1 added, 2 modified, 3 deleted above.
-    QList<int> lineMarks_;
 
     QList<LightCpp::Core::Fold::FoldRegion> foldRegions_;
     QList<FoldAnchor> folded_;

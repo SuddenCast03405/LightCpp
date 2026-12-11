@@ -1,0 +1,9 @@
+{
+    "id": "lang-python",
+    "name": "PythonLanguage",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Python language: claims .py/.pyi/.pyw files, reports the python languageId.",
+    "dependencies": [],
+    "capabilities": ["lang-python"]
+}

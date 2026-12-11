@@ -1,7 +1,6 @@
 #include "LightCpp/App/BatchFormatter.hpp"
 
 #include "LightCpp/App/CodeFormatter.hpp"
-#include "LightCpp/App/ToolchainPaths.hpp"
 
 #include <QFileInfo>
 #include <QProcess>

@@ -95,3 +95,69 @@ python tools/lightcpp_pm.py docs
 ```
 
 CI 会跑 `docs --check`，文档与清单不一致就失败。
+
+## 7. 实现插件（动态库）的元数据
+
+`plugin.json` 描述的是**生态清单**（安装、依赖解析、功能归属），由 `lightcpp-pm` 读取。
+IDE 运行时读的是另一份东西：编进动态库的 `metadata.json`（`Q_PLUGIN_METADATA(... FILE "metadata.json")`）。
+两者都要写，因为回答的不是同一个问题。
+
+```json
+{
+  "id": "cpp-support",
+  "name": "CppSupport",
+  "version": "1.0.0",
+  "publisher": "LightCpp",
+  "capabilities": ["cpp-base"],
+  "dependencies": [],
+  "recommends": ["build-core"],
+  "description": "…"
+}
+```
+
+| 字段 | 作用 |
+| --- | --- |
+| `id` | 依赖方引用本插件用的稳定标识；省略时由文件名推导（`libQtCppPlugin.so` → `qt-cpp`） |
+| `dependencies` | **硬依赖**：缺一个就不加载，原因写进插件日志 |
+| `recommends` | 软依赖：缺了仍加载，面板只标注 |
+| `capabilities` | 本插件提供给 IDE 的能力。依赖可以写插件 `id`，也可以写它提供的能力 |
+
+三条运行时规则：
+
+1. **依赖优先加载**。加载器按拓扑顺序装载；循环或缺失的条目会被跳过，并在日志里点名是哪个 id 没满足，而不是静默消失。
+2. **能力可当依赖**。`qt-cpp` 写的是 `"dependencies": ["cpp-base"]`，而 `cpp-base` 是 `cpp-support` 声明的能力，不是它的 id —— 这样"谁提供 C/C++ 支持"和"插件文件叫什么"解耦。
+3. **IDE 自身实现的能力**（`build-core`、`clang-core`、`gdb`、`lldb`、`cdb`、`test-core`、`docs-core`、`git`）由宿主满足，不需要占位插件。`cpp-base` **不在此列**：C/C++ 支持是插件，禁用/卸载它，C/C++ 菜单项会随能力一起消失。
+
+## 8. 插件自己的设置与数据
+
+插件不往 IDE 的 `preferences.json` 里塞键，而是声明一个 `PluginSettingsSchema`：
+
+```cpp
+LightCpp::Plugin::PluginSettingsSchema settingsSchema() const override
+{
+    PluginSettingsSchema schema;
+    schema.title = "C/C++";
+    schema.category = "语言";
+    schema.groups = { /* PluginSettingGroup{ title, description, fields } */ };
+    return schema;   // 空 schema = 本插件没有设置页
+}
+```
+
+字段类型：`path` / `dir` / `text` / `multiline` / `int` / `bool` / `enum` / `password`。
+页面由 IDE 绘制，插件不链接 Qt Widgets。
+
+存储位置固定为：
+
+```
+<config>/plugins/<plugin id>/<schema.fileName>     默认 settings.json
+```
+
+生命周期：
+
+| 操作 | 设置页 | 文件 |
+| --- | --- | --- |
+| 正常启用 | 显示 | 读写 |
+| 禁用 / 关闭 | **消失**（宿主只问已加载的插件） | **保留** |
+| 卸载 | 消失 | 询问「删除 / 保留」，删除才移除整个目录 |
+
+`IdeServices::pluginDataDirectory(id)` 返回同一个目录，插件可以往里放缓存或其他文件；它会在第一次使用时创建。

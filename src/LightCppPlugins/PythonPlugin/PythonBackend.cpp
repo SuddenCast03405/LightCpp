@@ -7,7 +7,9 @@
 
 #include "LightCpp/Plugin/Plugin.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
+#include "LightCpp/Plugin/ProjectTemplateProvider.hpp"
 #include "PluginSupport.hpp"
+#include "ProjectTemplates.hpp"
 
 #include <QDir>
 #include <QFileInfo>
@@ -18,10 +20,12 @@ namespace LightCpp::Plugins::Python {
 
 class PythonBackend final : public QObject,
                             public LightCpp::Plugin::Plugin,
-                            public LightCpp::Plugin::ProjectBackend {
+                            public LightCpp::Plugin::ProjectBackend,
+                            public LightCpp::Plugin::ProjectTemplateProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend)
+    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
+                 LightCpp::Plugin::ProjectTemplateProvider)
 
 public:
     QString name() const override { return QStringLiteral("PythonProject"); }
@@ -53,6 +57,30 @@ public:
     QString projectFilter() const override
     {
         return tr("Python project (pyproject.toml setup.py requirements.txt)");
+    }
+
+    // --- ProjectTemplateProvider -------------------------------------------
+    QStringList languages() const override { return {QStringLiteral("lang-python")}; }
+
+    QVector<LightCpp::Plugin::ProjectTemplate> templates() const override
+    {
+        LightCpp::Plugin::ProjectTemplate script;
+        script.name = tr("Python: 脚本");
+        script.description = tr("main.py + requirements.txt, run with the found interpreter.");
+        script.suggestedDirectory = QStringLiteral("py-script");
+        script.projectDescriptor = QStringLiteral("requirements.txt");
+        script.openAfterCreate = QStringLiteral("main.py");
+        script.files = {
+            LightCpp::Plugins::Support::file(
+                QStringLiteral("main.py"),
+                QStringLiteral("def main() -> None:\n"
+                               "    print(\"Hello from py-script!\")\n\n\n"
+                               "if __name__ == \"__main__\":\n"
+                               "    main()\n")),
+            LightCpp::Plugins::Support::file(QStringLiteral("requirements.txt"),
+                                             QString()),
+        };
+        return {script};
     }
 
     bool openProject(const QString& filePath,

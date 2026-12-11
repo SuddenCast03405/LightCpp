@@ -1,0 +1,9 @@
+{
+    "id": "lang-go",
+    "name": "GoLanguage",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Go language: claims .go files, reports the go languageId.",
+    "dependencies": [],
+    "capabilities": ["lang-go"]
+}

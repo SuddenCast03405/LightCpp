@@ -1,6 +1,6 @@
 #include "LightCpp/App/CodeFormatter.hpp"
 
-#include "LightCpp/App/ToolchainPaths.hpp"
+#include "LightCpp/Plugin/ToolchainLocator.hpp"
 
 #include <QTimer>
 
@@ -16,11 +16,13 @@ constexpr int kFormatTimeoutMs = 15000;
 
 QString CodeFormatter::toolPath()
 {
-    // The copy next to the compilers first, because that is the clang-format
-    // matching the clangd the editor already talks to. Then PATH, for anyone
-    // who installed it some other way. Both halves live in ToolchainPaths,
-    // which only answers with a path that exists.
-    return ToolchainPaths::clangFormatPath();
+    // PATH only: the core has no idea which formatter belongs to which
+    // toolchain. When a kit or a plugin setting names a clang-format, the
+    // host hands it in through setToolPathOverride(); this is the fallback
+    // for a machine where nothing was configured.
+    return LightCpp::Plugin::ToolchainLocator::locateTool(
+        QString(),
+        {QStringLiteral("clang-format"), QStringLiteral("clang-format.exe")});
 }
 
 bool CodeFormatter::isAvailable()

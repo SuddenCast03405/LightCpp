@@ -5,7 +5,9 @@
 // writing through SettingsStore::writeDocument, so the on-disk format is
 // exactly the one the starter writer produces and the store merges.
 
+#include "LightCpp/App/PluginSettingsPage.hpp"
 #include "LightCpp/App/SettingsDialog.hpp"
+#include "LightCpp/Plugin/PluginStorage.hpp"
 
 #include "LightCpp/App/KitToolchainOptions.hpp"
 #include "LightCpp/Settings/SettingsJson.hpp"
@@ -72,26 +74,25 @@ constexpr const char* kEncodingNames[] = {
     "UTF-8", "GB18030", "GBK", "Big5", "Shift-JIS", "EUC-KR",
     "UTF-16LE", "UTF-16BE", "Windows-1252", "ISO-8859-1"};
 
-/// The tool paths a toolchain names, as (role, label) pairs in form order.
-struct ToolchainToolSpec {
-    const char* key;          ///< "" = the C/C++/debugger/... members
-    const char* label;
-};
-const ToolchainToolSpec kToolchainToolSpecs[] = {
-    {"gcc", QT_TRANSLATE_NOOP("SettingsDialog", "gcc")},
-    {"g++", QT_TRANSLATE_NOOP("SettingsDialog", "g++")},
-    {"clang", QT_TRANSLATE_NOOP("SettingsDialog", "clang")},
-    {"clang++", QT_TRANSLATE_NOOP("SettingsDialog", "clang++")},
-    {"cl", QT_TRANSLATE_NOOP("SettingsDialog", "cl (MSVC)")},
-    {"gdb", QT_TRANSLATE_NOOP("SettingsDialog", "gdb")},
-    {"lldb", QT_TRANSLATE_NOOP("SettingsDialog", "lldb")},
-    {"clangd", QT_TRANSLATE_NOOP("SettingsDialog", "Clangd")},
-    {"clangFormat", QT_TRANSLATE_NOOP("SettingsDialog", "Clang-Format")},
-    {"cmake", QT_TRANSLATE_NOOP("SettingsDialog", "CMake")},
-    {"ninja", QT_TRANSLATE_NOOP("SettingsDialog", "Ninja")},
-    {"gnuMake", QT_TRANSLATE_NOOP("SettingsDialog", "GNU Make")},
-    {"msbuild", QT_TRANSLATE_NOOP("SettingsDialog", "MSBuild")},
-};
+/// The tool rows a bare host still offers when no plugin declares any.
+/// A plugin-aware run replaces this list wholesale through setToolRoles(),
+/// so the names below are a fallback, not the source of truth — with the
+/// C/C++ toolchain plugin loaded (the normal case) every row and its label
+/// comes from the plugin.
+constexpr const char* kFallbackCandidates[] = {"gcc", "g++", "clang", "clang++"};
+constexpr const char* kFallbackLanguageTools[] = {"clangd", "clangFormat"};
+constexpr const char* kFallbackDebuggers[] = {"gdb", "lldb"};
+constexpr const char* kFallbackBuildTools[] = {"cmake", "ninja", "gnuMake",
+                                               "msbuild"};
+
+/// Roles with a dedicated field in Settings::Toolchain. They keep their
+/// historical names so existing toolchains.json documents (and the plugin
+/// settings that target them) keep working; every other role lives in one of
+/// the two maps, keyed by the role itself.
+bool hasDedicatedField(const QString& role)
+{
+    return role == QLatin1String("clangd") || role == QLatin1String("clangFormat");
+}
 
 /// Non-empty, trimmed lines of a one-item-per-line editor.
 QStringList linesOf(const QPlainTextEdit* edit)
@@ -138,17 +139,13 @@ QString toolchainDisplayName(const Settings::Toolchain& toolchain)
 /// their dedicated fields.
 QString toolchainPath(const Settings::Toolchain& toolchain, const QString& key)
 {
-    if (key == QLatin1String("gcc") || key == QLatin1String("g++")
-        || key == QLatin1String("clang") || key == QLatin1String("clang++")
-        || key == QLatin1String("cl") || key == QLatin1String("gdb")
-        || key == QLatin1String("lldb")) {
-        return toolchain.compilers.value(key);
+    if (hasDedicatedField(key)) {
+        return key == QLatin1String("clangd") ? toolchain.clangd
+                                              : toolchain.clangFormat;
     }
-    if (key == QLatin1String("clangd")) {
-        return toolchain.clangd;
-    }
-    if (key == QLatin1String("clangFormat")) {
-        return toolchain.clangFormat;
+    const QString compiler = toolchain.compilers.value(key);
+    if (!compiler.isEmpty()) {
+        return compiler;
     }
     return toolchain.buildTools.value(key);
 }
@@ -156,25 +153,26 @@ QString toolchainPath(const Settings::Toolchain& toolchain, const QString& key)
 void setToolchainPath(Settings::Toolchain* toolchain, const QString& key,
                       const QString& path)
 {
-    if (key == QLatin1String("gcc") || key == QLatin1String("g++")
-        || key == QLatin1String("clang") || key == QLatin1String("clang++")
-        || key == QLatin1String("cl") || key == QLatin1String("gdb")
-        || key == QLatin1String("lldb")) {
+    if (hasDedicatedField(key)) {
+        (key == QLatin1String("clangd") ? toolchain->clangd
+                                        : toolchain->clangFormat) = path;
+        return;
+    }
+    // A role is either a compiler-ish entry or a build tool; whichever map
+    // already holds it wins, so an existing document is never duplicated
+    // into the other map by an edit.
+    if (toolchain->compilers.contains(key)) {
         if (path.isEmpty()) {
             toolchain->compilers.remove(key);
         } else {
             toolchain->compilers.insert(key, path);
         }
-    } else if (key == QLatin1String("clangd")) {
-        toolchain->clangd = path;
-    } else if (key == QLatin1String("clangFormat")) {
-        toolchain->clangFormat = path;
+        return;
+    }
+    if (path.isEmpty()) {
+        toolchain->buildTools.remove(key);
     } else {
-        if (path.isEmpty()) {
-            toolchain->buildTools.remove(key);
-        } else {
-            toolchain->buildTools.insert(key, path);
-        }
+        toolchain->buildTools.insert(key, path);
     }
 }
 
@@ -295,6 +293,11 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, this,
             [this] {
                 if (saveModifiedScopes()) {
+                    QString pluginError;
+                    if (!savePluginPages(&pluginError)) {
+                        QMessageBox::critical(this, tr("Settings"), pluginError);
+                        return;
+                    }
                     // Written is not applied: the main window re-reads and
                     // re-applies the config on this signal.
                     emit settingsApplied();
@@ -484,27 +487,11 @@ QWidget* SettingsDialog::buildToolchainsPage()
     toolchainName_ = makeLine(QStringLiteral("toolchain.name"));
     form->addRow(tr("Name"), toolchainName_);
 
-    // The nine tool rows: a line edit plus a Browse button each, kept in a
-    // member map keyed by the spec key.
-    for (const ToolchainToolSpec& spec : kToolchainToolSpecs) {
-        const QString key = QLatin1String(spec.key);
-        auto* edit = makeLine(QStringLiteral("toolchain.%1").arg(key));
-        edit->setToolTip(tr("Absolute path to the executable; empty = unset."));
-        auto* browse = new QPushButton(tr("Browse..."), formBox);
-        connect(browse, &QPushButton::clicked, this, [this, edit] {
-            const QString path = QFileDialog::getOpenFileName(
-                this, tr("Select a tool"), edit->text(),
-                tr("All files (*)"));
-            if (!path.isEmpty()) {
-                edit->setText(path);
-            }
-        });
-        auto* row = new QHBoxLayout;
-        row->addWidget(edit, 1);
-        row->addWidget(browse);
-        form->addRow(tr(spec.label), row);
-        toolchainToolEdits_.insert(key, edit);
-    }
+    // The tool rows. Which roles exist is a plugin's answer (setToolRoles()),
+    // so the rows are built by rebuildToolchainRows() — the dialog is
+    // constructed before the plugins report in.
+    toolchainFormLayout_ = form;
+    rebuildToolchainRows();
 
     rowLayout->addWidget(formBox, 1);
 
@@ -1038,39 +1025,15 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
         tr("Files larger than this are not parsed by clangd. 0 = no limit."));
     column->addWidget(performance);
 
-    // --- language services --------------------------------------------------------------
-    auto* service = new QGroupBox(tr("Language services"), this);
+    // --- code completion -----------------------------------------------------------
+    // Language-server settings (start it, which backend, fallback style, format
+    // on save) moved to the C/C++ plugin's own settings page: they describe
+    // that plugin's tools, they are stored in its file, and they disappear
+    // with it. What stays here is the host's own policy — how stubbornly a
+    // failed request is retried — which is true of every backend alike.
+    auto* service = new QGroupBox(tr("Code completion"), this);
     auto* serviceLayout = new QVBoxLayout(service);
-    clangdEnabledByDefault_ = makeCheck(QStringLiteral("prefs.clangd.enabledByDefault"),
-                                        tr("Enable clangd by default for C/C++ files"));
-    serviceLayout->addWidget(clangdEnabledByDefault_);
-    clangdCompletion_ = makeCheck(QStringLiteral("prefs.clangd.completion"),
-                                  tr("Completion"));
-    serviceLayout->addWidget(clangdCompletion_);
-    clangdDiagnostics_ = makeCheck(QStringLiteral("prefs.clangd.diagnostics"),
-                                   tr("Diagnostics"));
-    serviceLayout->addWidget(clangdDiagnostics_);
-    clangdIndexing_ = makeCheck(QStringLiteral("prefs.clangd.indexing"),
-                                tr("Navigation (go to definition)"));
-    serviceLayout->addWidget(clangdIndexing_);
-    auto* clangdStyleForm = new QFormLayout;
-    clangdFallbackStyle_ = makeCombo(QStringLiteral("prefs.clangd.fallbackStyle"), true);
-    fillStyleCombo(clangdFallbackStyle_);
-    clangdStyleForm->addRow(tr("Clangd fallback style"), clangdFallbackStyle_);
-    serviceLayout->addLayout(clangdStyleForm);
-
-    // --- code-completion engine -------------------------------------------------
     auto* completionForm = new QFormLayout;
-    completionBackend_ = makeCombo(QStringLiteral("prefs.completion.backend"), false);
-    completionBackend_->addItem(QStringLiteral("clangd"));
-    completionBackend_->addItem(QStringLiteral("libclang"));
-    completionBackend_->addItem(QStringLiteral("ccls"));
-    completionBackend_->setToolTip(
-        tr("Engine that answers code-completion requests.\n"
-           "clangd / ccls are language servers; libclang parses the file\n"
-           "in-process. When the chosen engine cannot answer, the request\n"
-           "is retried the number of times set below."));
-    completionForm->addRow(tr("Default completion backend"), completionBackend_);
     completionRetry_ = new QSpinBox(this);
     completionRetry_->setObjectName(QStringLiteral("prefs.completion.retryCount"));
     completionRetry_->setRange(0, 20);
@@ -1082,18 +1045,12 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
             [this](int) { markDirty(); });
     completionForm->addRow(tr("Completion retry count"), completionRetry_);
     serviceLayout->addLayout(completionForm);
-
-    clangFormatEnabled_ = makeCheck(QStringLiteral("prefs.clangFormat.enabled"),
-                                    tr("Enable clang-format"));
-    serviceLayout->addWidget(clangFormatEnabled_);
-    clangFormatOnSave_ = makeCheck(QStringLiteral("prefs.clangFormat.formatOnSave"),
-                                   tr("Format on save"));
-    serviceLayout->addWidget(clangFormatOnSave_);
-    auto* formatStyleForm = new QFormLayout;
-    clangFormatStyle_ = makeCombo(QStringLiteral("prefs.clangFormat.style"), true);
-    fillStyleCombo(clangFormatStyle_);
-    formatStyleForm->addRow(tr("Clang-Format style"), clangFormatStyle_);
-    serviceLayout->addLayout(formatStyleForm);
+    auto* serviceNote = new QLabel(
+        tr("Language server options — enable, backend, fallback style and "
+           "format on save — are on the C/C++ plugin's settings page."),
+        service);
+    serviceNote->setWordWrap(true);
+    serviceLayout->addWidget(serviceNote);
     column->addWidget(service);
 
     // --- formatting -----------------------------------------------------------------------
@@ -1399,6 +1356,7 @@ void SettingsDialog::loadToolchainForm(int toolchainIndex)
         for (QLineEdit* edit : toolchainToolEdits_) {
             edit->clear();
         }
+        applyToolchainRowVisibility();
         return;
     }
     const Settings::Toolchain& toolchain = list[toolchainIndex];
@@ -1408,6 +1366,7 @@ void SettingsDialog::loadToolchainForm(int toolchainIndex)
          it != toolchainToolEdits_.constEnd(); ++it) {
         it.value()->setText(toolchainPath(toolchain, it.key()));
     }
+    applyToolchainRowVisibility();
 }
 
 void SettingsDialog::commitToolchainForm()
@@ -1423,6 +1382,11 @@ void SettingsDialog::commitToolchainForm()
     for (auto it = toolchainToolEdits_.constBegin();
          it != toolchainToolEdits_.constEnd(); ++it) {
         QString path = it.value()->text().trimmed();
+        if (!toolRoleVisible(it.key())) {
+            // A role no loaded plugin declares is read-only here: the row is
+            // hidden, so whatever is in the document today is what stays.
+            continue;
+        }
         if (!path.isEmpty() && !QDir::isAbsolutePath(path)) {
             const QFileInfo relativeInfo(path);
             if (relativeInfo.isFile() && relativeInfo.isExecutable()) {
@@ -1516,15 +1480,15 @@ void SettingsDialog::checkCurrentToolchain()
     }
     const Settings::Toolchain& toolchain = list[currentToolchainIndex_];
     QStringList missing;
-    for (const ToolchainToolSpec& spec : kToolchainToolSpecs) {
-        const QString path =
-            toolchainPath(toolchain, QLatin1String(spec.key));
+    for (auto it = toolchainToolEdits_.constBegin();
+         it != toolchainToolEdits_.constEnd(); ++it) {
+        const QString path = toolchainPath(toolchain, it.key());
         const QFileInfo info(path);
         if (!path.isEmpty()
             && (!QDir::isAbsolutePath(path) || !info.isFile()
                 || !info.isExecutable())) {
             missing.append(tr("%1: %2")
-                               .arg(tr(spec.label),
+                               .arg(toolRowLabel(it.key()),
                                     QDir::toNativeSeparators(path)));
         }
     }
@@ -2051,11 +2015,11 @@ void SettingsDialog::updateKitSuggestions()
     const QList<Settings::Toolchain> toolchains = visibleToolchains(currentScope_);
     QHash<QString, QStringList> byKey;
     for (const Settings::Toolchain& toolchain : toolchains) {
-        for (const ToolchainToolSpec& spec : kToolchainToolSpecs) {
-            const QString path =
-                toolchainPath(toolchain, QLatin1String(spec.key));
+        for (auto it = toolchainToolEdits_.constBegin();
+             it != toolchainToolEdits_.constEnd(); ++it) {
+            const QString path = toolchainPath(toolchain, it.key());
             if (!path.isEmpty()) {
-                byKey[QLatin1String(spec.key)].append(path);
+                byKey[it.key()].append(path);
             }
         }
     }
@@ -2365,18 +2329,7 @@ void SettingsDialog::loadPreferencesPage(const Settings::Preferences& prefs)
     largeFileHighlight_->setValue(prefs.largeFile.syntaxHighlightDisabledAboveMB);
     largeFileIndex_->setValue(prefs.largeFile.indexDisabledAboveMB);
     largeFileParse_->setValue(prefs.largeFile.parseDisabledAboveMB);
-    clangdEnabledByDefault_->setChecked(prefs.clangd.enabledByDefault);
-    clangdCompletion_->setChecked(prefs.clangd.completion);
-    clangdDiagnostics_->setChecked(prefs.clangd.diagnostics);
-    clangdIndexing_->setChecked(prefs.clangd.indexing);
-    clangdFallbackStyle_->setCurrentText(prefs.clangd.fallbackStyle);
-    completionBackend_->setCurrentText(
-        prefs.completion.backend.isEmpty() ? QStringLiteral("clangd")
-                                           : prefs.completion.backend);
     completionRetry_->setValue(prefs.completion.retryCount);
-    clangFormatEnabled_->setChecked(prefs.clangFormat.enabled);
-    clangFormatOnSave_->setChecked(prefs.clangFormat.formatOnSave);
-    clangFormatStyle_->setCurrentText(prefs.clangFormat.style);
     formattingGlobalStyle_->setCurrentText(
         prefs.globalStyle.isEmpty() ? QStringLiteral("file") : prefs.globalStyle);
     formattingDefaultStyleContent_->setPlainText(prefs.defaultStyleContent);
@@ -2436,16 +2389,7 @@ void SettingsDialog::commitPreferencesPage(Settings::Preferences* prefs)
     prefs->largeFile.syntaxHighlightDisabledAboveMB = largeFileHighlight_->value();
     prefs->largeFile.indexDisabledAboveMB = largeFileIndex_->value();
     prefs->largeFile.parseDisabledAboveMB = largeFileParse_->value();
-    prefs->clangd.enabledByDefault = clangdEnabledByDefault_->isChecked();
-    prefs->clangd.completion = clangdCompletion_->isChecked();
-    prefs->clangd.diagnostics = clangdDiagnostics_->isChecked();
-    prefs->clangd.indexing = clangdIndexing_->isChecked();
-    prefs->clangd.fallbackStyle = clangdFallbackStyle_->currentText().trimmed();
-    prefs->completion.backend = completionBackend_->currentText().trimmed();
     prefs->completion.retryCount = completionRetry_->value();
-    prefs->clangFormat.enabled = clangFormatEnabled_->isChecked();
-    prefs->clangFormat.formatOnSave = clangFormatOnSave_->isChecked();
-    prefs->clangFormat.style = clangFormatStyle_->currentText().trimmed();
     prefs->globalStyle = formattingGlobalStyle_->currentText().trimmed();
     prefs->defaultStyleContent = formattingDefaultStyleContent_->toPlainText();
 }
@@ -2521,16 +2465,16 @@ bool SettingsDialog::validateScope(Scope scope, QString* errorMessage) const
             return false;
         }
         toolchainIds.insert(toolchain.id);
-        for (const ToolchainToolSpec& spec : kToolchainToolSpecs) {
-            const QString path = toolchainPath(
-                toolchain, QLatin1String(spec.key));
+        for (auto it = toolchainToolEdits_.constBegin();
+             it != toolchainToolEdits_.constEnd(); ++it) {
+            const QString path = toolchainPath(toolchain, it.key());
             if (!path.isEmpty() && !QDir::isAbsolutePath(path)) {
                 if (errorMessage != nullptr) {
                     *errorMessage = tr("Toolchain \"%1\" has a relative path "
                                        "for %2. Use an absolute path or a "
                                        "command found on PATH.")
                                         .arg(toolchainDisplayName(toolchain),
-                                             tr(spec.label));
+                                             toolRowLabel(it.key()));
                 }
                 return false;
             }
@@ -2696,10 +2640,183 @@ bool SettingsDialog::saveModifiedScopes()
     return true;
 }
 
+void SettingsDialog::rebuildToolchainRows()
+{
+    if (toolchainFormLayout_ == nullptr) {
+        return;
+    }
+    for (QLabel* label : toolchainToolRows_) {
+        toolchainFormLayout_->removeRow(label);
+        delete label;  // takes the line edit and Browse button with it
+    }
+    toolchainToolRows_.clear();
+    toolchainToolEdits_.clear();
+
+    QList<PluginToolRole> roles = toolRoles_;
+    if (roles.isEmpty()) {
+        // No plugin answered: keep the host usable with the historical
+        // vocabulary rather than showing an empty form.
+        const auto addAll = [&roles](const char* const* names, int count,
+                                     const char* group, const QString& label) {
+            for (int i = 0; i < count; ++i) {
+                PluginToolRole role;
+                role.role = QString::fromLatin1(names[i]);
+                role.name = role.role;
+                role.group = QString::fromLatin1(group);
+                role.label = label.isEmpty() ? role.role : label;
+                roles.append(role);
+            }
+        };
+        addAll(kFallbackCandidates, std::size(kFallbackCandidates), "compiler",
+               QString());
+        addAll(kFallbackDebuggers, std::size(kFallbackDebuggers), "debugger",
+               QString());
+        addAll(kFallbackLanguageTools, std::size(kFallbackLanguageTools),
+               "language-tool", QString());
+        addAll(kFallbackBuildTools, std::size(kFallbackBuildTools), "build",
+               QString());
+    }
+
+    for (const PluginToolRole& role : roles) {
+        auto* edit = makeLine(QStringLiteral("toolchain.%1").arg(role.role));
+        edit->setToolTip(tr("Absolute path to the executable; empty = unset."));
+        auto* browse = new QPushButton(tr("Browse..."), toolchainFormContainer_);
+        connect(browse, &QPushButton::clicked, this, [this, edit] {
+            const QString path = QFileDialog::getOpenFileName(
+                this, tr("Select a tool"), edit->text(),
+                tr("All files (*)"));
+            if (!path.isEmpty()) {
+                edit->setText(path);
+            }
+        });
+        auto* row = new QHBoxLayout;
+        row->addWidget(edit, 1);
+        row->addWidget(browse);
+        // The program name trails the path: a label alone ("GCC C++ compiler")
+        // does not tell the user which executable belongs in the box.
+        QString text = role.label.isEmpty() ? role.role : role.label;
+        if (!role.name.isEmpty() && role.name != text) {
+            text = tr("%1 (%2)").arg(text, role.name);
+        }
+        auto* label = new QLabel(text, toolchainFormContainer_);
+        label->setObjectName(QStringLiteral("toolchain.label.%1").arg(role.role));
+        label->setToolTip(role.role);
+        toolchainFormLayout_->addRow(label, row);
+        toolchainToolRows_.insert(role.role, label);
+        toolchainToolEdits_.insert(role.role, edit);
+    }
+    applyToolchainRowVisibility();
+    loadToolchainForm(currentToolchainIndex_);
+}
+
+void SettingsDialog::setToolRoles(
+    const QList<LightCpp::App::PluginToolRole>& roles)
+{
+    toolRoles_ = roles;
+    rebuildToolchainRows();
+}
+
+QString SettingsDialog::toolRowLabel(const QString& key) const
+{
+    if (QLabel* label = toolchainToolRows_.value(key)) {
+        return label->text();
+    }
+    return key;
+}
+
+bool SettingsDialog::toolRoleVisible(const QString& key) const
+{
+    if (toolRoles_.isEmpty()) {
+        return true;  // fallback list: everything the host knows is editable
+    }
+    for (const PluginToolRole& role : toolRoles_) {
+        if (role.role == key) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void SettingsDialog::applyToolchainRowVisibility()
+{
+    // Toolchain columns are ordered compiler -> debugger -> language tool ->
+    // build tool, so a hidden role never separates two visible ones.
+    for (auto it = toolchainToolRows_.constBegin();
+         it != toolchainToolRows_.constEnd(); ++it) {
+        const bool visible = toolRoleVisible(it.key());
+        QLabel* label = it.value();
+        label->setVisible(visible);
+        if (QLineEdit* edit = toolchainToolEdits_.value(it.key())) {
+            edit->setVisible(visible);
+            edit->setEnabled(visible);
+            if (QWidget* parent = edit->parentWidget()) {
+                parent->setVisible(visible);
+            }
+        }
+        if (QWidget* field = toolchainFormLayout_ != nullptr
+                                 ? toolchainFormLayout_->labelForField(label)
+                                 : nullptr) {
+            field->setVisible(visible);
+        }
+    }
+}
+
+void SettingsDialog::setPluginPages(
+    const QList<LightCpp::Plugin::PluginSettingsSchema>& schemas,
+    const QString& storageRoot)
+{
+    pluginStorageRoot_ = storageRoot;
+    for (const LightCpp::Plugin::PluginSettingsSchema& schema : schemas) {
+        if (schema.isEmpty() || schema.pluginId.isEmpty()) {
+            continue;
+        }
+        const LightCpp::Plugin::PluginStorage storage(storageRoot,
+                                                      schema.pluginId);
+        const QJsonObject values = storage.readJson(schema.fileName);
+        auto* page = new PluginSettingsPage(schema, values);
+        page->setObjectName(QStringLiteral("settings.plugin.%1")
+                                .arg(schema.pluginId));
+        pluginPages_.append(page);
+        // The navigation entry says where the page came from: a plugin page
+        // must be recognisable as one, and it disappears with the plugin.
+        nav_->addItem(schema.category.isEmpty()
+                          ? schema.title
+                          : tr("%1 / %2").arg(schema.category, schema.title));
+        pages_->addWidget(wrapInScroll(page));
+    }
+}
+
+bool SettingsDialog::savePluginPages(QString* errorMessage)
+{
+    for (QWidget* widget : pluginPages_) {
+        auto* page = qobject_cast<PluginSettingsPage*>(widget);
+        if (page == nullptr) {
+            continue;
+        }
+        const LightCpp::Plugin::PluginStorage storage(
+            pluginStorageRoot_, page->schema().pluginId);
+        QString error;
+        if (!storage.writeJson(page->schema().fileName, page->values(),
+                               &error)) {
+            if (errorMessage != nullptr) {
+                *errorMessage = tr("Cannot save %1 settings: %2")
+                                    .arg(page->schema().title, error);
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
 void SettingsDialog::accept()
 {
     if (!saveModifiedScopes()) {
         return;  // the error box names the problem; stay open
+    }
+    QString pluginError;
+    if (!savePluginPages(&pluginError)) {
+        QMessageBox::critical(this, tr("Settings"), pluginError);
+        return;
     }
     QDialog::accept();
 }

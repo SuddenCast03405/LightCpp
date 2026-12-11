@@ -1,0 +1,9 @@
+{
+    "id": "dependency-probe",
+    "name": "DependencyProbe",
+    "version": "1.0.0",
+    "publisher": "LightCpp Tests",
+    "capabilities": ["probe"],
+    "dependencies": ["rust"],
+    "description": "Test-only plugin: requires the rust backend, so the loader's dependency gate can be exercised end to end."
+}

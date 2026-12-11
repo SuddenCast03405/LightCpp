@@ -221,7 +221,10 @@ std::optional<QString> decodeToQString(
                 *hadBom = true;
             }
             if (stripBom) {
-                bytes = bytes.slice(bom->length);
+                // sliced(), not slice(): slice() only exists from Qt 6.5 and
+                // this function is also compiled against the 6.4 package
+                // Ubuntu 24.04 ships. sliced() has been there since 6.0.
+                bytes = bytes.sliced(bom->length);
             }
         }
     }

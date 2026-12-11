@@ -1,0 +1,9 @@
+{
+    "id": "lang-rust",
+    "name": "RustLanguage",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Rust language: claims .rs files, reports the rust languageId. Has no idea how to build a Cargo project.",
+    "dependencies": [],
+    "capabilities": ["lang-rust"]
+}

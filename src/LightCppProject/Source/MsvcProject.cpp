@@ -650,12 +650,26 @@ std::optional<MsvcProject> parseMsvcProject(const QString& filePath,
     // the bytes were already decoded by detection, which knows better than
     // the often-wrong "gb2312" these files declare. Default options leave
     // namespace processing off, so tagName() is the bare element name.
+    //
+    // ParseResult is 6.5-only; the out-parameter overload is what 6.4 (the
+    // Ubuntu package) has. Both are kept so the same source builds against
+    // either without a deprecation warning turning into -Werror.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     const QDomDocument::ParseResult parsed = document.setContent(*text);
     if (!parsed) {
         return fail(QStringLiteral("XML parse error at line %1: %2")
                         .arg(parsed.errorLine)
                         .arg(parsed.errorMessage));
     }
+#else
+    QString xmlError;
+    int xmlLine = 0;
+    if (!document.setContent(*text, false, &xmlError, &xmlLine, nullptr)) {
+        return fail(QStringLiteral("XML parse error at line %1: %2")
+                        .arg(xmlLine)
+                        .arg(xmlError));
+    }
+#endif
 
     const QDomElement root = document.documentElement();
     const QString rootName = root.tagName();
