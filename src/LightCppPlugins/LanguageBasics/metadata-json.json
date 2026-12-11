@@ -1,0 +1,9 @@
+{
+    "id": "lang-json",
+    "name": "JSON",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "JSON language: claims .json/.jsonc files, reports the json languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": ["lang-json"]
+}

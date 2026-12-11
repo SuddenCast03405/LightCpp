@@ -1,0 +1,9 @@
+{
+    "id": "lang-typescript",
+    "name": "TypeScript",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "TypeScript language: claims .ts/.mts/.cts files, reports the typescript languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": ["lang-typescript"]
+}

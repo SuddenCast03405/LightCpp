@@ -2,8 +2,9 @@
 //
 // Rust / Go / Zig / Python 的文件识别、languageId、状态栏名称都只是数据，
 // 所以四个插件共用这一个实现类：各自由一个极小的 .cpp 提供语言表，模板函数
-// 把表实例化成带 Q_PLUGIN_METADATA 的类。着色留空（返回 nullptr），编辑器
-// 会按纯文本显示 —— 这正是"没有插件提供高亮就不着色"的行为。
+// 把表实例化成带 Q_PLUGIN_METADATA 的类。着色可选：描述符里给了 highlighter
+// 工厂才创建高亮器，没给（Rust/Go/Zig/Python）就返回 nullptr，编辑器会按
+// 纯文本显示 —— 这正是"没有插件提供高亮就不着色"的行为。
 
 #pragma once
 
@@ -14,7 +15,16 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+
+class QTextDocument;
+
 namespace LightCpp::Plugins::Basics {
+
+/// 生成高亮器的工厂：宿主交来 QTextDocument*（接口里是 void*），插件返回
+/// 一个已挂到该文档上的实例。留空 = 该语言不着色。
+using HighlighterFactory =
+    std::function<LightCpp::Plugin::LanguageHighlighter*(QTextDocument*)>;
 
 struct LanguageDescriptor {
     const char* pluginName;      ///< 显示名
@@ -24,6 +34,7 @@ struct LanguageDescriptor {
     QStringList extensions;      ///< 认领的后缀
     QString displayName;         ///< 状态栏文字
     QString languageId;          ///< 交给 LSP 的 languageId
+    HighlighterFactory highlighter;  ///< 可选：语法着色
 };
 
 class SimpleLanguage : public QObject,
@@ -60,6 +71,14 @@ public:
     QString languageIdForFile(const QString&) const override
     {
         return descriptor_.languageId;
+    }
+    LightCpp::Plugin::LanguageHighlighter* createHighlighter(
+        void* textDocument) const override
+    {
+        return descriptor_.highlighter
+                   ? descriptor_.highlighter(
+                         static_cast<QTextDocument*>(textDocument))
+                   : nullptr;
     }
 
 private:

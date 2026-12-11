@@ -1,0 +1,9 @@
+{
+    "id": "lang-java",
+    "name": "Java",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Java language: claims .java files, reports the java languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": ["lang-java"]
+}

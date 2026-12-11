@@ -1,0 +1,9 @@
+{
+    "id": "lang-yaml",
+    "name": "YAML",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "YAML language: claims .yaml/.yml files, reports the yaml languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": ["lang-yaml"]
+}

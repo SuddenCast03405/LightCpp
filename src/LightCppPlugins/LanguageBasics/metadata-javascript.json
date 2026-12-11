@@ -1,0 +1,9 @@
+{
+    "id": "lang-javascript",
+    "name": "JavaScript",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "JavaScript language: claims .js/.mjs/.cjs files, reports the javascript languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": ["lang-javascript"]
+}

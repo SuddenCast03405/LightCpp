@@ -1,0 +1,9 @@
+{
+    "id": "lang-css",
+    "name": "CSS",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "CSS language: claims .css files, reports the css languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": ["lang-css"]
+}

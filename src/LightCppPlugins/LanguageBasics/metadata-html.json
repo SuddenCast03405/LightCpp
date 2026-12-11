@@ -1,0 +1,9 @@
+{
+    "id": "lang-html",
+    "name": "HTML",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "HTML language: claims .html/.htm files, reports the html languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": ["lang-html"]
+}

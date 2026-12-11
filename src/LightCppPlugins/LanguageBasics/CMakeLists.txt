@@ -1,10 +1,13 @@
-# 四个"只有数据"的语言插件共用 SimpleLanguage 实现类。每个插件是单独的
-# MODULE 库，元数据文件各不相同，因此各自有独立的 id / 能力声明。
+# 语言插件共用 SimpleLanguage 实现类（词表 + 可选高亮工厂）。每个插件是
+# 单独的 MODULE 库，元数据文件各不相同，因此各自有独立的 id / 能力声明。
+# SimpleHighlighter 依赖 QSyntaxHighlighter，因此目标还要链接 Qt6::Gui。
 function(lightcpp_add_simple_language target source metadata)
     add_library(${target} MODULE
         ${source}
         SimpleLanguage.cpp
         SimpleLanguage.hpp
+        SimpleHighlighter.cpp
+        SimpleHighlighter.hpp
         ${metadata}
     )
     set_target_properties(${target} PROPERTIES
@@ -20,6 +23,7 @@ function(lightcpp_add_simple_language target source metadata)
     target_link_libraries(${target} PRIVATE
         LightCppPlugin
         Qt6::Core
+        Qt6::Gui
         LightCppWarnings
     )
     if(MINGW)
@@ -42,3 +46,10 @@ lightcpp_add_simple_language(RustLanguagePlugin rust.cpp metadata-rust.json)
 lightcpp_add_simple_language(GoLanguagePlugin go.cpp metadata-go.json)
 lightcpp_add_simple_language(ZigLanguagePlugin zig.cpp metadata-zig.json)
 lightcpp_add_simple_language(PythonLanguagePlugin python.cpp metadata-python.json)
+lightcpp_add_simple_language(YamlLanguagePlugin yaml.cpp metadata-yaml.json)
+lightcpp_add_simple_language(JsonLanguagePlugin json.cpp metadata-json.json)
+lightcpp_add_simple_language(CssLanguagePlugin css.cpp metadata-css.json)
+lightcpp_add_simple_language(JavaScriptLanguagePlugin javascript.cpp metadata-javascript.json)
+lightcpp_add_simple_language(HtmlLanguagePlugin html.cpp metadata-html.json)
+lightcpp_add_simple_language(TypeScriptLanguagePlugin typescript.cpp metadata-typescript.json)
+lightcpp_add_simple_language(JavaLanguagePlugin java.cpp metadata-java.json)
