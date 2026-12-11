@@ -1,55 +1,102 @@
 # LightC++ — Lightweight C/C++ IDE
 
-**Code identifier:** `LightCpp` · **Display name:** LightC++ · **Binary:** `lightcpp` · **Version:** 0.2.0
+**Code identifier:** `LightCpp` · **Display name:** LightC++ · **Binary:** `lightcpp`
 
-This repository ships two layers that are versioned together:
+## 分支说明（2026-12 拆分）
 
-| Layer | Where | What it is |
-| --- | --- | --- |
-| **Desktop IDE** | `src/LightCpp*`, `apps/`, `tests/` | A working Qt 6 Widgets C/C++ IDE: editing, project model, build/run, LSP client, debugger front-ends, Git integration, Lua plugins |
-| **Plugin-ecosystem kernel** | `core/`, `plugins/`, `catalog/`, `schemas/`, `tools/` | The machine-readable form of `lightcpp.1.md`: 59 plugins (manifest + native implementation in one tree, independently buildable), 189 catalogued features, dependency/invariant validation, install-order resolution, doc generation, native plugin host |
+原仓库一个 `master` 装了三件东西，现按目录边界拆成三个同级分支，均基于同一个提交：
 
-Both are built from the top-level `CMakeLists.txt`; the kernel is also buildable on its own (`cmake -S core -B core/build`).
+| 分支 | 本分支负责 | 不含 |
+|------|------------|------|
+| `app`（本分支） | Qt6 Widgets IDE 本体：`src/`（含 `LightCppPlugins` 内置插件模块）、`apps/`、`tests/`、`third_party/`、构建预设与 App CI | `core/` 内核、`plugins/` 清单包、`catalog/`、`schemas/`、`tools/`、`docs/` |
+| `kernel` | C++17 插件生态内核、校验器、解析器、`lightcpp-pm`、功能目录与规范 | Qt 应用、插件清单与实现 |
+| `plugins` | `plugins/` 58 个插件清单包 + `core/plugins/` 内置 C++ 插件 + 插件规范 | 应用与内核实现 |
 
-## What actually works, and what is only declared
+`plugins/` 清单与 `core/plugins/` 实现拆走之后，本分支仍可完整构建：IDE 从 `<exeDir>/plugins` 读取已安装插件，没有任何编译期依赖；`src/LightCppPlugins/` 是编译进 IDE 的随包插件模块，留在本分支，因为它直接实现 IDE 的插件接口并由 `tests/LightCppAppTests` 覆盖。想得到 `master` 的旧行为，把 `plugins` 分支的 `plugins/` 检出到本仓库根即可。
 
-This distinction matters more than any feature matrix, so it is stated up front:
+## Current status
 
-| Claim | Reality in 0.2.0 | Evidence |
-| --- | --- | --- |
-| IDE builds and its tests pass | **Yes** — 669 CTest cases, 0 failures (6 skipped on Linux: GBK/Big5 code-path cases that need a CJK locale) | `ctest --test-dir build/native` |
-| Kernel builds and its tests pass | **Yes** — 5 CTest cases (`unit`, `cli_validate`, `cli_docs_check`, `cli_resolve`, `cli_host`) | part of the same `ctest` run |
-| 59 manifests / 189 features are internally consistent | **Yes** — `validate --strict` reports 0 errors; dependency cycles, pack purity, layer membership, feature ownership are all enforced | `lightcpp-pm validate --strict` |
-| Every manifest has a native implementation | **No** — 8 plugins load real `.so`/`.dll` implementations, 19 declare native contribution points with no library behind them, 15 are manifest-only by design | `lightcpp-pm host --require-native` (exits 1, lists the 19) |
-| `lightcpp.1.md` is fully implemented | **No** — 37 of 188 items are implemented, 49 are skeletons, 102 are declarations. The testing domain is 0%, the debugger has no variable/stack/thread/register/memory/disassembly views, and Git has no branch UI | **[docs/IMPLEMENTATION-STATUS.md](docs/IMPLEMENTATION-STATUS.md)** (per-item table) |
-| Every planning bullet has an owner | **Yes** — every section of `lightcpp.1.md` maps to a plugin and a feature set | `docs/PLAN-TRACEABILITY.md` |
+A working Qt6 Widgets IDE:
+editing (syntax highlighting, code folding, bracket matching), project
+management (native CMake builds; Windows-only MSVC/Dev-C++ build backends;
+parsing of .dsp/.dsw projects), building and running, a
+pluggable completion/syntax-check backend (clangd / libclang / ccls over
+LSP), debugging (GDB-MI / LLDB / cdb), Git status, Lua 5.4 plugins, and a
+settings system with per-project overlays.
 
-In other words: the ecosystem's **contract layer** is complete and enforced; the **engine layer** is 0.2.0-scoped and partial. Anything that says otherwise is out of date.
+Six static logic libraries plus the Qt application layer:
 
-Three documents split the question deliberately — none of them alone proves "done":
+| Module | Purpose |
+|--------|---------|
+| `src/LightCppCore/` | Encoding/UTF-8 utilities, `Result` sum type, Qt-free |
+| `src/LightCppText/` | Text document model, encoding detection, line endings, folding |
+| `src/LightCppProject/` | Project/build-configuration parsing (`.vcxproj`/`.vcproj`/`.dev`/`.dsp`/`.dsw`/CMake), compiler diagnostics |
+| `src/LightCppSettings/` | Preferences/toolchains/kits, JSON config store |
+| `src/LightCppPlugin/` | Plugin interface and registry |
+| `src/LightCppLua/` | Sandboxed Lua 5.4 plugin host (`ide` API bound with LuaBridge3) |
+| `src/LightCppApp/` | Qt Widgets application layer (MainWindow, editors, panels, dialogs) |
 
-- [docs/IMPLEMENTATION-STATUS.md](docs/IMPLEMENTATION-STATUS.md) — *does the code run?* Per-item `implemented / skeleton / declaration` table with code evidence.
-- [docs/PLAN-TRACEABILITY.md](docs/PLAN-TRACEABILITY.md) — *does every planning section have an owner?* Section → plugin/feature-set map.
-- [docs/FEATURES.md](docs/FEATURES.md) — *who owns each of the 189 features?* Generated by `lightcpp-pm docs`.
+Each logic library has a GTest suite under `tests/`, registered with CTest —
+`ctest --preset msys2-ucrt64` prints the current count. The number is deliberately
+not hard-coded here: it changes with every batch, and a stale count in a README
+is worse than no count.
 
-## Build
+## Module: LightCpp::Core::Text (UTF-8)
 
-### Linux / macOS (native preset)
+| File | Purpose |
+|------|---------|
+| `src/LightCppCore/Include/LightCpp/Core/Utf8.hpp` | `constexpr` UTF-8 decoder & validator |
+| `src/LightCppCore/Include/LightCpp/Core/Utf8File.hpp` | Public API: `readUtf8File`, `ReadResult`, `ReadOptions` |
+| `src/LightCppCore/Source/Utf8File.cpp` | Implementation (BOM handling, size limits, sanitization) |
 
-Requires CMake 3.24+, Ninja, a C++20 compiler, Qt 6.5+ (Core, Widgets, Xml — the CI job uses 6.8.3), and Clang C API headers (`clang-c/Index.h`) for `LibClangCompleter`.
+Features:
+- UTF-8 BOM detection and optional stripping
+- Strict UTF-8 validation; invalid sequences replaced with U+FFFD (or rejected in strict mode)
+- Configurable size limit (default 32 MiB, 0 = unlimited)
+- Fine-grained error classification: `NotFound` / `NotARegularFile` / `TooLarge` / `IoError` / `InvalidEncoding`
+- Binary-mode reads (no CRLF translation), chunked reading via `FILE*` RAII
+- Wide-character path support on Windows (`_wfopen`), thread-safe, Qt-free
 
-```bash
-cmake -P _fetch_deps.cmake      # vendors Lua 5.4.7 + LuaBridge3 into third_party/
-cmake --preset native -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/gcc_64 -DLLVM_ROOT=/usr/lib/llvm-18
-cmake --build --preset native --parallel
-ctest --preset native
-```
+Decoding behaviour (matches the code, not older promises):
+- On a broken continuation byte the decoder resynchronises at the first
+  invalid byte (one U+FFFD for the valid prefix) — the WHATWG
+  "maximal subpart" strategy for that case.
+- On scalar-value violations (surrogate range, overlong encodings,
+  above U+10FFFF) the whole sequence is consumed as a single U+FFFD,
+  which differs from WHATWG's byte-level resynchronisation.
 
-Distro Qt 6.4.2 (Ubuntu 22.04/24.04) is **older than the 6.5 floor** the project sets; install a Qt 6.5+ kit (or the `install-qt-action` copy the CI uses) rather than lowering the floor.
+Note: `readUtf8File()` is a standalone utility of this module; the
+product's file-loading pipeline lives in `LightCppText` (encoding
+detection incl. GBK/Big5) and does not call it.
 
-### Windows (MSYS2 UCRT64)
+Legacy code-page conversion is supported on Windows through the native code
+page APIs and on Linux/macOS through `iconv`. On a UTF-8 POSIX locale, an
+otherwise-invalid byte stream is opened with a lossless Latin-1 guess rather
+than being mislabeled UTF-8 and silently rewritten with replacement characters;
+the user can select its actual encoding from the editor.
 
-Toolchain packages: `mingw-w64-ucrt-x86_64-gcc`, `-cmake`, `-ninja`, `-qt6-base`, `-clang` (the last one only for `clang-c/Index.h`). Open an MSYS2 UCRT64 shell and run:
+Design notes:
+- `Utf8.hpp` is header-only and `constexpr`, so decoding/validation can run at
+  compile time and be unit-tested without touching the filesystem.
+- The core logic library is Qt-free; the text, project and settings layers
+  use Qt Core where file, path and JSON APIs are needed, without depending on
+  Qt Widgets. TextFile read APIs use per-call file and decoder objects and
+  can run on worker threads. MainWindow open/reload currently performs
+  synchronous reads; moving large-file opens off the UI thread remains
+  follow-up work.
+- `ReadResult` is a small C++20 sum type; `std::expected` was deliberately
+  avoided because it is C++23 and the project baseline is C++20.
+
+## Build (MSYS2 UCRT64)
+
+Toolchain packages: `mingw-w64-ucrt-x86_64-gcc`, `-cmake`, `-ninja`,
+`-qt6-base`, and `-clang` — the last one only for `clang-c/Index.h`, which
+`LibClangCompleter.cpp` includes at build time (the shared library itself is
+loaded dynamically with Qt's platform loader at run time). Without it the build stops at
+`fatal error: clang-c/Index.h: No such file or directory`.
+
+Open an **MSYS2 UCRT64** shell (or make its `ucrt64/bin` directory
+available on `PATH`), then run:
 
 ```bash
 cmake -P _fetch_deps.cmake
@@ -58,11 +105,28 @@ cmake --build --preset msys2-ucrt64
 ctest --preset msys2-ucrt64
 ```
 
-`build_msys2.ps1` wraps the same steps from PowerShell and discovers MSYS2 from `PATH` or `MSYS2_ROOT`; Qt deployment is off by default so a failed `windeployqt` cannot masquerade as a successful build (`-DeployQt` to opt in).
+Or from PowerShell use the helper script. It discovers the active MSYS2
+installation from `PATH` or `MSYS2_ROOT`; no drive letter or install
+directory is assumed. Qt deployment is disabled by default so a failed
+`windeployqt` post-build step cannot be mistaken for a successful test build.
+Pass `-DeployQt` when you want to stage Qt DLLs beside the executable:
 
-### Windows (MSVC 2022 / 2026)
+```powershell
+powershell -File build_msys2.ps1 -Test
+powershell -File build_msys2.ps1 -Test -Target LightCppTextTests -Tests 'TextFileTest'
+powershell -File build_msys2.ps1 -FullSpeed
+powershell -File build_msys2.ps1 -DeployQt
+```
 
-Install VS 2022 (or 2026) with the C++ workload, a matching Qt 6 MSVC x64 kit, and LLVM headers:
+### Windows native MSVC (Visual Studio 2022)
+
+Install Visual Studio 2022 with the **Desktop development with C++** workload
+(MSVC v143 and a Windows SDK), CMake 3.24+, a Qt 6 MSVC 2022 x64 development
+kit, and LLVM development headers containing `clang-c/Index.h`. The Qt kit
+must match the compiler family: the MinGW Qt package cannot be used with MSVC.
+
+From a Visual Studio Developer PowerShell (or a shell where the VS C++ tools
+are available), run:
 
 ```powershell
 cmake -P _fetch_deps.cmake
@@ -71,94 +135,81 @@ cmake --build --preset msvc2022 --parallel 2
 ctest --preset msvc2022
 ```
 
-First-party C++ is compiled with `/W4 /WX /permissive- /utf-8` (MSVC) or `-Wall -Wextra -Werror` (GCC/Clang), so warnings are build failures.
+Replace the Qt and LLVM prefixes with their actual installation locations.
+The preset selects the Visual Studio 2022 x64 generator and Debug
+configuration; it does not assume a drive letter or a fixed Qt/LLVM location.
+The project enables `/W4 /WX /permissive- /utf-8` for first-party C++ code, so
+MSVC diagnostics are treated as build failures rather than silently ignored.
 
-### Kernel only (no Qt needed)
+### Linux and macOS (native preset)
 
-```bash
-cmake -S core -B core/build -G Ninja -DLIGHTC_WERROR=ON
-cmake --build core/build
-ctest --test-dir core/build --output-on-failure
-```
-
-Set `-DLIGHTCPP_BUILD_KERNEL=OFF` on the top-level configure to build only the IDE.
-
-## Using the kernel tooling
-
-`lightcpp-pm` (C++ in `core/`) and `tools/lightcpp_pm.py` (Python reference implementation) are two full implementations of the same CLI. Across all 10 subcommands, 59 plugins, 7 layers, 3 output formats and 3 target platforms — 161 invocation groups including exit codes and stderr — their output is **byte-identical** (`scripts/cli_parity.sh` re-checks it against a built binary):
+Install CMake 3.24+, Ninja, Qt 6.5 development packages (Core, Widgets and
+Xml), a C++20 compiler, and Clang C API headers (`clang-c/Index.h`). Then:
 
 ```bash
-lightcpp-pm validate --strict         # manifests, dependencies, invariants, feature coverage
-lightcpp-pm resolve cpp-extension-pack
-lightcpp-pm info clang-core
-lightcpp-pm graph --format mermaid
-lightcpp-pm coverage                  # per-domain feature status
-lightcpp-pm engines                   # the clangd / ccls exclusive group
-lightcpp-pm docs --check              # generated docs are up to date
-lightcpp-pm host --require-native     # load native plugins, fail on manifest-only claims
+cmake -P _fetch_deps.cmake
+cmake --preset native
+cmake --build --preset native
+ctest --preset native
 ```
+
+The native preset uses the host compiler and Qt installation; it does not
+select a Windows toolchain or assume a particular package-manager prefix.
+Linux/macOS support is still being validated by CI and should be treated as
+in progress until those builds and tests pass.
+
+`-Jobs` (default 2) feeds both `cmake --build --parallel` and `ctest --parallel`;
+`-Tests` is a **ctest** regex, so alternatives are separated with `|`, not with
+gtest's `:` — a filter that matches nothing now fails (`--no-tests=error`)
+instead of reporting a green run over zero tests.
+
+Notes:
+- GoogleTest 1.14.0 is vendored in `third_party/` and handed to CPM via
+  `SOURCE_DIR`, so configure works offline. Override with
+  `-DLIGHTCPP_GTEST_SOURCE=<path>`.
+- Lua 5.4.7 is vendored in `third_party/lua-5.4.7/src` and built from
+  source. The `ide` surface is registered with LuaBridge3 (vendored in
+  `third_party/LuaBridge3-3.0-rc12`): one `addFunction` per member on the
+  `ide`/`ide.editor`/`ide.ui`/`ide.commands`/`ide.snippets` namespaces, so
+  scripts call it with dot syntax.
+- On MinGW the test binaries link the GCC runtime statically
+  (`-static-libgcc -static-libstdc++`) so test execution does not depend on
+  the compiler installation being added to the system-wide PATH.
+
+Coverage build: `cmake --build build/msys2-ucrt64-coverage --target LightCppCoverage`
+(requires lcov/genhtml; enable with the `msys2-ucrt64-coverage` preset).
+
+## CI
+
+`.github/workflows/ci.yml` builds and tests **master** on Windows, Linux and
+macOS. The Windows job uses MSYS2 UCRT64; the POSIX jobs use the native host
+compiler and Qt 6. Each job vendors Lua/LuaBridge3 with `_fetch_deps.cmake`,
+then configures, builds and runs the complete CTest preset.
+
+The Windows `ci` preset keeps the MSYS2 install prefix caller-supplied and
+sets `LIGHTCPP_DEPLOY_QT=OFF` so CI does not depend on a writable Qt install.
+The `native` preset uses the system compiler and Qt installation on Linux and
+macOS. Both test presets use `--no-tests=error`, so an empty test selection
+cannot report a false green result.
+
+The Dev-C++ makefile backend and MSVC integration remain Windows-only because
+their project formats and build tools use Windows command-shell and SDK
+conventions. CMake projects, the editor, text conversion, toolchain discovery,
+and the process-tree backend are intended to work natively on all three
+supported operating systems. Platform support is not considered complete
+until the corresponding CI build and tests pass.
 
 ## Layout
 
 ```
-CMakeLists.txt                 # top-level: IDE modules + kernel (LIGHTCPP_BUILD_KERNEL)
-CMakePresets.json              # msys2-ucrt64 / native / msvc2022 / msvc2026 presets
-_fetch_deps.cmake              # vendors Lua 5.4.7 and LuaBridge3 (mirror-aware, verified)
-src/LightCppCore/              # Result, UTF-8, bracket matching, fold model, ready gate
-src/LightCppText/              # text model, encoding detection (GBK/Big5/…), conversion
-src/LightCppProject/           # CMake/.vcxproj/.vcproj/.dev/.dsp/.dsw parsing, diagnostics
-src/LightCppSettings/          # settings store, toolchain/kit discovery
-src/LightCppPlugin/            # plugin interface and registry
-src/LightCppLua/               # sandboxed Lua 5.4 plugin host (LuaBridge3 `ide` API)
-src/LightCppApp/               # Qt Widgets application layer
-src/LightCppPlugins/           # C++/Lua implementations of the first-party IDE plugins
-apps/LightCppEncodingCli/      # lightcpp-enc: encoding detector / converter CLI
-tests/                         # GTest suites per module, registered with CTest
-core/                          # plugin-ecosystem kernel (own CMake project, C++17)
-plugins/<id>/                   # 59 plugins: plugin.json + native implementation, buildable on its own
-catalog/                       # features.json (189 features) + invariants.json
-schemas/plugin.schema.json     # manifest schema
-tools/lightcpp_pm.py           # Python reference implementation of lightcpp-pm
-docs/                          # architecture, traceability, authoring guide, generated lists
+cmake/CPM.cmake              # CPM.cmake bootstrap
+src/LightCppCore/            # core logic library (static)
+src/LightCppText/            # text model / encoding / folding (static)
+src/LightCppProject/         # project & build configs, diagnostics (static)
+src/LightCppSettings/        # settings store, toolchains/kits (static)
+src/LightCppPlugin/          # plugin interface (static)
+src/LightCppLua/             # Lua 5.4 plugin host (static)
+src/LightCppApp/             # Qt Widgets application (native host executable)
+tests/LightCpp*Tests/        # GTest suites, run via CTest
+CMakePresets.json            # MSYS2 and native host build/test presets
 ```
-
-`plugins/` holds both the manifests and the native implementations: every directory has a `plugin.json` (the contract) plus either sources or an implementation-only marker. The whole tree builds independently with `cmake -S plugins -B plugins/build`, and any subdirectory without a manifest is still reported as a broken plugin.
-
-## Modules in detail
-
-| Module | Purpose | Notes |
-| --- | --- | --- |
-| `LightCppCore` | `Result` sum type, `constexpr` UTF-8 decode/validate, bracket matching, fold model, ready gate | Qt-free, C++20 |
-| `LightCppText` | Text document, encoding detection (BOM heuristics, GBK/Big5/Shift-JIS/GB18030), legacy codec conversion, line endings | Uses Qt Core only; `readUtf8File()` is a standalone utility, the product pipeline lives here |
-| `LightCppProject` | CMake, MSVC (`.vcxproj`/`.vcproj`), Dev-C++ (`.dev`), Delphi (`.dsp`/`.dsw`) parsing; build configurations; compiler diagnostics | Windows-only backends are exported only on Windows |
-| `LightCppSettings` | JSON-backed settings with per-project overlays; toolchain scanning | |
-| `LightCppPlugin` | `Plugin` interface, registry, loader paths, project-backend contract | |
-| `LightCppLua` | Sandboxed Lua 5.4 host; `ide` / `ide.editor` / `ide.ui` / `ide.commands` / `ide.snippets` namespaces | One `addFunction` per member, dot syntax |
-| `LightCppApp` | MainWindow, editor, find bar, project search, output panel, debugger controller, Git client, settings dialogs | |
-
-Decoding behaviour (matches the code, not older promises):
-
-- A broken continuation byte resynchronises at the first invalid byte, emitting one U+FFFD for the valid prefix (WHATWG "maximal subpart" for that case).
-- Scalar-value violations (surrogates, overlong forms, > U+10FFFF) consume the whole sequence as a single U+FFFD.
-- Legacy code pages go through the Windows code-page APIs or `iconv`; POSIX conversions verify the reverse conversion, so text that cannot round-trip exactly is reported instead of silently rewritten.
-
-## Tests
-
-```bash
-ctest --preset native          # IDE + kernel, 633 cases in 0.2.0
-python -m unittest discover -s tests -v   # kernel tooling reference implementation, 38 cases
-```
-
-Test presets use `--no-tests=error`: an empty selection is a failure, not a green run. On Linux six GBK/Big5 cases skip themselves when the platform lacks the code page; they run on Windows.
-
-## CI
-
-| Workflow | Covers |
-| --- | --- |
-| `.github/workflows/ci.yml` | MSYS2 UCRT64 GCC build + full CTest on every push to `master`; MSVC 2022/2026, Linux and macOS jobs on `workflow_dispatch` |
-| `.github/workflows/build.yml` | Kernel standalone build matrix (GCC + ASan/UBSan, Clang, macOS, MSVC), `validate --strict`, `docs --check` |
-| `.github/workflows/validate.yml` | Python reference implementation: `validate --strict`, `docs --check`, unit tests |
-
-## Licence
-
-GPL-3.0 — see [LICENSE](LICENSE).

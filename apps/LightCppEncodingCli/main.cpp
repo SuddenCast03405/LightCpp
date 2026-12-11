@@ -128,7 +128,7 @@ int main(int argc, char* argv[])
 {
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName("lightcpp-enc");
-    QCoreApplication::setApplicationVersion(LIGHTCPP_VERSION_STRING);
+    QCoreApplication::setApplicationVersion("0.1.0");
 
     return run(parseOptions(app));
 }

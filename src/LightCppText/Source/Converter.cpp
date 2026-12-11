@@ -221,9 +221,8 @@ std::optional<QString> decodeToQString(
                 *hadBom = true;
             }
             if (stripBom) {
-                // sliced(), not slice(): slice() only exists from Qt 6.5 and
-                // this function is also compiled against the 6.4 package
-                // Ubuntu 24.04 ships. sliced() has been there since 6.0.
+                // QByteArrayView::slice() 是 Qt 6.5 新增；sliced() 在 6.4/6.5
+                // 都存在，语义一致，构建机 Qt 版本较低时也能编译。
                 bytes = bytes.sliced(bom->length);
             }
         }

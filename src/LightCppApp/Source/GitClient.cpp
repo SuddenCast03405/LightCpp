@@ -1,6 +1,6 @@
 #include "LightCpp/App/GitClient.hpp"
 
-#include "LightCpp/Plugin/ToolchainLocator.hpp"
+#include "LightCpp/App/ToolchainPaths.hpp"
 
 #include <QProcessEnvironment>
 #include <QTimer>
@@ -9,10 +9,9 @@ namespace LightCpp::App {
 
 QString GitClient::defaultToolPath()
 {
-    // Whatever PATH resolves — git is not part of any toolchain the IDE
-    // knows, so there is no "next to the compilers" to prefer.
-    return LightCpp::Plugin::ToolchainLocator::locateTool(
-        QString(), {QStringLiteral("git"), QStringLiteral("git.exe")});
+    // Same two steps as the formatter: the copy in the build toolchain, then
+    // whatever PATH resolves. Only an existing path comes back.
+    return ToolchainPaths::gitPath();
 }
 
 QString GitClient::toolPath() const

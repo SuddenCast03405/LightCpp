@@ -9,10 +9,15 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/ConsoleDecoder.hpp
     Include/LightCpp/App/DefaultSettings.hpp
     Include/LightCpp/App/DebuggerController.hpp
+    Include/LightCpp/App/AttachDialog.hpp
+    Include/LightCpp/App/DebugInspector.hpp
+    Include/LightCpp/App/DebugLogWindow.hpp
+    Include/LightCpp/App/DebugView.hpp
+    Include/LightCpp/App/TestController.hpp
+    Include/LightCpp/App/TestExplorer.hpp
     Include/LightCpp/App/FileExplorer.hpp
     Include/LightCpp/App/FindBar.hpp
     Include/LightCpp/App/FindScan.hpp
-    Include/LightCpp/App/IconRail.hpp
     Include/LightCpp/App/GitClient.hpp
     Include/LightCpp/App/GitCommandPolicy.hpp
     Include/LightCpp/App/KitToolchainOptions.hpp
@@ -23,7 +28,6 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/LspLocationsDialog.hpp
     Include/LightCpp/App/MsvcToolchain.hpp
     Include/LightCpp/App/OutputPanel.hpp
-    Include/LightCpp/App/PluginSettingsPage.hpp
     Include/LightCpp/App/MainWindow.hpp
     Include/LightCpp/App/ProcessShutdown.hpp
     Include/LightCpp/App/ProcessTree.hpp
@@ -31,6 +35,7 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/SettingsDialog.hpp
     Include/LightCpp/App/StartupPage.hpp
     Include/LightCpp/App/ToolchainHeaders.hpp
+    Include/LightCpp/App/ToolchainPaths.hpp
     Source/BatchFormatter.cpp
     Source/CodeEditor.cpp
     Source/CodeFormatter.cpp
@@ -38,16 +43,19 @@ set(LIGHTCPP_APP_SOURCES
     Source/CompletionPopup.cpp
     Source/ConsoleDecoder.cpp
     Source/DefaultSettings.cpp
-    Source/AboutInfo.cpp
     Source/DebuggerController.cpp
+    Source/AttachDialog.cpp
+    Source/DebugInspector.cpp
+    Source/DebugLogWindow.cpp
+    Source/DebugView.cpp
+    Source/TestController.cpp
+    Source/TestExplorer.cpp
     Source/FileExplorer.cpp
     Source/FindBar.cpp
     Source/FindScan.cpp
-    Source/IconRail.cpp
     Source/GitClient.cpp
     Source/GitCommandPolicy.cpp
     Source/KitToolchainOptions.cpp
-    Source/LegacyLanguageService.cpp
     Source/LspResponse.cpp
     Source/MsvcNames.cpp
     Source/LanguageServerClient.cpp
@@ -55,7 +63,6 @@ set(LIGHTCPP_APP_SOURCES
     Source/LspLocationsDialog.cpp
     Source/MsvcToolchain.cpp
     Source/OutputPanel.cpp
-    Source/PluginSettingsPage.cpp
     Source/MainWindow.cpp
     Source/ProcessShutdown.cpp
     Source/ProcessTree.cpp
@@ -65,6 +72,7 @@ set(LIGHTCPP_APP_SOURCES
     Source/StartupPage.cpp
     Source/TerminalLaunch.cpp
     Source/TextColumns.cpp
+    Source/ToolchainPaths.cpp
 )
 
 # LibClangCompleter uses the stable C API declarations but resolves the
@@ -126,6 +134,7 @@ target_link_libraries(lightcpp PRIVATE
     LightCppSettings
     LightCppText
     Qt6::Widgets
+    Qt6::Network
     LightCppWarnings
 )
 

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "LightCpp/Plugin/PluginSettings.hpp"
 #include "LightCpp/Settings/SettingsTypes.hpp"
 
 #include <QDialog>
@@ -15,7 +14,6 @@ class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QFontComboBox;
-class QFormLayout;
 class QGroupBox;
 class QKeySequenceEdit;
 class QLabel;
@@ -28,17 +26,11 @@ class QStackedWidget;
 class QTableWidget;
 class QThread;
 
-namespace LightCpp::App {
+namespace LightCpp::Plugin {
+class SettingsPageProvider;
+}
 
-/// One tool row the Toolchains page offers. A plain struct (not a nested one)
-/// so MainWindow can hand the plugin-collected list over without the dialog
-/// having to know how it was gathered.
-struct PluginToolRole {
-    QString role;   ///< "g++", "clangd", "cmake" — the key in toolchains.json
-    QString label;  ///< "GCC C++ compiler", shown in the form
-    QString group;  ///< "compiler" | "debugger" | "language-tool" | "build"
-    QString name;   ///< program name ("g++"), shown after the path
-};
+namespace LightCpp::App {
 
 /// Modal editor for the IDE's configuration documents.
 ///
@@ -78,28 +70,11 @@ public:
     /// Open the dialog editing `scope` (default: the base layer).
     void setInitialScope(Scope scope);
 
-    /// Add one page per plugin settings schema.
-    ///
-    /// Only *enabled* plugins are passed in: the host asks the loaded
-    /// plugins, so disabling a plugin removes its page on the next open
-    /// while the file underneath is left untouched. Values are read from
-    /// and written to `storageRoot/<plugin id>/<schema.fileName>` — never
-    /// into the IDE's own preferences — which is what makes "the C/C++
-    /// settings live in the C++ plugin's file" true rather than nominal.
-    void setPluginPages(
-        const QList<LightCpp::Plugin::PluginSettingsSchema>& schemas,
-        const QString& storageRoot);
-
-    /// Declare which tool roles the loaded plugins know, and how they should
-    /// read. Each row is `role`, `label`, `group` ("compiler" | "debugger" |
-    /// "language-tool" | "build") and `name` (the program name, shown next to
-    /// a path so "g++" stays readable even though the core never spells it).
-    ///
-    /// This is what keeps "gcc / g++ / clang / clang++ / cl / gdb / lldb /
-    /// clangd / clang-format / cmake / ninja / make / msbuild" out of the host:
-    /// with no C/C++ plugin loaded, the Toolchains page has no compiler rows
-    /// at all instead of a form full of names nothing can resolve.
-    void setToolRoles(const QList<PluginToolRole>& roles);
+    /// Append plugin-contributed pages after the built-in three. Each
+    /// provider builds its own widget; its applySettings() runs with the
+    /// dialog's OK / Apply, before the settings are re-read.
+    void setPluginPageProviders(
+        const QList<LightCpp::Plugin::SettingsPageProvider*>& providers);
 
     /// Write `scope`'s working state to its four standard files, creating
     /// the directory when needed. Returns false and fills `errorMessage`
@@ -242,9 +217,6 @@ private:
     /// the first failure.
     bool saveModifiedScopes();
     void markDirty();
-    /// Write every plugin page back to its own folder. Returns false and
-    /// fills `errorMessage` when one of them cannot be written.
-    [[nodiscard]] bool savePluginPages(QString* errorMessage);
     void setStatus(const QString& text);
     [[nodiscard]] QString scopeDisplayName(Scope scope) const;
     void restoreScopeCombo();
@@ -263,11 +235,9 @@ private:
     QComboBox* scopeCombo_ = nullptr;
     QListWidget* nav_ = nullptr;
     QStackedWidget* pages_ = nullptr;
-    /// 插件设置页（每个启用的插件一页）；空的 storageRoot 表示宿主没有
-    /// 提供存储目录，此时页面仍然可编辑但保存会报错。
-    QString pluginStorageRoot_;
-    QList<QWidget*> pluginPages_;
     QLabel* statusLabel_ = nullptr;
+    /// Plugin-contributed pages, applied with OK / Apply.
+    QList<LightCpp::Plugin::SettingsPageProvider*> pluginPages_;
 
     // --- defaults section (general page) --------------------------------------
     QComboBox* defaultsKitId_ = nullptr;
@@ -281,24 +251,8 @@ private:
     QWidget* toolchainFormContainer_ = nullptr;
     QLineEdit* toolchainId_ = nullptr;
     QLineEdit* toolchainName_ = nullptr;
-    /// Spec key (a tool role, "g++" / "cmake" / ...) -> its path line edit.
+    /// Spec key ("cCompiler", ..., "cmake", ...) -> its path line edit.
     QHash<QString, QLineEdit*> toolchainToolEdits_;
-    /// Spec key -> the label in front of its row, hidden together with it.
-    QHash<QString, QLabel*> toolchainToolRows_;
-    /// The form the tool rows are added to (owned by the page).
-    QFormLayout* toolchainFormLayout_ = nullptr;
-    /// Rows the loaded plugins asked for, in their order; empty means the
-    /// built-in fallback list (so a bare host still has *something*).
-    QList<PluginToolRole> toolRoles_;
-    /// Rebuild the row list from toolRoles_.
-    void rebuildToolchainRows();
-    /// Show only the rows a loaded plugin declares (all of them when none do).
-    void applyToolchainRowVisibility();
-    /// What the form shows for `key` ("GCC C++ compiler (g++)"), or the role
-    /// itself when the row is not built yet.
-    [[nodiscard]] QString toolRowLabel(const QString& key) const;
-    /// Whether `key` may be edited: hidden rows are read-only.
-    [[nodiscard]] bool toolRoleVisible(const QString& key) const;
     int currentToolchainIndex_ = -1;
     /// The "Find Compilers…" button, disabled while a scan runs.
     QPushButton* toolchainScanButton_ = nullptr;
@@ -392,16 +346,17 @@ private:
     QSpinBox* largeFileHighlight_ = nullptr;
     QSpinBox* largeFileIndex_ = nullptr;
     QSpinBox* largeFileParse_ = nullptr;
-
-
-
-
-
-
+    QCheckBox* clangdEnabledByDefault_ = nullptr;
+    QCheckBox* clangdCompletion_ = nullptr;
+    QCheckBox* clangdDiagnostics_ = nullptr;
+    QCheckBox* clangdIndexing_ = nullptr;
+    QCheckBox* clangdTidy_ = nullptr;
+    QComboBox* clangdFallbackStyle_ = nullptr;
+    QComboBox* completionBackend_ = nullptr;
     QSpinBox* completionRetry_ = nullptr;
-
-
-
+    QCheckBox* clangFormatEnabled_ = nullptr;
+    QCheckBox* clangFormatOnSave_ = nullptr;
+    QComboBox* clangFormatStyle_ = nullptr;
     QComboBox* formattingGlobalStyle_ = nullptr;
     QPlainTextEdit* formattingDefaultStyleContent_ = nullptr;
 };

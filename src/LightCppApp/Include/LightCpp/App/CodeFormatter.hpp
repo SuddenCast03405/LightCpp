@@ -5,6 +5,8 @@
 #include <QString>
 #include <QStringList>
 
+#include "LightCpp/Plugin/LanguageSupport.hpp"
+
 class QTimer;
 
 namespace LightCpp::App {
@@ -22,37 +24,43 @@ namespace LightCpp::App {
 class CodeFormatter : public QObject {
     Q_OBJECT
 public:
-    /// Used when the project has no `.clang-format` of its own. Microsoft
-    /// braces every block on its own line.
-    static constexpr const char* kFallbackStyle = "Microsoft";
-
     explicit CodeFormatter(QObject* parent = nullptr);
     ~CodeFormatter() override;
 
-    /// The clang-format executable, or empty when there is none.
-    [[nodiscard]] static QString toolPath();
-    [[nodiscard]] static bool isAvailable();
+    // --- what to run, supplied by the formatter plugin ----------------------
+    //
+    // This class used to answer "what is clang-format's command line" itself.
+    // That made the IDE know a specific tool, which meant `clang-core` could
+    // promise formatting in its manifest while contributing nothing. The
+    // provider now owns the command line; without one, formatting reports
+    // "not available" instead of falling back to a built-in invocation.
 
-    /// The command line for one run, with `assumeFileName` naming the buffer's
-    /// file (empty when it has none). Separate from format() so the flags can
-    /// be inspected without a clang-format installed. Uses the compiled-in
-    /// fallback style.
-    [[nodiscard]] static QStringList argumentsFor(const QString& assumeFileName);
+    /// The formatter plugin (clang-core). Null disables formatting.
+    void setCommandProvider(const LightCpp::Plugin::DocumentFormatter* provider);
+    [[nodiscard]] const LightCpp::Plugin::DocumentFormatter*
+    commandProvider() const
+    {
+        return provider_;
+    }
 
-    /// The executable this instance runs: the settings-provided path when
-    /// set, else the compiled-in location.
+    /// Settings-derived overrides: the kit's formatter path and the global
+    /// fallback style. Passed to the provider on every request.
+    void setFormatOptions(const LightCpp::Plugin::FormatOptions& options)
+    {
+        options_ = options;
+    }
+    [[nodiscard]] const LightCpp::Plugin::FormatOptions& formatOptions() const
+    {
+        return options_;
+    }
+
+    /// Whether the current provider has a working tool. False when no
+    /// provider is set, which is the honest answer for an IDE that no longer
+    /// ships a formatter of its own.
+    [[nodiscard]] bool isAvailable() const;
+
+    /// The executable this instance would run, for messages and diagnostics.
     [[nodiscard]] QString resolvedToolPath() const;
-    /// The --fallback-style this instance passes: the configured style when
-    /// set (and not "file", which is what -style=file already does), else
-    /// kFallbackStyle.
-    [[nodiscard]] QString resolvedFallbackStyle() const;
-
-    /// Point this instance at a specific clang-format (the settings'
-    /// clangFormatPath). Empty restores the compiled-in default.
-    void setToolPath(const QString& path) { toolPathOverride_ = path; }
-    /// Override the fallback style (formatting.globalStyle / a kit's
-    /// clangFormatStyle). "file" and empty keep the built-in default.
-    void setFallbackStyle(const QString& style) { fallbackStyle_ = style; }
 
     /// Format `text`. The answer arrives as formatted() or failed(), carrying
     /// the returned id. A second call supersedes the first.
@@ -80,9 +88,10 @@ private:
 
     QProcess* process_ = nullptr;
     QTimer* timeout_ = nullptr;
-    /// Settings-provided overrides; empty = the compiled-in defaults.
-    QString toolPathOverride_;
-    QString fallbackStyle_;
+    /// The formatter plugin; borrowed, not owned (PluginManager owns it).
+    const LightCpp::Plugin::DocumentFormatter* provider_ = nullptr;
+    /// Settings-provided overrides, forwarded to the provider per request.
+    LightCpp::Plugin::FormatOptions options_;
     /// Id of the run currently in progress, or 0 when the process is idle.
     int inFlightId_ = 0;
     int nextId_ = 1;

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(LightCpp
-    VERSION 0.2.0
+    VERSION 0.1.0
     DESCRIPTION "LightC++ - Lightweight C/C++ IDE"
     LANGUAGES C CXX)
 
@@ -11,15 +11,6 @@ project(LightCpp
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-
-# ---------------------------------------------------------------------------
-# Product version, single source of truth
-# ---------------------------------------------------------------------------
-# The desktop IDE and the plugin-ecosystem kernel (core/) ship as one product
-# version. C++ code reads it through LIGHTCPP_VERSION_STRING instead of
-# hard-coding the number, so the About box, the CLI --version output and the
-# build tree can never drift apart again.
-add_compile_definitions(LIGHTCPP_VERSION_STRING="${PROJECT_VERSION}")
 
 # Warnings are exposed as a linkable INTERFACE target instead of global
 # compile options, so third-party sources fetched by CPM are not affected.
@@ -45,20 +36,7 @@ endif()
 # Dependencies (spec 2: Qt 6.5 Widgets is the UI shell; this module only
 # needs QtCore so far, which the MSYS2 toolchain provides)
 # ---------------------------------------------------------------------------
-# 6.5 is the supported baseline (it is what MSYS2 and the CI images carry).
-# Distribution packages of the same LTS line lag behind — Ubuntu 24.04
-# ships 6.4.2 — and refusing to configure there made a plain `cmake -S .`
-# impossible without a Qt online-installer account. Accepting 6.4 for such
-# a build keeps the Linux CI/desktop story working; anything that actually
-# needs a 6.5 API will fail to compile, which is a clearer error than
-# "could not find a configuration file".
-find_package(Qt6 6.5 COMPONENTS Core Widgets Xml QUIET)
-if(NOT Qt6_FOUND)
-    find_package(Qt6 6.4 COMPONENTS Core Widgets Xml REQUIRED)
-    message(STATUS
-        "Qt ${Qt6_VERSION} found; 6.5 was preferred but this distribution "
-        "package is supported for local Linux builds.")
-endif()
+find_package(Qt6 6.5 COMPONENTS Core Widgets Xml Network REQUIRED)
 
 # ---------------------------------------------------------------------------
 # CPM.cmake dependency management (spec 4.2: all third-party deps via CPM)
@@ -153,29 +131,11 @@ add_subdirectory(src/LightCppApp)
 add_subdirectory(apps/LightCppEncodingCli)
 add_subdirectory(src/LightCppPlugins)
 
-# ---------------------------------------------------------------------------
-# Plugin-ecosystem kernel (core/)
-# ---------------------------------------------------------------------------
-# core/ describes itself in lightcpp.1.md terms (manifests, catalog, validator,
-# host) and is also usable on its own: `cmake -S core -B core/build`. Building
-# it here as well is what makes one configure+build+ctest cover the whole
-# product; without it the kernel was only reachable through a second, separate
-# CI workflow and `ctest` at the top level silently skipped its tests.
-option(LIGHTCPP_BUILD_KERNEL
-    "Build the plugin-ecosystem kernel (core/) and its tests in this tree" ON)
-if(LIGHTCPP_BUILD_KERNEL)
-    add_subdirectory(core)
-
-    # Native plugins — manifests and implementations — live in plugins/, which
-    # is also configurable on its own (`cmake -S plugins -B build`). The kernel
-    # only adds it when it is the top-level project, so the root build is the
-    # one place that builds them here.
-    if(LIGHTC_BUILD_PLUGINS)
-        add_subdirectory(plugins)
-    endif()
-endif()
-
 if(BUILD_TESTING)
+    add_subdirectory(tests/CppBasePluginTests)
+    add_subdirectory(tests/ClangCorePluginTests)
+    add_subdirectory(tests/CMakePluginTests)
+    add_subdirectory(tests/CclsPluginTests)
     add_subdirectory(tests/LightCppCoreTests)
     add_subdirectory(tests/LightCppTextTests)
     add_subdirectory(tests/LightCppProjectTests)
@@ -183,5 +143,4 @@ if(BUILD_TESTING)
     add_subdirectory(tests/LightCppPluginTests)
     add_subdirectory(tests/LightCppLuaTests)
     add_subdirectory(tests/LightCppAppTests)
-    add_subdirectory(tests/LightCppUiTests)
 endif()

@@ -1,7 +1,6 @@
 // LanguageServerClient — implementation.
 
 #include "LightCpp/App/LanguageServerClient.hpp"
-#include "LightCpp/App/CompileDatabase.hpp"
 #include "LightCpp/App/LspResponse.hpp"
 #include "LightCpp/App/ProcessShutdown.hpp"
 
@@ -9,7 +8,6 @@
 #include <utility>
 
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -189,53 +187,15 @@ QList<LspTextEdit> parseWorkspaceEdit(const QJsonValue& value)
     return edits;
 }
 
-/// Directory holding the generated clangd flags file. Under the temp
-/// directory on purpose: nothing about this is the user's project, and their
-/// source tree must not be littered with build-system leftovers.
-QString clangdFlagsDir()
-{
-    return QDir(QDir::tempPath()).filePath(QStringLiteral("lightcpp-clangd"));
-}
-
-/// Write the one-file compilation database clangd reads its include paths from.
-///
-/// compile_flags.txt takes one argument per line, applied to every file, which
-/// is exactly the right granularity here — the choice is per toolchain, not per
-/// file. Paths therefore need no quoting (and must not have any: quotes would
-/// be taken as part of the path).
-bool writeClangdFlags(const LightCpp::App::ToolchainHeaders& headers)
-{
-    const QString dir = clangdFlagsDir();
-    if (!QDir().mkpath(dir)) {
-        return false;
-    }
-    QStringList lines;
-    if (!headers.target.isEmpty()) {
-        lines.append(QStringLiteral("--target=%1").arg(headers.target));
-    }
-    lines += headers.extraFlags;
-    for (const QString& include : headers.includeDirs) {
-        lines.append(QStringLiteral("-isystem"));
-        lines.append(QDir::fromNativeSeparators(include));
-    }
-    QFile file(QDir(dir).filePath(QStringLiteral("compile_flags.txt")));
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        return false;
-    }
-    return file.write(lines.join(QLatin1Char('\n')).toUtf8() + '\n') >= 0;
-}
-
 }  // namespace
 
 // ---------------------------------------------------------------------------
 // Construction / destruction
 // ---------------------------------------------------------------------------
 
-LanguageServerClient::LanguageServerClient(const QString& serverPath,
-                                           const QString& rootPath,
+LanguageServerClient::LanguageServerClient(const QString& rootPath,
                                            QObject* parent)
     : QObject(parent)
-    , serverPath_(serverPath)
     , rootPath_(rootPath)
 {
 }
@@ -266,9 +226,17 @@ void LanguageServerClient::start()
     if (process_ != nullptr) {
         return;  // already running or starting up
     }
-    if (!QFileInfo::exists(serverPath_)) {
+    if (launch_.program.isEmpty()) {
+        // No plugin named a server for this file. That is a configuration
+        // state, not a failure: the caller decided to start syntax checking
+        // without an engine, and the message says so.
+        reportServerFailure(tr("no language server is configured for this file"));
+        return;
+    }
+    if (!QFileInfo::exists(launch_.program)) {
         // Nothing to tear down; this only queues the notification.
-        reportServerFailure(tr("language server not found: %1").arg(serverPath_));
+        reportServerFailure(
+            tr("language server not found: %1").arg(launch_.program));
         return;
     }
 
@@ -290,7 +258,7 @@ void LanguageServerClient::start()
     // directory.
     {
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        const QString serverDir = QFileInfo(serverPath_).absolutePath();
+        const QString serverDir = QFileInfo(launch_.program).absolutePath();
         env.insert("PATH", serverDir + QDir::listSeparator() + env.value("PATH"));
         process_->setProcessEnvironment(env);
     }
@@ -318,7 +286,7 @@ void LanguageServerClient::start()
         // Qt's startProcess() on freed memory. reportServerFailure
         // detaches the process and queues the notification instead.
         reportServerFailure(tr("failed to start language server: %1")
-                                .arg(serverPath_));
+                                .arg(launch_.program));
     });
     connect(process_, &QIODevice::aboutToClose, this, [this] {
         // Process ended (possibly on its own).
@@ -373,73 +341,35 @@ void LanguageServerClient::start()
         }
     });
 
-    // Light options: no background indexing, no clang-tidy checks — this is
-    // a plain syntax-check integration; full compilation-database support
-    // can come later. These flags are clangd-specific: ccls understands the
-    // LSP protocol but not clangd's command line — it rejects even
-    // "--background-index" with "Unknown command line argument" and exits
-    // right away (its options live behind --init=<json>), so it starts
-    // with no flags at all.
-    const bool isCcls = QFileInfo(serverPath_).fileName()
-                            .contains(QLatin1String("ccls"),
-                                      Qt::CaseInsensitive);
-    QStringList args;
-    if (!isCcls) {
-        args << QStringLiteral("--background-index=false")
-             << QStringLiteral("--clang-tidy=false")
-             << QStringLiteral("--pch-storage=memory");
-    }
+    // The flags are the plugin's call. This client used to carry them — the
+    // clangd options, the --fallback-style mapping, the compilation-database
+    // search, even ccls' --init string — which meant it had to recognise its
+    // own server by file name and could never run a third one. Now a plugin
+    // answers launch() with the whole command line, and this code path is
+    // identical for every engine.
+    const QStringList& args = launch_.arguments;
 
-    // The settings' clangd fallback style, when it names a real preset.
-    // "file" would make clangd look for a .clang-format it usually cannot
-    // find, which only changes its format-on-type answers for the worse.
-    // ccls has no such flag.
-    if (!isCcls && !fallbackStyle_.isEmpty()
-        && fallbackStyle_.compare(QLatin1String("file"), Qt::CaseInsensitive) != 0) {
-        args.append(QStringLiteral("--fallback-style=") + fallbackStyle_);
-    }
+    // The handshake goes out from the started signal. Writing it here would
+    // race QProcess' own start-up: sendJsonRpc() only accepts a Running
+    // process, and state() is still Starting at this point, so the request
+    // used to be dropped and the server waited forever for an initialize that
+    // never arrived. Connected before start() so a start that completes
+    // synchronously cannot outrun the connection.
+    connect(process_, &QProcess::started, this,
+            &LanguageServerClient::sendInitialize);
+    process_->start(launch_.program, args);
+}
 
-    // Include paths reach clangd only through a compilation database. When
-    // the project owns one (CMake's CMAKE_EXPORT_COMPILE_COMMANDS output in
-    // a build directory), it is the authoritative source — it carries the
-    // per-target -I flags for the project's own headers — so it wins over
-    // the synthesized file. The compiler's builtin headers still resolve:
-    // clangd queries the compiler named inside the database itself.
-    const QString projectDbDir =
-        LightCpp::App::CompileDatabase::findProjectDirectory(rootPath_);
-    if (!projectDbDir.isEmpty()) {
-        // clangd takes a command-line flag; ccls has no such flag and reads
-        // the database directory from its --init JSON instead. Forward
-        // slashes keep the JSON escaping trivial.
-        if (isCcls) {
-            args.append(QStringLiteral(
-                            "--init={\"compilationDatabaseDirectory\":\"")
-                        + projectDbDir + QStringLiteral("\"}"));
-        } else {
-            args.append(QStringLiteral("--compile-commands-dir=") + projectDbDir);
-        }
-        emit serverLog(tr("using project compilation database: %1")
-                           .arg(QDir::toNativeSeparators(QDir(projectDbDir)
-                               .filePath(QStringLiteral("compile_commands.json")))));
-    } else if (!isCcls && !headers_.isEmpty()) {
-        // No project database: synthesise a one-file database pointing at the
-        // selected toolchain's headers and start clangd against it, without
-        // writing anything into the user's project.
-        if (writeClangdFlags(headers_)) {
-            args.append(QStringLiteral("--compile-commands-dir=") + clangdFlagsDir());
-        } else {
-            emit serverLog(tr("warning: could not write %1; the editor will "
-                              "resolve includes against its own headers")
-                               .arg(QDir::toNativeSeparators(
-                                   QDir(clangdFlagsDir())
-                                       .filePath(QStringLiteral("compile_flags.txt")))));
-        }
-    }
-    process_->start(serverPath_, args);
 
-    // --- LSP initialize request -----------------------------------------
+void LanguageServerClient::sendInitialize()
+{
+    if (process_ == nullptr || sender() != process_) {
+        return;
+    }
     // Declare the capabilities the client supports: full-text document
-    // synchronization and completion (clangd will push items on demand).
+    // synchronization and completion (the server will push items on demand).
+    // Only the current process may speak: a stale one that started late must
+    // not inject a second initialize into this client's state.
     QJsonObject completion;
     completion.insert("triggerCharacters",
                       QJsonArray{".", ":", ">", "<", "\""});
@@ -459,6 +389,13 @@ void LanguageServerClient::start()
     params.insert("processId", QJsonValue::Null);
     params.insert("rootUri", toFileUri(rootPath_));
     params.insert("capabilities", capabilities);
+    // What the plugin wants the server initialised with. clangd keeps this
+    // empty and takes its flags on the command line; a server configured
+    // through JSON (ccls' --init) would use it. Omitting the key entirely
+    // matters: some servers distinguish "absent" from "{}".
+    if (!launch_.initializationOptions.isEmpty()) {
+        params.insert("initializationOptions", launch_.initializationOptions);
+    }
 
     QJsonObject request;
     request.insert("jsonrpc", "2.0");
@@ -536,6 +473,7 @@ void LanguageServerClient::stop()
     documentSymbolRequests_.clear();
     renameRequests_.clear();
     codeActionRequests_.clear();
+    formattingRequests_.clear();
 }
 
 void LanguageServerClient::reportServerFailure(const QString& message)
@@ -590,11 +528,6 @@ bool LanguageServerClient::isStarting() const
 void LanguageServerClient::whenReady(LightCpp::Core::ReadyGate::Callback callback)
 {
     readyGate_.whenReady(std::move(callback));
-}
-
-void LanguageServerClient::setToolchainHeaders(const ToolchainHeaders& headers)
-{
-    headers_ = headers;
 }
 
 void LanguageServerClient::requestShutdown()
@@ -1010,10 +943,42 @@ int LanguageServerClient::requestCodeActions(
     return id;
 }
 
+int LanguageServerClient::requestFormatting(const QString& filePath, int tabSize,
+                                            bool insertSpaces)
+{
+    if (process_ == nullptr || !initialized_
+        || !documentVersions_.contains(toFileUri(filePath))) {
+        return 0;
+    }
+    const int id = nextRequestId_++;
+    formattingRequests_.insert(id, toFileUri(filePath));
+
+    QJsonObject textDocument;
+    textDocument.insert("uri", toFileUri(filePath));
+
+    // clangd applies the editor's indentation to the formatted output; the
+    // tabs/spaces choice is a document option in LSP, sent with every request
+    // rather than with didOpen.
+    QJsonObject options;
+    options.insert("tabSize", qMax(1, tabSize));
+    options.insert("insertSpaces", insertSpaces);
+
+    QJsonObject params;
+    params.insert("textDocument", textDocument);
+    params.insert("options", options);
+
+    QJsonObject request;
+    request.insert("jsonrpc", "2.0");
+    request.insert("id", id);
+    request.insert("method", "textDocument/formatting");
+    request.insert("params", params);
+    sendJsonRpc(request);
+    return id;
+}
+
 // ---------------------------------------------------------------------------
 // URI helpers
 // ---------------------------------------------------------------------------
-
 QString LanguageServerClient::toFileUri(const QString& filePath)
 {
     return QUrl::fromLocalFile(QFileInfo(filePath).absoluteFilePath()).toString();
@@ -1396,6 +1361,28 @@ void LanguageServerClient::handleMessage(const QJsonObject& message)
                 actions.append(action);
             }
             emit codeActionsReady(id, actions);
+            return;
+        }
+        if (formattingRequests_.contains(id)) {
+            const QString uri = formattingRequests_.take(id);
+            const QString filePath = fromFileUri(uri);
+            if (error.present) {
+                emit requestFailed(LspResponse::describe(
+                    LspResponse::Kind::Formatting, error.message));
+                emit formattingReady(id, filePath, {});
+                return;
+            }
+            // result: TextEdit[] | null. Unlike a workspace edit there is no
+            // file map — every edit belongs to the document that was asked
+            // about, so the URI comes from the request table.
+            QList<LspTextEdit> edits;
+            for (const QJsonValue& v : message.value("result").toArray()) {
+                LspTextEdit edit;
+                if (parseTextEdit(v.toObject(), filePath, edit)) {
+                    edits.append(edit);
+                }
+            }
+            emit formattingReady(id, filePath, edits);
             return;
         }
         return;

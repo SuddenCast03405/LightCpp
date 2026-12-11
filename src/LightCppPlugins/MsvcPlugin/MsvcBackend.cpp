@@ -74,6 +74,11 @@ public:
             "MSVC project (*.vcxproj *.vcproj *.sln *.dsp *.dsw)");
     }
 
+    /// Outranks Dev-C++ when a directory holds both: a solution file is the
+    /// stronger statement of intent (it names the projects, the .dev does
+    /// not), and this mirrors the precedence the IDE used to hard-code.
+    [[nodiscard]] int descriptorPriority() const override { return 20; }
+
     bool openProject(const QString& filePath,
                      LightCpp::Plugin::ProjectSummary* summary,
                      QString* error) override

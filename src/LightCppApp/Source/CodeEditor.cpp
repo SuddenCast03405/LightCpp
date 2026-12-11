@@ -2,9 +2,6 @@
 
 #include "LightCpp/App/CodeEditor.hpp"
 #include "LightCpp/App/CompletionPopup.hpp"
-#include "LightCpp/Plugin/LanguageSupport.hpp"
-
-#include <QSyntaxHighlighter>
 #include "LightCpp/Core/BracketMatch.hpp"
 #include "LightCpp/Core/WordOccurrences.hpp"
 
@@ -19,6 +16,7 @@
 #include <QRegularExpression>
 #include <QScreen>
 #include <QStringList>
+#include <QSyntaxHighlighter>
 #include <QTextBlock>
 #include <QResizeEvent>
 #include <QTimer>
@@ -113,11 +111,10 @@ CodeEditor::CodeEditor(QWidget* parent)
     // longLinesWrap_ is already false, hence the direct call.
     setLineWrapMode(QPlainTextEdit::NoWrap);
 
-    // No highlighter by default: the editor is language-agnostic now. The
-    // host asks the plugin that owns the file's extension for one through
-    // setLanguageSupport(); an editor for a file no plugin claims stays
-    // plain, which is exactly what "the C++ plugin is disabled" should look
-    // like.
+    // The highlighter is NOT created here: it belongs to whichever language
+    // plugin claims the file. setHighlighterFactory() / setFilePath() call
+    // rebuildHighlighter(), so an editor with no provider stays plain text
+    // and a C++ editor gains colouring as soon as its path is known.
 
     connect(this, &QPlainTextEdit::blockCountChanged,
             this, &CodeEditor::updateLineNumberAreaWidth);
@@ -185,44 +182,42 @@ void CodeEditor::setSyntaxHighlightEnabled(bool enabled)
         return;
     }
     syntaxHighlightEnabled_ = enabled;
-    auto* syntax = dynamic_cast<QSyntaxHighlighter*>(highlighter_);
-    if (syntax == nullptr) {
-        return;
-    }
-    if (enabled) {
-        syntax->setDocument(document());
-        syntax->rehighlight();
-    } else {
-        // Detaching the document leaves the text plain; the highlighter
-        // object itself stays alive for a later re-enable.
-        syntax->setDocument(nullptr);
-    }
+    // Enabling rebuilds from the factory rather than re-attaching a cached
+    // object, so the highlighter always matches the file's current language:
+    // a buffer renamed from .txt to .cpp starts colouring without a reopen.
+    rebuildHighlighter();
 }
 
-void CodeEditor::setLanguageSupport(
-    LightCpp::Plugin::LanguageSupport* support)
+void CodeEditor::setHighlighterFactory(HighlighterFactory factory)
 {
-    languageSupport_ = support;
+    highlighterFactory_ = std::move(factory);
+    rebuildHighlighter();
+}
+
+void CodeEditor::setFilePath(const QString& path)
+{
+    if (filePath_ == path) {
+        return;
+    }
+    filePath_ = path;
+    rebuildHighlighter();
+}
+
+void CodeEditor::rebuildHighlighter()
+{
     if (highlighter_ != nullptr) {
-        if (auto* old = dynamic_cast<QSyntaxHighlighter*>(highlighter_)) {
-            old->setDocument(nullptr);
-        }
+        // The highlighter parents itself to the document, so it has to be
+        // detached before delete lest the document keep a dangling child.
+        highlighter_->setDocument(nullptr);
         delete highlighter_;
         highlighter_ = nullptr;
     }
-    if (support == nullptr) {
+    if (!syntaxHighlightEnabled_ || !highlighterFactory_) {
         return;
     }
-    highlighter_ = support->createHighlighter(document());
+    highlighter_ = highlighterFactory_(document(), filePath_);
     if (highlighter_ != nullptr) {
-        // The plugin supplies a QSyntaxHighlighter; the document was handed
-        // over in createHighlighter(), so enabling/disabling later only
-        // detaches and re-attaches it.
-        if (!syntaxHighlightEnabled_) {
-            if (auto* syntax = dynamic_cast<QSyntaxHighlighter*>(highlighter_)) {
-                syntax->setDocument(nullptr);
-            }
-        }
+        highlighter_->rehighlight();
     }
 }
 

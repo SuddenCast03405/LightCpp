@@ -6,17 +6,15 @@
 #include <QTextCharFormat>
 #include <QTextCursor>
 
+#include <functional>
 #include <string>
 #include <vector>
 
 #include "LightCpp/App/LanguageServerClient.hpp"
-#include "LightCpp/Plugin/LanguageHighlighter.hpp"
 #include "LightCpp/Core/FoldModel.hpp"
 
-namespace LightCpp::Plugin {
-class LanguageSupport;
-class LanguageHighlighter;
-}
+class QSyntaxHighlighter;
+class QTextDocument;
 class LineNumberArea;
 class QPainter;
 class QPaintEvent;
@@ -53,11 +51,6 @@ public:
     /// files above the configured large-file threshold, where tokenising
     /// every keystroke costs more than the colouring is worth.
     void setSyntaxHighlightEnabled(bool enabled);
-
-    /// Attach the highlighter supplied by the plugin that owns this file.
-    /// Passing nullptr (no plugin claims the file) leaves the text plain.
-    /// Called by the tab that creates the editor, before the text is loaded.
-    void setLanguageSupport(LightCpp::Plugin::LanguageSupport* support);
     [[nodiscard]] bool isSyntaxHighlightEnabled() const noexcept
     {
         return syntaxHighlightEnabled_;
@@ -81,7 +74,18 @@ public:
 
     void paintEvent(QPaintEvent* event) override;
 
-    void setFilePath(const QString& path) { filePath_ = path; }
+    /// Builds this editor's syntax highlighter. The host passes one that
+    /// asks the plugin registry; passing an empty factory leaves the editor
+    /// in plain text. Called from setFilePath() and when the factory changes,
+    /// so the editor never keeps a highlighter for the wrong language.
+    using HighlighterFactory =
+        std::function<QSyntaxHighlighter*(QTextDocument*, const QString&)>;
+    void setHighlighterFactory(HighlighterFactory factory);
+
+    /// Set the tab's path. Re-resolves the syntax highlighter: the provider
+    /// is matched by file name, so an "Untitled" buffer that is first saved
+    /// as .cpp gains colouring at that moment.
+    void setFilePath(const QString& path);
     [[nodiscard]] const QString& filePath() const noexcept { return filePath_; }
 
     /// Path used to identify this buffer to the language server.
@@ -335,11 +339,13 @@ private:
         QTextCursor headerCursor;
     };
 
+    /// Drop the current highlighter and ask the factory for one that
+    /// matches the current path. Safe to call at any time.
+    void rebuildHighlighter();
+
     LineNumberArea* lineNumberArea_;
-    /// The syntax highlighter the language plugin supplied, or nullptr for
-    /// a plain-text buffer.
-    LightCpp::Plugin::LanguageHighlighter* highlighter_ = nullptr;
-    LightCpp::Plugin::LanguageSupport* languageSupport_ = nullptr;
+    QSyntaxHighlighter* highlighter_ = nullptr;
+    HighlighterFactory highlighterFactory_;
     bool syntaxHighlightEnabled_ = true;
     bool longLinesWrap_ = false;
     bool showWhitespaces_ = false;

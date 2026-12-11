@@ -345,17 +345,24 @@ QJsonObject toJson(const Preferences& prefs)
     performance.insert(QStringLiteral("largeFile"), largeFile);
     object.insert(QStringLiteral("performance"), performance);
 
-    // Only the host's own policy is written here. Which language server runs,
-    // whether it is enabled, its fallback style and format-on-save all belong
-    // to the plugin that owns those tools and live in that plugin's own
-    // settings file; writing defaults for them here is what used to make a
-    // saved document grow a block the next start would try to migrate again.
-    // fromJson() still reads the old block, so documents written before the
-    // move keep working (and can be migrated).
     QJsonObject languageService;
+    QJsonObject clangd;
+    clangd.insert(QStringLiteral("enabledByDefault"), prefs.clangd.enabledByDefault);
+    clangd.insert(QStringLiteral("completion"), prefs.clangd.completion);
+    clangd.insert(QStringLiteral("diagnostics"), prefs.clangd.diagnostics);
+    clangd.insert(QStringLiteral("indexing"), prefs.clangd.indexing);
+    clangd.insert(QStringLiteral("tidy"), prefs.clangd.tidy);
+    clangd.insert(QStringLiteral("fallbackStyle"), prefs.clangd.fallbackStyle);
+    languageService.insert(QStringLiteral("clangd"), clangd);
     QJsonObject completion;
+    completion.insert(QStringLiteral("backend"), prefs.completion.backend);
     completion.insert(QStringLiteral("retryCount"), prefs.completion.retryCount);
     languageService.insert(QStringLiteral("completion"), completion);
+    QJsonObject clangFormat;
+    clangFormat.insert(QStringLiteral("enabled"), prefs.clangFormat.enabled);
+    clangFormat.insert(QStringLiteral("formatOnSave"), prefs.clangFormat.formatOnSave);
+    clangFormat.insert(QStringLiteral("style"), prefs.clangFormat.style);
+    languageService.insert(QStringLiteral("clangFormat"), clangFormat);
     object.insert(QStringLiteral("languageService"), languageService);
 
     QJsonObject formatting;
@@ -596,6 +603,7 @@ void fromJson(const QJsonObject& object, Preferences& out)
             readBool(clangd, "completion", out.clangd.completion);
             readBool(clangd, "diagnostics", out.clangd.diagnostics);
             readBool(clangd, "indexing", out.clangd.indexing);
+            readBool(clangd, "tidy", out.clangd.tidy);
             readOptionalString(clangd, "fallbackStyle", out.clangd.fallbackStyle);
         }
         const QJsonValue completionValue = language.value(QLatin1String("completion"));

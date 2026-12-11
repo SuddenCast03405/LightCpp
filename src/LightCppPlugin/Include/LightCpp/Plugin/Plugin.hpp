@@ -9,12 +9,12 @@
 
 #pragma once
 
+#include <QByteArray>
+#include <QJsonObject>
 #include <QObject>  // for Q_DECLARE_INTERFACE
 #include <QString>
 #include <QStringList>
 #include <functional>
-
-#include "LightCpp/Plugin/PluginSettings.hpp"
 
 class QAction;
 
@@ -33,18 +33,6 @@ public:
     /// get it from their metadata.json ("publisher"); Lua scripts from
     /// plugin.publisher. Empty means "no publisher declared".
     [[nodiscard]] virtual QString publisher() const { return {}; }
-
-    /// The settings this plugin contributes to the IDE's settings dialog,
-    /// stored in the plugin's own folder (<config>/plugins/<id>/).
-    /// Returning an empty schema means "this plugin has no settings".
-    ///
-    /// The page exists exactly as long as the plugin is enabled: the IDE
-    /// only asks loaded plugins, so disabling a plugin hides its page while
-    /// leaving the file untouched. Uninstalling offers to delete the folder.
-    [[nodiscard]] virtual PluginSettingsSchema settingsSchema() const
-    {
-        return {};
-    }
 
     /// Called once, right after loading, before the main window is shown.
     /// Return false to refuse loading (the reason is returned as an error
@@ -108,18 +96,85 @@ public:
         (void)pluginName;
     }
 
-    // --- storage -------------------------------------------------------------
-    /// The plugin's private folder for configuration and data files
-    /// (<config>/plugins/<pluginId>), created on first use. Empty when the
-    /// host cannot provide one (headless hosts, read-only install).
-    ///
-    /// The folder outlives disabling: a plugin that is switched back on
-    /// finds its settings where it left them. Only an uninstall — after the
-    /// user agreed — removes it.
-    [[nodiscard]] virtual QString pluginDataDirectory(const QString& pluginId)
+    // --- opening things ------------------------------------------------------
+    /// Open `path` in an editor tab (creating a new tab when needed).
+    virtual void openFile(const QString& path) { (void)path; }
+    /// Point the Explorer at `path`; opens a project when the folder holds
+    /// one. This is the same entry point the File menu uses.
+    virtual void openFolder(const QString& path) { (void)path; }
+    /// Open a project descriptor (CMakeLists.txt, Cargo.toml, …).
+    virtual void openProject(const QString& descriptorPath)
     {
-        (void)pluginId;
+        (void)descriptorPath;
+    }
+
+    // --- files ---------------------------------------------------------------
+    /// Write `data` to `path`, creating parent directories. Atomic where the
+    /// platform allows it. Returns false and fills `error` on failure.
+    virtual bool writeFile(const QString& path, const QByteArray& data,
+                           QString* error)
+    {
+        (void)path;
+        (void)data;
+        if (error != nullptr) {
+            *error = QStringLiteral("file writes are not supported by this host");
+        }
+        return false;
+    }
+    /// Convenience for writeFile() with UTF-8 text.
+    virtual bool createFile(const QString& path, const QString& text,
+                            QString* error)
+    {
+        return writeFile(path, text.toUtf8(), error);
+    }
+    /// Download `url` to `targetPath` without blocking the UI thread.
+    /// `done` is called on the UI thread with (success, error/status text).
+    /// The default reports failure, so a host without networking stays safe.
+    virtual void downloadFile(const QString& url, const QString& targetPath,
+                              std::function<void(bool, const QString&)> done)
+    {
+        (void)url;
+        (void)targetPath;
+        if (done) {
+            done(false, QStringLiteral("downloads are not supported by this host"));
+        }
+    }
+
+    // --- settings ------------------------------------------------------------
+    /// The merged settings document of `type` ("preferences", "defaults",
+    /// "kits", "toolchains") as the IDE currently sees it. Empty when the
+    /// host exposes no settings.
+    [[nodiscard]] virtual QJsonObject settingsDocument(const QString& type) const
+    {
+        (void)type;
         return {};
+    }
+    /// Merge `patch` into the base layer's `type` document, write it, and
+    /// have the IDE re-read its settings. `id` selects one document of a
+    /// multi-document type (kits); empty means the singleton document.
+    /// Returns false and fills `error` when the write fails.
+    virtual bool updateSettingsDocument(const QString& type, const QString& id,
+                                        const QJsonObject& patch, QString* error)
+    {
+        (void)type;
+        (void)id;
+        (void)patch;
+        if (error != nullptr) {
+            *error = QStringLiteral("settings are not writable in this host");
+        }
+        return false;
+    }
+
+    // --- window chrome -------------------------------------------------------
+    /// Append `suffix` to the window title (separated by " — "). An empty
+    /// string removes a previously set suffix. Multiple plugins are joined
+    /// in registration order.
+    virtual void setWindowTitleSuffix(const QString& suffix) { (void)suffix; }
+    /// Show or hide an existing menu by its objectName.
+    virtual void setMenuVisible(const QString& id, bool visible)
+    {
+        (void)id;
+        (void)visible;
     }
 };
 

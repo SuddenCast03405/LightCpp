@@ -6,27 +6,35 @@
 // `package main` (there is nothing to run otherwise). The build step is the
 // real `go build`, with Release mapped to a stripped, trimpath binary.
 
+#include "LightCpp/Plugin/LanguageServer.hpp"
+#include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
-#include "LightCpp/Plugin/ProjectTemplateProvider.hpp"
+#include "LightCpp/Plugin/UiExtensions.hpp"
+#include "KeywordHighlighter.hpp"
 #include "PluginSupport.hpp"
-#include "ProjectTemplates.hpp"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QStringList>
+#include <QSyntaxHighlighter>
+#include <QTextDocument>
 
 namespace LightCpp::Plugins::Go {
 
 class GoBackend final : public QObject,
                         public LightCpp::Plugin::Plugin,
                         public LightCpp::Plugin::ProjectBackend,
-                        public LightCpp::Plugin::ProjectTemplateProvider {
+                        public LightCpp::Plugin::SyntaxHighlighterProvider,
+                        public LightCpp::Plugin::LanguageServerProvider,
+                        public LightCpp::Plugin::ProjectCreator {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
-                 LightCpp::Plugin::ProjectTemplateProvider)
+                     LightCpp::Plugin::SyntaxHighlighterProvider
+                         LightCpp::Plugin::LanguageServerProvider
+                             LightCpp::Plugin::ProjectCreator)
 
 public:
     QString name() const override { return QStringLiteral("GoProject"); }
@@ -58,29 +66,6 @@ public:
         // A literal file name is a valid wildcard pattern: Open Project then
         // only offers the descriptor this backend can actually read.
         return tr("Go module (go.mod)");
-    }
-
-    // --- ProjectTemplateProvider -------------------------------------------
-    QStringList languages() const override { return {QStringLiteral("lang-go")}; }
-
-    QVector<LightCpp::Plugin::ProjectTemplate> templates() const override
-    {
-        return {LightCpp::Plugins::Support::makeTemplate(
-            tr("Go: 模块 (go.mod)"),
-            tr("go.mod + main.go, built with `go build` and run with `go run`."),
-            QStringLiteral("go-app"), QStringLiteral("main.go"),
-            QStringLiteral("go.mod"),
-            {LightCpp::Plugins::Support::file(
-                 QStringLiteral("go.mod"),
-                 QStringLiteral("module example.com/go-app\n\n"
-                                "go 1.22\n")),
-             LightCpp::Plugins::Support::file(
-                 QStringLiteral("main.go"),
-                 QStringLiteral("package main\n\n"
-                                "import \"fmt\"\n\n"
-                                "func main() {\n"
-                                "\tfmt.Println(\"Hello from go-app!\")\n"
-                                "}\n"))})};
     }
 
     bool openProject(const QString& filePath,
@@ -238,6 +223,106 @@ public:
                          : tr("go build -o %1 (%2)")
                                .arg(QFileInfo(output).fileName(), request.configuration);
         return {step};
+    }
+
+    // --- SyntaxHighlighterProvider -----------------------------------------
+    QString languageId() const override { return QStringLiteral("go"); }
+    QStringList filePatterns() const override
+    {
+        return {QStringLiteral("*.go")};
+    }
+    QSyntaxHighlighter* createHighlighter(QTextDocument* document) const override
+    {
+        Support::KeywordHighlighter::Spec spec;
+        spec.keywords = {
+            QStringLiteral("break"), QStringLiteral("case"),
+            QStringLiteral("chan"), QStringLiteral("const"),
+            QStringLiteral("continue"), QStringLiteral("default"),
+            QStringLiteral("defer"), QStringLiteral("else"),
+            QStringLiteral("fallthrough"), QStringLiteral("for"),
+            QStringLiteral("func"), QStringLiteral("go"),
+            QStringLiteral("goto"), QStringLiteral("if"),
+            QStringLiteral("import"), QStringLiteral("interface"),
+            QStringLiteral("map"), QStringLiteral("package"),
+            QStringLiteral("range"), QStringLiteral("return"),
+            QStringLiteral("select"), QStringLiteral("struct"),
+            QStringLiteral("switch"), QStringLiteral("type"),
+            QStringLiteral("var")};
+        spec.types = {QStringLiteral("bool"), QStringLiteral("byte"),
+                      QStringLiteral("complex64"), QStringLiteral("complex128"),
+                      QStringLiteral("error"), QStringLiteral("float32"),
+                      QStringLiteral("float64"), QStringLiteral("int"),
+                      QStringLiteral("int8"), QStringLiteral("int16"),
+                      QStringLiteral("int32"), QStringLiteral("int64"),
+                      QStringLiteral("rune"), QStringLiteral("string"),
+                      QStringLiteral("uint"), QStringLiteral("uint8"),
+                      QStringLiteral("uint16"), QStringLiteral("uint32"),
+                      QStringLiteral("uint64"), QStringLiteral("uintptr"),
+                      QStringLiteral("any")};
+        spec.lineComment = QStringLiteral("//");
+        spec.blockCommentStart = QStringLiteral("/*");
+        spec.blockCommentEnd = QStringLiteral("*/");
+        spec.strings = {{QChar('"'), QChar('"')}, {QChar('\''), QChar('\'')},
+                        {QChar('`'), QChar('`')}};
+        return new Support::KeywordHighlighter(document, spec);
+    }
+
+    // --- LanguageServerProvider -------------------------------------------
+    QString id() const override { return QStringLiteral("gopls"); }
+    int priority() const override { return 10; }
+    bool isAvailable() const override
+    {
+        return !Support::findTool({QStringLiteral("gopls")}).isEmpty();
+    }
+    LightCpp::Plugin::LanguageServerLaunch
+    launch(const LightCpp::Plugin::LanguageServerContext& context) const override
+    {
+        LightCpp::Plugin::LanguageServerLaunch out;
+        out.id = id();
+        out.program = !context.toolPath.isEmpty()
+                          ? context.toolPath
+                          : Support::findTool({QStringLiteral("gopls")});
+        out.languageId = languageId();
+        return out;
+    }
+
+    // --- ProjectCreator ----------------------------------------------------
+    QList<LightCpp::Plugin::ProjectTemplate> templates() const override
+    {
+        LightCpp::Plugin::ProjectTemplate item;
+        item.id = QStringLiteral("go-module");
+        item.name = tr("Go module");
+        item.description = tr("A module with go.mod and a main package.");
+        item.defaultProjectName = QStringLiteral("go-app");
+        item.descriptorFileName = QStringLiteral("go.mod");
+        return {item};
+    }
+    QString createProject(const QString& targetDirectory,
+                          const QString& templateId, const QString& projectName,
+                          QString* error) override
+    {
+        Q_UNUSED(templateId);
+        const QString name = Support::normalizedName(projectName,
+                                                     QStringLiteral("go-app"));
+        const QString module = QStringLiteral("example.com/") + name;
+        const QString goMod = QStringLiteral("module %1\n\ngo 1.21\n").arg(module);
+        const QString main =
+            QStringLiteral("package main\n\nimport \"fmt\"\n\nfunc main() {\n"
+                           "    fmt.Println(\"Hello, world!\")\n}\n");
+        QString writeError;
+        if (!Support::writeTextFile(
+                QDir(targetDirectory).filePath(QStringLiteral("go.mod")), goMod,
+                &writeError)
+            || !Support::writeTextFile(
+                QDir(targetDirectory).filePath(QStringLiteral("main.go")), main,
+                &writeError)) {
+            if (error != nullptr) {
+                *error = writeError;
+            }
+            return {};
+        }
+        return QFileInfo(QDir(targetDirectory).filePath(QStringLiteral("go.mod")))
+            .absoluteFilePath();
     }
 
 private:

@@ -17,6 +17,7 @@ enum class Kind {
     DocumentSymbols,
     Rename,
     CodeActions,
+    Formatting,
 };
 
 /// What a response says when it reports a failure.

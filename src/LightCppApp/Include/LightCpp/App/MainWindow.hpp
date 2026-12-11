@@ -11,6 +11,9 @@
 #include <QString>
 #include <QByteArray>
 
+#include "LightCpp/App/DebugInspector.hpp"
+#include "LightCpp/App/DebugLogWindow.hpp"
+#include "LightCpp/App/DebugView.hpp"
 #include "LightCpp/App/DebuggerController.hpp"
 #include "LightCpp/App/ConsoleDecoder.hpp"
 #include "LightCpp/App/LanguageServerClient.hpp"
@@ -18,21 +21,13 @@
 #include "LightCpp/App/OutputPanel.hpp"
 #include "LightCpp/App/ProcessShutdown.hpp"
 #include "LightCpp/App/ProcessTree.hpp"
-#include "LightCpp/App/SettingsDialog.hpp"
 #include "LightCpp/App/StartupPage.hpp"
-#include "LightCpp/Plugin/DialogProvider.hpp"
-#include "LightCpp/Plugin/IdeUiExtension.hpp"
-#include "LightCpp/Plugin/MenuBarContribution.hpp"
-#include "LightCpp/Plugin/LanguageSupport.hpp"
+#include "LightCpp/App/TestController.hpp"
+#include "LightCpp/App/TestExplorer.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
-#include "LightCpp/Plugin/PluginDependencyGraph.hpp"
-#include "LightCpp/Plugin/ProjectTemplateProvider.hpp"
-#include "LightCpp/Plugin/ToolchainProvider.hpp"
 #include "LightCpp/Plugin/PluginManager.hpp"
-#include "LightCpp/Plugin/PluginSettings.hpp"
 #include "LightCpp/Plugin/PluginTypes.hpp"
 #include "LightCpp/Project/BuildConfiguration.hpp"
-#include "LightCpp/Project/CMakeProject.hpp"
 #include "LightCpp/Project/GitStatus.hpp"
 #include "LightCpp/Settings/SettingsStore.hpp"
 #include "LightCpp/Text/Encoding.hpp"
@@ -51,14 +46,14 @@ class OutputPanel;
 class QLabel;
 class QListWidget;
 class QTabWidget;
-class QMenu;
-class IconRail;
 class QComboBox;
 class QAction;
 class QActionGroup;
 class QProcess;
 class QPushButton;
 class QTimer;
+class QNetworkAccessManager;
+class QSplitter;
 namespace LightCpp::App {
 class BatchFormatter;
 class CodeFormatter;
@@ -99,10 +94,21 @@ public:
     void registerCommand(const QString& pluginName, const QString& id,
                          const QString& label, const QString& shortcut,
                          std::function<void()> callback) override;
-    /// The plugin's own folder (<config>/plugins/<id>), created on first
-    /// request. This is where a plugin keeps its settings — never the IDE's
-    /// preferences.json, which the IDE would have to understand.
-    [[nodiscard]] QString pluginDataDirectory(const QString& pluginId) override;
+    void openFile(const QString& path) override;
+    void openProject(const QString& descriptorPath) override;
+    bool writeFile(const QString& path, const QByteArray& data,
+                   QString* error) override;
+    bool createFile(const QString& path, const QString& text,
+                    QString* error) override;
+    void downloadFile(const QString& url, const QString& targetPath,
+                      std::function<void(bool, const QString&)> done) override;
+    [[nodiscard]] QJsonObject
+    settingsDocument(const QString& type) const override;
+    bool updateSettingsDocument(const QString& type, const QString& id,
+                                const QJsonObject& patch,
+                                QString* error) override;
+    void setWindowTitleSuffix(const QString& suffix) override;
+    void setMenuVisible(const QString& id, bool visible) override;
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -111,6 +117,7 @@ private slots:
     void onNewFile();
     void onOpenFile();
     void onSaveFile();
+    void onSaveAs();
     void onSaveAll();
     /// Auto-save tick: every modified, already-named buffer goes back to
     /// disk without any prompting.
@@ -136,8 +143,8 @@ private slots:
     /// open the settings. Runs once, from the event loop after show().
     void checkStartupCompilers();
     /// A recent entry activated on the start page: project descriptors
-    /// (CMakeLists.txt, .dev, .vcxproj, ...) go to openProjectFile(),
-    /// everything else to onFileActivated().
+    /// (CMakeLists.txt, or anything a loaded backend claims) go to
+    /// openProjectFile(), everything else to onFileActivated().
     void openFromRecent(const QString& path);
     void onCompileCurrentFile();
     /// Compile the active file and, if the build succeeds, run the result.
@@ -155,8 +162,16 @@ private slots:
     void onStartDebugging();
     /// Kill the debug session.
     void onStopDebugging();
+    /// Attach instead of running: ask what to attach to, get the command
+    /// spelling from the plugin, start that session.
+    void onAttachDebugging();
+    /// Show (or raise) the debug console window, creating it on first use.
+    void showDebugLogWindow();
     /// The target hit a breakpoint or signal: jump to the reported position.
     void onDebugPaused(const QString& file, int line);
+    /// Ask the debugger plugin's dialect for the state of the paused target
+    /// and print what comes back into the Debug channel.
+    void refreshDebugInspection();
     /// The debugger process ended: restore the action states.
     void onDebuggerStopped();
     /// Repaint every open editor's gutter from breakpointKeys_.
@@ -164,6 +179,10 @@ private slots:
     /// Debugger for the active kit (kit.debugger / the toolchain directory /
     /// the Windows SDK cdb for MSVC kits), or empty when none is found.
     [[nodiscard]] QString resolveDebuggerPath() const;
+    /// The prefix arguments the debugger plugin named for `program`, empty
+    /// when no plugin recognises it (the controller then uses its defaults).
+    [[nodiscard]] QStringList
+    debuggerLaunchArguments(const QString& program) const;
     /// Jump to the source position of a Problems-list entry.
     /// `line` / `column` are 0-based.
     void onProblemActivated(const QString& filePath, int line, int column,
@@ -172,6 +191,16 @@ private slots:
     /// the request id is remembered and a late reply for a superseded buffer
     /// is dropped.
     void onFormatDocument();
+    /// Single-file formatting policy: the language server formats first (its
+    /// formatter sees the same parse clangd does), clang-format runs when the
+    /// server is not running or declines. Returns true when a server request
+    /// was sent, in which case onFormatDocument() stops there.
+    bool tryFormatWithLanguageServer(CodeEditor* editor);
+    void onLspFormattingReady(int requestId, const QString& filePath,
+                              const QList<LightCpp::App::LspTextEdit>& edits);
+    /// The clang-format half of the policy: run the standalone tool over the
+    /// buffer. Also the fallback when the server declines.
+    void formatWithClangFormat(CodeEditor* editor);
     void onFormatted(int requestId, const QString& text);
     void onFormatFailed(int requestId, const QString& message);
     /// Ask for a folder and clang-format every C/C++ file under it. Above
@@ -187,14 +216,16 @@ private slots:
                          bool success);
     void onBatchFinished(int requestId, int formatted, int failed,
                          const QStringList& failures);
-    /// Ask for a project file (CMakeLists.txt or a Dev-C++ .dev) and open it.
+    /// Ask for a project file (CMakeLists.txt or anything the installed
+    /// project plugins claim) and open it.
     void onOpenProject();
     /// Ask for a folder. What happens next depends on what is in it: a folder
     /// holding a project descriptor is opened as that project, and anything
     /// else simply fills the Explorer. See openFolder().
     void onOpenFolder();
-    /// Prepare the build tree. CMake needs this once per configuration; a
-    /// .dev project is configured by the file itself, so it only reports.
+    /// Prepare the build tree. CMake needs this once per configuration;
+    /// plugin-backed formats are configured by their descriptor, so this only
+    /// reports for them.
     void onConfigureProject();
     void onBuildProject();
     void onRunProject();
@@ -210,8 +241,9 @@ private slots:
     /// root, which is what the user was really looking for.
     void openProjectFile(const QString& path, bool showInExplorer = false);
     /// Open a folder: show it in the Explorer, and if a project descriptor
-    /// sits directly inside it, open that project too.
-    void openFolder(const QString& dir);
+    /// sits directly inside it, open that project too. Also the IdeServices
+    /// implementation plugins call.
+    void openFolder(const QString& dir) override;
     /// Edit > Search in Project: scan the Explorer root (or the active
     /// file's folder, or a folder the user picks) in a background thread
     /// and show the hits in a modeless dialog; activating a hit opens the
@@ -238,6 +270,14 @@ private slots:
 
 private:
     void createActions();
+    /// Push the formatter plugin and the settings-derived options into the
+    /// per-window formatter objects. Called after plugins load and whenever
+    /// the formatting settings change, so both stay in step with the registry
+    /// instead of caching a provider that a later reload replaced.
+    void applyFormatterProvider();
+    /// True when a formatter plugin is loaded AND its tool exists for the
+    /// current settings. The IDE no longer has a built-in fallback.
+    [[nodiscard]] bool formattingAvailable() const;
     /// Grey the clipboard actions out when no editor tab is current.
     void updateEditActions();
     /// Sync the line-ending combo with `editor`: the per-tab override when
@@ -335,6 +375,10 @@ private:
     /// and the index of the tab that was active (-1 when none). Empty list
     /// when there is nothing usable (first run, preference off, unreadable).
     [[nodiscard]] QPair<QStringList, int> loadSessionState() const;
+    /// The Watch list survives restarts: it is the user's question about the
+    /// program, not part of any one session.
+    void saveWatchExpressions() const;
+    void loadWatchExpressions();
     /// The environment check plan for the start page: one row per toolchain
     /// (its compiler exists) and one per enabled kit (its toolchain
     /// reference resolves and its compiler exists).
@@ -342,7 +386,9 @@ private:
     buildStartupChecks() const;
     /// The start page tab while it is up; auto-nulls when the user closes
     /// the tab by hand.
-    QPointer<StartupPage> startupTab_;
+    /// The open start page — the built-in StartupPage or a plugin-supplied
+    /// page. QWidget so a plugin page needs no special type.
+    QPointer<QWidget> startupTab_;
     /// Record a successfully opened file/project at the front of the recent
     /// list (deduplicated, capped) and persist it into preferences.json.
     void noteRecentFile(const QString& path);
@@ -352,9 +398,10 @@ private:
     bool persistGeneralPrefs(const QStringList& recentFiles,
                              bool showStartupPage);
     /// true when `path` names something the IDE opens as a project:
-    /// CMakeLists.txt or a backend format (.dev/.vcxproj/.vcproj/.dsw/.dsp).
-    /// Kept in step with FolderContents' descriptor list.
-    [[nodiscard]] static bool isProjectDescriptorPath(const QString& path);
+    /// CMakeLists.txt, or any format a loaded project backend claims. Not
+    /// static: "can anything open this?" is a question only the loaded
+    /// plugins can answer.
+    [[nodiscard]] bool isProjectDescriptorPath(const QString& path) const;
 
     CodeEditor* currentEditor() const;
     /// The tab title as shown, without the modification dot — for messages
@@ -416,6 +463,8 @@ private:
     void consumeCompilerLines(const QString& text, QString& tail);
     /// Parse one compiler log line into the Problems (Compiler) list and
     /// refresh the editors' merged markers. Non-diagnostic lines are ignored.
+    /// The grammar itself comes from the C/C++ plugin (DiagnosticsParser);
+    /// with no such plugin loaded every line stays plain output.
     void processCompilerLogLine(const QString& line);
     /// Push LSP+compiler diagnostics into every open editor: the LSP list is
     /// the base layer, compiler entries are added only on lines the LSP does
@@ -423,66 +472,13 @@ private:
     /// editors' diagnosticsChanged echo does not write back into the
     /// LSP-only store.
     void applyCompilerDiagnosticsToEditors();
-    /// true when a loaded LanguageSupport plugin claims the file. The core
-    /// has no extension list of its own: C/C++, Rust, Go ... are all just
-    /// plugins that say which suffixes they own.
-    [[nodiscard]] bool isLanguageFile(const QString& path) const;
-    /// The LanguageSupport that owns `path` (first claim wins), or nullptr.
-    [[nodiscard]] LightCpp::Plugin::LanguageSupport*
-    languageSupportFor(const QString& path) const;
-    /// Status-bar language label: the claiming plugin's displayName(), or
-    /// the markup table for files no plugin claims.
-    [[nodiscard]] QString displayLanguageFor(const QString& path) const;
-    /// The primary LanguageSupport for `path`, asked for the LSP languageId.
+    /// True when a loaded language-server plugin claims this file. The host
+    /// asks the plugins rather than keeping a C/C++ extension table, so a
+    /// Rust or Go file gets the same LSP treatment as C++.
+    [[nodiscard]] bool usesLanguageServer(const QString& path) const;
+    /// LSP languageId for a path, as the claiming plugin spells it ("cpp",
+    /// "rust", "go", …). Empty when no server claims the file.
     [[nodiscard]] QString languageIdForFile(const QString& path) const;
-    /// All loaded language supports, in load (dependency-first) order.
-    [[nodiscard]] QList<LightCpp::Plugin::LanguageSupport*>
-    languageSupports() const;
-    /// Every plugin ToolchainProvider, in load order.
-    [[nodiscard]] QList<const LightCpp::Plugin::ToolchainProvider*>
-    toolchainProviders() const;
-    /// The tool roles the loaded plugins know, for the Toolchains page's
-    /// rows (deduplicated, in load order).
-    [[nodiscard]] QList<LightCpp::App::PluginToolRole> pluginToolRoles() const;
-    /// Every semantic slot (LightCpp::Plugin::Semantics) an enabled plugin
-    /// declares, with its stored value. Read once per call; the host never
-    /// guesses a key name, so a plugin may rename its keys freely.
-    [[nodiscard]] QHash<QString, QString> pluginSemanticValues() const;
-    /// One-off: copy the old preferences.json language-service block into the
-    /// settings of whichever plugin declares those slots, then take it out of
-    /// preferences.json (with a backup). Safe to call on every start.
-    void migrateLegacyLanguageServiceSettings();
-    /// Host bin directory derived from the providers' compiler roles: the
-    /// fallback every "where is the toolchain" question uses when no kit
-    /// names a directory.
-    [[nodiscard]] QString defaultHostBin() const;
-    /// The compiler file names the providers know (g++, g++.exe, ...) —
-    /// collected once and cached.
-    [[nodiscard]] QStringList compilerFileNames() const;
-    /// All plugin-contributed project templates, in load order.
-    struct NewProjectEntry {
-        QString pluginId;
-        QString pluginName;
-        LightCpp::Plugin::ProjectTemplate template_;
-    };
-    [[nodiscard]] QList<NewProjectEntry> projectTemplates() const;
-    /// Create the project for `entry` in a folder the user picks.
-    void createProjectFromTemplate(const NewProjectEntry& entry);
-    /// Run a dialog through the DialogProvider plugins first; falls back to
-    /// the core QFileDialog when no plugin handles the request.
-    [[nodiscard]] QString selectPathThroughPlugins(
-        const LightCpp::Plugin::FileDialogRequest& request);
-    /// Apply plugin menu-bar contributions (insertions, removals, hides).
-    void applyMenuBarContributions();
-    /// (Re)build the plugin-owned UI: startup-page replacement, side bars,
-    /// bottom bar, status-bar widgets and the title bar.
-    void rebuildPluginUi();
-    /// Current title-bar text: "<title> — <project>" from the first
-    /// TitleBarContent plugin, or the core default.
-    [[nodiscard]] QString pluginWindowTitle() const;
-    /// The window title to use now: a plugin's title bar contribution when
-    /// one is loaded, else "LightC++".
-    [[nodiscard]] QString windowTitleForCurrentProject() const;
     /// C/C++ source files under `dir`, excluding build trees and vendored
     /// dependencies. Sorted for stable log output.
     [[nodiscard]] QStringList collectFormatFiles(const QString& dir) const;
@@ -505,8 +501,10 @@ private:
         QString label;  // echoed into the Build Log before the step runs
     };
 
-    /// Which kind of project is open, if any.
-    enum class ProjectKind { None, CMake, DevCpp };
+    /// What is open. `Plugin` covers every format, CMake included: the IDE
+    /// no longer distinguishes one project format from another — the backend
+    /// that opened the descriptor answers for it.
+    enum class ProjectKind { None, Plugin };
 
     /// Convert plugin build steps into the internal queue's step type.
     [[nodiscard]] QList<ProjectStep>
@@ -644,8 +642,18 @@ private:
     void updateRunActionStates();
     /// Tell the language server whose headers to resolve includes against,
     /// following the selected toolchain, and restart it when that changes —
-    /// clangd reads its include paths once, at start-up.
+    /// a language server reads its include paths once, at start-up.
     void applyToolchainHeaders();
+
+    /// Ask the loaded plugins for the launch configuration of the selected
+    /// C/C++ engine and hand it to the client.
+    ///
+    /// Everything engine-specific — executable, flags, initialization
+    /// options — comes from the plugin; this method only gathers the host's
+    /// half of the context (project root, toolchain headers, settings).
+    /// Returns true when the configuration changed, which is the signal a
+    /// running server needs a restart.
+    bool configureLanguageServer();
     /// The background MSVC detection finished: store it, report it in the
     /// build channel, and hand clangd the MSVC headers it implies.
     void onMsvcDetected(const LightCpp::App::Msvc::Toolchain& toolchain);
@@ -675,11 +683,12 @@ private:
     /// false when the retry budget (preferences.completion.retryCount) is
     /// spent or nothing is pending.
     bool scheduleCompletionRetry();
-    /// The LSP server executable for `backend` ("clangd" | "ccls"): the
-    /// configured clangd path, else the same directory, else PATH. A bare
-    /// file name comes back when nothing was found, so the failure surfaces
-    /// in the server log with the path that was tried.
-    [[nodiscard]] QString resolveCompletionServerPath(const QString& backend) const;
+    /// The user's server executable for `engine` ("clangd" | "ccls"), when
+    /// one can be named. clangd honours `defaults.clangdPath`; ccls is looked
+    /// for next to it and in the executable's directory. An empty answer
+    /// means "let the plugin resolve it through PATH" — the plugin owns that
+    /// fallback, this method only says what the user configured.
+    [[nodiscard]] QString languageServerToolPath(const QString& engine) const;
     /// Candidate libclang.dll locations, best first: the toolchain the IDE
     /// itself runs on (its libstdc++/libwinpthread are already in the
     /// process), the configured clangd directory, then the executable's
@@ -720,18 +729,21 @@ private:
     std::unique_ptr<LightCpp::Settings::SettingsStore> settings_;
     QTabWidget* tabWidget_;
     /// The vertical activity bar on the far left, VSCode style: the
-    /// Explorer (the former sidebar), a Git placeholder, the outline and the
-    /// plugin management panel.
-    IconRail* sideTabs_ = nullptr;
-    /// The page area next to the rail (rail + panel = the left column).
-    QWidget* sidePanel_ = nullptr;
-    /// The optional right-hand bar; plugins add pages to it.
-    QTabWidget* rightBar_ = nullptr;
-    /// Plugin-contributed status-bar widgets, keyed by plugin id.
-    QList<QWidget*> statusExtensions_;
-    /// Plugin-owned widgets created from IdeUiExtension (bottom bar / side
-    /// pages), destroyed when the contributing plugin goes away.
-    QList<QWidget*> ownedExtensionWidgets_;
+    /// Explorer (the former sidebar), a Git placeholder and the plugin
+    /// management panel.
+    QTabWidget* sideTabs_ = nullptr;
+    /// The shell's two splitters, kept so plugin panels can be inserted on
+    /// the right and bottom edges after start-up.
+    QSplitter* mainSplitter_ = nullptr;
+    QSplitter* outerSplitter_ = nullptr;
+    /// Editors created by an EditorProvider, keyed by their tab widget.
+    QHash<QWidget*, LightCpp::Plugin::EditorHandle*> pluginEditors_;
+    /// Plugin-contributed panels docked on the right and along the bottom.
+    /// Created on demand by the first SidebarPanelProvider for that edge.
+    QTabWidget* rightTabs_ = nullptr;
+    QTabWidget* bottomTabs_ = nullptr;
+    /// Lazily created QNetworkAccessManager for plugin downloads.
+    QNetworkAccessManager* network_ = nullptr;
     /// Outline page: the active document's symbol tree (documentSymbol).
     QTreeWidget* outlineTree_ = nullptr;
     /// Breadcrumb bar: the enclosing-symbol chain of the caret, one flat
@@ -749,6 +761,17 @@ private:
     QPushButton* restartButton_ = nullptr;
     FileExplorer* fileExplorer_;
     OutputPanel* outputPanel_;
+    /// Variables / Watch / Call Stack / Registers. A table, not a transcript:
+    /// see DebugView's header for why this is not part of the Output panel.
+    LightCpp::App::DebugView* debugView_ = nullptr;
+    /// The Tests page: setup, case tree, run log and coverage summary. The
+    /// process lives in the controller, not here.
+    LightCpp::App::TestExplorer* testExplorer_ = nullptr;
+    LightCpp::App::TestController* testController_ = nullptr;
+    /// The debugger's raw console in its own window (Debug > Debug Console).
+    /// Created on first use, kept afterwards so closing and reopening it does
+    /// not throw the transcript away.
+    LightCpp::App::DebugLogWindow* debugLogWindow_ = nullptr;
     /// Find/replace bar docked under the editor tabs; hidden until Ctrl+F.
     FindBar* findBar_ = nullptr;
     QComboBox* encodingCombo_;
@@ -764,6 +787,7 @@ private:
     QAction* actNew_;
     QAction* actOpen_;
     QAction* actSave_;
+    QAction* actSaveAs_;
     QAction* actSaveAll_;
     QAction* actExit_;
     QAction* actAbout_;
@@ -781,9 +805,18 @@ private:
     QAction* actDebugStart_ = nullptr;     // start a debug session (F4)
     QAction* actDebugStop_ = nullptr;      // kill the debug session
     QAction* actDebugContinue_ = nullptr;  // resume after a breakpoint
+    QAction* actDebugPause_ = nullptr;     // interrupt a running target (F6)
+    QAction* actDebugAttach_ = nullptr;    // attach to a pid / core / stub
+    QAction* actDebugLogWindow_ = nullptr; // the raw console window
     QAction* actDebugStepOver_ = nullptr;  // F10
     QAction* actDebugStepInto_ = nullptr;  // F11
     QAction* actDebugStepOut_ = nullptr;   // Shift+F11
+    QAction* actTestRefresh_ = nullptr;    // re-list the cases (Tests > Refresh)
+    QAction* actTestRunAll_ = nullptr;
+    QAction* actTestRunSelected_ = nullptr;
+    QAction* actTestRerun_ = nullptr;
+    QAction* actTestStop_ = nullptr;
+    QAction* actTestCoverage_ = nullptr;   // load an lcov / gcov report
     QAction* actToggleBreakpoint_ = nullptr;  // F9
     QAction* actFold_ = nullptr;           // collapse the block at the caret
     QAction* actUnfold_ = nullptr;         // expand the block around the caret
@@ -813,6 +846,7 @@ private:
     QAction* actFormatFolder_ = nullptr;   // clang-format a folder
     QAction* actFormatProject_ = nullptr;  // clang-format the open project
     QAction* actOpenProject_ = nullptr;    // File > Open Project...
+    QAction* actNewProject_ = nullptr;     // File > New Project...
     QAction* actConfigureProject_ = nullptr;
     QAction* actBuildProject_ = nullptr;
     QAction* actRunProject_ = nullptr;
@@ -843,13 +877,12 @@ private:
 
     // --- open project state ---
     ProjectKind projectKind_ = ProjectKind::None;
-    std::optional<LightCpp::Project::CMakeProject> cmakeProject_;
-    /// Summary of the plugin-imported (Dev-C++) project. The full model —
-    /// units, flags, makefile choices — stays inside the project backend
-    /// plugin; the IDE only ever sees this summary and the build steps the
-    /// backend answers with.
-    LightCpp::Plugin::ProjectSummary devSummary_;
-    bool hasDevProject_ = false;
+    /// Summary of the open project, whatever its format. The full model —
+    /// units, flags, makefile choices, CMake options — stays inside the
+    /// project backend plugin; the IDE only ever sees this summary and the
+    /// build steps the backend answers with.
+    LightCpp::Plugin::ProjectSummary pluginSummary_;
+    bool hasPluginProject_ = false;
     /// The file the user opened; kept for the window title even when the
     /// project model itself only needs the directory.
     QString projectPath_;
@@ -983,6 +1016,14 @@ private:
     /// Working directory of the build in flight — compiler log lines with
     /// relative paths are resolved against it.
     QString currentBuildWorkingDir_;
+    /// Headers the language server should resolve includes against, following
+    /// the selected kit. Held here rather than inside the LSP client: the
+    /// client is protocol code now, and "which compiler is selected" is a host
+    /// question the plugin is told the answer to.
+    LightCpp::App::ToolchainHeaders toolchainHeaders_;
+    /// clangd's --fallback-style (a kit may override the global preference).
+    /// Passed to the plugin as data; the plugin turns it into a flag.
+    QString clangdFallbackStyle_;
     /// Set while merged diagnostics are pushed INTO the editors, so the
     /// diagnosticsChanged echo is not stored back into diagnosticsByFile_.
     bool applyingCompilerDiagnostics_ = false;
@@ -1011,6 +1052,7 @@ private:
     int terminalChannel_ = -1;
     /// The debug session (gdb / lldb / cdb). Created in the constructor.
     LightCpp::App::DebuggerController* debugger_ = nullptr;
+    LightCpp::App::DebugInspector* inspector_ = nullptr;
     /// Breakpoints as "normalizedPath:line" keys — survives tab switches and
     /// is replayed into every new debug session.
     QSet<QString> breakpointKeys_;
@@ -1095,6 +1137,10 @@ private:
     /// buffer it describes even if the user switched tabs meanwhile.
     QPointer<CodeEditor> formatTarget_;
     int latestFormatRequest_ = 0;
+    /// Outstanding textDocument/formatting request; 0 when none. Kept apart
+    /// from latestFormatRequest_ because the two answers come from different
+    /// processes and an id from one must not be mistaken for the other's.
+    int latestLspFormatRequest_ = 0;
 
     // --- batch formatting (clang-format -i) ---
     LightCpp::App::BatchFormatter* batchFormatter_ = nullptr;
@@ -1143,6 +1189,17 @@ private:
     /// Discover and load plugins (shared libraries + Lua scripts) and log
     /// what came up. Called once, from the constructor.
     void loadPlugins();
+    /// Fill the Tests panel's framework combo from the loaded adapters and
+    /// restore the last setup. Runs right after loadPlugins(): the adapters
+    /// are what the panel lists, and before the load there are none.
+    void configureTestExplorer();
+    /// Push the panel's setup into the controller (adapter, binary, timeout).
+    void applyTestSetup();
+    /// Ask for a coverage report file and show its totals in the panel.
+    void loadCoverageReport();
+    /// Bring the Tests page to the front. Every test action calls it: a run
+    /// the user cannot see is a run that looks like nothing happened.
+    void showTestsPanel();
     /// The plugins directory in use: what loadPlugins() resolved, or — when
     /// that has not run yet — a fresh LightCpp::Plugin::resolvePluginsDirectory
     /// lookup. The panel list and the enable/disable/uninstall actions all
@@ -1196,48 +1253,44 @@ private:
     /// Rebuild the plugin list from pluginManager_->loaded().
     void refreshPluginPanel();
 
-    // --- plugin capabilities / dependencies / storage ----------------------
-    /// <config>/plugins — the parent of every plugin's own folder.
-    [[nodiscard]] QString pluginStorageRoot() const;
-    /// Every plugin file in the plugins directory (loaded, disabled or
-    /// broken) as a dependency graph, built from embedded manifests.
-    [[nodiscard]] LightCpp::Plugin::PluginDependencyGraph
-    pluginDependencyGraph() const;
-    /// Plugins that stop working when `relPath` is disabled, transitively,
-    /// restricted to the ones currently enabled.
-    [[nodiscard]] QStringList dependentsOf(const QString& relPath) const;
-    /// Capability ids the loaded plugins declare ("cpp-base", ...).
-    [[nodiscard]] QStringList availableCapabilities() const;
-    /// Show or hide the IDE's own C/C++ UI. The IDE no longer assumes a
-    /// C/C++ plugin is present: the actions listed in the gate table follow
-    /// the cpp-base capability, so disabling/uninstalling CppSupport makes
-    /// the C/C++ menus disappear instead of leaving dead entries behind.
-    void applyCapabilityGates();
-    /// Settings pages contributed by the *enabled* plugins. A disabled
-    /// plugin is not asked, so its page disappears while its file stays.
-    [[nodiscard]] QList<LightCpp::Plugin::PluginSettingsSchema>
-    pluginSettingsSchemas() const;
-    /// One key from a plugin's settings.json; empty when unset.
-    [[nodiscard]] QString pluginSetting(const QString& pluginId,
-                                        const QString& key) const;
+    // --- plugin-supplied shell extensions -----------------------------------
+    /// Mount every extension point the loaded plugins contribute: start page,
+    /// side panels, menus and settings pages. Runs once, after the plugins
+    /// have loaded and before the start page is shown.
+    void installPluginUiExtensions();
+    /// Open the "Create Project" wizard: one row per template a loaded
+    /// ProjectCreator offers, a name and a directory, then the creator writes
+    /// the project and the host opens its descriptor.
+    void onNewProject();
+    /// Rebuild the window title from the project name, the active kit's
+    /// compiler information and any plugin-supplied suffix.
+    void updateWindowTitle();
+    /// "GCC 13.2.0 (x86_64-linux-gnu)" / "MSVC 19.4 (x64)" / empty when no
+    /// kit is configured. Cheap to compute: the version is the parsed
+    /// --version banner cached at kit switch.
+    [[nodiscard]] QString toolchainSummary() const;
+    /// Probe the default kit's C++ compiler once for its version and target
+    /// ABI (--version / -dumpmachine), caching the result and refreshing the
+    /// title bar when it arrives. Called from applyPreferences().
+    void refreshToolchainProbe();
 
-    // --- extension points ---------------------------------------------------
-    /// The live QObject behind a loaded plugin path ("does it also implement
-    /// LanguageSupport / IdeUiExtension / ...?").
-    [[nodiscard]] QObject* pluginObjectForPath(const QString& path) const;
-    /// Every IdeUiExtension plugin, in load order.
-    [[nodiscard]] QList<LightCpp::Plugin::IdeUiExtension*> uiExtensions() const;
-    /// Rebuild the File > New Project submenu from the template providers.
-    /// With no provider the submenu and the menu itself stay absent — the
-    /// core has no "new C++ project" entry of its own.
-    void rebuildNewProjectMenu();
-    /// The widget that replaces the built-in start page, or nullptr.
-    [[nodiscard]] QWidget* pluginStartupPage();
+    /// Wrap the host's file dialogs through the highest-priority active
+    /// FileDialogProvider. Each returns what QFileDialog would.
+    [[nodiscard]] QStringList chooseOpenFiles(const QString& title,
+                                              const QString& filter);
+    [[nodiscard]] QString chooseSaveFile(const QString& title,
+                                         const QString& suggestedPath,
+                                         const QString& filter);
+    [[nodiscard]] QString chooseDirectory(const QString& title,
+                                          const QString& startDirectory);
 
-    /// Live plugin objects, parallel to PluginManager::loaded().
-    QList<QObject*> pluginObjects_;
-    QMenu* newProjectMenu_ = nullptr;
-    /// Plugin-provided start page instance (owned by the tab widget).
-    QPointer<QWidget> pluginStartupWidget_;
-    QTabWidget* bottomBar_ = nullptr;
+    /// The plugin-supplied window-title suffix, joined for display.
+    QString pluginTitleSuffix_;
+    /// Cached identity of the default kit's compiler: path it was probed for,
+    /// the version line and the target ABI triple it reported.
+    QString toolchainProbePath_;
+    QString toolchainProbeVersion_;
+    QString toolchainProbeAbi_;
+    /// True once installPluginUiExtensions() has run.
+    bool uiExtensionsInstalled_ = false;
 };

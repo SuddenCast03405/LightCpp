@@ -2,11 +2,9 @@
 
 #include <QSyntaxHighlighter>
 #include <QTextCharFormat>
-#include <QColor>
 #include <QHash>
 #include <QList>
 #include <QRegularExpression>
-#include <QStringList>
 
 /// Minimal C/C++ syntax highlighter using QSyntaxHighlighter.
 /// Handles keywords, types, strings, comments, preprocessor, numbers.
@@ -21,30 +19,10 @@ public:
     explicit CppSyntaxHighlighter(QTextDocument* parent = nullptr);
     ~CppSyntaxHighlighter() override;
 
-    /// The colour roles a plugin may address, in a stable order. These are
-    /// the keys of colors() / applyColors(); a role the IDE does not know is
-    /// ignored rather than fatal, so a script written against a newer build
-    /// keeps working on an older one.
-    [[nodiscard]] static QStringList colorRoles();
-    /// The built-in table, i.e. what the IDE looks like with no plugin
-    /// installed. Callers snapshot this to undo a plugin's theme.
-    [[nodiscard]] static QHash<QString, QColor> defaultColors();
-    /// Every role with the colour currently in effect.
-    [[nodiscard]] QHash<QString, QColor> colors() const { return colors_; }
-    /// Recolour the named roles and re-highlight the whole document. The
-    /// formats are rebuilt from scratch rather than patched in place: each
-    /// rule and every keyword carries its own copy of the format, so a
-    /// half-updated table would leave some words painted in the old colour.
-    void applyColors(const QHash<QString, QColor>& colors);
-
 protected:
     void highlightBlock(const QString& text) override;
 
 private:
-    /// (Re)builds every format and rule from colors_. Called by the
-    /// constructor and again by applyColors().
-    void buildAll();
-
     /// A set of whole words (the keywords, the built-in types) matched by ONE
     /// alternation regex, with the format per word looked up in a hash. Two
     /// of these replace the ~110 single-word regexes this highlighter used to
@@ -74,7 +52,4 @@ private:
     QTextCharFormat preprocFormat_;
     QTextCharFormat numberFormat_;
     QTextCharFormat funcFormat_;
-
-    /// The colour of every role, as currently applied.
-    QHash<QString, QColor> colors_;
 };

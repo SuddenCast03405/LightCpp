@@ -5,11 +5,15 @@
 # widgets — so all of it can be unit-tested without a display, which is the
 # point: these are the parts where a wrong answer is silent (a flag table, an
 # INI dialect, a porcelain parser, "is this folder a project").
+#
+# It links LightCppPlugin for one reason: recognising a project folder asks
+# the loaded project backends what they can open, rather than carrying a
+# suffix table of its own. That is a static-library dependency in one
+# direction only — plugins never link the project library.
 
 add_library(LightCppProject STATIC
     Source/BuildConfiguration.cpp
     Source/CMakeProject.cpp
-    Source/CompilerDiagnostics.cpp
     Source/DevCppProject.cpp
     Source/DspProject.cpp
     Source/FolderContents.cpp
@@ -35,4 +39,6 @@ target_link_libraries(LightCppProject
     # .dev descriptors (and the makefiles generated from them) go through the
     # encoding detector/codec: Dev-C++ writes them in the machine's ANSI page.
     PRIVATE LightCppText LightCppCore
+    # FolderContents asks the plugin manager which descriptors exist.
+    PRIVATE LightCppPlugin
 )

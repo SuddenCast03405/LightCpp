@@ -1,36 +1,13 @@
-# ---------------------------------------------------------------------------
 # Build output
-# ---------------------------------------------------------------------------
 build/
+Build/
+
+# More build directories — anchored to the repo root so that plugin
+# directories such as plugins/build-core/ are not swallowed.
 /Build/
 /build-*/
-build/*/
-CMakeFiles/
-CMakeCache.txt
-cmake_install.cmake
-install_manifest.txt
-Testing/
-/Testing/
-.cache/
-/.cache/
 
-# CMake re-generates these; committing them only creates merge noise.
-Makefile
-compile_commands.json
-
-# ---------------------------------------------------------------------------
-# Third-party sources
-# ---------------------------------------------------------------------------
-# GoogleTest is vendored *and committed* so configure works offline.
-# Lua and LuaBridge3 are fetched by _fetch_deps.cmake and must not be committed
-# (a 3 MiB source dump in every diff buries the review).
-third_party/*
-!third_party/googletest-1.14.0/
-!third_party/googletest-1.14.0/**
-
-# ---------------------------------------------------------------------------
 # Local tool artifacts
-# ---------------------------------------------------------------------------
 *.user
 .vs/
 .vscode/
@@ -44,6 +21,9 @@ _*.cpp
 _*.exe
 _check.txt
 
+# Vendored third-party sources — fetched by _fetch_deps.cmake at configure time
+third_party/
+
 # Local scratch / runtime dirs
 _scratch*/
 _smk*/
@@ -55,49 +35,77 @@ config/
 coverage.info
 coverage_html/
 
+# OS files
+Thumbs.db
+.DS_Store
+
+.tmp.txt
+
+# Prerequisites
+*.d
+
+# Compiled object files
+*.slo
+*.lo
+*.o
+*.obj
+
+# Precompiled headers
+*.gch
+*.pch
+
+# Linker / debug artifacts
+*.ilk
+*.pdb
+*.dwo
+
+# Compiled libraries
+*.so
+*.dylib
+*.dll
+*.so.*
+*.lai
+*.la
+*.a
+*.lib
+
+# Fortran module files
+*.mod
+*.smod
+
+# Compiled executables
+*.exe
+*.out
+*.app
+
+# CMake generated files
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+install_manifest.txt
+compile_commands.json
+
+# Temporary files
+*.tmp
+*.log
+*.bak
+*.swp
+
+# vcpkg
+vcpkg_installed/
+
+# debug information files
+# (*.dwo is listed once, under "Linker / debug artifacts" above)
+
+# Test output & caches
+Testing/
+/Testing/
+.cache/
+/.cache/
+
 # Python (tools/lightcpp_pm.py, tests/test_pm.py)
 __pycache__/
 *.py[cod]
 .pytest_cache/
 .venv/
-
-# ---------------------------------------------------------------------------
-# Compiled artefacts
-# ---------------------------------------------------------------------------
-*.d
-*.slo
-*.lo
-*.o
-*.obj
-*.gch
-*.pch
-*.ilk
-*.pdb
-*.dwo
-*.so
-*.so.*
-*.dylib
-*.dll
-*.a
-*.la
-*.lai
-*.lib
-*.exe
-*.out
-*.app
-*.mod
-*.smod
-
-# ---------------------------------------------------------------------------
-# Temporary / OS files
-# ---------------------------------------------------------------------------
-*.tmp
-*.log
-*.bak
-*.swp
-.tmp.txt
-Thumbs.db
-.DS_Store
-
-# vcpkg
-vcpkg_installed/

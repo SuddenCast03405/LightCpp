@@ -93,14 +93,6 @@ jobs:
       - name: CTest
         run: ctest --preset ci
 
-      # 内核（core/）已经在顶层 CMakeLists.txt 里构建，CTest 的 cli_validate /
-      # cli_docs_check 两个用例会跑它们；这里再把严格模式的结果显式打印一遍，
-      # 失败时日志里能直接看到是哪个清单写错了，而不用翻 CTest 输出。
-      - name: 内核清单校验（严格模式）
-        run: |
-          build/ci/bin/lightcpp-pm validate --strict
-          build/ci/bin/lightcpp-pm docs --check
-
       - name: Upload CTest log
         if: always()
         uses: actions/upload-artifact@v4
@@ -263,9 +255,6 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
 
-      - name: C++ 与 Python 输出对拍
-        run: scripts/cli_parity.sh build/native/bin/lightcpp-pm
-
       - name: Upload CTest log
         if: always()
         uses: actions/upload-artifact@v4
@@ -309,9 +298,6 @@ jobs:
         run: ctest --preset native
         env:
           QT_QPA_PLATFORM: offscreen
-
-      - name: C++ 与 Python 输出对拍
-        run: scripts/cli_parity.sh build/native/bin/lightcpp-pm
 
       - name: Upload CTest log
         if: always()

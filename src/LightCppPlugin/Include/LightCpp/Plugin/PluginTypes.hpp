@@ -59,7 +59,18 @@ struct BuildRequest {
     QStringList extraMakeArgs; // kit build-tool args appended to the make step
 };
 
-/// One line of build output recognised as a diagnostic.
+/// One error/warning a build produced, as a plugin reports it.
+///
+/// This is the plugin-side twin of LightCpp::Project::CompilerDiagnostic.
+/// It lives here so a language plugin can hand diagnostics to the IDE
+/// without linking LightCppProject: a plugin that only knows how to read a
+/// compiler's output should not have to pull in a project-format library to
+/// do it.
+///
+/// Line and column are 0-based (the IDE's internal convention, matching LSP).
+/// An empty `file` means the diagnostic has no source location — driver
+/// errors such as "clang++: error: unknown argument" have none, and the IDE
+/// shows them in the build log only.
 struct PluginDiagnostic {
     QString file;
     int line = 0;
@@ -69,18 +80,29 @@ struct PluginDiagnostic {
     QString message;
 };
 
-/// One command line a formatter plugin asks the host to run.
+/// A command line a formatter plugin wants the host to run.
+///
+/// The host owns the process; the plugin only describes it. `program` is the
+/// executable name or path (resolved against PATH by the host), and
+/// `arguments` are passed verbatim.
 struct FormatCommand {
     QString program;
     QStringList arguments;
 };
 
-/// Per-request formatter configuration, resolved by the host from settings.
+/// Per-request formatter configuration, resolved by the host from the
+/// settings system (a kit's formatter path, the global style).
+///
+/// It is passed per call rather than stored on the plugin so one provider
+/// instance serves every window and every kit: two projects open at once may
+/// point at different toolchain builds, and a member field would make which
+/// one wins depend on call order.
 struct FormatOptions {
     /// Explicit executable path from the settings; empty means "let the
     /// plugin find its own tool".
     QString toolPath;
-    /// Style used when the project has no config file of its own.
+    /// Style to use when the project has no config file of its own. Empty
+    /// means "use the plugin's default".
     QString fallbackStyle;
 };
 

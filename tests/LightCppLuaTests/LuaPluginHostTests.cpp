@@ -400,7 +400,7 @@ TEST(LuaPluginHost, DirectoryScanRegistersEveryScript)
 TEST(LuaPluginHost, AMemberThatIsNotThereReadsAsNil)
 {
     // The language pack probes for capabilities it may not have:
-    // src/LightCppPlugins/lua/zh-cn.lua does `if type(ui.setWidgetTexts) ~= "function"
+    // plugins/lua/zh-cn.lua does `if type(ui.setWidgetTexts) ~= "function"
     // then ... log ... end`. The `ide` namespaces are LuaBridge namespaces,
     // whose __index is a metamethod, so that probe depends on the metamethod
     // answering nil instead of raising — a raise would turn every language

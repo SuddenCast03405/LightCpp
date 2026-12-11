@@ -165,10 +165,6 @@ struct LargeFileLimits {
     int parseDisabledAboveMB = 0;
 };
 
-/// Legacy: written by 0.2.0 and earlier, still *read* so such documents can be
-/// migrated, but no longer written and no longer what drives the IDE — the
-/// switches live in the C/C++ plugin's settings file now (see
-/// LightCpp::Plugin::Semantics and App::legacyLanguageServiceValues).
 struct ClangdService {
     bool enabledByDefault = true;
     bool completion = true;
@@ -177,20 +173,24 @@ struct ClangdService {
     /// background index stays off regardless — it writes caches into the
     /// user's source tree, which this IDE does not do.
     bool indexing = true;
+    /// clang-tidy live diagnostics. Off by default: clang-tidy doubles the
+    /// parse cost on every keystroke, which is the wrong trade for a large
+    /// project until someone asks for it. Turning it on adds --clang-tidy to
+    /// the launch line, so the switch needs a server restart to take effect.
+    bool tidy = false;
     QString fallbackStyle;  ///< "" or "file" = clangd's own default
 };
 
 /// Which engine answers code-completion requests, and how stubbornly the IDE
 /// retries when it cannot.
 struct CompletionService {
-    /// Legacy (see ClangdService): the backend choice moved to the plugin.
+    /// "clangd" (default) | "libclang" | "ccls".
     QString backend = QStringLiteral("clangd");
     /// How many times a failed completion request (empty answer, server that
     /// would not start or died) is retried before giving up. 0 = no retry.
     int retryCount = 2;
 };
 
-/// Legacy: see ClangdService. Only read, for migration.
 struct ClangFormatService {
     bool enabled = true;
     bool formatOnSave = false;

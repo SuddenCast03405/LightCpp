@@ -5,26 +5,35 @@
 // [lib], [workspace]); everything else (profiles, dependencies, build
 // scripts) is Cargo's business, so the build step is plain `cargo build`.
 
+#include "LightCpp/Plugin/LanguageServer.hpp"
+#include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
-#include "LightCpp/Plugin/ProjectTemplateProvider.hpp"
+#include "LightCpp/Plugin/UiExtensions.hpp"
+#include "KeywordHighlighter.hpp"
 #include "PluginSupport.hpp"
-#include "ProjectTemplates.hpp"
 
 #include <QDir>
 #include <QFileInfo>
+#include <QStandardPaths>
 #include <QStringList>
+#include <QSyntaxHighlighter>
+#include <QTextDocument>
 
 namespace LightCpp::Plugins::Rust {
 
 class RustBackend final : public QObject,
                           public LightCpp::Plugin::Plugin,
                           public LightCpp::Plugin::ProjectBackend,
-                          public LightCpp::Plugin::ProjectTemplateProvider {
+                          public LightCpp::Plugin::SyntaxHighlighterProvider,
+                          public LightCpp::Plugin::LanguageServerProvider,
+                          public LightCpp::Plugin::ProjectCreator {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
-                 LightCpp::Plugin::ProjectTemplateProvider)
+                     LightCpp::Plugin::SyntaxHighlighterProvider
+                         LightCpp::Plugin::LanguageServerProvider
+                             LightCpp::Plugin::ProjectCreator)
 
 public:
     QString name() const override { return QStringLiteral("RustProject"); }
@@ -52,61 +61,6 @@ public:
     QString projectFilter() const override
     {
         return tr("Rust package (Cargo.toml)");
-    }
-
-    // --- ProjectTemplateProvider -------------------------------------------
-    QStringList languages() const override { return {QStringLiteral("lang-rust")}; }
-
-    QVector<LightCpp::Plugin::ProjectTemplate> templates() const override
-    {
-        LightCpp::Plugin::ProjectTemplate binary;
-        binary.name = tr("Rust: 二进制包 (cargo)");
-        binary.description =
-            tr("Cargo.toml + src/main.rs, built and run with cargo run.");
-        binary.suggestedDirectory = QStringLiteral("rust-app");
-        binary.projectDescriptor = QStringLiteral("Cargo.toml");
-        binary.openAfterCreate = QStringLiteral("src/main.rs");
-        binary.files = {
-            LightCpp::Plugins::Support::file(QStringLiteral("Cargo.toml"),
-                          QStringLiteral("[package]\n"
-                                         "name = \"rust-app\"\n"
-                                         "version = \"0.1.0\"\n"
-                                         "edition = \"2021\"\n\n"
-                                         "[dependencies]\n")),
-            LightCpp::Plugins::Support::file(QStringLiteral("src/main.rs"),
-                          QStringLiteral("fn main() {\n"
-                                         "    println!(\"Hello from %1!\");\n"
-                                         "}\n")
-                              .arg(QStringLiteral("rust-app"))),
-        };
-
-        LightCpp::Plugin::ProjectTemplate library;
-        library.name = tr("Rust: 库 (cargo)");
-        library.description = tr("Cargo.toml + src/lib.rs, built with cargo build.");
-        library.suggestedDirectory = QStringLiteral("rust-lib");
-        library.projectDescriptor = QStringLiteral("Cargo.toml");
-        library.openAfterCreate = QStringLiteral("src/lib.rs");
-        library.files = {
-            LightCpp::Plugins::Support::file(QStringLiteral("Cargo.toml"),
-                          QStringLiteral("[package]\n"
-                                         "name = \"rust-lib\"\n"
-                                         "version = \"0.1.0\"\n"
-                                         "edition = \"2021\"\n\n"
-                                         "[dependencies]\n")),
-            LightCpp::Plugins::Support::file(QStringLiteral("src/lib.rs"),
-                          QStringLiteral("pub fn add(left: u64, right: u64) -> u64 {\n"
-                                         "    left + right\n"
-                                         "}\n\n"
-                                         "#[cfg(test)]\n"
-                                         "mod tests {\n"
-                                         "    use super::*;\n\n"
-                                         "    #[test]\n"
-                                         "    fn it_works() {\n"
-                                         "        assert_eq!(add(2, 2), 4);\n"
-                                         "    }\n"
-                                         "}\n")),
-        };
-        return {binary, library};
     }
 
     bool openProject(const QString& filePath,
@@ -234,6 +188,114 @@ public:
                                     request.configuration)
                                .trimmed();
         return {step};
+    }
+
+    // --- SyntaxHighlighterProvider -----------------------------------------
+    QString languageId() const override { return QStringLiteral("rust"); }
+    QStringList filePatterns() const override
+    {
+        return {QStringLiteral("*.rs")};
+    }
+    QSyntaxHighlighter* createHighlighter(QTextDocument* document) const override
+    {
+        Support::KeywordHighlighter::Spec spec;
+        spec.keywords = {
+            QStringLiteral("as"), QStringLiteral("async"),
+            QStringLiteral("await"), QStringLiteral("break"),
+            QStringLiteral("const"), QStringLiteral("continue"),
+            QStringLiteral("crate"), QStringLiteral("dyn"),
+            QStringLiteral("else"), QStringLiteral("enum"),
+            QStringLiteral("extern"), QStringLiteral("false"),
+            QStringLiteral("fn"), QStringLiteral("for"),
+            QStringLiteral("if"), QStringLiteral("impl"),
+            QStringLiteral("in"), QStringLiteral("let"),
+            QStringLiteral("loop"), QStringLiteral("match"),
+            QStringLiteral("mod"), QStringLiteral("move"),
+            QStringLiteral("mut"), QStringLiteral("pub"),
+            QStringLiteral("ref"), QStringLiteral("return"),
+            QStringLiteral("self"), QStringLiteral("Self"),
+            QStringLiteral("static"), QStringLiteral("struct"),
+            QStringLiteral("super"), QStringLiteral("trait"),
+            QStringLiteral("true"), QStringLiteral("type"),
+            QStringLiteral("unsafe"), QStringLiteral("use"),
+            QStringLiteral("where"), QStringLiteral("while"),
+            QStringLiteral("macro_rules")};
+        spec.types = {QStringLiteral("i8"), QStringLiteral("i16"),
+                      QStringLiteral("i32"), QStringLiteral("i64"),
+                      QStringLiteral("i128"), QStringLiteral("isize"),
+                      QStringLiteral("u8"), QStringLiteral("u16"),
+                      QStringLiteral("u32"), QStringLiteral("u64"),
+                      QStringLiteral("u128"), QStringLiteral("usize"),
+                      QStringLiteral("f32"), QStringLiteral("f64"),
+                      QStringLiteral("bool"), QStringLiteral("char"),
+                      QStringLiteral("str"), QStringLiteral("String"),
+                      QStringLiteral("Option"), QStringLiteral("Result"),
+                      QStringLiteral("Vec"), QStringLiteral("Box")};
+        spec.lineComment = QStringLiteral("//");
+        spec.blockCommentStart = QStringLiteral("/*");
+        spec.blockCommentEnd = QStringLiteral("*/");
+        return new Support::KeywordHighlighter(document, spec);
+    }
+
+    // --- LanguageServerProvider -------------------------------------------
+    QString id() const override { return QStringLiteral("rust-analyzer"); }
+    int priority() const override { return 10; }
+    bool isAvailable() const override
+    {
+        return !Support::findTool({QStringLiteral("rust-analyzer")}).isEmpty();
+    }
+    LightCpp::Plugin::LanguageServerLaunch
+    launch(const LightCpp::Plugin::LanguageServerContext& context) const override
+    {
+        LightCpp::Plugin::LanguageServerLaunch out;
+        out.id = id();
+        out.program = !context.toolPath.isEmpty()
+                          ? context.toolPath
+                          : Support::findTool({QStringLiteral("rust-analyzer")});
+        out.languageId = languageId();
+        return out;
+    }
+
+    // --- ProjectCreator ----------------------------------------------------
+    QList<LightCpp::Plugin::ProjectTemplate> templates() const override
+    {
+        LightCpp::Plugin::ProjectTemplate item;
+        item.id = QStringLiteral("cargo-bin");
+        item.name = tr("Rust (Cargo binary)");
+        item.description = tr("A Cargo package with src/main.rs and a "
+                              "Cargo.toml ready to build.");
+        item.defaultProjectName = QStringLiteral("rust-app");
+        item.descriptorFileName = QStringLiteral("Cargo.toml");
+        return {item};
+    }
+    QString createProject(const QString& targetDirectory,
+                          const QString& templateId, const QString& projectName,
+                          QString* error) override
+    {
+        Q_UNUSED(templateId);
+        const QString name = Support::normalizedName(projectName,
+                                                     QStringLiteral("rust-app"));
+        const QString cargo =
+            QStringLiteral("[package]\nname = \"%1\"\nversion = \"0.1.0\"\n"
+                           "edition = \"2021\"\n\n[dependencies]\n")
+                .arg(name);
+        const QString main =
+            QStringLiteral("fn main() {\n    println!(\"Hello, world!\");\n}\n");
+        QString writeError;
+        if (!Support::writeTextFile(
+                QDir(targetDirectory).filePath(QStringLiteral("Cargo.toml")),
+                cargo, &writeError)
+            || !Support::writeTextFile(
+                QDir(targetDirectory).filePath(QStringLiteral("src/main.rs")),
+                main, &writeError)) {
+            if (error != nullptr) {
+                *error = writeError;
+            }
+            return {};
+        }
+        return QFileInfo(QDir(targetDirectory)
+                             .filePath(QStringLiteral("Cargo.toml")))
+            .absoluteFilePath();
     }
 
 private:

@@ -67,6 +67,12 @@ public:
         return QStringLiteral("Dev-C++ (*.dev)");
     }
 
+    /// A folder rarely holds both a `.dev` and a Visual Studio project, so
+    /// this rank only decides the uninteresting case. It is stated here
+    /// rather than in the IDE because the IDE no longer ranks formats at all:
+    /// see ProjectBackend::descriptorPriority().
+    [[nodiscard]] int descriptorPriority() const override { return 10; }
+
     bool openProject(const QString& filePath, LightCpp::Plugin::ProjectSummary* summary,
                      QString* error) override
     {

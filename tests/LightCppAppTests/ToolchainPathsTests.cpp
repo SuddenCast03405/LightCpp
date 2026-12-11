@@ -1,21 +1,21 @@
-// ToolchainLocator — 工具在哪儿，以及"没找到"是什么意思。
+// ToolchainPaths — where the fallback tools are, and what "not found" means.
 //
-// 这里只验证机制，不验证名字：文件里没有 g++/clangd 这种具体程序名，
-// 名字由 ToolchainProvider 的角色清单提供（见 CppToolchainPlugin）。
-//
-// 真正重要的性质不是"本机选中了哪个目录"，而是答案从不凭空编造：
-// 空字符串或者一个真在磁盘上的路径，二者只能其一。
+// The property that matters is not *which* directory is chosen on this machine
+// but that the answer is never invented: the version of this file that used
+// constants returned E:/msys64/ucrt64/bin even where no such directory
+// existed, and every consumer downstream failed naming a path the user had
+// never chosen. So the tests below pin the search order (with an injected
+// existence predicate, so they do not need an MSYS2 install) and pin the
+// contract "empty, or a path that is really there".
 
-#include "LightCpp/Plugin/ToolchainLocator.hpp"
+#include "LightCpp/App/ToolchainPaths.hpp"
 
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
-#include <QTemporaryDir>
 
 #include <gtest/gtest.h>
 
-using namespace LightCpp::Plugin::ToolchainLocator;
+using LightCpp::App::ToolchainPaths::firstWithTool;
 
 namespace {
 
@@ -37,7 +37,7 @@ QStringList list(std::initializer_list<const char*> items)
 
 }  // namespace
 
-TEST(ToolchainLocator, TheFirstCandidateThatHasTheToolWins)
+TEST(ToolchainPaths, TheFirstCandidateThatHasTheToolWins)
 {
     const QStringList candidates =
         list({"/nowhere/a", "/nowhere/b", "/nowhere/c"});
@@ -45,80 +45,111 @@ TEST(ToolchainLocator, TheFirstCandidateThatHasTheToolWins)
               QStringLiteral("/nowhere/c"));
 }
 
-TEST(ToolchainLocator, CandidatesWithoutTheToolAreSkipped)
+TEST(ToolchainPaths, CandidatesWithoutTheToolAreSkipped)
 {
     const QStringList candidates = list({"/first", "/second"});
+    // Both exist as directories, only the second carries the tool: the
+    // predicate is what decides, not the order alone.
     EXPECT_EQ(firstWithTool(candidates, containing(list({"/second"}))),
               QStringLiteral("/second"));
 }
 
-TEST(ToolchainLocator, ACandidateThatIsNotThereIsNotTheAnswer)
+TEST(ToolchainPaths, ACandidateThatIsNotThereIsNotTheAnswer)
 {
-    // The shape of the defect this mechanism was written for: the old code
-    // answered with a compiled-in path whether or not it existed.
-    EXPECT_TRUE(firstWithTool(list({"/gone"}), containing({})).isEmpty());
+    // The shape of the defect this file was rewritten for: the old code
+    // answered with the compiled-in path whether or not it existed. Here the
+    // candidate is checked against the real filesystem and is not there, so
+    // the only acceptable answer is "not found".
+    const QStringList candidates = {QStringLiteral("Z:/definitely/not/here/bin")};
+    const auto exists = [](const QString& dir) {
+        return QFileInfo::exists(
+            QDir(dir).filePath(QStringLiteral("g++.exe")));
+    };
+    EXPECT_TRUE(firstWithTool(candidates, exists).isEmpty());
 }
 
-TEST(ToolchainLocator, AnEmptyCandidateNeverMatches)
+TEST(ToolchainPaths, NothingFoundIsEmptyAndNotTheFirstCandidate)
 {
+    const QStringList candidates = list({"/first", "/second"});
+    EXPECT_TRUE(firstWithTool(candidates, containing(QStringList())).isEmpty());
+}
+
+TEST(ToolchainPaths, AnEmptyCandidateNeverMatches)
+{
+    // A predicate that says yes to everything, including "": the empty entry
+    // must still be skipped, because an empty directory in the answer means
+    // "resolve it through PATH", not "the current directory".
+    const QStringList candidates = list({"", "/only"});
     const auto yes = [](const QString&) { return true; };
-    EXPECT_TRUE(firstWithTool(list({"", "/x"}), yes) == QStringLiteral("/x"));
+    EXPECT_EQ(firstWithTool(candidates, yes), QStringLiteral("/only"));
 }
 
-TEST(ToolchainLocator, NoCandidatesAtAllIsEmpty)
+TEST(ToolchainPaths, NoCandidatesAtAllIsEmpty)
 {
     const auto yes = [](const QString&) { return true; };
     EXPECT_TRUE(firstWithTool(QStringList(), yes).isEmpty());
 }
 
-// --- the real resolver, with names the caller supplies --------------------
+// --- the real resolution, on whatever machine this runs on -----------------
 
-TEST(ToolchainLocator, FindInBinOnlyAnswersWithARealExecutable)
+TEST(ToolchainPaths, TheBuildBinEitherHoldsGxxOrSaysItDoesNotKnow)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    const QString bin = dir.path();
-
-    // A same-named directory is not a tool.
-    ASSERT_TRUE(QDir(bin).mkpath(QStringLiteral("faketool")));
-    EXPECT_TRUE(findInBin(bin, {QStringLiteral("faketool")}).isEmpty());
-
-    QFile script(QDir(bin).filePath(QStringLiteral("realtool")));
-    ASSERT_TRUE(script.open(QIODevice::WriteOnly));
-    script.write("#!/bin/sh\nexit 0\n");
-    script.close();
-    script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
-                          | QFileDevice::ExeOwner);
-    EXPECT_EQ(findInBin(bin, {QStringLiteral("realtool")}),
-              QDir(bin).filePath(QStringLiteral("realtool")));
-}
-
-TEST(ToolchainLocator, CandidateBinDirectoriesCoverTheMsys2Layout)
-{
-    const QStringList dirs = candidateBinDirectories(QStringLiteral("/msys64"));
-    EXPECT_TRUE(dirs.contains(QStringLiteral("ucrt64/bin")));
-    EXPECT_TRUE(dirs.contains(QStringLiteral("mingw64/bin")));
-    EXPECT_TRUE(dirs.contains(QStringLiteral("bin")));
-}
-
-TEST(ToolchainLocator, HostBinIsEitherEmptyOrAContainingDirectory)
-{
-    const QStringList names = {QStringLiteral("sh"), QStringLiteral("sh.exe")};
-    const QString bin = hostBin(names);
+    const QString bin = LightCpp::App::ToolchainPaths::mingwBin();
     if (bin.isEmpty()) {
-        return;  // an honest answer, not a failure
+        return;  // no MSYS2 anywhere: an honest answer, not a failure
     }
-    EXPECT_TRUE(QFileInfo(bin).isDir()) << bin.toStdString();
-    EXPECT_FALSE(findInBin(bin, names).isEmpty())
-        << "hostBin() answered " << bin.toStdString()
-        << ", which holds none of the requested executables";
+    bool hasCompiler = false;
+    for (const QString& name : {QStringLiteral("g++"),
+                                QStringLiteral("g++.exe"),
+                                QStringLiteral("clang++"),
+                                QStringLiteral("clang++.exe")}) {
+        const QFileInfo info(QDir(bin).filePath(name));
+        hasCompiler = hasCompiler || (info.isFile() && info.isExecutable());
+    }
+    EXPECT_TRUE(hasCompiler)
+        << "mingwBin() answered " << bin.toStdString()
+        << ", which holds no executable C++ compiler";
 }
 
-TEST(ToolchainLocator, LocateToolAnswersWithAPathThatExists)
+TEST(ToolchainPaths, EveryToolPathIsEitherEmptyOrOnDisk)
 {
-    const QStringList names = {QStringLiteral("git"), QStringLiteral("git.exe")};
-    const QString path = locateTool(QString(), names);
-    if (!path.isEmpty()) {
-        EXPECT_TRUE(QFileInfo::exists(path)) << path.toStdString();
+    const QList<QPair<const char*, QString>> tools = {
+        {"clangd", LightCpp::App::ToolchainPaths::clangdPath()},
+        {"clang-format", LightCpp::App::ToolchainPaths::clangFormatPath()},
+        {"git", LightCpp::App::ToolchainPaths::gitPath()},
+    };
+    for (const auto& tool : tools) {
+        if (tool.second.isEmpty()) {
+            continue;
+        }
+        EXPECT_TRUE(QFileInfo::exists(tool.second))
+            << tool.first << " answered " << tool.second.toStdString()
+            << ", which does not exist";
+    }
+}
+
+TEST(ToolchainPaths, AToolFoundInTheBuildBinComesFromThatBin)
+{
+    // Same prefix as the compiler unless the build bin has no copy: a
+    // clangd from another install would disagree with the headers g++
+    // actually uses.
+    const QString bin = LightCpp::App::ToolchainPaths::mingwBin();
+    const QString clangd = LightCpp::App::ToolchainPaths::clangdPath();
+    if (bin.isEmpty() || clangd.isEmpty()) {
+        return;
+    }
+    QString inBin;
+    for (const QString& name : {QStringLiteral("clangd"),
+                                QStringLiteral("clangd.exe")}) {
+        const QString candidate = QDir(bin).filePath(name);
+        const QFileInfo info(candidate);
+        if (info.isFile() && info.isExecutable()) {
+            inBin = candidate;
+            break;
+        }
+    }
+    if (!inBin.isEmpty()) {
+        EXPECT_EQ(QFileInfo(clangd).canonicalFilePath(),
+                  QFileInfo(inBin).canonicalFilePath());
     }
 }
