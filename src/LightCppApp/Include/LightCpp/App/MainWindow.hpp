@@ -97,7 +97,7 @@ public:
                          std::function<void()> callback) override;
     void openFile(const QString& path) override;
     void openProject(const QString& descriptorPath) override;
-    bool writeFile(const QString& path, const QByteArray& data,
+    bool writeFile(const QString& path, const QByteArray& contents,
                    QString* error) override;
     bool createFile(const QString& path, const QString& text,
                     QString* error) override;

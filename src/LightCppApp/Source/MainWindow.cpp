@@ -2564,7 +2564,7 @@ void MainWindow::openProject(const QString& descriptorPath)
     }
 }
 
-bool MainWindow::writeFile(const QString& path, const QByteArray& data,
+bool MainWindow::writeFile(const QString& path, const QByteArray& contents,
                            QString* error)
 {
     const QFileInfo info(path);
@@ -2578,7 +2578,7 @@ bool MainWindow::writeFile(const QString& path, const QByteArray& data,
         }
         return false;
     }
-    if (file.write(data) != data.size() || !file.commit()) {
+    if (file.write(contents) != contents.size() || !file.commit()) {
         if (error != nullptr) {
             *error = file.errorString();
         }
@@ -4880,7 +4880,7 @@ void MainWindow::onCloseTab(int index)
             lsp_->closeDocument(lintPath);
         }
         // The buffer is going away — drop its Problems entries too.
-        if (diagnosticsByFile_.remove(lintPath) > 0) {
+        if (diagnosticsByFile_.remove(lintPath)) {
             rebuildProblems();
         }
         watchEditorFile(ed, false);
