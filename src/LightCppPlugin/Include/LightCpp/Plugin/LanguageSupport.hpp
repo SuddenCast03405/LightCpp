@@ -19,6 +19,11 @@
 #include <QString>
 #include <QStringList>
 
+#include "LightCpp/Plugin/PluginTypes.hpp"
+
+class QSyntaxHighlighter;
+class QTextDocument;
+
 namespace LightCpp::Plugin {
 
 class LanguageHighlighter;
@@ -70,7 +75,65 @@ public:
     }
 };
 
+// 以下三个接口来自 master 侧的语言扩展点：老的语言插件（cpp-base、
+// clang-core）通过它们提供高亮、格式化命令行与诊断解析。它们与上面的
+// LanguageSupport 并存：LanguageSupport 决定"认领哪些文件"，这些接口回答
+// "认领之后能提供什么"。
+
+/// 为认领的文件提供语法高亮。
+class SyntaxHighlighterProvider {
+public:
+    virtual ~SyntaxHighlighterProvider() = default;
+
+    [[nodiscard]] virtual QString languageId() const = 0;
+
+    /// Glob 形式认领的文件模式，例如 {"*.cpp","*.h"}。
+    [[nodiscard]] virtual QStringList filePatterns() const = 0;
+
+    /// 返回 nullptr = 认领但不着色，编辑器按纯文本显示。
+    [[nodiscard]] virtual QSyntaxHighlighter*
+    createHighlighter(QTextDocument* document) const = 0;
+};
+
+/// 提供格式化命令；进程、队列与撤销分组仍由宿主负责。
+class DocumentFormatter {
+public:
+    virtual ~DocumentFormatter() = default;
+
+    [[nodiscard]] virtual QString languageId() const = 0;
+    [[nodiscard]] virtual QStringList filePatterns() const = 0;
+
+    [[nodiscard]] virtual bool isAvailable(
+        const FormatOptions& options) const = 0;
+
+    [[nodiscard]] virtual FormatCommand
+    commandForBuffer(const QString& filePath,
+                     const FormatOptions& options) const = 0;
+
+    [[nodiscard]] virtual FormatCommand
+    commandForFile(const QString& filePath,
+                   const FormatOptions& options) const = 0;
+};
+
+/// 把一行构建输出解析成诊断；不认识的行返回 false，宿主按普通输出保留。
+class DiagnosticsParser {
+public:
+    virtual ~DiagnosticsParser() = default;
+
+    [[nodiscard]] virtual QString languageId() const = 0;
+
+    virtual bool parseLine(const QString& line,
+                           PluginDiagnostic* out) const = 0;
+};
+
 }  // namespace LightCpp::Plugin
 
+// IID 是 ABI 的一部分：插件与宿主必须看到同一字符串。
+Q_DECLARE_INTERFACE(LightCpp::Plugin::SyntaxHighlighterProvider,
+                    "org.lightcpp.SyntaxHighlighterProvider/1.0")
+Q_DECLARE_INTERFACE(LightCpp::Plugin::DocumentFormatter,
+                    "org.lightcpp.DocumentFormatter/1.0")
+Q_DECLARE_INTERFACE(LightCpp::Plugin::DiagnosticsParser,
+                    "org.lightcpp.DiagnosticsParser/1.0")
 Q_DECLARE_INTERFACE(LightCpp::Plugin::LanguageSupport,
                     "org.lightcpp.LanguageSupport/1.0")

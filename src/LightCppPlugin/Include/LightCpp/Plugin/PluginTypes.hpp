@@ -59,4 +59,29 @@ struct BuildRequest {
     QStringList extraMakeArgs; // kit build-tool args appended to the make step
 };
 
+/// One line of build output recognised as a diagnostic.
+struct PluginDiagnostic {
+    QString file;
+    int line = 0;
+    int column = 0;
+    /// LSP severity codes: 1 = Error, 2 = Warning, 3 = Information.
+    int severity = 1;
+    QString message;
+};
+
+/// One command line a formatter plugin asks the host to run.
+struct FormatCommand {
+    QString program;
+    QStringList arguments;
+};
+
+/// Per-request formatter configuration, resolved by the host from settings.
+struct FormatOptions {
+    /// Explicit executable path from the settings; empty means "let the
+    /// plugin find its own tool".
+    QString toolPath;
+    /// Style used when the project has no config file of its own.
+    QString fallbackStyle;
+};
+
 }  // namespace LightCpp::Plugin
