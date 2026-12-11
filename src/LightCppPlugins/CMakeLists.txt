@@ -14,18 +14,15 @@
 # The language/framework backends below are pure Qt Core code: they only
 # parse a descriptor and locate the host tool on PATH. They build on every
 # platform the IDE supports, unlike the Windows-only Dev-C++/MSVC backends.
-# `metadata` defaults to the plugin's own metadata.json; plugins that have
-# several (LanguageBasics' four) pass their file explicitly.
-function(lightcpp_add_project_plugin target source)
+# `metadata` defaults to the plugin's own metadata.json. Every argument after
+# the target is a source: language plugins such as CxxLanguagePlugin list
+# several, and dropping all but the first left their symbols undefined.
+function(lightcpp_add_project_plugin target)
     set(metadata "${CMAKE_CURRENT_SOURCE_DIR}/metadata.json")
     add_library(${target} MODULE
-        ${source}
+        ${ARGN}
         ${metadata}
     )
-    if(ARGC GREATER 2)
-        set_target_properties(${target} PROPERTIES LIGHTCPP_PLUGIN_METADATA
-                              ${ARGV2})
-    endif()
     set_target_properties(${target} PROPERTIES
         AUTOMOC ON
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins
