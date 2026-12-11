@@ -26,6 +26,7 @@
 
 #include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
+#include "LightCpp/Plugin/UiExtensions.hpp"
 
 namespace LightCpp::Plugin::CppBase {
 
@@ -34,12 +35,14 @@ class CppDiagnosticsParser;
 class CppBasePlugin : public QObject,
                       public Plugin,
                       public SyntaxHighlighterProvider,
-                      public DiagnosticsParser {
+                      public DiagnosticsParser,
+                      public ProjectCreator {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin
                      LightCpp::Plugin::SyntaxHighlighterProvider
-                     LightCpp::Plugin::DiagnosticsParser)
+                     LightCpp::Plugin::DiagnosticsParser
+                     LightCpp::Plugin::ProjectCreator)
 
 public:
     explicit CppBasePlugin(QObject* parent = nullptr);
@@ -63,6 +66,15 @@ public:
     // plugin, one language, so the host routes "cpp" build output to the same
     // plugin that colours "cpp" source.
     bool parseLine(const QString& line, PluginDiagnostic* out) const override;
+
+    // --- ProjectCreator ----------------------------------------------------
+    // C++ projects are CMake projects: this writes a CMakeLists.txt and a
+    // starter main.cpp; the CMake backend plugin then opens and builds it.
+    [[nodiscard]] QList<ProjectTemplate> templates() const override;
+    [[nodiscard]] QString createProject(const QString& targetDirectory,
+                                        const QString& templateId,
+                                        const QString& projectName,
+                                        QString* error) override;
 
 private:
     IdeServices* services_ = nullptr;

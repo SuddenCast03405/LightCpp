@@ -1,0 +1,115 @@
+// ShellExtensionTests — every language plugin must actually contribute the
+// three things the shell asks of it: a highlighter, a language server and a
+// project creator. Loading the real DLLs is deliberate: the interfaces are
+// crossed through qobject_cast, which a host-only fake would not exercise.
+
+#include "LightCpp/Plugin/LanguageServer.hpp"
+#include "LightCpp/Plugin/LanguageSupport.hpp"
+#include "LightCpp/Plugin/Plugin.hpp"
+#include "LightCpp/Plugin/PluginManager.hpp"
+#include "LightCpp/Plugin/UiExtensions.hpp"
+
+#include <gtest/gtest.h>
+
+#include <QFileInfo>
+#include <QString>
+#include <QStringList>
+#include <QTemporaryDir>
+
+namespace {
+
+class SilentServices final : public LightCpp::Plugin::IdeServices {
+public:
+    void log(const QString&) override {}
+    [[nodiscard]] QString activeEditorPath() const override { return {}; }
+    [[nodiscard]] QString editorText() const override { return {}; }
+    void setEditorText(const QString&) override {}
+    void insertAtCursor(const QString&) override {}
+    void gotoLine(int) override {}
+    [[nodiscard]] QStringList actionIds() const override { return {}; }
+    [[nodiscard]] QString actionText(const QString&) const override { return {}; }
+    void setActionText(const QString&, const QString&) override {}
+    [[nodiscard]] QStringList menuIds() const override { return {}; }
+    [[nodiscard]] QString menuTitle(const QString&) const override { return {}; }
+    void setMenuTitle(const QString&, const QString&) override {}
+    void registerCommand(const QString&, const QString&, const QString&,
+                         const QString&, std::function<void()>) override
+    {
+    }
+};
+
+void loadAll(LightCpp::Plugin::PluginManager* manager, SilentServices* services)
+{
+    const QStringList errors =
+        manager->loadSharedPlugins(QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR),
+                                   services);
+    ASSERT_TRUE(errors.isEmpty())
+        << errors.join(QStringLiteral("; ")).toStdString();
+}
+
+struct LanguageCase {
+    QString file;
+    QString languageId;
+    QStringList serverIds;  ///< C++ has two interchangeable engines.
+    QString creatorLanguageId;
+};
+
+}  // namespace
+
+TEST(ShellExtensions, EveryLanguagePluginHighlightsServersAndCreates)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    loadAll(&manager, &services);
+
+    const QList<LanguageCase> cases = {
+        {QStringLiteral("main.cpp"), QStringLiteral("cpp"),
+         {QStringLiteral("clangd"), QStringLiteral("ccls")},
+         QStringLiteral("cpp")},
+        {QStringLiteral("main.rs"), QStringLiteral("rust"),
+         {QStringLiteral("rust-analyzer")}, QStringLiteral("rust")},
+        {QStringLiteral("main.go"), QStringLiteral("go"),
+         {QStringLiteral("gopls")}, QStringLiteral("go")},
+        {QStringLiteral("main.zig"), QStringLiteral("zig"),
+         {QStringLiteral("zls")}, QStringLiteral("zig")},
+        {QStringLiteral("main.py"), QStringLiteral("python"),
+         {QStringLiteral("pylsp")}, QStringLiteral("python")},
+    };
+
+    for (const LanguageCase& item : cases) {
+        const auto* highlighter = manager.highlighterFor(item.file);
+        ASSERT_NE(highlighter, nullptr)
+            << "no highlighter for " << item.file.toStdString();
+        EXPECT_EQ(highlighter->languageId(), item.languageId);
+
+        const auto* server = manager.languageServerFor(item.file);
+        ASSERT_NE(server, nullptr)
+            << "no language server for " << item.file.toStdString();
+        EXPECT_TRUE(item.serverIds.contains(server->id()))
+            << "unexpected engine " << server->id().toStdString();
+        EXPECT_EQ(server->languageId(), item.languageId);
+
+        LightCpp::Plugin::ProjectCreator* creator = nullptr;
+        for (LightCpp::Plugin::ProjectCreator* candidate :
+             manager.projectCreators()) {
+            if (candidate->languageId() == item.creatorLanguageId) {
+                creator = candidate;
+                break;
+            }
+        }
+        ASSERT_NE(creator, nullptr)
+            << "no project creator for " << item.languageId.toStdString();
+        const QList<LightCpp::Plugin::ProjectTemplate> templates =
+            creator->templates();
+        ASSERT_FALSE(templates.isEmpty());
+
+        QTemporaryDir directory;
+        ASSERT_TRUE(directory.isValid());
+        QString error;
+        const QString descriptor = creator->createProject(
+            directory.path(), templates.first().id, QStringLiteral("demo"),
+            &error);
+        EXPECT_FALSE(descriptor.isEmpty()) << error.toStdString();
+        EXPECT_TRUE(QFileInfo::exists(descriptor));
+    }
+}

@@ -134,6 +134,7 @@ target_link_libraries(lightcpp PRIVATE
     LightCppSettings
     LightCppText
     Qt6::Widgets
+    Qt6::Network
     LightCppWarnings
 )
 

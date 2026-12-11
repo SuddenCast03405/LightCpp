@@ -83,6 +83,7 @@ function(lightcpp_add_project_plugin target source)
     target_link_libraries(${target} PRIVATE
         LightCppPlugin
         Qt6::Core
+        Qt6::Gui
         LightCppWarnings
     )
     if(MINGW)

@@ -8,6 +8,7 @@ add_executable(LightCppPluginTests
     ProjectPluginTests.cpp
     LanguageServerRoutingTests.cpp
     LanguageServerAvailabilityTests.cpp
+    ShellExtensionTests.cpp
     DebuggerSupportRoutingTests.cpp
 )
 
@@ -40,6 +41,8 @@ foreach(plugin_target IN ITEMS
         # The two engines the routing tests distinguish between.
         ClangCorePlugin
         CclsPlugin
+        # ShellExtensionTests asserts the C++ highlighter and CMake creator.
+        CppBasePlugin
         # The debugger plugins the routing test asserts on.
         GdbPlugin
         LldbPlugin

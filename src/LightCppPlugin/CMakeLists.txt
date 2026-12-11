@@ -10,6 +10,7 @@ add_library(LightCppPlugin STATIC
     Include/LightCpp/Plugin/PluginPaths.hpp
     Include/LightCpp/Plugin/PluginTypes.hpp
     Include/LightCpp/Plugin/ProjectBackend.hpp
+    Include/LightCpp/Plugin/UiExtensions.hpp
     Source/PluginManager.cpp
     Source/PluginPaths.cpp
 )

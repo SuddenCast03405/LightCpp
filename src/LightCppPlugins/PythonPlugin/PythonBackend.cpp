@@ -5,23 +5,35 @@
 // of pyproject.toml, setup.py or requirements.txt; the first two also carry
 // the project name, the last one only marks the directory as Python.
 
+#include "LightCpp/Plugin/LanguageServer.hpp"
+#include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
+#include "LightCpp/Plugin/UiExtensions.hpp"
+#include "KeywordHighlighter.hpp"
 #include "PluginSupport.hpp"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QStringList>
+#include <QSyntaxHighlighter>
+#include <QTextDocument>
 
 namespace LightCpp::Plugins::Python {
 
 class PythonBackend final : public QObject,
                             public LightCpp::Plugin::Plugin,
-                            public LightCpp::Plugin::ProjectBackend {
+                            public LightCpp::Plugin::ProjectBackend,
+                            public LightCpp::Plugin::SyntaxHighlighterProvider,
+                            public LightCpp::Plugin::LanguageServerProvider,
+                            public LightCpp::Plugin::ProjectCreator {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend)
+    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
+                     LightCpp::Plugin::SyntaxHighlighterProvider
+                         LightCpp::Plugin::LanguageServerProvider
+                             LightCpp::Plugin::ProjectCreator)
 
 public:
     QString name() const override { return QStringLiteral("PythonProject"); }
@@ -175,6 +187,113 @@ public:
         step.workingDirectory = projectDir_;
         step.label = tr("python -m compileall (%1)").arg(request.configuration);
         return {step};
+    }
+
+    // --- SyntaxHighlighterProvider -----------------------------------------
+    QString languageId() const override { return QStringLiteral("python"); }
+    QStringList filePatterns() const override
+    {
+        return {QStringLiteral("*.py"), QStringLiteral("*.pyi")};
+    }
+    QSyntaxHighlighter* createHighlighter(QTextDocument* document) const override
+    {
+        Support::KeywordHighlighter::Spec spec;
+        spec.keywords = {
+            QStringLiteral("and"), QStringLiteral("as"),
+            QStringLiteral("assert"), QStringLiteral("async"),
+            QStringLiteral("await"), QStringLiteral("break"),
+            QStringLiteral("class"), QStringLiteral("continue"),
+            QStringLiteral("def"), QStringLiteral("del"),
+            QStringLiteral("elif"), QStringLiteral("else"),
+            QStringLiteral("except"), QStringLiteral("False"),
+            QStringLiteral("finally"), QStringLiteral("for"),
+            QStringLiteral("from"), QStringLiteral("global"),
+            QStringLiteral("if"), QStringLiteral("import"),
+            QStringLiteral("in"), QStringLiteral("is"),
+            QStringLiteral("lambda"), QStringLiteral("None"),
+            QStringLiteral("nonlocal"), QStringLiteral("not"),
+            QStringLiteral("or"), QStringLiteral("pass"),
+            QStringLiteral("raise"), QStringLiteral("return"),
+            QStringLiteral("True"), QStringLiteral("try"),
+            QStringLiteral("while"), QStringLiteral("with"),
+            QStringLiteral("yield"), QStringLiteral("match"),
+            QStringLiteral("case")};
+        spec.types = {QStringLiteral("int"), QStringLiteral("float"),
+                      QStringLiteral("complex"), QStringLiteral("bool"),
+                      QStringLiteral("str"), QStringLiteral("bytes"),
+                      QStringLiteral("list"), QStringLiteral("dict"),
+                      QStringLiteral("set"), QStringLiteral("tuple"),
+                      QStringLiteral("object"), QStringLiteral("Any")};
+        spec.lineComment = QStringLiteral("#");
+        return new Support::KeywordHighlighter(document, spec);
+    }
+
+    // --- LanguageServerProvider -------------------------------------------
+    QString id() const override { return QStringLiteral("pylsp"); }
+    int priority() const override { return 10; }
+    bool isAvailable() const override
+    {
+        return !Support::findTool({QStringLiteral("pylsp"),
+                                   QStringLiteral("pylsp.exe")})
+                    .isEmpty();
+    }
+    LightCpp::Plugin::LanguageServerLaunch
+    launch(const LightCpp::Plugin::LanguageServerContext& context) const override
+    {
+        LightCpp::Plugin::LanguageServerLaunch out;
+        out.id = id();
+        out.program =
+            !context.toolPath.isEmpty()
+                ? context.toolPath
+                : Support::findTool({QStringLiteral("pylsp"),
+                                     QStringLiteral("pylsp.exe")});
+        out.languageId = languageId();
+        return out;
+    }
+
+    // --- ProjectCreator ----------------------------------------------------
+    QList<LightCpp::Plugin::ProjectTemplate> templates() const override
+    {
+        LightCpp::Plugin::ProjectTemplate item;
+        item.id = QStringLiteral("python-script");
+        item.name = tr("Python script");
+        item.description = tr("A pyproject.toml and a runnable main.py.");
+        item.defaultProjectName = QStringLiteral("py-app");
+        item.descriptorFileName = QStringLiteral("pyproject.toml");
+        return {item};
+    }
+    QString createProject(const QString& targetDirectory,
+                          const QString& templateId, const QString& projectName,
+                          QString* error) override
+    {
+        Q_UNUSED(templateId);
+        const QString name = Support::normalizedName(projectName,
+                                                     QStringLiteral("py-app"));
+        const QString pyproject =
+            QStringLiteral("[project]\nname = \"%1\"\nversion = \"0.1.0\"\n"
+                           "requires-python = \">=3.8\"\n\n"
+                           "[project.scripts]\n%1 = \"main:main\"\n")
+                .arg(name);
+        const QString main =
+            QStringLiteral("def main() -> None:\n"
+                           "    print(\"Hello, world!\")\n\n\n"
+                           "if __name__ == \"__main__\":\n"
+                           "    main()\n");
+        QString writeError;
+        if (!Support::writeTextFile(
+                QDir(targetDirectory).filePath(QStringLiteral("pyproject.toml")),
+                pyproject, &writeError)
+            || !Support::writeTextFile(
+                QDir(targetDirectory).filePath(QStringLiteral("main.py")), main,
+                &writeError)) {
+            if (error != nullptr) {
+                *error = writeError;
+            }
+            return {};
+        }
+        return QFileInfo(QDir(targetDirectory)
+                             .filePath(QStringLiteral("pyproject.toml")))
+            .absoluteFilePath();
     }
 
 private:

@@ -2,7 +2,10 @@
 
 #include "CppDiagnosticsParser.hpp"
 #include "CppSyntaxHighlighter.hpp"
+#include "PluginSupport.hpp"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QTextDocument>
 
 namespace LightCpp::Plugin::CppBase {
@@ -86,6 +89,57 @@ CppBasePlugin::createHighlighter(QTextDocument* document) const
 bool CppBasePlugin::parseLine(const QString& line, PluginDiagnostic* out) const
 {
     return diagnostics_ != nullptr && diagnostics_->parseLine(line, out);
+}
+
+QList<ProjectTemplate> CppBasePlugin::templates() const
+{
+    ProjectTemplate item;
+    item.id = QStringLiteral("cmake-console");
+    item.name = tr("C++ (CMake console app)");
+    item.description = tr("A CMakeLists.txt and src/main.cpp that build with "
+                          "the active kit's compiler.");
+    item.defaultProjectName = QStringLiteral("cpp-app");
+    item.descriptorFileName = QStringLiteral("CMakeLists.txt");
+    return {item};
+}
+
+QString CppBasePlugin::createProject(const QString& targetDirectory,
+                                     const QString& templateId,
+                                     const QString& projectName, QString* error)
+{
+    Q_UNUSED(templateId);
+    QString name = projectName.trimmed();
+    if (name.isEmpty()) {
+        name = QStringLiteral("cpp-app");
+    }
+    const QString cmake =
+        QStringLiteral("cmake_minimum_required(VERSION 3.20)\n"
+                       "project(%1 LANGUAGES CXX)\n\n"
+                       "set(CMAKE_CXX_STANDARD 20)\n"
+                       "set(CMAKE_CXX_STANDARD_REQUIRED ON)\n\n"
+                       "add_executable(%1 src/main.cpp)\n")
+            .arg(name);
+    const QString main =
+        QStringLiteral("#include <iostream>\n\n"
+                       "int main()\n{\n"
+                       "    std::cout << \"Hello, world!\" << std::endl;\n"
+                       "    return 0;\n"
+                       "}\n");
+    QString writeError;
+    if (!LightCpp::Plugins::Support::writeTextFile(
+            QDir(targetDirectory).filePath(QStringLiteral("CMakeLists.txt")),
+            cmake, &writeError)
+        || !LightCpp::Plugins::Support::writeTextFile(
+            QDir(targetDirectory).filePath(QStringLiteral("src/main.cpp")),
+            main, &writeError)) {
+        if (error != nullptr) {
+            *error = writeError;
+        }
+        return {};
+    }
+    return QFileInfo(QDir(targetDirectory)
+                         .filePath(QStringLiteral("CMakeLists.txt")))
+        .absoluteFilePath();
 }
 
 }  // namespace LightCpp::Plugin::CppBase

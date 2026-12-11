@@ -93,6 +93,40 @@ namespace LightCpp::Plugins::Support {
     return text;
 }
 
+/// Writes `text` (UTF-8) to `path`, creating parent directories. Returns
+/// false and fills `error` when the file cannot be written.
+[[nodiscard]] inline bool writeTextFile(const QString& path, const QString& text,
+                                        QString* error = nullptr)
+{
+    const QFileInfo info(path);
+    if (!info.absolutePath().isEmpty() && !QDir().mkpath(info.absolutePath())) {
+        if (error != nullptr) {
+            *error = QStringLiteral("cannot create %1")
+                         .arg(QDir::toNativeSeparators(info.absolutePath()));
+        }
+        return false;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        if (error != nullptr) {
+            *error = QStringLiteral("cannot write %1: %2")
+                         .arg(QDir::toNativeSeparators(path),
+                              file.errorString());
+        }
+        return false;
+    }
+    const QByteArray bytes = text.toUtf8();
+    if (file.write(bytes) != bytes.size()) {
+        if (error != nullptr) {
+            *error = QStringLiteral("cannot write %1: %2")
+                         .arg(QDir::toNativeSeparators(path),
+                              file.errorString());
+        }
+        return false;
+    }
+    return true;
+}
+
 /// Splits on LF and drops the CR that Windows line endings leave behind.
 [[nodiscard]] inline QStringList splitLines(const QString& text)
 {

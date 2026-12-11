@@ -18,6 +18,7 @@
 #include "LightCpp/Plugin/LanguageServer.hpp"
 #include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/TestFramework.hpp"
+#include "LightCpp/Plugin/UiExtensions.hpp"
 
 class QPluginLoader;
 
@@ -228,6 +229,35 @@ public:
         return coverageProviders_;
     }
 
+    // --- shell/UI extensions -------------------------------------------------
+
+    /// The highest-priority start-page provider, or nullptr for the built-in.
+    [[nodiscard]] StartupPageProvider* startupPageProvider() const;
+
+    /// The highest-priority editor provider claiming `filePath`, or nullptr
+    /// (the host then uses its built-in code editor).
+    [[nodiscard]] EditorProvider* editorFor(const QString& filePath) const;
+
+    /// The highest-priority active file-dialog provider, or nullptr.
+    [[nodiscard]] FileDialogProvider* fileDialogProvider() const;
+
+    [[nodiscard]] const QList<ProjectCreator*>& projectCreators() const
+    {
+        return projectCreators_;
+    }
+    [[nodiscard]] const QList<SettingsPageProvider*>& settingsPageProviders() const
+    {
+        return settingsPageProviders_;
+    }
+    [[nodiscard]] const QList<SidebarPanelProvider*>& sidebarPanelProviders() const
+    {
+        return sidebarPanelProviders_;
+    }
+    [[nodiscard]] const QList<MenuBarProvider*>& menuBarProviders() const
+    {
+        return menuBarProviders_;
+    }
+
     /// The first coverage reader that recognises `text`, or nullptr.
     ///
     /// The host reads the report into memory before asking, because picking a
@@ -260,6 +290,13 @@ private:
     QList<DebuggerInspectorProvider*> debuggerInspectors_;
     QList<TestFrameworkProvider*> testFrameworks_;
     QList<CoverageProvider*> coverageProviders_;
+    QList<StartupPageProvider*> startupPages_;
+    QList<EditorProvider*> editors_;
+    QList<FileDialogProvider*> fileDialogs_;
+    QList<ProjectCreator*> projectCreators_;
+    QList<SettingsPageProvider*> settingsPageProviders_;
+    QList<SidebarPanelProvider*> sidebarPanelProviders_;
+    QList<MenuBarProvider*> menuBarProviders_;
     QStringList errors_;
     IdeServices* services_ = nullptr;
     bool shutDown_ = false;

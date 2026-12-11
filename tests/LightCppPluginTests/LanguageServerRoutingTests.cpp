@@ -93,17 +93,25 @@ TEST(LanguageServerRouting, UnknownPreferenceStillFindsACppEngine)
     EXPECT_TRUE(server->filePatterns().contains(QStringLiteral("*.cpp")));
 }
 
-TEST(LanguageServerRouting, OtherLanguagesGetNoCppServer)
+TEST(LanguageServerRouting, OtherLanguagesAreNotServedByACppEngine)
 {
     SilentServices services;
     LightCpp::Plugin::PluginManager manager;
     loadAll(&manager, &services);
 
-    // Routing is by pattern, so a Go file is not served by a C/C++ engine even
-    // when the preference names one.
-    EXPECT_EQ(manager.languageServerFor(QStringLiteral("/proj/main.go"),
-                                        QStringLiteral("clangd")),
-              nullptr);
+    // Routing is by pattern: a Go file must never be handed to a C/C++ engine
+    // even when the preference names one. It is now claimed by the Go plugin's
+    // own gopls provider, which is the point of giving every language plugin a
+    // LanguageServerProvider — so the assertion is "not clangd/ccls", not
+    // "nullptr".
+    auto* server = manager.languageServerFor(QStringLiteral("/proj/main.go"),
+                                             QStringLiteral("clangd"));
+    if (server == nullptr) {
+        GTEST_SKIP() << "the Go language plugin was not built";
+    }
+    EXPECT_NE(server->id(), QStringLiteral("clangd"));
+    EXPECT_NE(server->id(), QStringLiteral("ccls"));
+    EXPECT_EQ(server->languageId(), QStringLiteral("go"));
 }
 
 TEST(LanguageServerRouting, LaunchCarriesTheEngineFlags)

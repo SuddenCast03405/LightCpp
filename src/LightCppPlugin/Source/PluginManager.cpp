@@ -175,6 +175,37 @@ QStringList PluginManager::loadSharedPlugins(
             coverageProviders_.append(coverage);
         }
 
+        // Shell/UI extensions. Independent casts, same reason as above: one
+        // plugin may contribute a start page, a creator and a settings page.
+        auto* startupPage = qobject_cast<StartupPageProvider*>(instance);
+        auto* editor = qobject_cast<EditorProvider*>(instance);
+        auto* fileDialog = qobject_cast<FileDialogProvider*>(instance);
+        auto* creator = qobject_cast<ProjectCreator*>(instance);
+        auto* settingsPage = qobject_cast<SettingsPageProvider*>(instance);
+        auto* sidebarPanel = qobject_cast<SidebarPanelProvider*>(instance);
+        auto* menuBar = qobject_cast<MenuBarProvider*>(instance);
+        if (startupPage != nullptr) {
+            startupPages_.append(startupPage);
+        }
+        if (editor != nullptr) {
+            editors_.append(editor);
+        }
+        if (fileDialog != nullptr) {
+            fileDialogs_.append(fileDialog);
+        }
+        if (creator != nullptr) {
+            projectCreators_.append(creator);
+        }
+        if (settingsPage != nullptr) {
+            settingsPageProviders_.append(settingsPage);
+        }
+        if (sidebarPanel != nullptr) {
+            sidebarPanelProviders_.append(sidebarPanel);
+        }
+        if (menuBar != nullptr) {
+            menuBarProviders_.append(menuBar);
+        }
+
         if (!plugin->initialize(services_)) {
             errors_.append(
                 QStringLiteral("%1: initialize() failed").arg(file));
@@ -206,6 +237,27 @@ QStringList PluginManager::loadSharedPlugins(
             }
             if (coverage != nullptr) {
                 coverageProviders_.removeLast();
+            }
+            if (startupPage != nullptr) {
+                startupPages_.removeLast();
+            }
+            if (editor != nullptr) {
+                editors_.removeLast();
+            }
+            if (fileDialog != nullptr) {
+                fileDialogs_.removeLast();
+            }
+            if (creator != nullptr) {
+                projectCreators_.removeLast();
+            }
+            if (settingsPage != nullptr) {
+                settingsPageProviders_.removeLast();
+            }
+            if (sidebarPanel != nullptr) {
+                sidebarPanelProviders_.removeLast();
+            }
+            if (menuBar != nullptr) {
+                menuBarProviders_.removeLast();
             }
             // Anything the plugin registered before refusing would outlive
             // it: a menu entry whose callback points into the plugin's code.
@@ -293,6 +345,34 @@ void PluginManager::registerPlugin(std::unique_ptr<Plugin> plugin,
             coverage != nullptr) {
             coverageProviders_.append(coverage);
         }
+        if (auto* startupPage = qobject_cast<StartupPageProvider*>(instance);
+            startupPage != nullptr) {
+            startupPages_.append(startupPage);
+        }
+        if (auto* editor = qobject_cast<EditorProvider*>(instance);
+            editor != nullptr) {
+            editors_.append(editor);
+        }
+        if (auto* fileDialog = qobject_cast<FileDialogProvider*>(instance);
+            fileDialog != nullptr) {
+            fileDialogs_.append(fileDialog);
+        }
+        if (auto* creator = qobject_cast<ProjectCreator*>(instance);
+            creator != nullptr) {
+            projectCreators_.append(creator);
+        }
+        if (auto* settingsPage = qobject_cast<SettingsPageProvider*>(instance);
+            settingsPage != nullptr) {
+            settingsPageProviders_.append(settingsPage);
+        }
+        if (auto* sidebarPanel = qobject_cast<SidebarPanelProvider*>(instance);
+            sidebarPanel != nullptr) {
+            sidebarPanelProviders_.append(sidebarPanel);
+        }
+        if (auto* menuBar = qobject_cast<MenuBarProvider*>(instance);
+            menuBar != nullptr) {
+            menuBarProviders_.append(menuBar);
+        }
     }
     registeredEntries_.push_back(RegisteredEntry{std::move(plugin), source});
     loaded_.append(record);
@@ -329,6 +409,13 @@ void PluginManager::shutdownPlugins()
     debuggerInspectors_.clear();
     testFrameworks_.clear();
     coverageProviders_.clear();
+    startupPages_.clear();
+    editors_.clear();
+    fileDialogs_.clear();
+    projectCreators_.clear();
+    settingsPageProviders_.clear();
+    sidebarPanelProviders_.clear();
+    menuBarProviders_.clear();
     loaded_.clear();
 }
 
@@ -392,6 +479,34 @@ bool PluginManager::unloadRegistered(const QString& source)
             if (auto* coverage = qobject_cast<CoverageProvider*>(instance);
                 coverage != nullptr) {
                 coverageProviders_.removeAll(coverage);
+            }
+            if (auto* startupPage = qobject_cast<StartupPageProvider*>(instance);
+                startupPage != nullptr) {
+                startupPages_.removeAll(startupPage);
+            }
+            if (auto* editor = qobject_cast<EditorProvider*>(instance);
+                editor != nullptr) {
+                editors_.removeAll(editor);
+            }
+            if (auto* fileDialog = qobject_cast<FileDialogProvider*>(instance);
+                fileDialog != nullptr) {
+                fileDialogs_.removeAll(fileDialog);
+            }
+            if (auto* creator = qobject_cast<ProjectCreator*>(instance);
+                creator != nullptr) {
+                projectCreators_.removeAll(creator);
+            }
+            if (auto* settingsPage = qobject_cast<SettingsPageProvider*>(instance);
+                settingsPage != nullptr) {
+                settingsPageProviders_.removeAll(settingsPage);
+            }
+            if (auto* sidebarPanel = qobject_cast<SidebarPanelProvider*>(instance);
+                sidebarPanel != nullptr) {
+                sidebarPanelProviders_.removeAll(sidebarPanel);
+            }
+            if (auto* menuBar = qobject_cast<MenuBarProvider*>(instance);
+                menuBar != nullptr) {
+                menuBarProviders_.removeAll(menuBar);
             }
         }
         for (auto lit = loaded_.begin(); lit != loaded_.end(); ++lit) {
@@ -651,6 +766,45 @@ CoverageProvider* PluginManager::coverageProviderFor(const QString& text) const
         }
     }
     return nullptr;
+}
+
+StartupPageProvider* PluginManager::startupPageProvider() const
+{
+    StartupPageProvider* best = nullptr;
+    for (StartupPageProvider* provider : startupPages_) {
+        if (best == nullptr || provider->priority() > best->priority()) {
+            best = provider;
+        }
+    }
+    return best;
+}
+
+EditorProvider* PluginManager::editorFor(const QString& filePath) const
+{
+    EditorProvider* best = nullptr;
+    for (EditorProvider* provider : editors_) {
+        if (!matchesAnyPattern(filePath, provider->filePatterns())) {
+            continue;
+        }
+        if (best == nullptr || provider->priority() > best->priority()) {
+            best = provider;
+        }
+    }
+    return best;
+}
+
+FileDialogProvider* PluginManager::fileDialogProvider() const
+{
+    FileDialogProvider* best = nullptr;
+    for (FileDialogProvider* provider : fileDialogs_) {
+        if (!provider->isActive()) {
+            continue;
+        }
+        if (best == nullptr || provider->priority() > best->priority()) {
+            best = provider;
+        }
+    }
+    return best;
 }
 
 }  // namespace LightCpp::Plugin

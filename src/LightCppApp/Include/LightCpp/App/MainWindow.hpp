@@ -52,6 +52,8 @@ class QActionGroup;
 class QProcess;
 class QPushButton;
 class QTimer;
+class QNetworkAccessManager;
+class QSplitter;
 namespace LightCpp::App {
 class BatchFormatter;
 class CodeFormatter;
@@ -92,6 +94,21 @@ public:
     void registerCommand(const QString& pluginName, const QString& id,
                          const QString& label, const QString& shortcut,
                          std::function<void()> callback) override;
+    void openFile(const QString& path) override;
+    void openProject(const QString& descriptorPath) override;
+    bool writeFile(const QString& path, const QByteArray& data,
+                   QString* error) override;
+    bool createFile(const QString& path, const QString& text,
+                    QString* error) override;
+    void downloadFile(const QString& url, const QString& targetPath,
+                      std::function<void(bool, const QString&)> done) override;
+    [[nodiscard]] QJsonObject
+    settingsDocument(const QString& type) const override;
+    bool updateSettingsDocument(const QString& type, const QString& id,
+                                const QJsonObject& patch,
+                                QString* error) override;
+    void setWindowTitleSuffix(const QString& suffix) override;
+    void setMenuVisible(const QString& id, bool visible) override;
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -100,6 +117,7 @@ private slots:
     void onNewFile();
     void onOpenFile();
     void onSaveFile();
+    void onSaveAs();
     void onSaveAll();
     /// Auto-save tick: every modified, already-named buffer goes back to
     /// disk without any prompting.
@@ -223,8 +241,9 @@ private slots:
     /// root, which is what the user was really looking for.
     void openProjectFile(const QString& path, bool showInExplorer = false);
     /// Open a folder: show it in the Explorer, and if a project descriptor
-    /// sits directly inside it, open that project too.
-    void openFolder(const QString& dir);
+    /// sits directly inside it, open that project too. Also the IdeServices
+    /// implementation plugins call.
+    void openFolder(const QString& dir) override;
     /// Edit > Search in Project: scan the Explorer root (or the active
     /// file's folder, or a folder the user picks) in a background thread
     /// and show the hits in a modeless dialog; activating a hit opens the
@@ -367,7 +386,9 @@ private:
     buildStartupChecks() const;
     /// The start page tab while it is up; auto-nulls when the user closes
     /// the tab by hand.
-    QPointer<StartupPage> startupTab_;
+    /// The open start page — the built-in StartupPage or a plugin-supplied
+    /// page. QWidget so a plugin page needs no special type.
+    QPointer<QWidget> startupTab_;
     /// Record a successfully opened file/project at the front of the recent
     /// list (deduplicated, capped) and persist it into preferences.json.
     void noteRecentFile(const QString& path);
@@ -451,13 +472,16 @@ private:
     /// editors' diagnosticsChanged echo does not write back into the
     /// LSP-only store.
     void applyCompilerDiagnosticsToEditors();
-    /// true when the file extension is handled by the language server.
-    [[nodiscard]] static bool isCppLikeFile(const QString& path);
-    /// LSP languageId for a path ("cpp", "c", ...).
-    [[nodiscard]] static QString languageIdForFile(const QString& path);
+    /// True when a loaded language-server plugin claims this file. The host
+    /// asks the plugins rather than keeping a C/C++ extension table, so a
+    /// Rust or Go file gets the same LSP treatment as C++.
+    [[nodiscard]] bool usesLanguageServer(const QString& path) const;
+    /// LSP languageId for a path, as the claiming plugin spells it ("cpp",
+    /// "rust", "go", …). Empty when no server claims the file.
+    [[nodiscard]] QString languageIdForFile(const QString& path) const;
     /// C/C++ source files under `dir`, excluding build trees and vendored
     /// dependencies. Sorted for stable log output.
-    [[nodiscard]] static QStringList collectFormatFiles(const QString& dir);
+    [[nodiscard]] QStringList collectFormatFiles(const QString& dir) const;
     /// Re-read open, unmodified tabs whose files were just rewritten on
     /// disk, so the editor stays in step with the formatting that happened
     /// behind it. Modified buffers are left alone — the user's edits win.
@@ -708,6 +732,18 @@ private:
     /// Explorer (the former sidebar), a Git placeholder and the plugin
     /// management panel.
     QTabWidget* sideTabs_ = nullptr;
+    /// The shell's two splitters, kept so plugin panels can be inserted on
+    /// the right and bottom edges after start-up.
+    QSplitter* mainSplitter_ = nullptr;
+    QSplitter* outerSplitter_ = nullptr;
+    /// Editors created by an EditorProvider, keyed by their tab widget.
+    QHash<QWidget*, LightCpp::Plugin::EditorHandle*> pluginEditors_;
+    /// Plugin-contributed panels docked on the right and along the bottom.
+    /// Created on demand by the first SidebarPanelProvider for that edge.
+    QTabWidget* rightTabs_ = nullptr;
+    QTabWidget* bottomTabs_ = nullptr;
+    /// Lazily created QNetworkAccessManager for plugin downloads.
+    QNetworkAccessManager* network_ = nullptr;
     /// Outline page: the active document's symbol tree (documentSymbol).
     QTreeWidget* outlineTree_ = nullptr;
     /// Breadcrumb bar: the enclosing-symbol chain of the caret, one flat
@@ -751,6 +787,7 @@ private:
     QAction* actNew_;
     QAction* actOpen_;
     QAction* actSave_;
+    QAction* actSaveAs_;
     QAction* actSaveAll_;
     QAction* actExit_;
     QAction* actAbout_;
@@ -809,6 +846,7 @@ private:
     QAction* actFormatFolder_ = nullptr;   // clang-format a folder
     QAction* actFormatProject_ = nullptr;  // clang-format the open project
     QAction* actOpenProject_ = nullptr;    // File > Open Project...
+    QAction* actNewProject_ = nullptr;     // File > New Project...
     QAction* actConfigureProject_ = nullptr;
     QAction* actBuildProject_ = nullptr;
     QAction* actRunProject_ = nullptr;
@@ -1214,4 +1252,45 @@ private:
     QWidget* createPluginPanel();
     /// Rebuild the plugin list from pluginManager_->loaded().
     void refreshPluginPanel();
+
+    // --- plugin-supplied shell extensions -----------------------------------
+    /// Mount every extension point the loaded plugins contribute: start page,
+    /// side panels, menus and settings pages. Runs once, after the plugins
+    /// have loaded and before the start page is shown.
+    void installPluginUiExtensions();
+    /// Open the "Create Project" wizard: one row per template a loaded
+    /// ProjectCreator offers, a name and a directory, then the creator writes
+    /// the project and the host opens its descriptor.
+    void onNewProject();
+    /// Rebuild the window title from the project name, the active kit's
+    /// compiler information and any plugin-supplied suffix.
+    void updateWindowTitle();
+    /// "GCC 13.2.0 (x86_64-linux-gnu)" / "MSVC 19.4 (x64)" / empty when no
+    /// kit is configured. Cheap to compute: the version is the parsed
+    /// --version banner cached at kit switch.
+    [[nodiscard]] QString toolchainSummary() const;
+    /// Probe the default kit's C++ compiler once for its version and target
+    /// ABI (--version / -dumpmachine), caching the result and refreshing the
+    /// title bar when it arrives. Called from applyPreferences().
+    void refreshToolchainProbe();
+
+    /// Wrap the host's file dialogs through the highest-priority active
+    /// FileDialogProvider. Each returns what QFileDialog would.
+    [[nodiscard]] QStringList chooseOpenFiles(const QString& title,
+                                              const QString& filter);
+    [[nodiscard]] QString chooseSaveFile(const QString& title,
+                                         const QString& suggestedPath,
+                                         const QString& filter);
+    [[nodiscard]] QString chooseDirectory(const QString& title,
+                                          const QString& startDirectory);
+
+    /// The plugin-supplied window-title suffix, joined for display.
+    QString pluginTitleSuffix_;
+    /// Cached identity of the default kit's compiler: path it was probed for,
+    /// the version line and the target ABI triple it reported.
+    QString toolchainProbePath_;
+    QString toolchainProbeVersion_;
+    QString toolchainProbeAbi_;
+    /// True once installPluginUiExtensions() has run.
+    bool uiExtensionsInstalled_ = false;
 };

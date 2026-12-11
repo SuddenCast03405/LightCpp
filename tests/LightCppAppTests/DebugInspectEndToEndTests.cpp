@@ -332,6 +332,40 @@ TEST_F(GdbInspectTest, ConsecutiveRequestsDoNotAnswerEachOther)
 
 TEST_F(GdbInspectTest, AttachedProcessCanBeInterruptedAndInspected)
 {
+#ifdef Q_OS_LINUX
+    // Attaching gdb to a sibling process needs ptrace permission. A container
+    // that drops CAP_SYS_PTRACE while yama's ptrace_scope is 1 cannot do it,
+    // and no debugger code can change that; skip instead of reporting a
+    // product regression that is really a host restriction.
+    {
+        QFile scopeFile(QStringLiteral("/proc/sys/kernel/yama/ptrace_scope"));
+        QByteArray scope;
+        if (scopeFile.open(QIODevice::ReadOnly)) {
+            scope = scopeFile.readAll().trimmed();
+        }
+        if (!scope.isEmpty() && scope != "0") {
+            QFile statusFile(QStringLiteral("/proc/self/status"));
+            bool canPtrace = false;
+            if (statusFile.open(QIODevice::ReadOnly)) {
+                const QByteArray status = statusFile.readAll();
+                const int pos = status.indexOf("CapEff:");
+                if (pos >= 0) {
+                    const QByteArray hex =
+                        status.mid(pos + 7).trimmed().split('\t').value(0).trimmed();
+                    const quint64 capabilities =
+                        hex.toULongLong(nullptr, 16);
+                    canPtrace = (capabilities & (quint64{1} << 19)) != 0;
+                }
+            }
+            if (!canPtrace) {
+                GTEST_SKIP() << "ptrace attach is disabled in this container "
+                                "(yama ptrace_scope=" << scope.toStdString()
+                             << ", no CAP_SYS_PTRACE)";
+            }
+        }
+    }
+#endif
+
     // The attach path end to end: a program that is already running, no
     // breakpoints, no `run`. What has to be true afterwards is that the stack
     // is readable (symbols came from the executable) and that Pause works —

@@ -26,6 +26,10 @@ class QStackedWidget;
 class QTableWidget;
 class QThread;
 
+namespace LightCpp::Plugin {
+class SettingsPageProvider;
+}
+
 namespace LightCpp::App {
 
 /// Modal editor for the IDE's configuration documents.
@@ -65,6 +69,12 @@ public:
 
     /// Open the dialog editing `scope` (default: the base layer).
     void setInitialScope(Scope scope);
+
+    /// Append plugin-contributed pages after the built-in three. Each
+    /// provider builds its own widget; its applySettings() runs with the
+    /// dialog's OK / Apply, before the settings are re-read.
+    void setPluginPageProviders(
+        const QList<LightCpp::Plugin::SettingsPageProvider*>& providers);
 
     /// Write `scope`'s working state to its four standard files, creating
     /// the directory when needed. Returns false and fills `errorMessage`
@@ -226,6 +236,8 @@ private:
     QListWidget* nav_ = nullptr;
     QStackedWidget* pages_ = nullptr;
     QLabel* statusLabel_ = nullptr;
+    /// Plugin-contributed pages, applied with OK / Apply.
+    QList<LightCpp::Plugin::SettingsPageProvider*> pluginPages_;
 
     // --- defaults section (general page) --------------------------------------
     QComboBox* defaultsKitId_ = nullptr;

@@ -5,22 +5,34 @@
 // and what it is called. The build itself always runs `zig build`; the
 // standard optimize option maps Debug/Release onto -Doptimize.
 
+#include "LightCpp/Plugin/LanguageServer.hpp"
+#include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
+#include "LightCpp/Plugin/UiExtensions.hpp"
+#include "KeywordHighlighter.hpp"
 #include "PluginSupport.hpp"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSyntaxHighlighter>
+#include <QTextDocument>
 
 namespace LightCpp::Plugins::Zig {
 
 class ZigBackend final : public QObject,
                          public LightCpp::Plugin::Plugin,
-                         public LightCpp::Plugin::ProjectBackend {
+                         public LightCpp::Plugin::ProjectBackend,
+                         public LightCpp::Plugin::SyntaxHighlighterProvider,
+                         public LightCpp::Plugin::LanguageServerProvider,
+                         public LightCpp::Plugin::ProjectCreator {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend)
+    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
+                     LightCpp::Plugin::SyntaxHighlighterProvider
+                         LightCpp::Plugin::LanguageServerProvider
+                             LightCpp::Plugin::ProjectCreator)
 
 public:
     QString name() const override { return QStringLiteral("ZigProject"); }
@@ -148,6 +160,131 @@ public:
         step.workingDirectory = projectDir_;
         step.label = tr("zig build (%1)").arg(request.configuration);
         return {step};
+    }
+
+    // --- SyntaxHighlighterProvider -----------------------------------------
+    QString languageId() const override { return QStringLiteral("zig"); }
+    QStringList filePatterns() const override
+    {
+        return {QStringLiteral("*.zig")};
+    }
+    QSyntaxHighlighter* createHighlighter(QTextDocument* document) const override
+    {
+        Support::KeywordHighlighter::Spec spec;
+        spec.keywords = {
+            QStringLiteral("align"), QStringLiteral("and"),
+            QStringLiteral("anytype"), QStringLiteral("asm"),
+            QStringLiteral("async"), QStringLiteral("await"),
+            QStringLiteral("break"), QStringLiteral("catch"),
+            QStringLiteral("comptime"), QStringLiteral("const"),
+            QStringLiteral("continue"), QStringLiteral("defer"),
+            QStringLiteral("else"), QStringLiteral("enum"),
+            QStringLiteral("errdefer"), QStringLiteral("error"),
+            QStringLiteral("export"), QStringLiteral("extern"),
+            QStringLiteral("fn"), QStringLiteral("for"),
+            QStringLiteral("if"), QStringLiteral("inline"),
+            QStringLiteral("noalias"), QStringLiteral("nosuspend"),
+            QStringLiteral("opaque"), QStringLiteral("or"),
+            QStringLiteral("orelse"), QStringLiteral("packed"),
+            QStringLiteral("pub"), QStringLiteral("resume"),
+            QStringLiteral("return"), QStringLiteral("struct"),
+            QStringLiteral("suspend"), QStringLiteral("switch"),
+            QStringLiteral("test"), QStringLiteral("threadlocal"),
+            QStringLiteral("try"), QStringLiteral("union"),
+            QStringLiteral("unreachable"), QStringLiteral("usingnamespace"),
+            QStringLiteral("var"), QStringLiteral("while")};
+        spec.types = {QStringLiteral("bool"), QStringLiteral("void"),
+                      QStringLiteral("noreturn"), QStringLiteral("type"),
+                      QStringLiteral("anyerror"), QStringLiteral("comptime_int"),
+                      QStringLiteral("comptime_float"), QStringLiteral("usize"),
+                      QStringLiteral("isize"), QStringLiteral("u8"),
+                      QStringLiteral("u16"), QStringLiteral("u32"),
+                      QStringLiteral("u64"), QStringLiteral("i8"),
+                      QStringLiteral("i16"), QStringLiteral("i32"),
+                      QStringLiteral("i64"), QStringLiteral("f16"),
+                      QStringLiteral("f32"), QStringLiteral("f64"),
+                      QStringLiteral("f128")};
+        spec.lineComment = QStringLiteral("//");
+        return new Support::KeywordHighlighter(document, spec);
+    }
+
+    // --- LanguageServerProvider -------------------------------------------
+    QString id() const override { return QStringLiteral("zls"); }
+    int priority() const override { return 10; }
+    bool isAvailable() const override
+    {
+        return !Support::findTool({QStringLiteral("zls")}).isEmpty();
+    }
+    LightCpp::Plugin::LanguageServerLaunch
+    launch(const LightCpp::Plugin::LanguageServerContext& context) const override
+    {
+        LightCpp::Plugin::LanguageServerLaunch out;
+        out.id = id();
+        out.program = !context.toolPath.isEmpty()
+                          ? context.toolPath
+                          : Support::findTool({QStringLiteral("zls")});
+        out.languageId = languageId();
+        return out;
+    }
+
+    // --- ProjectCreator ----------------------------------------------------
+    QList<LightCpp::Plugin::ProjectTemplate> templates() const override
+    {
+        LightCpp::Plugin::ProjectTemplate item;
+        item.id = QStringLiteral("zig-exe");
+        item.name = tr("Zig executable");
+        item.description = tr("A build.zig project with src/main.zig.");
+        item.defaultProjectName = QStringLiteral("zig-app");
+        item.descriptorFileName = QStringLiteral("build.zig");
+        return {item};
+    }
+    QString createProject(const QString& targetDirectory,
+                          const QString& templateId, const QString& projectName,
+                          QString* error) override
+    {
+        Q_UNUSED(templateId);
+        const QString name = Support::normalizedName(projectName,
+                                                     QStringLiteral("zig-app"));
+        const QString build =
+            QStringLiteral(
+                "const std = @import(\"std\");\n\n"
+                "pub fn build(b: *std.Build) void {\n"
+                "    const target = b.standardTargetOptions(.{});\n"
+                "    const optimize = b.standardOptimizeOption(.{});\n\n"
+                "    const exe = b.addExecutable(.{\n"
+                "        .name = \"%1\",\n"
+                "        .root_source_file = b.path(\"src/main.zig\"),\n"
+                "        .target = target,\n"
+                "        .optimize = optimize,\n"
+                "    });\n"
+                "    b.installArtifact(exe);\n\n"
+                "    const run_cmd = b.addRunArtifact(exe);\n"
+                "    run_cmd.step.dependOn(b.getInstallStep());\n"
+                "    const run_step = b.step(\"run\", \"Run the app\");\n"
+                "    run_step.dependOn(&run_cmd.step);\n"
+                "}\n")
+                .arg(name);
+        const QString main =
+            QStringLiteral(
+                "const std = @import(\"std\");\n\n"
+                "pub fn main() !void {\n"
+                "    std.debug.print(\"Hello, world!\\n\", .{});\n"
+                "}\n");
+        QString writeError;
+        if (!Support::writeTextFile(
+                QDir(targetDirectory).filePath(QStringLiteral("build.zig")),
+                build, &writeError)
+            || !Support::writeTextFile(
+                QDir(targetDirectory).filePath(QStringLiteral("src/main.zig")),
+                main, &writeError)) {
+            if (error != nullptr) {
+                *error = writeError;
+            }
+            return {};
+        }
+        return QFileInfo(
+                   QDir(targetDirectory).filePath(QStringLiteral("build.zig")))
+            .absoluteFilePath();
     }
 
 private:

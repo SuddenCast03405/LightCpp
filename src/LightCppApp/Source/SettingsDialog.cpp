@@ -8,6 +8,7 @@
 #include "LightCpp/App/SettingsDialog.hpp"
 
 #include "LightCpp/App/KitToolchainOptions.hpp"
+#include "LightCpp/Plugin/UiExtensions.hpp"
 #include "LightCpp/Settings/SettingsJson.hpp"
 #include "LightCpp/Settings/SettingsStore.hpp"
 #include "LightCpp/Settings/ToolchainScanner.hpp"
@@ -294,6 +295,12 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);
     connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, this,
             [this] {
+                for (LightCpp::Plugin::SettingsPageProvider* provider :
+                     pluginPages_) {
+                    if (provider != nullptr) {
+                        provider->applySettings();
+                    }
+                }
                 if (saveModifiedScopes()) {
                     // Written is not applied: the main window re-reads and
                     // re-applies the config on this signal.
@@ -1165,6 +1172,23 @@ void SettingsDialog::setOverlayDirectory(const QString& dir)
     }
     if (currentScope_ == Scope::Overlay) {
         loadScopeToUi(Scope::Overlay);
+    }
+}
+
+void SettingsDialog::setPluginPageProviders(
+    const QList<LightCpp::Plugin::SettingsPageProvider*>& providers)
+{
+    pluginPages_ = providers;
+    for (LightCpp::Plugin::SettingsPageProvider* provider : providers) {
+        if (provider == nullptr) {
+            continue;
+        }
+        QWidget* page = provider->createSettingsPage(this);
+        if (page == nullptr) {
+            continue;
+        }
+        nav_->addItem(provider->title());
+        pages_->addWidget(wrapInScroll(page));
     }
 }
 
@@ -2707,6 +2731,11 @@ bool SettingsDialog::saveModifiedScopes()
 
 void SettingsDialog::accept()
 {
+    for (LightCpp::Plugin::SettingsPageProvider* provider : pluginPages_) {
+        if (provider != nullptr) {
+            provider->applySettings();
+        }
+    }
     if (!saveModifiedScopes()) {
         return;  // the error box names the problem; stay open
     }
