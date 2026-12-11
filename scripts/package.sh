@@ -86,7 +86,7 @@ log "拷贝头文件与源码"
 cp -R core/include/lightcpp/. "$STAGE/include/lightcpp/"
 cp core/CMakeLists.txt "$STAGE/core/"
 cp -R core/src "$STAGE/core/"
-cp -R core/plugins-native/. "$STAGE/plugins-native/"
+cp -R plugins-native/. "$STAGE/plugins-native/"
 cp -R core/cmake "$STAGE/core/"
 cp -R core/tests "$STAGE/core/"
 

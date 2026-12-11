@@ -116,7 +116,7 @@
 | `debug.log.window` 调试日志窗口 | 骨架 | 输出面板的 Debug 页签承载 |
 | `debug.view.console` 控制台输入输出 | 骨架 | `targetOutput` 信号转发到输出面板 |
 | `debug.bp.conditional` 条件断点 | 声明 | `DebuggerController` 内无 `condition` 字段 |
-| `debug.bp.logpoint` 日志断点 | 声明 | **例外**：`core/plugins/GdbPlugin/GdbBreakpoints.cpp` 已实现 MI 命令生成，并有单测；但 IDE 层未接 |
+| `debug.bp.logpoint` 日志断点 | 声明 | **例外**：`plugins-native/GdbPlugin/GdbBreakpoints.cpp` 已实现 MI 命令生成，并有单测；但 IDE 层未接 |
 | `debug.bp.hitcount` 忽略次数断点 | 声明 | 同上——规格层有、IDE 层无 |
 | `debug.bp.temporary` 临时断点 | 声明 | 同上 |
 | `debug.bp.function` 函数断点 | 声明 | 同上 |
