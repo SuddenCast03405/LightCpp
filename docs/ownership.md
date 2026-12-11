@@ -67,7 +67,7 @@
 | 路径 | 功能 | 改这里意味着什么 |
 | --- | --- | --- |
 | `core/src/*.cpp` + `core/include/lightcpp/*.h` | 内核实现：json / version / fs / text / manifest / validator / resolver / docgen / host / cli_main | **C++17**，自己的 `project()`、自己的警告 target。`plugin_api.h` 是 **C ABI**（`lightcpp_plugin_entry`），跟 IDE 的 `IdeServices` 毫无关系。 |
-| `core/plugins/*` | 8 个内核原生插件（`Make` / `Gdb` / `CMake` / `Meson` / `TestCore` / `ClangCore` / `Ninja` / `CppBase` / `BuildSystemCore`） | 与仓库根 `plugins/` 的清单一一对应（清单声明贡献点，这里给实现库）。 |
+| `plugins-native/*` | 内核原生插件（`BuildSystemCore` / `CppBase` / `ClangCore` / `Gdb` / `TestCore`、Rust/Go/Python/Zig/Java/Html/Css/Js/Ts/Json/Yaml/Ini 语言层、`Make` / `CMake` / `Meson` / `Ninja`、`RegistrationPlugins`） | 与仓库根 `plugins/` 的清单一一对应（清单声明贡献点，这里给实现库）。目录在 `core/` 之外，内核本身不带插件源码。 |
 | `core/tests/` | 内核单测（自研 `test_framework.h`，不用 GTest） | |
 | `core/cmake/LightCppPlugins.cmake` | 内核插件的构建辅助 | |
 | `plugins/<id>/plugin.json` | **47 个清单**，每个目录只有一个 `plugin.json` | **只放清单。** C++/Lua 实现目录不能放这里（历史上放错导致 validator 把每个实现目录报成 "missing plugin.json"）。改清单后必须跑 `python tools/lightcpp_pm.py docs` 重新生成 `docs/PLUGINS.md` 和 `docs/FEATURES.md`。 |

@@ -165,6 +165,20 @@ option(LIGHTCPP_BUILD_KERNEL
     "Build the plugin-ecosystem kernel (core/) and its tests in this tree" ON)
 if(LIGHTCPP_BUILD_KERNEL)
     add_subdirectory(core)
+
+    # Native plugin implementations live outside core/ (plugins-native/). The
+    # kernel only adds them when it is the top-level project, so the root build
+    # is the one place that builds them here.
+    if(LIGHTC_BUILD_PLUGINS)
+        # lightcpp_add_plugin() and LIGHTC_OUTPUT_DIR are defined in core's
+        # directory scope; re-establish them for this scope so the plugin
+        # targets are created with the same output convention as the host.
+        list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/core/cmake")
+        include(LightCppPlugins)
+        set(LIGHTC_PLUGINS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/plugins-native")
+        set(LIGHTC_OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin")
+        add_subdirectory(plugins-native)
+    endif()
 endif()
 
 if(BUILD_TESTING)

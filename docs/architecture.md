@@ -161,6 +161,7 @@ widget"，所以接口只能声明在 Plugin、实现放在 App。这是设计�
 | `tests/` | IDE + 内核 | 9 个 GTest 目录（`LightCppCoreTests` / `TextTests` / `ProjectTests` / `TestingTests` / `WorkbenchTests` / `SettingsTests` / `PluginTests` / `LuaTests` / `AppTests`）+ `tests/test_pm.py`（内核的 Python 单测） | ✔ |
 | `core/` | **内核** | 见第 5 节 | ✔（但和 IDE 完全独立） |
 | `plugins/` | **内核** | **47 个目录，每个只有 `plugin.json`** —— 这是**清单树**，不是实现树。IDE 的插件实现在 `src/LightCppPlugins/`。历史上 `src/LightCppPlugins/CMakeLists.txt` 曾是 `plugins/CMakeLists.txt`，混在清单里，导致 `lightcpp-pm validate` 把每个实现目录报成"missing plugin.json"。 | ✔（只放清单） |
+| `plugins-native/` | **内核** | 原生插件**实现树**：`BuildSystemCore` / `CppBasePlugin` / `ClangCorePlugin` / `GdbPlugin` / `TestCorePlugin`、各语言层插件、`CMake`/`Meson`/`Make`/`Ninja` 与只注册贡献点的 `RegistrationPlugins`。放在 `core/` 之外，`core/` 只保留内核。 | ✔（`OUTPUT` 与 plugin id 保持不变） |
 | `catalog/` | **内核** | `features.json`（189 条功能条目 / 功能集）+ `invariants.json`（规划不变量，如 `devcpp-requires-make`、`cmake-pulls-ninja`）。`lightcpp-pm validate --strict` 会强制它们。 | ✔ |
 | `schemas/` | **内核** | `plugin.schema.json`：`plugins/<id>/plugin.json` 的 JSON Schema（结构层）；语义校验（依赖存在性、环、功能覆盖、不变量）在 `tools/lightcpp_pm.py`。 | ✔ |
 | `tools/` | **内核** | `lightcpp_pm.py` —— 内核 CLI 的 **Python 参考实现**（`validate` / `docs` / `resolve` / `host`）。它与 C++ 的 `lightcpp-pm` **输出必须逐字节一致**，由 `scripts/cli_parity.sh` 对拍，CI 在 POSIX 上跑。 | ✔（改一处必须改两处） |
@@ -187,7 +188,7 @@ widget"，所以接口只能声明在 Plugin、实现放在 App。这是设计�
 | C++ 标准 | **C++17**（顶层是 C++20） |
 | 自己的 `project()` | 有 —— `project(LightCpp VERSION 0.2.0 ...)`，与顶层同名 |
 | 警告 target | 自己的 `lightcpp_warnings`（比顶层严得多：`-Wshadow -Wconversion -Wsign-conversion -Wnon-virtual-dtor -Wold-style-cast -Wcast-align -Wunused -Woverloaded-virtual -Wdouble-promotion -Wformat=2 -Wimplicit-fallthrough`；`LIGHTC_WERROR` 默认 **OFF**，顶层是 `-Werror` 硬开） |
-| 目标 | `lightcpp_core`（STATIC：json / version / fs / text / manifest / validator / resolver / docgen）、`lightcpp_host`（STATIC，dlopen/LoadLibrary）、`lightcpp-pm`（CLI 可执行文件）、`core/plugins/*`（8 个原生插件库）、`core/tests` |
+| 目标 | `lightcpp_core`（STATIC：json / version / fs / text / manifest / validator / resolver / docgen）、`lightcpp_host`（STATIC，dlopen/LoadLibrary）、`lightcpp-pm`（CLI 可执行文件）、`plugins-native/*`（原生插件库，目录在 `core/` 之外）、`core/tests` |
 | 选项 | `LIGHTC_BUILD_TESTS` / `LIGHTC_BUILD_PLUGINS` / `LIGHTC_WERROR` / `LIGHTC_WITH_SANITIZERS` |
 
 ### 5.2 它和 IDE 的插件系统**没有任何代码共用**——这是最容易搞错的地方
@@ -199,7 +200,7 @@ widget"，所以接口只能声明在 Plugin、实现放在 App。这是设计�
 | 加载方式 | `QPluginLoader`（dll）+ 沙箱 Lua 宿主 | `dlopen` / `LoadLibrary` + 清单驱动 |
 | 清单 | 无（插件自己 `metadata.json` 只带 name/version/publisher/description） | `plugins/<id>/plugin.json`（完整 schema） |
 | 依赖 | 无 | 拓扑排序 + 版本约束 + 互斥组 |
-| 目录 | `src/LightCppPlugins/`、`src/LightCppPlugins/lua/` | `plugins/`（清单）+ `core/plugins/`（实现） |
+| 目录 | `src/LightCppPlugins/`、`src/LightCppPlugins/lua/` | `plugins/`（清单）+ `plugins-native/`（实现） |
 
 `core/include/lightcpp/plugin_api.h` 里的注释说得很直白：*"用 C 函数而不是 C++ 类，是为了让
 插件作者不必和宿主用同一编译器版本（std::string 的 ABI 在跨编译器时不可靠）。"*

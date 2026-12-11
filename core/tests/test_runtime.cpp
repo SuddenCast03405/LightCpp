@@ -12,11 +12,11 @@
 #include "test_framework.h"
 
 // 插件侧纯函数（仅用于单测，不经过动态库）
-#include "../plugins/BuildSystemCore/BuildSystemFactory.h"
-#include "../plugins/BuildSystemCore/BuildSystemSpec.h"
-#include "../plugins/ClangCorePlugin/ClangCoreSpec.h"
-#include "../plugins/GdbPlugin/GdbBreakpoints.h"
-#include "../plugins/TestCorePlugin/TestCoreSpec.h"
+#include "../../plugins-native/BuildSystemCore/BuildSystemFactory.h"
+#include "../../plugins-native/BuildSystemCore/BuildSystemSpec.h"
+#include "../../plugins-native/ClangCorePlugin/ClangCoreSpec.h"
+#include "../../plugins-native/GdbPlugin/GdbBreakpoints.h"
+#include "../../plugins-native/TestCorePlugin/TestCoreSpec.h"
 
 using namespace lightcpp;
 
