@@ -1,10 +1,10 @@
 name: msvc-artifacts
 
 # Temporary workflow: build a runnable MSVC x64 Release package and upload it.
-# Triggered by a push to master so it can be started without actions:write.
+# Triggered by a push so it can be started without actions:write.
 on:
   push:
-    branches: [master]
+    branches: [master, 'feat/**']
   workflow_dispatch:
 
 permissions:
