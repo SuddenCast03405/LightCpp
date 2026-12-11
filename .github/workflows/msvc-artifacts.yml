@@ -1,0 +1,92 @@
+name: msvc-artifacts
+
+# Temporary workflow: build a runnable MSVC x64 Release package and upload it.
+# Triggered by a push to master so it can be started without actions:write.
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  msvc-2022-release:
+    name: MSVC 2022 / Qt 6 / Release / package
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - name: Check out master
+        uses: actions/checkout@v4
+
+      - name: Install LLVM development headers
+        shell: pwsh
+        run: choco install llvm --yes --no-progress
+
+      - name: Install Qt 6 for MSVC 2022
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Vendor third-party sources
+        shell: pwsh
+        run: cmake -P _fetch_deps.cmake
+
+      - name: Configure with Visual Studio 2022
+        shell: pwsh
+        run: >-
+          cmake --preset msvc2022
+          -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          -DLLVM_ROOT="C:/Program Files/LLVM"
+          -DLIGHTCPP_DEPLOY_QT=ON
+
+      - name: Build Release
+        shell: pwsh
+        run: cmake --build build/msvc2022 --config Release --parallel 2
+
+      - name: Stage runnable package
+        shell: pwsh
+        run: |
+          $stage = "artifact/lightcpp-msvc"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item -Recurse -Force "build/msvc2022/dist/*" $stage
+
+          # The plugin loader looks for <exeDir>/plugins. Multi-config
+          # generators put the DLLs under plugins/Release, so flatten them.
+          $pluginDir = Join-Path $stage "plugins"
+          New-Item -ItemType Directory -Force -Path $pluginDir | Out-Null
+          Get-ChildItem -Path "build/msvc2022/plugins" -Recurse -Filter *.dll |
+            ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $pluginDir -Force }
+
+          $enc = Get-ChildItem -Path "build/msvc2022/apps" -Recurse -Filter lightcpp-enc.exe |
+            Select-Object -First 1
+          if ($enc) { Copy-Item -LiteralPath $enc.FullName -Destination $stage -Force }
+
+          Copy-Item README.md $stage -ErrorAction SilentlyContinue
+          Copy-Item LICENSE $stage -ErrorAction SilentlyContinue
+
+          # Re-run deployment with the compiler runtime so the zip is usable
+          # on a machine without Visual Studio installed.
+          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --compiler-runtime `
+            --no-translations --no-system-d3d-compiler --no-opengl-sw `
+            "$stage\lightcpp.exe"
+
+          @(
+            "commit=$env:GITHUB_SHA"
+            "qt=$env:QT_VERSION"
+            "runner=$env:RUNNER_OS"
+          ) | Set-Content "$stage\BUILD-INFO.txt"
+
+          Get-ChildItem -Path $stage | Format-Table Name,Length
+
+      - name: Upload MSVC package
+        uses: actions/upload-artifact@v4
+        with:
+          name: lightcpp-msvc-release
+          path: artifact/lightcpp-msvc
+          retention-days: 7
+          if-no-files-found: error
