@@ -47,6 +47,8 @@ QString alternationOf(QStringList words)
 
 }  // namespace
 
+namespace LightCpp::Plugins::Cxx {
+
 CppSyntaxHighlighter::CppSyntaxHighlighter(QTextDocument* parent)
     : QSyntaxHighlighter(parent)
 {
@@ -229,3 +231,5 @@ void CppSyntaxHighlighter::highlightBlock(const QString& text)
         setFormat(m.capturedStart(), m.capturedLength(), todoFormat_);
     }
 }
+
+}  // namespace LightCpp::Plugins::Cxx

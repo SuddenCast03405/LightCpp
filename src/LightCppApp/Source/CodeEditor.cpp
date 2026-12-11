@@ -185,7 +185,7 @@ void CodeEditor::setSyntaxHighlightEnabled(bool enabled)
         return;
     }
     syntaxHighlightEnabled_ = enabled;
-    auto* syntax = qobject_cast<QSyntaxHighlighter*>(highlighter_);
+    auto* syntax = dynamic_cast<QSyntaxHighlighter*>(highlighter_);
     if (syntax == nullptr) {
         return;
     }
@@ -204,10 +204,10 @@ void CodeEditor::setLanguageSupport(
 {
     languageSupport_ = support;
     if (highlighter_ != nullptr) {
-        if (auto* old = qobject_cast<QSyntaxHighlighter*>(highlighter_)) {
+        if (auto* old = dynamic_cast<QSyntaxHighlighter*>(highlighter_)) {
             old->setDocument(nullptr);
         }
-        highlighter_->deleteLater();
+        delete highlighter_;
         highlighter_ = nullptr;
     }
     if (support == nullptr) {
@@ -219,7 +219,7 @@ void CodeEditor::setLanguageSupport(
         // over in createHighlighter(), so enabling/disabling later only
         // detaches and re-attaches it.
         if (!syntaxHighlightEnabled_) {
-            if (auto* syntax = qobject_cast<QSyntaxHighlighter*>(highlighter_)) {
+            if (auto* syntax = dynamic_cast<QSyntaxHighlighter*>(highlighter_)) {
                 syntax->setDocument(nullptr);
             }
         }

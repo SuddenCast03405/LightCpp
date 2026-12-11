@@ -6,21 +6,20 @@
 //
 // 约定：createHighlighter() 返回的实例必须已经挂到 document 上
 // （通常就是把 document 交给 QSyntaxHighlighter 的构造函数）。
+//
+// 本接口刻意不继承 QObject：实现类已经继承 QSyntaxHighlighter（QObject），
+// 两个 QObject 基类会让 moc 生成的 static_cast<QObject* → 实现类*> 产生
+// 二义性（MSVC C2594），也会让所有 QObject 成员调用无法解析。
 
 #pragma once
 
-#include <QObject>
+#include <QString>
 
 namespace LightCpp::Plugin {
 
-class LanguageHighlighter : public QObject {
-    Q_OBJECT
+class LanguageHighlighter {
 public:
-    explicit LanguageHighlighter(QObject* parent = nullptr)
-        : QObject(parent)
-    {
-    }
-    ~LanguageHighlighter() override = default;
+    virtual ~LanguageHighlighter() = default;
 
     /// 显示用的名字（"C/C++"），仅用于日志与调试。
     [[nodiscard]] virtual QString highlighterName() const = 0;

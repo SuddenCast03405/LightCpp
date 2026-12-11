@@ -54,12 +54,18 @@ private:
     QList<Rule> rules_;
     QList<WordClass> wordClasses_;
 
+    /// TODO / FIXME / XXX / HACK markers, applied AFTER the comment and
+    /// literal spans so they stay visible inside comments.
+    QRegularExpression todoRule_;
+    QTextCharFormat todoFormat_;
+
     QTextCharFormat keywordFormat_;
     QTextCharFormat typeFormat_;
     QTextCharFormat stringFormat_;
     QTextCharFormat commentFormat_;
-    QTextCharFormat preprocessorFormat_;
+    QTextCharFormat preprocFormat_;
     QTextCharFormat numberFormat_;
+    QTextCharFormat funcFormat_;
 };
 
 }  // namespace LightCpp::Plugins::Cxx
