@@ -8,7 +8,7 @@ project(LightCpp
 
 # ---------------------------------------------------------------- 选项
 option(LIGHTC_BUILD_TESTS "构建测试" ON)
-option(LIGHTC_BUILD_PLUGINS "独立构建内核时构建原生插件（来自 ../plugins-native）" ON)
+option(LIGHTC_BUILD_PLUGINS "独立构建内核时同时构建原型插件（来自 ../plugins）" ON)
 option(LIGHTC_WERROR "把编译警告视为错误" OFF)
 option(LIGHTC_WITH_SANITIZERS "启用 ASan + UBSan（仅 Debug，用于本地/CI 检查）" OFF)
 
@@ -40,9 +40,9 @@ include(LightCppPlugins)
 
 # ---------------------------------------------------------------- 共享变量
 set(LIGHTC_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
-# 原生插件实现位于 core/ 之外，core/ 只保留内核。
-set(LIGHTC_PLUGINS_DIR "${LIGHTC_ROOT}/plugins-native"
-    CACHE PATH "原生插件实现目录（core/ 之外）")
+# 插件（清单 + 实现）位于 core/ 之外，core/ 只保留内核。
+set(LIGHTC_PLUGINS_DIR "${LIGHTC_ROOT}/plugins"
+    CACHE PATH "插件目录（core/ 之外，清单与实现同树）")
 set(LIGHTC_OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${LIGHTC_OUTPUT_DIR}")
 
@@ -117,10 +117,12 @@ target_compile_definitions(lightcpp-pm PRIVATE
     LIGHTC_BUILD_LIB_DIR="${LIGHTC_OUTPUT_DIR}/plugins")
 
 # ---------------------------------------------------------------- 原生插件
-# 独立构建（cmake -S core）时由这里添加 plugins-native；作为根项目子目录
-# 构建时交给根 CMakeLists.txt，避免同一目录被添加两次。
+# 独立构建（cmake -S core）时由这里添加 plugins；作为根项目子目录构建时
+# 交给根 CMakeLists.txt，避免同一目录被添加两次。反过来，独立构建 plugins
+# （cmake -S plugins）时 plugins/CMakeLists.txt 会添加 core/，但那时
+# CMAKE_SOURCE_DIR 是 plugins/，这里条件不成立，不会递归。
 if(LIGHTC_BUILD_PLUGINS AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    add_subdirectory("${LIGHTC_PLUGINS_DIR}" "${CMAKE_BINARY_DIR}/plugins-native")
+    add_subdirectory("${LIGHTC_PLUGINS_DIR}" "${CMAKE_BINARY_DIR}/plugins")
 endif()
 
 # ---------------------------------------------------------------- 测试

@@ -1,0 +1,243 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "ini",
+  "name": "INI",
+  "nameZh": "INI / Properties / EditorConfig",
+  "version": "0.2.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "language",
+  "description": "INI 配置文件插件：INI / .properties / .editorconfig 高亮与结构校验、内置规范化格式化、EditorConfig 检查与 ini-language-server。",
+  "dependencies": {
+    "build-core": "^0.2.0"
+  },
+  "recommends": {
+    "git": {
+      "version": "^0.2.0",
+      "reason": "配置文件通常需要版本管理",
+      "autoInstall": false
+    },
+    "terminal": {
+      "version": "^0.2.0",
+      "reason": "校验与格式化命令需要终端输出",
+      "autoInstall": false
+    }
+  },
+  "activation": [
+    "onLanguage:ini",
+    "onLanguage:properties",
+    "onLanguage:editorconfig"
+  ],
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "ini",
+        "aliases": [
+          "INI"
+        ],
+        "extensions": [
+          ".ini",
+          ".cfg",
+          ".conf"
+        ]
+      },
+      {
+        "id": "properties",
+        "aliases": [
+          "Java Properties"
+        ],
+        "extensions": [
+          ".properties"
+        ]
+      },
+      {
+        "id": "editorconfig",
+        "aliases": [
+          "EditorConfig"
+        ],
+        "extensions": [
+          ".editorconfig"
+        ]
+      }
+    ],
+    "syntaxHighlighters": [
+      {
+        "id": "ini",
+        "language": "ini",
+        "patterns": [
+          "*.ini",
+          "*.cfg",
+          "*.conf"
+        ],
+        "implementation": "IniPlugin"
+      },
+      {
+        "id": "properties",
+        "language": "properties",
+        "patterns": [
+          "*.properties"
+        ],
+        "implementation": "IniPlugin"
+      },
+      {
+        "id": "editorconfig",
+        "language": "editorconfig",
+        "patterns": [
+          ".editorconfig"
+        ],
+        "implementation": "IniPlugin"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "ini-parser",
+        "label": "INI Parser",
+        "kind": "parser"
+      },
+      {
+        "id": "editorconfig-checker",
+        "label": "EditorConfig Checker",
+        "kind": "linter"
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "ini-language-server",
+        "language": "ini",
+        "executable": "ini-language-server",
+        "patterns": [
+          "*.ini",
+          "*.cfg",
+          "*.conf",
+          "*.properties",
+          ".editorconfig"
+        ],
+        "priority": 10,
+        "implementation": "IniPlugin"
+      }
+    ],
+    "lsp": {
+      "engine": "ini-language-server",
+      "executable": "ini-language-server",
+      "languageScope": [
+        "ini",
+        "properties",
+        "editorconfig"
+      ]
+    },
+    "formatters": [
+      {
+        "id": "ini-format",
+        "language": "ini",
+        "patterns": [
+          "*.ini",
+          "*.cfg",
+          "*.conf",
+          "*.properties",
+          ".editorconfig"
+        ],
+        "implementation": "IniPlugin"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "ini",
+        "language": "ini",
+        "grammars": [
+          "ini",
+          "properties",
+          "editorconfig"
+        ],
+        "implementation": "IniPlugin"
+      }
+    ],
+    "commands": [
+      {
+        "id": "ini.format",
+        "title": "INI: 格式化"
+      },
+      {
+        "id": "ini.validate",
+        "title": "INI: 结构校验"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.ini.serverPath",
+        "type": "string",
+        "default": "ini-language-server",
+        "description": "INI 语言服务器可执行文件"
+      },
+      {
+        "key": "lightcpp.ini.separator",
+        "type": "string",
+        "default": " = ",
+        "description": "键值分隔符与两侧空格"
+      },
+      {
+        "key": "lightcpp.ini.trimTrailingWhitespace",
+        "type": "boolean",
+        "default": true,
+        "description": "是否去除行尾空白"
+      },
+      {
+        "key": "lightcpp.ini.preserveBlankLines",
+        "type": "boolean",
+        "default": true,
+        "description": "是否保留节之间空行"
+      },
+      {
+        "key": "lightcpp.ini.encoding",
+        "type": "string",
+        "default": "utf-8",
+        "description": "文件编码"
+      },
+      {
+        "key": "lightcpp.ini.lineEnding",
+        "type": "string",
+        "default": "lf",
+        "description": "换行符：lf / crlf / auto"
+      },
+      {
+        "key": "lightcpp.ini.editorconfigCheckerPath",
+        "type": "string",
+        "default": "editorconfig-checker",
+        "description": "editorconfig-checker 可执行文件"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "*.ini",
+        "language": "ini"
+      },
+      {
+        "pattern": "*.cfg",
+        "language": "ini"
+      },
+      {
+        "pattern": "*.conf",
+        "language": "ini"
+      },
+      {
+        "pattern": "*.properties",
+        "language": "properties"
+      },
+      {
+        "pattern": ".editorconfig",
+        "language": "editorconfig"
+      }
+    ]
+  },
+  "tags": [
+    "language",
+    "ini",
+    "properties",
+    "editorconfig",
+    "config"
+  ]
+}

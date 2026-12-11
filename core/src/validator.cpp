@@ -369,6 +369,8 @@ std::vector<Problem> validate(const Repository& repo, const ValidateOptions& opt
                 {"limitations", true},     {"packageManager", false}, {"testFramework", false},
                 {"testExplorer", false},   {"buildTaskEngine", false}, {"debugSupport", false},
                 {"scm", false},            {"lsp", false},         {"toolchainProviders", true},
+                {"syntaxHighlighters", true}, {"projectBackends", true},
+                {"languageServers", true}, {"formatters", true},   {"diagnosticsParsers", true},
             };
             auto shape = kShapes.find(key);
             if (shape == kShapes.end()) {

@@ -1,0 +1,269 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "css",
+  "name": "CSS",
+  "nameZh": "CSS / SCSS / Less",
+  "version": "0.2.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "language",
+  "description": "CSS 语言生态插件：CSS / SCSS / Less 高亮、Sass / Less / PostCSS 编译、Stylelint 检查、Prettier 格式化与 vscode-css-language-server 语言服务。",
+  "dependencies": {
+    "build-core": "^0.2.0"
+  },
+  "recommends": {
+    "git": {
+      "version": "^0.2.0",
+      "reason": "样式源码通常需要版本管理",
+      "autoInstall": false
+    },
+    "terminal": {
+      "version": "^0.2.0",
+      "reason": "编译、检查与格式化命令需要终端输出",
+      "autoInstall": false
+    }
+  },
+  "activation": [
+    "onLanguage:css",
+    "onLanguage:scss",
+    "onLanguage:less"
+  ],
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "css",
+        "aliases": [
+          "CSS"
+        ],
+        "extensions": [
+          ".css"
+        ]
+      },
+      {
+        "id": "scss",
+        "aliases": [
+          "SCSS",
+          "Sass"
+        ],
+        "extensions": [
+          ".scss"
+        ]
+      },
+      {
+        "id": "less",
+        "aliases": [
+          "Less"
+        ],
+        "extensions": [
+          ".less"
+        ]
+      }
+    ],
+    "syntaxHighlighters": [
+      {
+        "id": "css",
+        "language": "css",
+        "patterns": [
+          "*.css"
+        ],
+        "implementation": "CssPlugin"
+      },
+      {
+        "id": "scss",
+        "language": "scss",
+        "patterns": [
+          "*.scss"
+        ],
+        "implementation": "CssPlugin"
+      },
+      {
+        "id": "less",
+        "language": "less",
+        "patterns": [
+          "*.less"
+        ],
+        "implementation": "CssPlugin"
+      }
+    ],
+    "buildSystems": [
+      {
+        "id": "css",
+        "label": "CSS",
+        "buildFile": "style.css",
+        "buildTool": "sass"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "sass",
+        "label": "Sass",
+        "kind": "transpiler"
+      },
+      {
+        "id": "lessc",
+        "label": "Less",
+        "kind": "transpiler"
+      },
+      {
+        "id": "postcss",
+        "label": "PostCSS",
+        "kind": "transpiler"
+      },
+      {
+        "id": "stylelint",
+        "label": "Stylelint",
+        "kind": "linter"
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "vscode-css-language-server",
+        "language": "css",
+        "executable": "vscode-css-language-server",
+        "arguments": [
+          "--stdio"
+        ],
+        "patterns": [
+          "*.css",
+          "*.scss",
+          "*.less"
+        ],
+        "priority": 10,
+        "implementation": "CssPlugin"
+      }
+    ],
+    "lsp": {
+      "engine": "vscode-css-language-server",
+      "executable": "vscode-css-language-server",
+      "languageScope": [
+        "css",
+        "scss",
+        "less"
+      ]
+    },
+    "formatters": [
+      {
+        "id": "prettier-css",
+        "language": "css",
+        "executable": "prettier",
+        "patterns": [
+          "*.css",
+          "*.scss",
+          "*.less"
+        ],
+        "bufferCommand": [
+          "--stdin-filepath",
+          "<file>"
+        ],
+        "fileCommand": [
+          "--write",
+          "<file>"
+        ],
+        "implementation": "CssPlugin"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "css",
+        "language": "css",
+        "grammars": [
+          "stylelint",
+          "sass",
+          "lessc",
+          "prettier"
+        ],
+        "implementation": "CssPlugin"
+      }
+    ],
+    "commands": [
+      {
+        "id": "css.compile",
+        "title": "CSS: 编译"
+      },
+      {
+        "id": "css.lint",
+        "title": "CSS: Stylelint 检查"
+      },
+      {
+        "id": "css.format",
+        "title": "CSS: 格式化"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.css.sassPath",
+        "type": "string",
+        "default": "sass",
+        "description": "Sass 可执行文件"
+      },
+      {
+        "key": "lightcpp.css.lesscPath",
+        "type": "string",
+        "default": "lessc",
+        "description": "Less 编译器可执行文件"
+      },
+      {
+        "key": "lightcpp.css.postcssPath",
+        "type": "string",
+        "default": "postcss",
+        "description": "PostCSS 可执行文件"
+      },
+      {
+        "key": "lightcpp.css.stylelintPath",
+        "type": "string",
+        "default": "stylelint",
+        "description": "Stylelint 可执行文件"
+      },
+      {
+        "key": "lightcpp.css.prettierPath",
+        "type": "string",
+        "default": "prettier",
+        "description": "Prettier 可执行文件"
+      },
+      {
+        "key": "lightcpp.css.entry",
+        "type": "string",
+        "default": "src/style.scss",
+        "description": "默认编译入口"
+      },
+      {
+        "key": "lightcpp.css.output",
+        "type": "string",
+        "default": "dist/style.css",
+        "description": "默认编译输出"
+      },
+      {
+        "key": "lightcpp.css.sourceMap",
+        "type": "boolean",
+        "default": true,
+        "description": "是否生成 Source Map"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "*.css",
+        "language": "css"
+      },
+      {
+        "pattern": "*.scss",
+        "language": "scss"
+      },
+      {
+        "pattern": "*.less",
+        "language": "less"
+      }
+    ]
+  },
+  "tags": [
+    "language",
+    "css",
+    "scss",
+    "less",
+    "web"
+  ]
+}

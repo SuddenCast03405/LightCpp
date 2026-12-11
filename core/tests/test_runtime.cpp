@@ -12,11 +12,11 @@
 #include "test_framework.h"
 
 // 插件侧纯函数（仅用于单测，不经过动态库）
-#include "../../plugins-native/BuildSystemCore/BuildSystemFactory.h"
-#include "../../plugins-native/BuildSystemCore/BuildSystemSpec.h"
-#include "../../plugins-native/ClangCorePlugin/ClangCoreSpec.h"
-#include "../../plugins-native/GdbPlugin/GdbBreakpoints.h"
-#include "../../plugins-native/TestCorePlugin/TestCoreSpec.h"
+#include "../../plugins/build-core/BuildSystemFactory.h"
+#include "../../plugins/build-core/BuildSystemSpec.h"
+#include "../../plugins/clang-core/ClangCoreSpec.h"
+#include "../../plugins/gdb/GdbBreakpoints.h"
+#include "../../plugins/test-core/TestCoreSpec.h"
 
 using namespace lightcpp;
 
@@ -257,7 +257,7 @@ LIGHTC_TEST(cli_json_output_is_parseable) {
     CHECK_EQ(0, std::system(command.c_str()));
     const json::Value report = json::parseFile(path);
     CHECK_TRUE(report.isObject());
-    CHECK_EQ(47, static_cast<int>(report["plugins"].asNumber(0)));
+    CHECK_EQ(59, static_cast<int>(report["plugins"].asNumber(0)));
     CHECK_EQ(189, static_cast<int>(report["features"].asNumber(0)));
     CHECK_EQ(0, static_cast<int>(report["errors"].asNumber(-1)));
     CHECK_TRUE(report["problems"].isArray());

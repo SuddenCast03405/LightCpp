@@ -53,6 +53,15 @@ jobs:
       - name: 单元测试与 CLI 冒烟测试
         run: ctest --test-dir core/build --output-on-failure
 
+      # 插件目录（清单 + 实现）必须能脱离 IDE 主工程单独构建：这是把
+      # plugins/ 与 core/ 分开的验收条件。这里再配一次 plugins/，顺带把
+      # 插件构建自己产生的 ctest（内核契约 + 宿主加载）跑一遍。
+      - name: 插件目录独立构建
+        run: |
+          cmake -S plugins -B plugins/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLIGHTC_WERROR=ON
+          cmake --build plugins/build --parallel 2
+          ctest --test-dir plugins/build --output-on-failure
+
       - name: 清单校验（C++ 实现）
         shell: bash
         run: |

@@ -23,10 +23,14 @@
 }
 ```
 
-3. 如果它带来规划里没有的能力，先在 `catalog/features.json` 里加功能集与功能条目，
+3. 需要原生实现（C ABI）时，把 `CMakeLists.txt` 与 `*.cpp` 放进同一个 `plugins/<id>/` 目录，
+   并把目录名加入 `plugins/CMakeLists.txt` 的构建列表；只登记贡献点的插件由
+   `plugins/RegistrationPlugins.cmake` 统一生成。整个 `plugins/` 可以独立构建：
+   `cmake -S plugins -B plugins/build`。
+4. 如果它带来规划里没有的能力，先在 `catalog/features.json` 里加功能集与功能条目，
    再在 `capabilitySets` 里引用 —— 不允许先写插件、后补功能登记。
-4. 跑 `python tools/lightcpp_pm.py validate`、`python tools/lightcpp_pm.py docs`、`python -m unittest discover -s tests`。
-5. 需要进入扩展包时，同步修改 `catalog/invariants.json` 里对应的 `packMembers` 规则（成员是锁定集合，不是"至少包含"）。
+5. 跑 `python tools/lightcpp_pm.py validate`、`python tools/lightcpp_pm.py docs`、`python -m unittest discover -s tests`。
+6. 需要进入扩展包时，同步修改 `catalog/invariants.json` 里对应的 `packMembers` 规则（成员是锁定集合，不是"至少包含"）。
 
 ## 2. 字段速查
 

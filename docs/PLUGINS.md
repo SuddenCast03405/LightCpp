@@ -2,7 +2,7 @@
 
 # 插件清单
 
-共 **47** 个组件：42 个插件，5 个扩展包。
+共 **59** 个组件：54 个插件，5 个扩展包。
 
 ## 核心基础层
 
@@ -40,6 +40,67 @@
 - 功能集：`lang.buildfile`, `clang.format`, `clang.tidy`, `clang.discovery`, `clang.settings`, `intel.core`, `intel.nav`, `analysis.engine`, `analysis.quality`
 - 平台：全平台
 
+### `css` — CSS / SCSS / Less
+
+CSS 语言生态插件：CSS / SCSS / Less 高亮、Sass / Less / PostCSS 编译、Stylelint 检查、Prettier 格式化与 vscode-css-language-server 语言服务。
+
+- 依赖：`build-core`
+- 平台：linux, darwin, win32
+- 推荐：`git`（建议安装）；`terminal`（建议安装）
+
+### `go` — Go
+
+Go 语言生态插件：Go 语法高亮、go.mod / go.work 项目后端与 go build/run/test/vet/generate 构建执行、gopls 语言服务器、gofmt 格式化、go vet 诊断解析、go test 测试适配与 Delve（DAP）调试后端。
+
+- 依赖：`build-core`
+- 平台：linux, darwin, win32
+
+### `html` — HTML
+
+HTML 语言生态插件：语法高亮、html-validate 校验、Prettier 格式化、本地静态预览与 vscode-html-language-server 语言服务。
+
+- 依赖：`build-core`
+- 平台：linux, darwin, win32
+- 推荐：`git`（建议安装）；`terminal`（建议安装）
+
+### `ini` — INI / Properties / EditorConfig
+
+INI 配置文件插件：INI / .properties / .editorconfig 高亮与结构校验、内置规范化格式化、EditorConfig 检查与 ini-language-server。
+
+- 依赖：`build-core`
+- 平台：linux, darwin, win32
+- 推荐：`git`（建议安装）；`terminal`（建议安装）
+
+### `java` — Java
+
+Java 语言生态插件：Java 语法高亮、pom.xml / build.gradle / build.xml 项目后端、Maven / Gradle / Ant 构建、javac 编译与 --release 版本目标、jdtls 语言服务器、google-java-format 格式化、JUnit 5 测试适配与 JDI / jdb 调试后端。
+
+- 依赖：`build-core`
+- 平台：linux, darwin, win32
+
+### `javascript` — JavaScript
+
+JavaScript 语言生态插件：Node / 浏览器项目识别、npm / pnpm / Yarn / Bun 包管理、Vite / Webpack / esbuild 构建、ESLint、Prettier、typescript-language-server 与 js-debug 调试。
+
+- 依赖：`build-core`
+- 平台：linux, darwin, win32
+- 推荐：`git`（建议安装）；`terminal`（建议安装）
+
+### `json` — JSON / JSONC / JSONL
+
+JSON 配置文件插件：JSON / JSONC / JSONL 高亮、JSON Schema 校验、Prettier 与 jq 格式化、jq 查询与 JSON / JSONL 互转、vscode-json-language-server。
+
+- 依赖：`build-core`
+- 平台：linux, darwin, win32
+- 推荐：`git`（建议安装）；`terminal`（建议安装）
+
+### `python` — Python
+
+Python 语言生态插件：Python 语法高亮、pyproject.toml / setup.py / requirements.txt 项目后端、虚拟环境与 pip/poetry/uv 依赖管理、Python 构建运行、pyright 语言服务器、ruff/black 格式化、mypy 类型检查、pytest/unittest 测试适配与 debugpy（DAP）调试后端。
+
+- 依赖：`build-core`
+- 平台：linux, darwin, win32
+
 ### `qt-cpp-core` — Qt C++ Core
 
 Qt C++ 项目核心支持，内含 QMake 构建能力。
@@ -63,6 +124,38 @@ QML / JavaScript 语言支持与 Qt Quick 诊断。
 - 依赖：`cpp-base`
 - 功能集：`lang.ui`
 - 平台：全平台
+
+### `rust` — Rust
+
+Rust 语言生态插件：Rust 语法高亮、Cargo.toml 项目后端与 cargo build/check/run/test/bench/clippy/fmt 构建执行、rust-analyzer 语言服务器、rustfmt 格式化、rustc/cargo 诊断解析与 cargo test 测试适配；调试复用 LLDB/GDB 调试器插件。
+
+- 依赖：`build-core`
+- 平台：linux, darwin, win32
+- 推荐：`lldb`（自动安装）
+
+### `typescript` — TypeScript
+
+TypeScript 语言生态插件：tsconfig.json 项目识别、tsc / SWC / ts-node 编译、类型检查、ESLint、Prettier、typescript-language-server 与 Source Map 调试。
+
+- 依赖：`build-core`
+- 平台：linux, darwin, win32
+- 推荐：`git`（建议安装）；`javascript`（自动安装）；`terminal`（建议安装）
+
+### `yaml` — YAML
+
+YAML 配置文件插件：YAML 高亮、锚点与多文档、yaml-language-server、Schema Store、yamllint、Prettier 与 yq 查询 / 转换。
+
+- 依赖：`build-core`
+- 平台：linux, darwin, win32
+- 推荐：`git`（建议安装）；`terminal`（建议安装）
+
+### `zig` — Zig
+
+Zig 语言生态插件：Zig 语法高亮、build.zig / build.zig.zon 项目后端、zig build/run/test/install/fmt/cc、优化模式与 -Dtarget 交叉编译、zls 语言服务器、zig fmt 格式化与 zig test 测试适配；调试复用 LLDB/GDB 调试器插件。
+
+- 依赖：`build-core`
+- 平台：linux, darwin, win32
+- 推荐：`lldb`（自动安装）
 
 ## 项目与构建系统核心框架
 

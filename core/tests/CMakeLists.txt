@@ -12,17 +12,17 @@ target_link_libraries(lightcpp_tests PRIVATE lightcpp_host lightcpp_warnings)
 
 # 插件纯函数测试直接编译插件源码，不加载动态库，便于在 CI 里定位失败。
 target_sources(lightcpp_tests PRIVATE
-    ${LIGHTC_PLUGINS_DIR}/BuildSystemCore/BuildSystemSpec.cpp
-    ${LIGHTC_PLUGINS_DIR}/BuildSystemCore/BuildSystemFactory.cpp
-    ${LIGHTC_PLUGINS_DIR}/ClangCorePlugin/ClangCoreSpec.cpp
-    ${LIGHTC_PLUGINS_DIR}/GdbPlugin/GdbBreakpoints.cpp
-    ${LIGHTC_PLUGINS_DIR}/TestCorePlugin/TestCoreSpec.cpp)
+    ${LIGHTC_PLUGINS_DIR}/build-core/BuildSystemSpec.cpp
+    ${LIGHTC_PLUGINS_DIR}/build-core/BuildSystemFactory.cpp
+    ${LIGHTC_PLUGINS_DIR}/clang-core/ClangCoreSpec.cpp
+    ${LIGHTC_PLUGINS_DIR}/gdb/GdbBreakpoints.cpp
+    ${LIGHTC_PLUGINS_DIR}/test-core/TestCoreSpec.cpp)
 
 target_include_directories(lightcpp_tests PRIVATE
-    ${LIGHTC_PLUGINS_DIR}/BuildSystemCore
-    ${LIGHTC_PLUGINS_DIR}/ClangCorePlugin
-    ${LIGHTC_PLUGINS_DIR}/GdbPlugin
-    ${LIGHTC_PLUGINS_DIR}/TestCorePlugin)
+    ${LIGHTC_PLUGINS_DIR}/build-core
+    ${LIGHTC_PLUGINS_DIR}/clang-core
+    ${LIGHTC_PLUGINS_DIR}/gdb
+    ${LIGHTC_PLUGINS_DIR}/test-core)
 
 target_compile_definitions(lightcpp_tests PRIVATE
     LIGHTC_ROOT="${LIGHTC_ROOT}"

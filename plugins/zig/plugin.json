@@ -1,0 +1,247 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "zig",
+  "name": "Zig",
+  "nameZh": "Zig",
+  "version": "0.2.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "language",
+  "description": "Zig 语言生态插件：Zig 语法高亮、build.zig / build.zig.zon 项目后端、zig build/run/test/install/fmt/cc、优化模式与 -Dtarget 交叉编译、zls 语言服务器、zig fmt 格式化与 zig test 测试适配；调试复用 LLDB/GDB 调试器插件。",
+  "dependencies": {
+    "build-core": "^0.2.0"
+  },
+  "recommends": {
+    "lldb": {
+      "version": "^0.2.0",
+      "reason": "Zig 由 LLVM 生成调试信息，LLDB 对 Zig 类型与栈帧的展示最完整",
+      "autoInstall": true
+    }
+  },
+  "activation": [
+    "onLanguage:zig",
+    "workspaceContains:build.zig"
+  ],
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "zig",
+        "extensions": [
+          ".zig",
+          ".zon"
+        ]
+      }
+    ],
+    "syntaxHighlighters": [
+      {
+        "id": "zig",
+        "language": "zig",
+        "patterns": [
+          "*.zig",
+          "*.zon"
+        ],
+        "implementation": "ZigPlugin"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "zig",
+        "label": "zig",
+        "kind": "toolchain"
+      }
+    ],
+    "projectBackends": [
+      {
+        "id": "zig",
+        "label": "Zig",
+        "descriptors": [
+          "build.zig",
+          "build.zig.zon"
+        ],
+        "priority": 85,
+        "implementation": "ZigPlugin"
+      }
+    ],
+    "buildSystems": [
+      {
+        "id": "zig",
+        "label": "Zig",
+        "buildFile": "build.zig",
+        "buildTool": "zig"
+      }
+    ],
+    "lsp": {
+      "engine": "zls",
+      "executable": "zls",
+      "languageScope": [
+        "zig"
+      ]
+    },
+    "languageServers": [
+      {
+        "id": "zls",
+        "language": "zig",
+        "executable": "zls",
+        "patterns": [
+          "*.zig",
+          "*.zon"
+        ],
+        "priority": 10,
+        "implementation": "ZigPlugin"
+      }
+    ],
+    "formatters": [
+      {
+        "id": "zig-fmt",
+        "language": "zig",
+        "patterns": [
+          "*.zig",
+          "*.zon"
+        ],
+        "bufferCommand": [
+          "--stdin"
+        ],
+        "fileCommand": [
+          "<file>"
+        ],
+        "checkCommand": [
+          "--check",
+          "<file>"
+        ],
+        "implementation": "ZigPlugin"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "zig",
+        "language": "zig",
+        "grammars": [
+          "zig",
+          "zls"
+        ],
+        "implementation": "ZigPlugin"
+      }
+    ],
+    "testFramework": {
+      "id": "zig-test",
+      "label": "Zig Test"
+    },
+    "toolchain": [
+      "zig",
+      "zls"
+    ],
+    "commands": [
+      {
+        "id": "zig.build",
+        "title": "zig build"
+      },
+      {
+        "id": "zig.build.release",
+        "title": "zig build -Doptimize=ReleaseFast"
+      },
+      {
+        "id": "zig.run",
+        "title": "zig build run"
+      },
+      {
+        "id": "zig.test",
+        "title": "zig build test"
+      },
+      {
+        "id": "zig.install",
+        "title": "zig build install"
+      },
+      {
+        "id": "zig.fmt",
+        "title": "zig fmt"
+      },
+      {
+        "id": "zig.cc",
+        "title": "zig cc 交叉编译"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.zig.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 zig 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.zig.zls.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 zls 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.zig.optimize",
+        "type": "string",
+        "default": "Debug",
+        "enum": [
+          "Debug",
+          "ReleaseSafe",
+          "ReleaseFast",
+          "ReleaseSmall"
+        ],
+        "description": "默认 -Doptimize 模式"
+      },
+      {
+        "key": "lightcpp.zig.target",
+        "type": "string",
+        "default": "",
+        "description": "默认 -Dtarget 三元组（如 x86_64-linux-gnu；留空表示宿主）"
+      },
+      {
+        "key": "lightcpp.zig.jobs",
+        "type": "number",
+        "default": 0,
+        "description": "默认并行任务数（0 表示自动）"
+      },
+      {
+        "key": "lightcpp.zig.buildFlags",
+        "type": "string",
+        "default": "",
+        "description": "追加到 zig build 的额外参数（空格分隔）"
+      },
+      {
+        "key": "lightcpp.zig.testFlags",
+        "type": "string",
+        "default": "",
+        "description": "追加到 zig test 的额外参数（空格分隔）"
+      },
+      {
+        "key": "lightcpp.zig.fmt.onSave",
+        "type": "boolean",
+        "default": false,
+        "description": "保存时运行 zig fmt"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "*.zig",
+        "language": "zig"
+      },
+      {
+        "pattern": "*.zon",
+        "language": "zig"
+      },
+      {
+        "pattern": "build.zig",
+        "language": "zig"
+      },
+      {
+        "pattern": "build.zig.zon",
+        "language": "zig"
+      }
+    ]
+  },
+  "tags": [
+    "language",
+    "zig"
+  ]
+}

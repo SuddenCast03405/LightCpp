@@ -1,0 +1,271 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "rust",
+  "name": "Rust",
+  "nameZh": "Rust",
+  "version": "0.2.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "language",
+  "description": "Rust 语言生态插件：Rust 语法高亮、Cargo.toml 项目后端与 cargo build/check/run/test/bench/clippy/fmt 构建执行、rust-analyzer 语言服务器、rustfmt 格式化、rustc/cargo 诊断解析与 cargo test 测试适配；调试复用 LLDB/GDB 调试器插件。",
+  "dependencies": {
+    "build-core": "^0.2.0"
+  },
+  "recommends": {
+    "lldb": {
+      "version": "^0.2.0",
+      "reason": "Rust 由 LLVM 生成调试信息，LLDB 对 Rust 类型、枚举与栈帧的展示最完整",
+      "autoInstall": true
+    }
+  },
+  "activation": [
+    "onLanguage:rust",
+    "workspaceContains:Cargo.toml"
+  ],
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "rust",
+        "extensions": [
+          ".rs"
+        ]
+      }
+    ],
+    "syntaxHighlighters": [
+      {
+        "id": "rust",
+        "language": "rust",
+        "patterns": [
+          "*.rs"
+        ],
+        "implementation": "RustPlugin"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "rustc",
+        "label": "rustc",
+        "kind": "toolchain"
+      },
+      {
+        "id": "cargo",
+        "label": "Cargo",
+        "kind": "build-tool"
+      }
+    ],
+    "projectBackends": [
+      {
+        "id": "cargo",
+        "label": "Cargo",
+        "descriptors": [
+          "Cargo.toml"
+        ],
+        "priority": 80,
+        "implementation": "RustPlugin"
+      }
+    ],
+    "buildSystems": [
+      {
+        "id": "cargo",
+        "label": "Cargo",
+        "buildFile": "Cargo.toml",
+        "buildTool": "cargo"
+      }
+    ],
+    "lsp": {
+      "engine": "rust-analyzer",
+      "executable": "rust-analyzer",
+      "languageScope": [
+        "rust"
+      ]
+    },
+    "languageServers": [
+      {
+        "id": "rust-analyzer",
+        "language": "rust",
+        "executable": "rust-analyzer",
+        "patterns": [
+          "*.rs"
+        ],
+        "priority": 10,
+        "implementation": "RustPlugin"
+      }
+    ],
+    "formatters": [
+      {
+        "id": "rustfmt",
+        "language": "rust",
+        "patterns": [
+          "*.rs"
+        ],
+        "bufferCommand": [
+          "--emit",
+          "stdout",
+          "--edition",
+          "2021"
+        ],
+        "fileCommand": [
+          "--edition",
+          "2021",
+          "<file>"
+        ],
+        "checkCommand": [
+          "--check",
+          "--edition",
+          "2021",
+          "<file>"
+        ],
+        "implementation": "RustPlugin"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "rust",
+        "language": "rust",
+        "grammars": [
+          "rustc",
+          "cargo"
+        ],
+        "implementation": "RustPlugin"
+      }
+    ],
+    "testFramework": {
+      "id": "cargo-test",
+      "label": "Cargo Test"
+    },
+    "toolchain": [
+      "cargo",
+      "rustc",
+      "rustfmt",
+      "cargo-clippy",
+      "rust-analyzer"
+    ],
+    "commands": [
+      {
+        "id": "rust.cargo.build",
+        "title": "cargo build"
+      },
+      {
+        "id": "rust.cargo.check",
+        "title": "cargo check"
+      },
+      {
+        "id": "rust.cargo.run",
+        "title": "cargo run"
+      },
+      {
+        "id": "rust.cargo.test",
+        "title": "cargo test"
+      },
+      {
+        "id": "rust.cargo.bench",
+        "title": "cargo bench"
+      },
+      {
+        "id": "rust.cargo.clippy",
+        "title": "cargo clippy"
+      },
+      {
+        "id": "rust.cargo.fmt",
+        "title": "cargo fmt"
+      },
+      {
+        "id": "rust.cargo.doc",
+        "title": "cargo doc"
+      },
+      {
+        "id": "rust.cargo.clean",
+        "title": "cargo clean"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.rust.cargo.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 cargo 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.rust.rustc.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 rustc 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.rust.rustAnalyzer.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 rust-analyzer 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.rust.rustfmt.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 rustfmt 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.rust.cargo.target",
+        "type": "string",
+        "default": "",
+        "description": "默认 --target 三元组（留空表示宿主默认目标）"
+      },
+      {
+        "key": "lightcpp.rust.cargo.features",
+        "type": "string",
+        "default": "",
+        "description": "默认启用的 Cargo features（逗号分隔）"
+      },
+      {
+        "key": "lightcpp.rust.cargo.noDefaultFeatures",
+        "type": "boolean",
+        "default": false,
+        "description": "构建时是否追加 --no-default-features"
+      },
+      {
+        "key": "lightcpp.rust.toolchain",
+        "type": "string",
+        "default": "",
+        "description": "rustup 工具链名称（留空表示 rust-toolchain.toml / 默认工具链）"
+      },
+      {
+        "key": "lightcpp.rust.cargo.extraArgs",
+        "type": "string",
+        "default": "",
+        "description": "追加到 cargo 命令的额外参数（空格分隔）"
+      },
+      {
+        "key": "lightcpp.rust.clippy.onSave",
+        "type": "boolean",
+        "default": false,
+        "description": "保存时运行 cargo clippy（大型项目建议关闭）"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "Cargo.toml",
+        "language": "toml"
+      },
+      {
+        "pattern": "Cargo.lock",
+        "language": "toml"
+      },
+      {
+        "pattern": "rust-toolchain",
+        "language": "plaintext"
+      },
+      {
+        "pattern": "rust-toolchain.toml",
+        "language": "toml"
+      }
+    ]
+  },
+  "tags": [
+    "language",
+    "rust"
+  ]
+}

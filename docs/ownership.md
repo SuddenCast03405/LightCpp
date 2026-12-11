@@ -25,7 +25,7 @@
 | `src/LightCppPlugin/` | **插件框架**：`Plugin` 基类、**`IdeServices` 白名单接口**、`ProjectBackend` 扩展点、`PluginManager`（`QPluginLoader` + 热卸载）、`PluginPaths`、`PluginTypes` | **这是插件能力面的"宪法"。** `IdeServices` 里声明的每个虚函数就是插件被允许做的全部。改这里会同时要求改 `MainWindow`（实现）和 `LuaPluginHost`（Lua 绑定）。加纯虚函数会让所有 stub host 编译不过（见 adding-a-capability.md）。`PluginTypes` 刻意放在这里而不是 Project/App，是为了让插件 dll 只链 `LightCppPlugin` + Qt Core。 |
 | `src/LightCppLua/` | 沙箱化 Lua 5.4 宿主：`LuaSandbox`（分配器 + 预算 + 标准库白名单）、`LuaPluginHost`（`*.lua` → `Plugin` 适配、LuaBridge3 绑定 `ide.*`、**撤销日志 `UiTextUndo`**） | **插件能力面的"Lua 侧 + 撤销侧"。** 新增一项会改 IDE 状态的能力，必须在这里同时加 `addFunction` 和 `UiTextUndo` 记录，否则禁用插件后 IDE 回不到原状。`LuaPluginHost.hpp` 顶部那段 `ide.*` 清单注释是 Lua 插件作者唯一的 API 文档，**改绑定就要同步改它**。 |
 | `src/LightCppApp/` | **IDE 本体**，唯一用 Qt Widgets 的模块，唯一实现 `IdeServices` 的地方 | 见下面 1.2 的细分。 |
-| `src/LightCppPlugins/` | 随 IDE 分发的**内置插件实现**：8 个 `ProjectBackend` dll（`DevCpp` / `Msvc` 仅 Windows；`Go` / `Rust` / `Python` / `Zig` / `QtCpp` / `WxWidgets` 全平台）+ `lua/zh-cn.lua`（简体中文语言包） | 每个插件一个目录：`XxxBackend.cpp` + `metadata.json` + `CMakeLists.txt`。`metadata.json` 只有 `name` / `version` / `publisher` / `description`（`PluginManager` 从 `QPluginLoader::metaData().MetaData.publisher` 读 publisher）。**注意：仓库根的 `plugins/` 是内核的清单树，跟这里无关**（architecture.md 第 4 节）。 |
+| `src/LightCppPlugins/` | 随 IDE 分发的**内置插件实现**：8 个 `ProjectBackend` dll（`DevCpp` / `Msvc` 仅 Windows；`Go` / `Rust` / `Python` / `Zig` / `QtCpp` / `WxWidgets` 全平台）+ `lua/zh-cn.lua`（简体中文语言包） | 每个插件一个目录：`XxxBackend.cpp` + `metadata.json` + `CMakeLists.txt`。`metadata.json` 只有 `name` / `version` / `publisher` / `description`（`PluginManager` 从 `QPluginLoader::metaData().MetaData.publisher` 读 publisher）。**注意：仓库根的 `plugins/` 是内核的插件树（清单 + 原生实现），跟这里无关**（architecture.md 第 4 节）。 |
 
 ### 1.2 `src/LightCppApp/` 内部细分
 
@@ -67,10 +67,10 @@
 | 路径 | 功能 | 改这里意味着什么 |
 | --- | --- | --- |
 | `core/src/*.cpp` + `core/include/lightcpp/*.h` | 内核实现：json / version / fs / text / manifest / validator / resolver / docgen / host / cli_main | **C++17**，自己的 `project()`、自己的警告 target。`plugin_api.h` 是 **C ABI**（`lightcpp_plugin_entry`），跟 IDE 的 `IdeServices` 毫无关系。 |
-| `plugins-native/*` | 内核原生插件（`BuildSystemCore` / `CppBase` / `ClangCore` / `Gdb` / `TestCore`、Rust/Go/Python/Zig/Java/Html/Css/Js/Ts/Json/Yaml/Ini 语言层、`Make` / `CMake` / `Meson` / `Ninja`、`RegistrationPlugins`） | 与仓库根 `plugins/` 的清单一一对应（清单声明贡献点，这里给实现库）。目录在 `core/` 之外，内核本身不带插件源码。 |
+| `plugins/<id>/*` | 内核原生插件：`build-core`（构建系统适配器公共实现）、`cpp-base` / `clang-core` / `gdb` / `test-core`、Rust/Go/Python/Zig/Java/Html/Css/Js/Ts/Json/Yaml/Ini 语言层、`cmake` / `make` / `meson` / `ninja`，以及只注册贡献点的插件（共用 `plugins/RegistrationPlugin.cpp`） | 每个目录同时有 `plugin.json` 与实现（`CMakeLists.txt` + `*.cpp`）。整个目录可独立构建：`cmake -S plugins -B plugins/build`。目录在 `core/` 之外，内核本身不带插件源码。 |
 | `core/tests/` | 内核单测（自研 `test_framework.h`，不用 GTest） | |
 | `core/cmake/LightCppPlugins.cmake` | 内核插件的构建辅助 | |
-| `plugins/<id>/plugin.json` | **47 个清单**，每个目录只有一个 `plugin.json` | **只放清单。** C++/Lua 实现目录不能放这里（历史上放错导致 validator 把每个实现目录报成 "missing plugin.json"）。改清单后必须跑 `python tools/lightcpp_pm.py docs` 重新生成 `docs/PLUGINS.md` 和 `docs/FEATURES.md`。 |
+| `plugins/<id>/plugin.json` | **59 个清单**，与实现同目录 | 清单是契约，改动后必须跑 `python tools/lightcpp_pm.py docs` 重新生成 `docs/PLUGINS.md` 和 `docs/FEATURES.md`。目录里除清单与实现之外不要放无关文件（validator 会把没有 `plugin.json` 的目录报成残缺插件）。 |
 | `catalog/features.json` | 189 条功能条目 / 功能集 | **先登记功能，再写插件**（`PLUGIN-AUTHORING.md` 明确要求）。 |
 | `catalog/invariants.json` | 规划不变量（`devcpp-requires-make`、`cmake-pulls-ninja`、`cpp-pack-members` …） | 任何一条不满足 → `validate` 报 `E100`–`E105`。 |
 | `schemas/plugin.schema.json` | 清单的 JSON Schema（结构层） | 语义校验不在这里，在 `tools/lightcpp_pm.py`。 |
@@ -200,7 +200,7 @@
 | `build/`、`build-*/`、`Testing/`、`config/`、`coverage*` | 本地产物 / 运行时目录，已 gitignore。 |
 | `delivery/`、`bugs/` | 按日期归档的审查报告与变更说明。是历史记录，不是活文档。 |
 | `LICENSE` | — |
-| `plugins/<id>/` 下**除 `plugin.json` 以外**的任何实现代码 | 清单树只放清单（architecture.md 第 4 节）。 |
+| `plugins/<id>/` 下**既不是清单也不是实现**的文件 | 插件目录只放 `plugin.json`、`CMakeLists.txt` 与实现源码。 |
 
 ---
 
@@ -216,8 +216,7 @@
 2. ~~**`src/LightCppTesting/Include/` 被 `.gitignore` 整目录吞掉。**~~ **已修复**（`58cdc3f`）：
    三个公开头都已跟踪。
 3. **`src/LightCppPlugins/` 与仓库根 `plugins/` 名字几乎一样但完全无关**（一个是 IDE 的
-   dll/Lua 实现，一个是内核的清单树）。`src/LightCppPlugins/CMakeLists.txt` 顶部的注释
-   记录了这个混淆曾经导致 validator 报错。
+   dll/Lua 实现，一个是内核的插件树：清单 + C ABI 原生实现）。
 4. **`zh-cn.lua` 在等一个不存在的 `ide.ui.setWidgetTexts(map)`。** 语言包用
    `type(ui.setWidgetTexts) ~= "function"` 做特性检测，当前构建没有这个函数，所以设置
    对话框的汉化被整块跳过（并写一条日志）。这是"能力面缺一项"的具体表现，也是

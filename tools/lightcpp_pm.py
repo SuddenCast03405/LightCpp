@@ -61,6 +61,8 @@ CONTRIBUTE_SHAPES = {
     "compilers": "list", "settings": "list", "knownIssues": "list",
     "packageManager": "object", "testFramework": "object", "buildTaskEngine": "object",
     "debugSupport": "object", "scm": "object", "lsp": "object",
+    "syntaxHighlighters": "list", "projectBackends": "list",
+    "languageServers": "list", "formatters": "list", "diagnosticsParsers": "list",
 }
 # 每层允许的成员；None 表示不限制。防止插件改个字段就冒充核心层。
 LAYER_MEMBERS = {
@@ -679,7 +681,9 @@ def cmd_info(repo: Repo, args) -> int:
     recs = p.get("recommends") or {}
     if recs:
         parts = []
-        for rid, rec in recs.items():
+        # C++ 侧 recommends 存进 std::map，输出按 id 排序；这里显式排序，
+        # 避免清单里书写顺序不同导致两份实现输出不一致。
+        for rid, rec in sorted(recs.items()):
             if isinstance(rec, dict):
                 parts.append(f"{rid} {rec.get('version', '')}"
                              + ("（自动安装）" if rec.get("autoInstall") else ""))
@@ -923,7 +927,8 @@ def cmd_host(repo: Repo, args) -> int:
     print(render_table(["插件", "版本", "状态", "注册贡献点"], rows))
 
     for type_name in ("buildSystems", "debuggers", "lsp", "testFramework"):
-        ids = [cid for t_name, cid in registered if t_name == type_name]
+        # C++ 侧按 std::set 存贡献点，输出排序且去重；这里保持一致。
+        ids = sorted({cid for t_name, cid in registered if t_name == type_name})
         if ids:
             print(f"\n{type_name}: " + ", ".join(ids))
     for warning in warnings:
@@ -1066,7 +1071,7 @@ def build_plugins_doc(repo: Repo) -> str:
             if recs:
                 out.append("- 推荐：" + "；".join(
                     f"`{k}`（{'自动安装' if isinstance(v, dict) and v.get('autoInstall') else '建议安装'}）"
-                    for k, v in recs.items()))
+                    for k, v in sorted(recs.items())))
             out.append("")
     return "\n".join(out) + "\n"
 

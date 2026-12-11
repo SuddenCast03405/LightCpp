@@ -1,0 +1,390 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "javascript",
+  "name": "JavaScript",
+  "nameZh": "JavaScript",
+  "version": "0.2.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "language",
+  "description": "JavaScript 语言生态插件：Node / 浏览器项目识别、npm / pnpm / Yarn / Bun 包管理、Vite / Webpack / esbuild 构建、ESLint、Prettier、typescript-language-server 与 js-debug 调试。",
+  "dependencies": {
+    "build-core": "^0.2.0"
+  },
+  "recommends": {
+    "git": {
+      "version": "^0.2.0",
+      "reason": "前端项目通常需要版本管理",
+      "autoInstall": false
+    },
+    "terminal": {
+      "version": "^0.2.0",
+      "reason": "包管理、构建与调试命令需要终端输出",
+      "autoInstall": false
+    }
+  },
+  "activation": [
+    "onLanguage:javascript",
+    "workspaceContains:package.json"
+  ],
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "javascript",
+        "aliases": [
+          "JavaScript",
+          "JS"
+        ],
+        "extensions": [
+          ".js",
+          ".mjs",
+          ".cjs",
+          ".jsx"
+        ]
+      }
+    ],
+    "syntaxHighlighters": [
+      {
+        "id": "javascript",
+        "language": "javascript",
+        "patterns": [
+          "*.js",
+          "*.mjs",
+          "*.cjs",
+          "*.jsx"
+        ],
+        "implementation": "JavascriptPlugin"
+      }
+    ],
+    "projectBackends": [
+      {
+        "id": "npm",
+        "label": "npm",
+        "descriptors": [
+          "package.json",
+          "package-lock.json"
+        ],
+        "priority": 60,
+        "implementation": "JavascriptPlugin"
+      },
+      {
+        "id": "pnpm",
+        "label": "pnpm",
+        "descriptors": [
+          "pnpm-lock.yaml",
+          "pnpm-workspace.yaml"
+        ],
+        "priority": 90,
+        "implementation": "JavascriptPlugin"
+      },
+      {
+        "id": "yarn",
+        "label": "Yarn",
+        "descriptors": [
+          "yarn.lock"
+        ],
+        "priority": 85,
+        "implementation": "JavascriptPlugin"
+      },
+      {
+        "id": "bun",
+        "label": "Bun",
+        "descriptors": [
+          "bun.lockb",
+          "bun.lock"
+        ],
+        "priority": 86,
+        "implementation": "JavascriptPlugin"
+      }
+    ],
+    "buildSystems": [
+      {
+        "id": "npm",
+        "label": "npm",
+        "buildFile": "package.json",
+        "buildTool": "npm"
+      },
+      {
+        "id": "pnpm",
+        "label": "pnpm",
+        "buildFile": "package.json",
+        "buildTool": "pnpm"
+      },
+      {
+        "id": "yarn",
+        "label": "Yarn",
+        "buildFile": "package.json",
+        "buildTool": "yarn"
+      },
+      {
+        "id": "bun",
+        "label": "Bun",
+        "buildFile": "package.json",
+        "buildTool": "bun"
+      },
+      {
+        "id": "vite",
+        "label": "Vite",
+        "buildFile": "vite.config.js",
+        "buildTool": "vite"
+      },
+      {
+        "id": "webpack",
+        "label": "Webpack",
+        "buildFile": "webpack.config.js",
+        "buildTool": "webpack"
+      },
+      {
+        "id": "esbuild",
+        "label": "esbuild",
+        "buildFile": "package.json",
+        "buildTool": "esbuild"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "node",
+        "label": "Node.js",
+        "kind": "runtime"
+      },
+      {
+        "id": "npm",
+        "label": "npm",
+        "kind": "package-manager"
+      },
+      {
+        "id": "eslint",
+        "label": "ESLint",
+        "kind": "linter"
+      },
+      {
+        "id": "prettier-js-compiler",
+        "label": "Prettier",
+        "kind": "formatter"
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "typescript-language-server-js",
+        "language": "javascript",
+        "executable": "typescript-language-server",
+        "arguments": [
+          "--stdio"
+        ],
+        "patterns": [
+          "*.js",
+          "*.mjs",
+          "*.cjs",
+          "*.jsx"
+        ],
+        "priority": 10,
+        "implementation": "JavascriptPlugin"
+      }
+    ],
+    "lsp": {
+      "engine": "typescript-language-server-js",
+      "executable": "typescript-language-server",
+      "languageScope": [
+        "javascript"
+      ]
+    },
+    "formatters": [
+      {
+        "id": "prettier-js",
+        "language": "javascript",
+        "executable": "prettier",
+        "patterns": [
+          "*.js",
+          "*.mjs",
+          "*.cjs",
+          "*.jsx"
+        ],
+        "bufferCommand": [
+          "--stdin-filepath",
+          "<file>"
+        ],
+        "fileCommand": [
+          "--write",
+          "<file>"
+        ],
+        "implementation": "JavascriptPlugin"
+      },
+      {
+        "id": "eslint-js-fix",
+        "language": "javascript",
+        "executable": "eslint",
+        "patterns": [
+          "*.js",
+          "*.mjs",
+          "*.cjs",
+          "*.jsx"
+        ],
+        "fileCommand": [
+          "--fix",
+          "<file>"
+        ],
+        "implementation": "JavascriptPlugin"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "javascript",
+        "language": "javascript",
+        "grammars": [
+          "eslint",
+          "tsc",
+          "node"
+        ],
+        "implementation": "JavascriptPlugin"
+      }
+    ],
+    "testFramework": {
+      "id": "jest",
+      "label": "Jest"
+    },
+    "debuggers": [
+      {
+        "id": "js-debug",
+        "type": "node",
+        "label": "JavaScript Debugger",
+        "executables": [
+          "node"
+        ],
+        "arguments": [
+          "<js-debug-server>"
+        ],
+        "priority": 100,
+        "implementation": "JavascriptPlugin"
+      }
+    ],
+    "commands": [
+      {
+        "id": "javascript.install",
+        "title": "JavaScript: 安装依赖"
+      },
+      {
+        "id": "javascript.dev",
+        "title": "JavaScript: 启动开发服务器"
+      },
+      {
+        "id": "javascript.build",
+        "title": "JavaScript: 构建"
+      },
+      {
+        "id": "javascript.test",
+        "title": "JavaScript: 运行测试"
+      },
+      {
+        "id": "javascript.lint",
+        "title": "JavaScript: ESLint 检查"
+      },
+      {
+        "id": "javascript.format",
+        "title": "JavaScript: 格式化"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.javascript.nodePath",
+        "type": "string",
+        "default": "node",
+        "description": "Node.js 可执行文件"
+      },
+      {
+        "key": "lightcpp.javascript.packageManager",
+        "type": "string",
+        "default": "auto",
+        "description": "包管理器：auto / npm / pnpm / yarn / bun"
+      },
+      {
+        "key": "lightcpp.javascript.installArgs",
+        "type": "string",
+        "default": "",
+        "description": "安装依赖附加参数"
+      },
+      {
+        "key": "lightcpp.javascript.devScript",
+        "type": "string",
+        "default": "dev",
+        "description": "开发脚本名"
+      },
+      {
+        "key": "lightcpp.javascript.buildScript",
+        "type": "string",
+        "default": "build",
+        "description": "构建脚本名"
+      },
+      {
+        "key": "lightcpp.javascript.testScript",
+        "type": "string",
+        "default": "test",
+        "description": "测试脚本名"
+      },
+      {
+        "key": "lightcpp.javascript.env",
+        "type": "object",
+        "default": {},
+        "description": "运行时环境变量"
+      },
+      {
+        "key": "lightcpp.javascript.nodeOptions",
+        "type": "string",
+        "default": "",
+        "description": "NODE_OPTIONS"
+      },
+      {
+        "key": "lightcpp.javascript.eslintPath",
+        "type": "string",
+        "default": "eslint",
+        "description": "ESLint 可执行文件"
+      },
+      {
+        "key": "lightcpp.javascript.prettierPath",
+        "type": "string",
+        "default": "prettier",
+        "description": "Prettier 可执行文件"
+      },
+      {
+        "key": "lightcpp.javascript.debugServerPath",
+        "type": "string",
+        "default": "",
+        "description": "js-debug DAP 服务器路径"
+      },
+      {
+        "key": "lightcpp.javascript.browser",
+        "type": "string",
+        "default": "chrome",
+        "description": "浏览器调试目标"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "*.js",
+        "language": "javascript"
+      },
+      {
+        "pattern": "*.mjs",
+        "language": "javascript"
+      },
+      {
+        "pattern": "*.cjs",
+        "language": "javascript"
+      },
+      {
+        "pattern": "*.jsx",
+        "language": "javascript"
+      }
+    ]
+  },
+  "tags": [
+    "language",
+    "javascript",
+    "node",
+    "web"
+  ]
+}

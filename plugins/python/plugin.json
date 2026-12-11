@@ -1,0 +1,355 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "python",
+  "name": "Python",
+  "nameZh": "Python",
+  "version": "0.2.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "language",
+  "description": "Python 语言生态插件：Python 语法高亮、pyproject.toml / setup.py / requirements.txt 项目后端、虚拟环境与 pip/poetry/uv 依赖管理、Python 构建运行、pyright 语言服务器、ruff/black 格式化、mypy 类型检查、pytest/unittest 测试适配与 debugpy（DAP）调试后端。",
+  "dependencies": {
+    "build-core": "^0.2.0"
+  },
+  "activation": [
+    "onLanguage:python",
+    "workspaceContains:pyproject.toml",
+    "workspaceContains:requirements.txt"
+  ],
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "python",
+        "extensions": [
+          ".py",
+          ".pyi",
+          ".pyw"
+        ]
+      }
+    ],
+    "syntaxHighlighters": [
+      {
+        "id": "python",
+        "language": "python",
+        "patterns": [
+          "*.py",
+          "*.pyi",
+          "*.pyw"
+        ],
+        "implementation": "PythonPlugin"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "cpython",
+        "label": "CPython",
+        "kind": "toolchain"
+      }
+    ],
+    "projectBackends": [
+      {
+        "id": "python",
+        "label": "Python",
+        "descriptors": [
+          "pyproject.toml",
+          "setup.py",
+          "setup.cfg",
+          "requirements.txt",
+          "Pipfile",
+          "poetry.lock",
+          "uv.lock"
+        ],
+        "priority": 60,
+        "implementation": "PythonPlugin"
+      }
+    ],
+    "buildSystems": [
+      {
+        "id": "python",
+        "label": "Python",
+        "buildFile": "pyproject.toml",
+        "buildTool": "python"
+      }
+    ],
+    "lsp": {
+      "engine": "pyright",
+      "executable": "pyright-langserver",
+      "languageScope": [
+        "python"
+      ]
+    },
+    "languageServers": [
+      {
+        "id": "pyright",
+        "language": "python",
+        "executable": "pyright-langserver",
+        "arguments": [
+          "--stdio"
+        ],
+        "patterns": [
+          "*.py",
+          "*.pyi"
+        ],
+        "priority": 10,
+        "implementation": "PythonPlugin"
+      }
+    ],
+    "formatters": [
+      {
+        "id": "ruff",
+        "language": "python",
+        "patterns": [
+          "*.py",
+          "*.pyi"
+        ],
+        "bufferCommand": [
+          "format",
+          "-"
+        ],
+        "fileCommand": [
+          "format",
+          "<file>"
+        ],
+        "checkCommand": [
+          "format",
+          "--check",
+          "<file>"
+        ],
+        "implementation": "PythonPlugin"
+      },
+      {
+        "id": "black",
+        "language": "python",
+        "patterns": [
+          "*.py",
+          "*.pyi"
+        ],
+        "bufferCommand": [
+          "-"
+        ],
+        "fileCommand": [
+          "<file>"
+        ],
+        "checkCommand": [
+          "--check",
+          "<file>"
+        ],
+        "implementation": "PythonPlugin"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "python",
+        "language": "python",
+        "grammars": [
+          "pyright",
+          "ruff",
+          "mypy",
+          "python-traceback"
+        ],
+        "implementation": "PythonPlugin"
+      }
+    ],
+    "testFramework": {
+      "id": "pytest",
+      "label": "pytest"
+    },
+    "debuggers": [
+      {
+        "type": "debugpy",
+        "label": "debugpy",
+        "platforms": [
+          "linux",
+          "darwin",
+          "win32"
+        ],
+        "id": "debugpy",
+        "executables": [
+          "python",
+          "python3",
+          "python.exe"
+        ],
+        "arguments": [
+          "-m",
+          "debugpy",
+          "--listen=127.0.0.1:0",
+          "--wait-for-client"
+        ],
+        "priority": 100,
+        "implementation": "PythonPlugin"
+      }
+    ],
+    "toolchain": [
+      "python",
+      "pip",
+      "poetry",
+      "uv",
+      "ruff",
+      "black",
+      "mypy",
+      "pyright-langserver",
+      "pytest",
+      "debugpy"
+    ],
+    "commands": [
+      {
+        "id": "python.run",
+        "title": "运行当前 Python 文件"
+      },
+      {
+        "id": "python.test",
+        "title": "pytest 运行全部"
+      },
+      {
+        "id": "python.test.file",
+        "title": "pytest 运行当前文件"
+      },
+      {
+        "id": "python.install",
+        "title": "安装依赖"
+      },
+      {
+        "id": "python.installEditable",
+        "title": "以可编辑模式安装当前项目"
+      },
+      {
+        "id": "python.venv.create",
+        "title": "创建虚拟环境"
+      },
+      {
+        "id": "python.build",
+        "title": "构建 wheel / sdist"
+      },
+      {
+        "id": "python.lint",
+        "title": "ruff / flake8 检查"
+      },
+      {
+        "id": "python.format",
+        "title": "ruff format / black"
+      },
+      {
+        "id": "python.typecheck",
+        "title": "mypy 类型检查"
+      },
+      {
+        "id": "python.debug",
+        "title": "debugpy 调试当前文件"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.python.interpreter",
+        "type": "string",
+        "default": "",
+        "description": "Python 解释器路径（留空则使用虚拟环境或 PATH 中的 python3）"
+      },
+      {
+        "key": "lightcpp.python.packageManager",
+        "type": "string",
+        "default": "pip",
+        "enum": [
+          "pip",
+          "poetry",
+          "uv"
+        ],
+        "description": "依赖与项目同步使用的包管理器"
+      },
+      {
+        "key": "lightcpp.python.venv",
+        "type": "string",
+        "default": ".venv",
+        "description": "虚拟环境目录（相对项目根）"
+      },
+      {
+        "key": "lightcpp.python.pyright.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 pyright-langserver 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.python.ruff.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 ruff 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.python.black.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 black 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.python.mypy.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 mypy 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.python.debugpy.module",
+        "type": "string",
+        "default": "debugpy",
+        "description": "debugpy 模块名（虚拟环境内可覆盖）"
+      },
+      {
+        "key": "lightcpp.python.extraArgs",
+        "type": "string",
+        "default": "",
+        "description": "追加到 python 运行的额外参数（空格分隔）"
+      },
+      {
+        "key": "lightcpp.python.testFlags",
+        "type": "string",
+        "default": "",
+        "description": "追加到 pytest 的额外参数（空格分隔）"
+      },
+      {
+        "key": "lightcpp.python.lint.onSave",
+        "type": "boolean",
+        "default": false,
+        "description": "保存时运行 ruff / mypy 检查"
+      },
+      {
+        "key": "lightcpp.python.format.onSave",
+        "type": "boolean",
+        "default": false,
+        "description": "保存时格式化（ruff format / black）"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "*.py",
+        "language": "python"
+      },
+      {
+        "pattern": "*.pyi",
+        "language": "python"
+      },
+      {
+        "pattern": "pyproject.toml",
+        "language": "toml"
+      },
+      {
+        "pattern": "requirements*.txt",
+        "language": "plaintext"
+      },
+      {
+        "pattern": "Pipfile",
+        "language": "toml"
+      },
+      {
+        "pattern": "uv.lock",
+        "language": "toml"
+      }
+    ]
+  },
+  "tags": [
+    "language",
+    "python"
+  ]
+}

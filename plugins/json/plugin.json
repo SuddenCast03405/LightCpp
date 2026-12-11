@@ -1,0 +1,293 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "json",
+  "name": "JSON",
+  "nameZh": "JSON / JSONC / JSONL",
+  "version": "0.2.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "language",
+  "description": "JSON 配置文件插件：JSON / JSONC / JSONL 高亮、JSON Schema 校验、Prettier 与 jq 格式化、jq 查询与 JSON / JSONL 互转、vscode-json-language-server。",
+  "dependencies": {
+    "build-core": "^0.2.0"
+  },
+  "recommends": {
+    "git": {
+      "version": "^0.2.0",
+      "reason": "配置文件通常需要版本管理",
+      "autoInstall": false
+    },
+    "terminal": {
+      "version": "^0.2.0",
+      "reason": "校验与查询命令需要终端输出",
+      "autoInstall": false
+    }
+  },
+  "activation": [
+    "onLanguage:json",
+    "onLanguage:jsonc",
+    "onLanguage:jsonl",
+    "workspaceContains:*.json"
+  ],
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "json",
+        "aliases": [
+          "JSON"
+        ],
+        "extensions": [
+          ".json"
+        ]
+      },
+      {
+        "id": "jsonc",
+        "aliases": [
+          "JSON with Comments"
+        ],
+        "extensions": [
+          ".jsonc",
+          ".code-workspace"
+        ]
+      },
+      {
+        "id": "jsonl",
+        "aliases": [
+          "JSON Lines",
+          "NDJSON"
+        ],
+        "extensions": [
+          ".jsonl",
+          ".ndjson"
+        ]
+      }
+    ],
+    "syntaxHighlighters": [
+      {
+        "id": "json",
+        "language": "json",
+        "patterns": [
+          "*.json"
+        ],
+        "implementation": "JsonPlugin"
+      },
+      {
+        "id": "jsonc",
+        "language": "jsonc",
+        "patterns": [
+          "*.jsonc",
+          "*.code-workspace"
+        ],
+        "implementation": "JsonPlugin"
+      },
+      {
+        "id": "jsonl",
+        "language": "jsonl",
+        "patterns": [
+          "*.jsonl",
+          "*.ndjson"
+        ],
+        "implementation": "JsonPlugin"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "ajv",
+        "label": "AJV JSON Schema Validator",
+        "kind": "validator"
+      },
+      {
+        "id": "jq",
+        "label": "jq",
+        "kind": "query"
+      },
+      {
+        "id": "prettier-json-compiler",
+        "label": "Prettier",
+        "kind": "formatter"
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "vscode-json-language-server",
+        "language": "json",
+        "executable": "vscode-json-language-server",
+        "arguments": [
+          "--stdio"
+        ],
+        "patterns": [
+          "*.json",
+          "*.jsonc",
+          "*.code-workspace"
+        ],
+        "priority": 10,
+        "implementation": "JsonPlugin"
+      }
+    ],
+    "lsp": {
+      "engine": "vscode-json-language-server",
+      "executable": "vscode-json-language-server",
+      "languageScope": [
+        "json",
+        "jsonc"
+      ]
+    },
+    "formatters": [
+      {
+        "id": "prettier-json",
+        "language": "json",
+        "executable": "prettier",
+        "patterns": [
+          "*.json",
+          "*.jsonc",
+          "*.code-workspace"
+        ],
+        "bufferCommand": [
+          "--stdin-filepath",
+          "<file>"
+        ],
+        "fileCommand": [
+          "--write",
+          "<file>"
+        ],
+        "implementation": "JsonPlugin"
+      },
+      {
+        "id": "jq-jsonl",
+        "language": "jsonl",
+        "executable": "jq",
+        "patterns": [
+          "*.jsonl",
+          "*.ndjson"
+        ],
+        "fileCommand": [
+          "-c",
+          ".",
+          "<file>"
+        ],
+        "implementation": "JsonPlugin"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "json",
+        "language": "json",
+        "grammars": [
+          "json",
+          "jsonc",
+          "ajv",
+          "jq"
+        ],
+        "implementation": "JsonPlugin"
+      }
+    ],
+    "commands": [
+      {
+        "id": "json.format",
+        "title": "JSON: 格式化"
+      },
+      {
+        "id": "json.validate",
+        "title": "JSON: 校验"
+      },
+      {
+        "id": "json.query",
+        "title": "JSON: jq 查询"
+      },
+      {
+        "id": "json.convert",
+        "title": "JSON: JSON / JSONL 互转"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.json.prettierPath",
+        "type": "string",
+        "default": "prettier",
+        "description": "Prettier 可执行文件"
+      },
+      {
+        "key": "lightcpp.json.ajvPath",
+        "type": "string",
+        "default": "ajv",
+        "description": "ajv-cli 可执行文件"
+      },
+      {
+        "key": "lightcpp.json.jqPath",
+        "type": "string",
+        "default": "jq",
+        "description": "jq 可执行文件"
+      },
+      {
+        "key": "lightcpp.json.schemaPath",
+        "type": "string",
+        "default": "",
+        "description": "默认 JSON Schema 路径"
+      },
+      {
+        "key": "lightcpp.json.schemaAssociations",
+        "type": "object",
+        "default": {},
+        "description": "文件模式到 Schema 的映射"
+      },
+      {
+        "key": "lightcpp.json.allowComments",
+        "type": "boolean",
+        "default": true,
+        "description": "JSONC 是否允许注释"
+      },
+      {
+        "key": "lightcpp.json.allowTrailingComma",
+        "type": "boolean",
+        "default": true,
+        "description": "JSONC 是否允许尾逗号"
+      },
+      {
+        "key": "lightcpp.json.formatJsonl",
+        "type": "boolean",
+        "default": true,
+        "description": "JSONL 是否逐行压缩格式化"
+      },
+      {
+        "key": "lightcpp.json.maxFileSize",
+        "type": "number",
+        "default": 10485760,
+        "description": "语言服务最大文件字节数"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "*.json",
+        "language": "json"
+      },
+      {
+        "pattern": "*.jsonc",
+        "language": "jsonc"
+      },
+      {
+        "pattern": "*.code-workspace",
+        "language": "jsonc"
+      },
+      {
+        "pattern": "*.jsonl",
+        "language": "jsonl"
+      },
+      {
+        "pattern": "*.ndjson",
+        "language": "jsonl"
+      }
+    ]
+  },
+  "tags": [
+    "language",
+    "json",
+    "jsonc",
+    "jsonl",
+    "config"
+  ]
+}

@@ -316,7 +316,8 @@ int cmdInfo(const Repository& repo, const Args& args) {
     std::cout << "\n互斥组: ";
     {
         const json::Value& lsp = p->contributes["lsp"];
-        std::cout << (lsp.isObject() ? lsp["exclusiveGroup"].asString() : std::string("无"));
+        const std::string group = lsp.isObject() ? lsp["exclusiveGroup"].asString() : std::string();
+        std::cout << (group.empty() ? "无" : group);
     }
     std::cout << "\n\n功能集:\n";
     for (const std::string& sid : p->capabilitySets) {

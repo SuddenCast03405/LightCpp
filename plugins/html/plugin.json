@@ -1,0 +1,206 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "html",
+  "name": "HTML",
+  "nameZh": "HTML",
+  "version": "0.2.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "language",
+  "description": "HTML 语言生态插件：语法高亮、html-validate 校验、Prettier 格式化、本地静态预览与 vscode-html-language-server 语言服务。",
+  "dependencies": {
+    "build-core": "^0.2.0"
+  },
+  "recommends": {
+    "git": {
+      "version": "^0.2.0",
+      "reason": "静态站点通常需要版本管理",
+      "autoInstall": false
+    },
+    "terminal": {
+      "version": "^0.2.0",
+      "reason": "校验、格式化与预览命令需要终端输出",
+      "autoInstall": false
+    }
+  },
+  "activation": [
+    "onLanguage:html",
+    "workspaceContains:index.html"
+  ],
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "html",
+        "aliases": [
+          "HTML"
+        ],
+        "extensions": [
+          ".html",
+          ".htm"
+        ]
+      }
+    ],
+    "syntaxHighlighters": [
+      {
+        "id": "html",
+        "language": "html",
+        "patterns": [
+          "*.html",
+          "*.htm"
+        ],
+        "implementation": "HtmlPlugin"
+      }
+    ],
+    "projectBackends": [
+      {
+        "id": "static-html",
+        "label": "静态 HTML 站点",
+        "descriptors": [
+          "index.html"
+        ],
+        "priority": 40,
+        "implementation": "HtmlPlugin"
+      }
+    ],
+    "buildSystems": [
+      {
+        "id": "html",
+        "label": "HTML",
+        "buildFile": "index.html",
+        "buildTool": "html-validate"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "html-validate",
+        "label": "HTML Validate",
+        "kind": "linter"
+      },
+      {
+        "id": "prettier-html-compiler",
+        "label": "Prettier HTML",
+        "kind": "formatter"
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "vscode-html-language-server",
+        "language": "html",
+        "executable": "vscode-html-language-server",
+        "arguments": [
+          "--stdio"
+        ],
+        "patterns": [
+          "*.html",
+          "*.htm"
+        ],
+        "priority": 10,
+        "implementation": "HtmlPlugin"
+      }
+    ],
+    "lsp": {
+      "engine": "vscode-html-language-server",
+      "executable": "vscode-html-language-server",
+      "languageScope": [
+        "html"
+      ]
+    },
+    "formatters": [
+      {
+        "id": "prettier-html",
+        "language": "html",
+        "executable": "prettier",
+        "patterns": [
+          "*.html",
+          "*.htm"
+        ],
+        "bufferCommand": [
+          "--stdin-filepath",
+          "<file>"
+        ],
+        "fileCommand": [
+          "--write",
+          "<file>"
+        ],
+        "implementation": "HtmlPlugin"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "html",
+        "language": "html",
+        "grammars": [
+          "html-validate",
+          "prettier"
+        ],
+        "implementation": "HtmlPlugin"
+      }
+    ],
+    "commands": [
+      {
+        "id": "html.validate",
+        "title": "HTML: 校验"
+      },
+      {
+        "id": "html.format",
+        "title": "HTML: 格式化"
+      },
+      {
+        "id": "html.preview",
+        "title": "HTML: 本地预览"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.html.prettierPath",
+        "type": "string",
+        "default": "prettier",
+        "description": "Prettier 可执行文件"
+      },
+      {
+        "key": "lightcpp.html.validatePath",
+        "type": "string",
+        "default": "html-validate",
+        "description": "html-validate 可执行文件"
+      },
+      {
+        "key": "lightcpp.html.serverPath",
+        "type": "string",
+        "default": "vscode-html-language-server",
+        "description": "HTML 语言服务器可执行文件"
+      },
+      {
+        "key": "lightcpp.html.previewPort",
+        "type": "number",
+        "default": 8080,
+        "description": "本地预览端口"
+      },
+      {
+        "key": "lightcpp.html.previewCommand",
+        "type": "string",
+        "default": "npx serve .",
+        "description": "自定义预览命令"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "*.html",
+        "language": "html"
+      },
+      {
+        "pattern": "*.htm",
+        "language": "html"
+      }
+    ]
+  },
+  "tags": [
+    "language",
+    "html",
+    "web"
+  ]
+}

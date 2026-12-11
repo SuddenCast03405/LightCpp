@@ -7,7 +7,7 @@
 | 层 | 路径 | 是什么 | 构建入口 |
 |---|---|---|---|
 | **IDE** | `src/`、`apps/`、`tests/` | Qt 6 Widgets 的 C/C++ IDE（编辑器、项目模型、调试器、测试浏览器、分析面板、Git 面板、Lua 插件宿主） | 顶层 `CMakeLists.txt` + `CMakePresets.json` |
-| **内核** | `core/`、`plugins/`、`catalog/`、`schemas/`、`tools/` | 插件生态的**契约层**：清单校验、依赖解析、宿主自检。Qt-free，纯 C++ + 一份 Python 参考实现 | `cmake -S core -B core/build`（也可以由顶层一并构建） |
+| **内核** | `core/`、`plugins/`、`catalog/`、`schemas/`、`tools/` | 插件生态的**契约层**：清单校验、依赖解析、宿主自检，以及插件的原生实现（与清单同树）。Qt-free，纯 C++ + 一份 Python 参考实现 | `cmake -S core -B core/build` 或只构建插件 `cmake -S plugins -B plugins/build`（也可以由顶层一并构建） |
 
 > **最容易搞混的一点**：`docs/PLUGIN-AUTHORING.md` 讲的是**内核的插件清单**（`plugins/*/plugin.json` 的字段、版本约束、校验规则），**不是** IDE 里 Lua 脚本用的 `ide.*` API。后者在 `src/LightCppPlugin/Include/LightCpp/Plugin/Plugin.hpp` 和 `src/LightCppLua/Include/LightCpp/Lua/LuaPluginHost.hpp`。两套"插件"没有代码共用。
 

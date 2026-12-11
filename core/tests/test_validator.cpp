@@ -86,7 +86,7 @@ LIGHTC_TEST(validate_real_repository_is_clean) {
         }
     }
     CHECK_EQ(errors, static_cast<std::size_t>(0));
-    CHECK_EQ(repo.plugins.size(), static_cast<std::size_t>(47));
+    CHECK_EQ(repo.plugins.size(), static_cast<std::size_t>(59));
     CHECK_EQ(repo.catalog.sets.size(), static_cast<std::size_t>(40));
     CHECK_EQ(repo.catalog.featureCount(), static_cast<std::size_t>(189));
 }

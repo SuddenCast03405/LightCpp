@@ -69,7 +69,7 @@ fi
 # ---------------------------------------------------------------- 2. 组装
 STAGE="$DIST_DIR/$PKG_NAME"
 rm -rf "$STAGE"
-mkdir -p "$STAGE"/{bin,plugins,include/lightcpp,catalog,docs,schemas,core,plugins-native,scripts}
+mkdir -p "$STAGE"/{bin,plugins,include/lightcpp,catalog,docs,schemas,core,scripts}
 
 log "拷贝可执行文件"
 cp "$BUILD_DIR/bin/lightcpp-pm" "$STAGE/bin/"
@@ -86,7 +86,6 @@ log "拷贝头文件与源码"
 cp -R core/include/lightcpp/. "$STAGE/include/lightcpp/"
 cp core/CMakeLists.txt "$STAGE/core/"
 cp -R core/src "$STAGE/core/"
-cp -R plugins-native/. "$STAGE/plugins-native/"
 cp -R core/cmake "$STAGE/core/"
 cp -R core/tests "$STAGE/core/"
 

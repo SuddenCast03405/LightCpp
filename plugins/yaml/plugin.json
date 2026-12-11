@@ -1,0 +1,222 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "yaml",
+  "name": "YAML",
+  "nameZh": "YAML",
+  "version": "0.2.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "language",
+  "description": "YAML 配置文件插件：YAML 高亮、锚点与多文档、yaml-language-server、Schema Store、yamllint、Prettier 与 yq 查询 / 转换。",
+  "dependencies": {
+    "build-core": "^0.2.0"
+  },
+  "recommends": {
+    "git": {
+      "version": "^0.2.0",
+      "reason": "配置文件通常需要版本管理",
+      "autoInstall": false
+    },
+    "terminal": {
+      "version": "^0.2.0",
+      "reason": "校验与查询命令需要终端输出",
+      "autoInstall": false
+    }
+  },
+  "activation": [
+    "onLanguage:yaml",
+    "workspaceContains:*.yaml",
+    "workspaceContains:*.yml"
+  ],
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "yaml",
+        "aliases": [
+          "YAML"
+        ],
+        "extensions": [
+          ".yaml",
+          ".yml"
+        ]
+      }
+    ],
+    "syntaxHighlighters": [
+      {
+        "id": "yaml",
+        "language": "yaml",
+        "patterns": [
+          "*.yaml",
+          "*.yml"
+        ],
+        "implementation": "YamlPlugin"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "yamllint",
+        "label": "yamllint",
+        "kind": "linter"
+      },
+      {
+        "id": "yq",
+        "label": "yq",
+        "kind": "query"
+      },
+      {
+        "id": "prettier-yaml-compiler",
+        "label": "Prettier",
+        "kind": "formatter"
+      }
+    ],
+    "languageServers": [
+      {
+        "id": "yaml-language-server",
+        "language": "yaml",
+        "executable": "yaml-language-server",
+        "arguments": [
+          "--stdio"
+        ],
+        "patterns": [
+          "*.yaml",
+          "*.yml"
+        ],
+        "priority": 10,
+        "implementation": "YamlPlugin"
+      }
+    ],
+    "lsp": {
+      "engine": "yaml-language-server",
+      "executable": "yaml-language-server",
+      "languageScope": [
+        "yaml"
+      ]
+    },
+    "formatters": [
+      {
+        "id": "prettier-yaml",
+        "language": "yaml",
+        "executable": "prettier",
+        "patterns": [
+          "*.yaml",
+          "*.yml"
+        ],
+        "bufferCommand": [
+          "--stdin-filepath",
+          "<file>"
+        ],
+        "fileCommand": [
+          "--write",
+          "<file>"
+        ],
+        "implementation": "YamlPlugin"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "yaml",
+        "language": "yaml",
+        "grammars": [
+          "yaml",
+          "yamllint",
+          "yq"
+        ],
+        "implementation": "YamlPlugin"
+      }
+    ],
+    "commands": [
+      {
+        "id": "yaml.format",
+        "title": "YAML: 格式化"
+      },
+      {
+        "id": "yaml.lint",
+        "title": "YAML: yamllint 检查"
+      },
+      {
+        "id": "yaml.query",
+        "title": "YAML: yq 查询"
+      },
+      {
+        "id": "yaml.convert",
+        "title": "YAML: 转换为 JSON"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.yaml.serverPath",
+        "type": "string",
+        "default": "yaml-language-server",
+        "description": "yaml-language-server 可执行文件"
+      },
+      {
+        "key": "lightcpp.yaml.yamllintPath",
+        "type": "string",
+        "default": "yamllint",
+        "description": "yamllint 可执行文件"
+      },
+      {
+        "key": "lightcpp.yaml.yqPath",
+        "type": "string",
+        "default": "yq",
+        "description": "yq 可执行文件"
+      },
+      {
+        "key": "lightcpp.yaml.prettierPath",
+        "type": "string",
+        "default": "prettier",
+        "description": "Prettier 可执行文件"
+      },
+      {
+        "key": "lightcpp.yaml.schemaStore",
+        "type": "boolean",
+        "default": true,
+        "description": "启用 Schema Store"
+      },
+      {
+        "key": "lightcpp.yaml.schemas",
+        "type": "object",
+        "default": {},
+        "description": "文件模式到 Schema 的映射"
+      },
+      {
+        "key": "lightcpp.yaml.yamllintConfig",
+        "type": "string",
+        "default": "",
+        "description": "yamllint 配置文件路径"
+      },
+      {
+        "key": "lightcpp.yaml.multiDoc",
+        "type": "boolean",
+        "default": true,
+        "description": "支持多文档 YAML"
+      },
+      {
+        "key": "lightcpp.yaml.anchors",
+        "type": "boolean",
+        "default": true,
+        "description": "支持锚点与别名"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "*.yaml",
+        "language": "yaml"
+      },
+      {
+        "pattern": "*.yml",
+        "language": "yaml"
+      }
+    ]
+  },
+  "tags": [
+    "language",
+    "yaml",
+    "config"
+  ]
+}

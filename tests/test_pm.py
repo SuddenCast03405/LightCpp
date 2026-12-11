@@ -135,8 +135,9 @@ class RealRepoTests(unittest.TestCase):
         groups = {}
         for p in self.repo.plugins.values():
             lsp = (p.get("contributes") or {}).get("lsp") or {}
-            if lsp:
-                groups.setdefault(lsp["exclusiveGroup"], []).append(lsp["engine"])
+            group = lsp.get("exclusiveGroup") if isinstance(lsp, dict) else None
+            if group:
+                groups.setdefault(group, []).append(lsp.get("engine", "?"))
         self.assertEqual(sorted(groups["cpp-lsp"]), ["ccls", "clangd"])
 
     def test_every_plugin_dir_is_tracked(self):
@@ -147,12 +148,11 @@ class RealRepoTests(unittest.TestCase):
                              capture_output=True, text=True, check=True).stdout
         tracked = {Path(line).parts[1] for line in out.splitlines()
                    if line.endswith("plugin.json")}
-        # plugins/ now holds manifests only. The compiled QPlugin sources moved
-        # to src/LightCppPlugins/ precisely so that this invariant can stay
-        # simple: every directory under plugins/ that exists on disk must carry
-        # a plugin.json, and every such directory must be tracked by git. A
-        # manifest directory swallowed by an ignore rule still shows up in
-        # on_disk and still fails here.
+        # plugins/ holds both manifests and native implementations now. The
+        # invariant stays simple: every directory under plugins/ that exists on
+        # disk must carry a plugin.json, and every such directory must be
+        # tracked by git. A manifest directory swallowed by an ignore rule
+        # still shows up in on_disk and still fails here.
         on_disk = {p.name for p in (ROOT / "plugins").iterdir()
                    if p.is_dir() and (p / "plugin.json").is_file()}
         self.assertEqual(on_disk - tracked, set(), "存在未被 git 跟踪的插件目录")

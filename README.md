@@ -7,7 +7,7 @@ This repository ships two layers that are versioned together:
 | Layer | Where | What it is |
 | --- | --- | --- |
 | **Desktop IDE** | `src/LightCpp*`, `apps/`, `tests/` | A working Qt 6 Widgets C/C++ IDE: editing, project model, build/run, LSP client, debugger front-ends, Git integration, Lua plugins |
-| **Plugin-ecosystem kernel** | `core/`, `plugins/*/plugin.json`, `catalog/`, `schemas/`, `tools/` | The machine-readable form of `lightcpp.1.md`: 47 component manifests, 189 catalogued features, dependency/invariant validation, install-order resolution, doc generation, native plugin host |
+| **Plugin-ecosystem kernel** | `core/`, `plugins/`, `catalog/`, `schemas/`, `tools/` | The machine-readable form of `lightcpp.1.md`: 59 plugins (manifest + native implementation in one tree, independently buildable), 189 catalogued features, dependency/invariant validation, install-order resolution, doc generation, native plugin host |
 
 Both are built from the top-level `CMakeLists.txt`; the kernel is also buildable on its own (`cmake -S core -B core/build`).
 
@@ -19,7 +19,7 @@ This distinction matters more than any feature matrix, so it is stated up front:
 | --- | --- | --- |
 | IDE builds and its tests pass | **Yes** — 669 CTest cases, 0 failures (6 skipped on Linux: GBK/Big5 code-path cases that need a CJK locale) | `ctest --test-dir build/native` |
 | Kernel builds and its tests pass | **Yes** — 5 CTest cases (`unit`, `cli_validate`, `cli_docs_check`, `cli_resolve`, `cli_host`) | part of the same `ctest` run |
-| 47 manifests / 189 features are internally consistent | **Yes** — `validate --strict` reports 0 errors; dependency cycles, pack purity, layer membership, feature ownership are all enforced | `lightcpp-pm validate --strict` |
+| 59 manifests / 189 features are internally consistent | **Yes** — `validate --strict` reports 0 errors; dependency cycles, pack purity, layer membership, feature ownership are all enforced | `lightcpp-pm validate --strict` |
 | Every manifest has a native implementation | **No** — 8 plugins load real `.so`/`.dll` implementations, 19 declare native contribution points with no library behind them, 15 are manifest-only by design | `lightcpp-pm host --require-native` (exits 1, lists the 19) |
 | `lightcpp.1.md` is fully implemented | **No** — 37 of 188 items are implemented, 49 are skeletons, 102 are declarations. The testing domain is 0%, the debugger has no variable/stack/thread/register/memory/disassembly views, and Git has no branch UI | **[docs/IMPLEMENTATION-STATUS.md](docs/IMPLEMENTATION-STATUS.md)** (per-item table) |
 | Every planning bullet has an owner | **Yes** — every section of `lightcpp.1.md` maps to a plugin and a feature set | `docs/PLAN-TRACEABILITY.md` |
@@ -85,7 +85,7 @@ Set `-DLIGHTCPP_BUILD_KERNEL=OFF` on the top-level configure to build only the I
 
 ## Using the kernel tooling
 
-`lightcpp-pm` (C++ in `core/`) and `tools/lightcpp_pm.py` (Python reference implementation) are two full implementations of the same CLI. Across all 10 subcommands, 47 components, 7 layers, 3 output formats and 3 target platforms — 161 invocation groups including exit codes and stderr — their output is **byte-identical** (`scripts/cli_parity.sh` re-checks it against a built binary):
+`lightcpp-pm` (C++ in `core/`) and `tools/lightcpp_pm.py` (Python reference implementation) are two full implementations of the same CLI. Across all 10 subcommands, 59 plugins, 7 layers, 3 output formats and 3 target platforms — 161 invocation groups including exit codes and stderr — their output is **byte-identical** (`scripts/cli_parity.sh` re-checks it against a built binary):
 
 ```bash
 lightcpp-pm validate --strict         # manifests, dependencies, invariants, feature coverage
@@ -115,14 +115,14 @@ src/LightCppPlugins/           # C++/Lua implementations of the first-party IDE 
 apps/LightCppEncodingCli/      # lightcpp-enc: encoding detector / converter CLI
 tests/                         # GTest suites per module, registered with CTest
 core/                          # plugin-ecosystem kernel (own CMake project, C++17)
-plugins/<id>/plugin.json       # 47 component manifests — manifests only, no sources
+plugins/<id>/                   # 59 plugins: plugin.json + native implementation, buildable on its own
 catalog/                       # features.json (189 features) + invariants.json
 schemas/plugin.schema.json     # manifest schema
 tools/lightcpp_pm.py           # Python reference implementation of lightcpp-pm
 docs/                          # architecture, traceability, authoring guide, generated lists
 ```
 
-`plugins/` contains **only** `plugin.json` files: the validator treats any subdirectory without a manifest as a broken plugin, so implementation directories live under `src/LightCppPlugins/`.
+`plugins/` holds both the manifests and the native implementations: every directory has a `plugin.json` (the contract) plus either sources or an implementation-only marker. The whole tree builds independently with `cmake -S plugins -B plugins/build`, and any subdirectory without a manifest is still reported as a broken plugin.
 
 ## Modules in detail
 
