@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -17,7 +18,11 @@
 #include "LightCpp/Plugin/DebuggerDialect.hpp"
 #include "LightCpp/Plugin/LanguageServer.hpp"
 #include "LightCpp/Plugin/LanguageSupport.hpp"
+#include "LightCpp/Plugin/PluginSettings.hpp"
+#include "LightCpp/Plugin/ProjectTemplateProvider.hpp"
 #include "LightCpp/Plugin/TestFramework.hpp"
+#include "LightCpp/Plugin/TitleBarContent.hpp"
+#include "LightCpp/Plugin/ToolchainProvider.hpp"
 #include "LightCpp/Plugin/UiExtensions.hpp"
 
 class QPluginLoader;
@@ -245,6 +250,13 @@ public:
     {
         return projectCreators_;
     }
+    /// Declarative templates: the host writes the files, so a plugin that
+    /// only knows its language's starter files needs no dialog code.
+    [[nodiscard]] const QList<ProjectTemplateProvider*>&
+    projectTemplateProviders() const
+    {
+        return projectTemplateProviders_;
+    }
     [[nodiscard]] const QList<SettingsPageProvider*>& settingsPageProviders() const
     {
         return settingsPageProviders_;
@@ -257,6 +269,26 @@ public:
     {
         return menuBarProviders_;
     }
+    /// The first plugin that supplies window title text, or nullptr.
+    [[nodiscard]] TitleBarContent* titleBarContent() const;
+
+    // --- toolchains ---------------------------------------------------------
+
+    [[nodiscard]] const QList<ToolchainProvider*>& toolchainProviders() const
+    {
+        return toolchainProviders_;
+    }
+
+    /// Every declarative settings page the loaded plugins offer, with
+    /// pluginId filled in by the manager (a plugin never chooses where its
+    /// own file lands). A disabled plugin contributes nothing.
+    [[nodiscard]] QList<PluginSettingsSchema> settingsSchemas() const;
+
+    /// Ask the loaded toolchain plugins what compiler `path` is. Returns the
+    /// first non-empty answer, or an empty CompilerInfo when no plugin knows
+    /// — the core does not guess a version or an ABI from a file name.
+    [[nodiscard]] CompilerInfo describeCompiler(const QString& path,
+                                                const QString& family) const;
 
     /// The first coverage reader that recognises `text`, or nullptr.
     ///
@@ -294,9 +326,17 @@ private:
     QList<EditorProvider*> editors_;
     QList<FileDialogProvider*> fileDialogs_;
     QList<ProjectCreator*> projectCreators_;
+    QList<ProjectTemplateProvider*> projectTemplateProviders_;
     QList<SettingsPageProvider*> settingsPageProviders_;
     QList<SidebarPanelProvider*> sidebarPanelProviders_;
     QList<MenuBarProvider*> menuBarProviders_;
+    QList<TitleBarContent*> titleBarContents_;
+    QList<ToolchainProvider*> toolchainProviders_;
+    QList<SettingsSchemaProvider*> settingsSchemaProviders_;
+    /// Manifest id per provider, so a settings page lands in the folder the
+    /// manifest names rather than in one derived from the class name.
+    QHash<ToolchainProvider*, QString> toolchainPluginIds_;
+    QHash<SettingsSchemaProvider*, QString> settingsSchemaPluginIds_;
     QStringList errors_;
     IdeServices* services_ = nullptr;
     bool shutDown_ = false;

@@ -10,13 +10,13 @@
 
 namespace LightCpp::Plugins::CppToolchain {
 
-inline QVector<LightCpp::Plugin::ProjectTemplate> cppTemplates()
+inline QVector<LightCpp::Plugin::ProjectTemplateDefinition> cppTemplates()
 {
     using LightCpp::Plugins::Support::file;
     using LightCpp::Plugins::Support::makeTemplate;
-    using LightCpp::Plugin::ProjectTemplate;
+    using LightCpp::Plugin::ProjectTemplateDefinition;
 
-    ProjectTemplate console = makeTemplate(
+    ProjectTemplateDefinition console = makeTemplate(
         QStringLiteral("C++: 控制台程序 (CMake)"),
         QStringLiteral("CMakeLists.txt + main.cpp, built through the active kit."),
         QStringLiteral("cpp-app"), QStringLiteral("main.cpp"),
@@ -34,7 +34,7 @@ inline QVector<LightCpp::Plugin::ProjectTemplate> cppTemplates()
                              "    return 0;\n"
                              "}\n"))});
 
-    ProjectTemplate library = makeTemplate(
+    ProjectTemplateDefinition library = makeTemplate(
         QStringLiteral("C++: 静态库 (CMake)"),
         QStringLiteral("CMakeLists.txt + library.cpp/hpp, built as a static library."),
         QStringLiteral("cpp-lib"), QStringLiteral("library.cpp"),

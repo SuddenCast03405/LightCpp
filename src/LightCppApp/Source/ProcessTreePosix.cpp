@@ -34,6 +34,10 @@ std::vector<ProcessEntry> snapshotProcesses()
         if (close < 0) continue;
         const QList<QByteArray> fields = line.mid(close + 1).simplified().split(' ');
         if (fields.size() < 2) continue;
+        // fields[0] is the state letter, fields[1] the parent pid. A zombie
+        // is dead: it holds no executable and no children, and counting it as
+        // running makes "is the program gone?" poll until it times out.
+        if (fields.at(0) == QByteArrayLiteral("Z")) continue;
         bool parentOk = false;
         const unsigned long parent = fields.at(1).toULong(&parentOk);
         if (!parentOk) continue;

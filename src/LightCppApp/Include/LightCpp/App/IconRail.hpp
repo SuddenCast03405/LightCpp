@@ -43,6 +43,10 @@ public:
     [[nodiscard]] int count() const;
     [[nodiscard]] int currentIndex() const;
     void setCurrentIndex(int index);
+    /// Index of `page`, or -1 when it is not one of the pages.
+    [[nodiscard]] int indexOf(QWidget* page) const;
+    [[nodiscard]] QWidget* currentWidget() const;
+    void setCurrentWidget(QWidget* page);
     /// The button of page `index` (used by "View > Explorer" to toggle).
     [[nodiscard]] QToolButton* button(int index) const;
 
@@ -60,6 +64,7 @@ private:
 
     QVBoxLayout* buttonLayout_ = nullptr;
     QStackedWidget* stack_ = nullptr;
+    QWidget* rail_ = nullptr;
     QList<QToolButton*> buttons_;
     QWidget* spacer_ = nullptr;
     bool panelVisible_ = true;

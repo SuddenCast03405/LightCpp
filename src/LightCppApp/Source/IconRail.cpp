@@ -1,6 +1,7 @@
 #include "LightCpp/App/IconRail.hpp"
 
 #include <QFrame>
+#include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
 #include <QPainter>
@@ -37,23 +38,37 @@ IconRail::IconRail(QWidget* parent)
     : QWidget(parent)
 {
     setObjectName(QStringLiteral("iconRail"));
-    setFixedWidth(34);
 
-    auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(0, 4, 0, 4);
+    // The rail is a button column (34 px) plus the page stack beside it. The
+    // old QTabWidget drew the page titles *vertically* along the west edge,
+    // which cost ~100 px of the sidebar before any content; here the buttons
+    // carry an icon with the full label as tooltip/accessible name, and the
+    // page content keeps the width it had.
+    auto* root = new QHBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
+
+    rail_ = new QWidget(this);
+    rail_->setObjectName(QStringLiteral("iconRailButtons"));
+    rail_->setFixedWidth(34);
+    auto* railLayout = new QVBoxLayout(rail_);
+    railLayout->setContentsMargins(0, 4, 0, 4);
+    railLayout->setSpacing(0);
 
     buttonLayout_ = new QVBoxLayout;
     buttonLayout_->setContentsMargins(0, 0, 0, 0);
     buttonLayout_->setSpacing(2);
-    root->addLayout(buttonLayout_);
+    railLayout->addLayout(buttonLayout_);
 
-    spacer_ = new QWidget(this);
+    spacer_ = new QWidget(rail_);
     spacer_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
     buttonLayout_->addWidget(spacer_);
 
     stack_ = new QStackedWidget(this);
     stack_->setObjectName(QStringLiteral("iconRailStack"));
+
+    root->addWidget(rail_);
+    root->addWidget(stack_, 1);
 
     connect(stack_, &QStackedWidget::currentChanged, this, [this](int index) {
         updateCheckedState();
@@ -127,6 +142,24 @@ void IconRail::setCurrentIndex(int index)
     }
 }
 
+int IconRail::indexOf(QWidget* page) const
+{
+    return page != nullptr ? stack_->indexOf(page) : -1;
+}
+
+QWidget* IconRail::currentWidget() const
+{
+    return stack_->currentWidget();
+}
+
+void IconRail::setCurrentWidget(QWidget* page)
+{
+    const int index = indexOf(page);
+    if (index >= 0) {
+        setCurrentIndex(index);
+    }
+}
+
 QToolButton* IconRail::button(int index) const
 {
     return index >= 0 && index < buttons_.size() ? buttons_.at(index) : nullptr;
@@ -135,6 +168,9 @@ QToolButton* IconRail::button(int index) const
 void IconRail::setPanelVisible(bool visible)
 {
     panelVisible_ = visible;
+    if (stack_ != nullptr) {
+        stack_->setVisible(visible);
+    }
     updateCheckedState();
 }
 

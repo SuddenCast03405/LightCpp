@@ -108,6 +108,12 @@ endfunction()
 # Disabling it leaves the editor in plain text, which is the intended
 # degradation now that the IDE core no longer carries a C++ grammar.
 add_subdirectory(CppBasePlugin)
+# cpp-toolchain owns the tool vocabulary, the default GCC/Clang presets and
+# the VS Code style C/C++ settings page (compiler path, ABI, standards, flags,
+# clangd, clang-format, clang-tidy). The core reads it through
+# ToolchainProvider, so disabling it removes the C/C++ settings page and the
+# compiler description without touching any other language.
+add_subdirectory(CppToolchainPlugin)
 # Two engines, one interface: clangd and ccls coexist so the engine preference
 # remains a real choice rather than a plugin swap.
 add_subdirectory(CclsPlugin)

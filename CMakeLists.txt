@@ -12,6 +12,12 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Shared-library plugins link the static logic libraries (LightCppPlugin,
+# LightCppProject, ...) on every platform. On ELF those archives must be
+# position independent or the module link fails with "recompile with -fPIC";
+# Windows does not need it and is unaffected by the flag.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 # Warnings are exposed as a linkable INTERFACE target instead of global
 # compile options, so third-party sources fetched by CPM are not affected.
 add_library(LightCppWarnings INTERFACE)

@@ -150,6 +150,17 @@ LightCpp::Plugin::PluginSettingsSchema settingsSchema() const override
 字段类型：`path` / `dir` / `text` / `multiline` / `int` / `bool` / `enum` / `password`。
 页面由 IDE 绘制，插件不链接 Qt Widgets。
 
+`schema.replaces` 可以让插件页替换 IDE 自带的某一组控件。当前支持的 id 是
+`general.languageServices`（General 页里的 Language services 组）：C/C++ 插件声明它之后，
+宿主隐藏那组内置控件，同一项设置只出现一次。
+
+核心不按插件的键名读设置，而是按**语义槽**读：字段的 `semantic` 填上
+`LightCpp::Plugin::Semantics::` 里的常量（语言服务开关、补全后端、保存时格式化、格式风格等），
+宿主就会在每次重载设置时从插件自己的 `settings.json` 取第一个已启用插件提供的值。
+没有插件声明某个槽时，核心保留 `preferences.json` 里的值，不会被插件默认值悄悄覆盖。
+`toolRole` 是另一条桥：编译器/调试器/clangd/clang-format 的路径字段会被写进默认 Kit，
+下一次构建直接使用。
+
 存储位置固定为：
 
 ```
@@ -165,3 +176,39 @@ LightCpp::Plugin::PluginSettingsSchema settingsSchema() const override
 | 卸载 | 消失 | 询问「删除 / 保留」，删除才移除整个目录 |
 
 `IdeServices::pluginDataDirectory(id)` 返回同一个目录，插件可以往里放缓存或其他文件；它会在第一次使用时创建。
+
+## 9. 创建项目
+
+插件有两种方式提供「新建项目」条目，宿主都从已加载的插件动态收集，核心不写死任何语言。
+
+**声明式模板（推荐）**：实现 `ProjectTemplateProvider`，只描述文件内容，由宿主负责建目录、
+写文件、打开项目。
+
+```cpp
+QVector<LightCpp::Plugin::ProjectTemplateDefinition> templates() const override
+{
+    LightCpp::Plugin::ProjectTemplateDefinition t;
+    t.name = "Rust: 二进制程序 (Cargo)";
+    t.description = "Cargo.toml + src/main.rs";
+    t.suggestedDirectory = "rust-app";
+    t.projectDescriptor = "Cargo.toml";   // 打开项目时交给 ProjectBackend 的文件
+    t.openAfterCreate = "src/main.rs";    // 可选：建完后打开的文件
+    t.files = {
+        {"Cargo.toml", "[package]\nname = \"rust-app\"\n"},
+        {"src/main.rs", "fn main() { println!(\"Hello\"); }\n"},
+    };
+    return {t};
+}
+
+QStringList languages() const override { return {"lang-rust"}; }
+```
+
+`files[].relativePath` 必须是相对路径；绝对路径或包含 `..` 的条目会被宿主拒绝。
+`projectDescriptor` 为空时，宿主把项目根目录当作文件夹打开。
+
+**命令式创建**：实现 `ProjectCreator`，自己写文件并返回项目描述文件路径。它仍然受支持，
+适合需要运行外部工具生成项目的插件。
+
+两种接口同时存在时，宿主按 `ProjectTemplateProvider::languages()` 去重：声明了
+`lang-rust` 的模板插件会让同一语言的 `ProjectCreator` 条目不再显示，用户只看到一个条目。
+没有模板插件时，旧的 `ProjectCreator` 条目照常出现。

@@ -10,9 +10,19 @@ add_library(LightCppPlugin STATIC
     Include/LightCpp/Plugin/PluginPaths.hpp
     Include/LightCpp/Plugin/PluginTypes.hpp
     Include/LightCpp/Plugin/ProjectBackend.hpp
+    Include/LightCpp/Plugin/PluginDependencyGraph.hpp
+    Include/LightCpp/Plugin/PluginManifest.hpp
+    Include/LightCpp/Plugin/PluginSettings.hpp
+    Include/LightCpp/Plugin/PluginStorage.hpp
+    Include/LightCpp/Plugin/ToolchainLocator.hpp
+    Include/LightCpp/Plugin/ToolchainProvider.hpp
     Include/LightCpp/Plugin/UiExtensions.hpp
+    Source/PluginDependencyGraph.cpp
     Source/PluginManager.cpp
+    Source/PluginManifest.cpp
     Source/PluginPaths.cpp
+    Source/PluginStorage.cpp
+    Source/ToolchainLocator.cpp
 )
 
 # PluginManager is a Q_OBJECT class: AUTOMOC must run for this target or

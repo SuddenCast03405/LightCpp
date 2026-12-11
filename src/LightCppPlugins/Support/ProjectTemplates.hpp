@@ -23,13 +23,13 @@ inline LightCpp::Plugin::ProjectTemplateFile file(const QString& relative,
     return out;
 }
 
-inline LightCpp::Plugin::ProjectTemplate makeTemplate(
+inline LightCpp::Plugin::ProjectTemplateDefinition makeTemplate(
     const QString& name, const QString& description,
     const QString& suggestedDirectory, const QString& openAfterCreate,
     const QString& projectDescriptor,
     const QVector<LightCpp::Plugin::ProjectTemplateFile>& files)
 {
-    LightCpp::Plugin::ProjectTemplate t;
+    LightCpp::Plugin::ProjectTemplateDefinition t;
     t.name = name;
     t.description = description;
     t.suggestedDirectory = suggestedDirectory;

@@ -26,14 +26,14 @@ struct ProjectTemplateFile {
 };
 
 /// 一个可创建的项目模板。
-struct ProjectTemplate {
+struct ProjectTemplateDefinition {
     /// 菜单里显示的基名："C++ 控制台程序"。
     QString name;
     /// 一句话说明，作为菜单项的 tooltip。
     QString description;
     /// 项目目录的默认建议名（"hello-rust"）。
     QString suggestedDirectory;
-    /// 创建后打开哪个文件（相对路径），空表示只用文件夹打开。
+    /// 创建后打开哪个文件（相对路径），空表示只打开项目本身。
     QString openAfterCreate;
     /// 交付给 ProjectBackend 的项目描述文件名（"Cargo.toml"），用于
     /// 判定创建完成后该走哪个后端。空表示纯文件夹项目。
@@ -48,9 +48,9 @@ public:
     /// 本插件负责的语言 id（与 LanguageSupport::languages() 对应）。
     [[nodiscard]] virtual QStringList languages() const = 0;
 
-    /// 本插件提供的模板。宿主会为每个模板生成一个菜单项和一个命令 id
-    /// （"<plugin id>.new.<name>"），插件无需自己注册命令。
-    [[nodiscard]] virtual QVector<ProjectTemplate> templates() const = 0;
+    /// 本插件提供的模板。宿主把它们并入「新建项目」对话框，插件无需自己
+    /// 注册菜单或命令。
+    [[nodiscard]] virtual QVector<ProjectTemplateDefinition> templates() const = 0;
 };
 
 }  // namespace LightCpp::Plugin

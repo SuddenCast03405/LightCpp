@@ -304,7 +304,7 @@ public:
     }
 
     // --- ProjectTemplateProvider ---------------------------------------------
-    QVector<LightCpp::Plugin::ProjectTemplate> templates() const override
+    QVector<LightCpp::Plugin::ProjectTemplateDefinition> templates() const override
     {
         return cppTemplates();
     }
@@ -316,6 +316,10 @@ public:
         schema.title = QStringLiteral("C/C++ 工具链");
         schema.category = QStringLiteral("语言");
         schema.order = 10;
+        // The General page's "Language services" group is the same C/C++
+        // controls under a core-owned title. This page replaces it so the
+        // setting lives in exactly one place.
+        schema.replaces = QStringLiteral("general.languageServices");
         schema.fileName = QStringLiteral("settings.json");
 
         PluginSettingGroup compiler;
@@ -424,9 +428,11 @@ public:
                             {QStringLiteral("on"), QStringLiteral("off")},
                             QStringLiteral("on")),
                      LightCpp::Plugin::Semantics::LanguageServerIndexing),
-            choice(QStringLiteral("clangd.tidy"), QStringLiteral("clang-tidy"),
-                   {QStringLiteral("off"), QStringLiteral("on")},
-                   QStringLiteral("on")),
+            semantic(choice(QStringLiteral("clangd.tidy"),
+                            QStringLiteral("clang-tidy"),
+                            {QStringLiteral("off"), QStringLiteral("on")},
+                            QStringLiteral("off")),
+                     LightCpp::Plugin::Semantics::LanguageServerTidy),
         };
         schema.groups.append(intel);
 

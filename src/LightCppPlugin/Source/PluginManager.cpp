@@ -2,6 +2,7 @@
 
 #include "LightCpp/Plugin/Plugin.hpp"
 #include "LightCpp/Plugin/LanguageSupport.hpp"
+#include "LightCpp/Plugin/PluginManifest.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
 
 #include <QDir>
@@ -10,6 +11,7 @@
 #include <QLibrary>
 #include <QPluginLoader>
 #include <QRegularExpression>
+#include <QSet>
 
 #include <algorithm>
 
@@ -120,18 +122,18 @@ QStringList PluginManager::loadSharedPlugins(
             continue;
         }
 
+        const PluginManifest manifest = manifestFromMetadata(
+            loader->metaData().value(QStringLiteral("MetaData")).toObject());
+        const QString pluginId =
+            manifest.id.isEmpty() ? fallbackPluginId(file) : manifest.id;
+
         Loaded record;
         record.path = path;
         record.name = plugin->name();
         record.version = plugin->version();
         record.kind = Loaded::Kind::Cpp;
         // Publisher comes straight from the plugin's metadata.json.
-        record.publisher =
-            loader->metaData()
-                .value(QStringLiteral("MetaData"))
-                .toObject()
-                .value(QStringLiteral("publisher"))
-                .toString();
+        record.publisher = manifest.publisher;
 
         if (auto* backend = qobject_cast<ProjectBackend*>(instance);
             backend != nullptr) {
@@ -181,9 +183,13 @@ QStringList PluginManager::loadSharedPlugins(
         auto* editor = qobject_cast<EditorProvider*>(instance);
         auto* fileDialog = qobject_cast<FileDialogProvider*>(instance);
         auto* creator = qobject_cast<ProjectCreator*>(instance);
+        auto* templates = qobject_cast<ProjectTemplateProvider*>(instance);
         auto* settingsPage = qobject_cast<SettingsPageProvider*>(instance);
         auto* sidebarPanel = qobject_cast<SidebarPanelProvider*>(instance);
         auto* menuBar = qobject_cast<MenuBarProvider*>(instance);
+        auto* titleBar = qobject_cast<TitleBarContent*>(instance);
+        auto* toolchain = qobject_cast<ToolchainProvider*>(instance);
+        auto* schemaProvider = qobject_cast<SettingsSchemaProvider*>(instance);
         if (startupPage != nullptr) {
             startupPages_.append(startupPage);
         }
@@ -196,6 +202,9 @@ QStringList PluginManager::loadSharedPlugins(
         if (creator != nullptr) {
             projectCreators_.append(creator);
         }
+        if (templates != nullptr) {
+            projectTemplateProviders_.append(templates);
+        }
         if (settingsPage != nullptr) {
             settingsPageProviders_.append(settingsPage);
         }
@@ -204,6 +213,17 @@ QStringList PluginManager::loadSharedPlugins(
         }
         if (menuBar != nullptr) {
             menuBarProviders_.append(menuBar);
+        }
+        if (titleBar != nullptr) {
+            titleBarContents_.append(titleBar);
+        }
+        if (toolchain != nullptr) {
+            toolchainProviders_.append(toolchain);
+            toolchainPluginIds_.insert(toolchain, pluginId);
+        }
+        if (schemaProvider != nullptr) {
+            settingsSchemaProviders_.append(schemaProvider);
+            settingsSchemaPluginIds_.insert(schemaProvider, pluginId);
         }
 
         if (!plugin->initialize(services_)) {
@@ -258,6 +278,17 @@ QStringList PluginManager::loadSharedPlugins(
             }
             if (menuBar != nullptr) {
                 menuBarProviders_.removeLast();
+            }
+            if (titleBar != nullptr) {
+                titleBarContents_.removeLast();
+            }
+            if (toolchain != nullptr) {
+                toolchainProviders_.removeLast();
+                toolchainPluginIds_.remove(toolchain);
+            }
+            if (schemaProvider != nullptr) {
+                settingsSchemaProviders_.removeLast();
+                settingsSchemaPluginIds_.remove(schemaProvider);
             }
             // Anything the plugin registered before refusing would outlive
             // it: a menu entry whose callback points into the plugin's code.
@@ -361,6 +392,11 @@ void PluginManager::registerPlugin(std::unique_ptr<Plugin> plugin,
             creator != nullptr) {
             projectCreators_.append(creator);
         }
+        if (auto* templates =
+                qobject_cast<ProjectTemplateProvider*>(instance);
+            templates != nullptr) {
+            projectTemplateProviders_.append(templates);
+        }
         if (auto* settingsPage = qobject_cast<SettingsPageProvider*>(instance);
             settingsPage != nullptr) {
             settingsPageProviders_.append(settingsPage);
@@ -372,6 +408,23 @@ void PluginManager::registerPlugin(std::unique_ptr<Plugin> plugin,
         if (auto* menuBar = qobject_cast<MenuBarProvider*>(instance);
             menuBar != nullptr) {
             menuBarProviders_.append(menuBar);
+        }
+        if (auto* titleBar = qobject_cast<TitleBarContent*>(instance);
+            titleBar != nullptr) {
+            titleBarContents_.append(titleBar);
+        }
+        if (auto* toolchain = qobject_cast<ToolchainProvider*>(instance);
+            toolchain != nullptr) {
+            toolchainProviders_.append(toolchain);
+            toolchainPluginIds_.insert(
+                toolchain, fallbackPluginId(source));
+        }
+        if (auto* schemaProvider =
+                qobject_cast<SettingsSchemaProvider*>(instance);
+            schemaProvider != nullptr) {
+            settingsSchemaProviders_.append(schemaProvider);
+            settingsSchemaPluginIds_.insert(
+                schemaProvider, fallbackPluginId(source));
         }
     }
     registeredEntries_.push_back(RegisteredEntry{std::move(plugin), source});
@@ -413,9 +466,15 @@ void PluginManager::shutdownPlugins()
     editors_.clear();
     fileDialogs_.clear();
     projectCreators_.clear();
+    projectTemplateProviders_.clear();
     settingsPageProviders_.clear();
     sidebarPanelProviders_.clear();
     menuBarProviders_.clear();
+    titleBarContents_.clear();
+    toolchainProviders_.clear();
+    toolchainPluginIds_.clear();
+    settingsSchemaProviders_.clear();
+    settingsSchemaPluginIds_.clear();
     loaded_.clear();
 }
 
@@ -496,6 +555,11 @@ bool PluginManager::unloadRegistered(const QString& source)
                 creator != nullptr) {
                 projectCreators_.removeAll(creator);
             }
+            if (auto* templates =
+                    qobject_cast<ProjectTemplateProvider*>(instance);
+                templates != nullptr) {
+                projectTemplateProviders_.removeAll(templates);
+            }
             if (auto* settingsPage = qobject_cast<SettingsPageProvider*>(instance);
                 settingsPage != nullptr) {
                 settingsPageProviders_.removeAll(settingsPage);
@@ -507,6 +571,21 @@ bool PluginManager::unloadRegistered(const QString& source)
             if (auto* menuBar = qobject_cast<MenuBarProvider*>(instance);
                 menuBar != nullptr) {
                 menuBarProviders_.removeAll(menuBar);
+            }
+            if (auto* titleBar = qobject_cast<TitleBarContent*>(instance);
+                titleBar != nullptr) {
+                titleBarContents_.removeAll(titleBar);
+            }
+            if (auto* toolchain = qobject_cast<ToolchainProvider*>(instance);
+                toolchain != nullptr) {
+                toolchainProviders_.removeAll(toolchain);
+                toolchainPluginIds_.remove(toolchain);
+            }
+            if (auto* schemaProvider =
+                    qobject_cast<SettingsSchemaProvider*>(instance);
+                schemaProvider != nullptr) {
+                settingsSchemaProviders_.removeAll(schemaProvider);
+                settingsSchemaPluginIds_.remove(schemaProvider);
             }
         }
         for (auto lit = loaded_.begin(); lit != loaded_.end(); ++lit) {
@@ -805,6 +884,69 @@ FileDialogProvider* PluginManager::fileDialogProvider() const
         }
     }
     return best;
+}
+
+TitleBarContent* PluginManager::titleBarContent() const
+{
+    return titleBarContents_.isEmpty() ? nullptr : titleBarContents_.first();
+}
+
+QList<PluginSettingsSchema> PluginManager::settingsSchemas() const
+{
+    QList<PluginSettingsSchema> schemas;
+    QSet<QString> seen;
+    const auto add = [&schemas, &seen](PluginSettingsSchema schema,
+                                       const QString& manifestId) {
+        if (schema.isEmpty()) {
+            return;
+        }
+        // The page is stored under the plugin's own folder. The manifest id
+        // wins (it is the identity dependency resolution uses); a provider
+        // without one falls back to its plugin name.
+        if (schema.pluginId.isEmpty()) {
+            schema.pluginId = manifestId;
+        }
+        if (schema.pluginId.isEmpty() || seen.contains(schema.pluginId)) {
+            return;
+        }
+        seen.insert(schema.pluginId);
+        schemas.append(schema);
+    };
+
+    for (SettingsSchemaProvider* provider : settingsSchemaProviders_) {
+        if (provider != nullptr) {
+            add(provider->settingsSchema(),
+                settingsSchemaPluginIds_.value(provider));
+        }
+    }
+    for (ToolchainProvider* provider : toolchainProviders_) {
+        if (provider == nullptr) {
+            continue;
+        }
+        // A plugin may implement both interfaces; its schema was added above.
+        if (auto* object = dynamic_cast<QObject*>(provider);
+            object != nullptr
+            && qobject_cast<SettingsSchemaProvider*>(object) != nullptr) {
+            continue;
+        }
+        add(provider->settingsSchema(), toolchainPluginIds_.value(provider));
+    }
+    return schemas;
+}
+
+CompilerInfo PluginManager::describeCompiler(const QString& path,
+                                             const QString& family) const
+{
+    for (ToolchainProvider* provider : toolchainProviders_) {
+        if (provider == nullptr) {
+            continue;
+        }
+        const CompilerInfo info = provider->describeCompiler(path, family);
+        if (!info.isEmpty()) {
+            return info;
+        }
+    }
+    return {};
 }
 
 }  // namespace LightCpp::Plugin

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "LightCpp/Plugin/PluginSettings.hpp"
 #include "LightCpp/Settings/SettingsTypes.hpp"
 
 #include <QDialog>
@@ -31,6 +32,8 @@ class SettingsPageProvider;
 }
 
 namespace LightCpp::App {
+
+class PluginSettingsPage;
 
 /// Modal editor for the IDE's configuration documents.
 ///
@@ -75,6 +78,14 @@ public:
     /// dialog's OK / Apply, before the settings are re-read.
     void setPluginPageProviders(
         const QList<LightCpp::Plugin::SettingsPageProvider*>& providers);
+
+    /// Append declarative pages offered by plugins that do not link Qt
+    /// Widgets (the ToolchainProvider's settingsSchema()). Values are read
+    /// from and written to <base>/plugins/<pluginId>/<fileName>, and the
+    /// tool-role fields are copied into the default kit on save so a
+    /// compiler path chosen here is what the next build uses.
+    void setPluginSettingsSchemas(
+        const QList<LightCpp::Plugin::PluginSettingsSchema>& schemas);
 
     /// Write `scope`'s working state to its four standard files, creating
     /// the directory when needed. Returns false and fills `errorMessage`
@@ -216,6 +227,10 @@ private:
     /// every layer the user edited. Shows an error box and returns false on
     /// the first failure.
     bool saveModifiedScopes();
+    /// Write every declarative plugin page and copy its tool-role values
+    /// into the default kit. Returns false and fills `errorMessage` when a
+    /// file cannot be written.
+    bool savePluginSchemaPages(QString* errorMessage);
     void markDirty();
     void setStatus(const QString& text);
     [[nodiscard]] QString scopeDisplayName(Scope scope) const;
@@ -223,6 +238,13 @@ private:
     [[nodiscard]] QString uniqueKitId(const QString& base);
     [[nodiscard]] QString uniqueToolchainId(const QString& base);
     [[nodiscard]] QString uniqueConfigName(const QString& base);
+
+    // --- plugin schema pages ------------------------------------------------
+    struct PluginSchemaPage {
+        LightCpp::Plugin::PluginSettingsSchema schema;
+        PluginSettingsPage* page = nullptr;
+    };
+    QList<PluginSchemaPage> pluginSchemaPages_;
 
     // --- scope / working state ----------------------------------------------
     ScopeState states_[2];
@@ -346,6 +368,10 @@ private:
     QSpinBox* largeFileHighlight_ = nullptr;
     QSpinBox* largeFileIndex_ = nullptr;
     QSpinBox* largeFileParse_ = nullptr;
+    /// The core's "Language services" group. Hidden when a plugin page
+    /// declares that it replaces it, so the same C/C++ toggles do not appear
+    /// twice.
+    QGroupBox* languageServicesGroup_ = nullptr;
     QCheckBox* clangdEnabledByDefault_ = nullptr;
     QCheckBox* clangdCompletion_ = nullptr;
     QCheckBox* clangdDiagnostics_ = nullptr;

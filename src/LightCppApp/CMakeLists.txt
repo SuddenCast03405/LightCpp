@@ -27,7 +27,10 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/LibClangCompleter.hpp
     Include/LightCpp/App/LspLocationsDialog.hpp
     Include/LightCpp/App/MsvcToolchain.hpp
+    Include/LightCpp/App/AboutInfo.hpp
+    Include/LightCpp/App/IconRail.hpp
     Include/LightCpp/App/OutputPanel.hpp
+    Include/LightCpp/App/PluginSettingsPage.hpp
     Include/LightCpp/App/MainWindow.hpp
     Include/LightCpp/App/ProcessShutdown.hpp
     Include/LightCpp/App/ProcessTree.hpp
@@ -56,13 +59,17 @@ set(LIGHTCPP_APP_SOURCES
     Source/GitClient.cpp
     Source/GitCommandPolicy.cpp
     Source/KitToolchainOptions.cpp
+    Source/LegacyLanguageService.cpp
     Source/LspResponse.cpp
     Source/MsvcNames.cpp
     Source/LanguageServerClient.cpp
     Source/LibClangCompleter.cpp
     Source/LspLocationsDialog.cpp
     Source/MsvcToolchain.cpp
+    Source/AboutInfo.cpp
+    Source/IconRail.cpp
     Source/OutputPanel.cpp
+    Source/PluginSettingsPage.cpp
     Source/MainWindow.cpp
     Source/ProcessShutdown.cpp
     Source/ProcessTree.cpp

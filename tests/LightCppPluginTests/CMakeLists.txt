@@ -10,6 +10,7 @@ add_executable(LightCppPluginTests
     LanguageServerAvailabilityTests.cpp
     ShellExtensionTests.cpp
     DebuggerSupportRoutingTests.cpp
+    ToolchainProviderTests.cpp
 )
 
 # The availability tests register a fake engine, which needs Q_OBJECT to be
@@ -43,6 +44,8 @@ foreach(plugin_target IN ITEMS
         CclsPlugin
         # ShellExtensionTests asserts the C++ highlighter and CMake creator.
         CppBasePlugin
+        # ToolchainProviderTests loads the toolchain provider for real.
+        CppToolchainPlugin
         # The debugger plugins the routing test asserts on.
         GdbPlugin
         LldbPlugin

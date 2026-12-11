@@ -8,6 +8,9 @@
 #include "LightCpp/App/SettingsDialog.hpp"
 
 #include "LightCpp/App/KitToolchainOptions.hpp"
+#include "LightCpp/App/LegacyLanguageService.hpp"
+#include "LightCpp/App/PluginSettingsPage.hpp"
+#include "LightCpp/Plugin/PluginStorage.hpp"
 #include "LightCpp/Plugin/UiExtensions.hpp"
 #include "LightCpp/Settings/SettingsJson.hpp"
 #include "LightCpp/Settings/SettingsStore.hpp"
@@ -1047,6 +1050,8 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
 
     // --- language services --------------------------------------------------------------
     auto* service = new QGroupBox(tr("Language services"), this);
+    service->setObjectName(QStringLiteral("general.languageServices"));
+    languageServicesGroup_ = service;
     auto* serviceLayout = new QVBoxLayout(service);
     clangdEnabledByDefault_ = makeCheck(QStringLiteral("prefs.clangd.enabledByDefault"),
                                         tr("Enable clangd by default for C/C++ files"));
@@ -1189,6 +1194,54 @@ void SettingsDialog::setPluginPageProviders(
         }
         nav_->addItem(provider->title());
         pages_->addWidget(wrapInScroll(page));
+    }
+}
+
+void SettingsDialog::setPluginSettingsSchemas(
+    const QList<LightCpp::Plugin::PluginSettingsSchema>& schemas)
+{
+    for (const LightCpp::Plugin::PluginSettingsSchema& schema : schemas) {
+        if (schema.isEmpty() || schema.pluginId.isEmpty()) {
+            continue;
+        }
+        if (!schema.replaces.isEmpty()) {
+            QWidget* replaced = nullptr;
+            if (schema.replaces == QLatin1String("general.languageServices")) {
+                replaced = languageServicesGroup_;
+            } else {
+                replaced = findChild<QWidget*>(schema.replaces);
+            }
+            if (replaced != nullptr) {
+                replaced->setVisible(false);
+            }
+        }
+        // PluginStorage owns the layout (<config>/plugins/<id>/<file>) and
+        // refuses names that escape the folder.
+        const LightCpp::Plugin::PluginStorage storage(
+            QDir(baseDir_).filePath(QStringLiteral("plugins")),
+            schema.pluginId);
+        QJsonObject stored = storage.readJson(schema.fileName);
+        if (stored.isEmpty()) {
+            // First open: show the behaviour the core is already using, so
+            // pressing OK does not silently reset it to the plugin defaults.
+            const QHash<QString, QString> legacy =
+                legacyLanguageServiceValues(
+                    LightCpp::Settings::toJson(state(Scope::Base).preferences));
+            for (const LightCpp::Plugin::PluginSettingGroup& group :
+                 schema.groups) {
+                for (const LightCpp::Plugin::PluginSettingField& field :
+                     group.fields) {
+                    const auto it = legacy.constFind(field.semantic);
+                    if (!field.semantic.isEmpty() && it != legacy.constEnd()) {
+                        stored.insert(field.key, it.value());
+                    }
+                }
+            }
+        }
+        auto* page = new PluginSettingsPage(schema, stored, this);
+        nav_->addItem(schema.title.isEmpty() ? schema.pluginId : schema.title);
+        pages_->addWidget(wrapInScroll(page));
+        pluginSchemaPages_.append(PluginSchemaPage{schema, page});
     }
 }
 
@@ -2702,9 +2755,105 @@ bool SettingsDialog::saveScope(Scope scope, QString* errorMessage)
     return true;
 }
 
+bool SettingsDialog::savePluginSchemaPages(QString* errorMessage)
+{
+    if (pluginSchemaPages_.isEmpty() || baseDir_.isEmpty()) {
+        return true;
+    }
+
+    // A tool-role field is the bridge from "a plugin setting" to "the field a
+    // build actually reads": the path chosen on the plugin page is copied
+    // into the default kit, so the next build uses it without the core
+    // knowing which language the plugin speaks.
+    ScopeState& base = state(Scope::Base);
+    Settings::Kit* defaultKit = nullptr;
+    for (Settings::Kit& kit : base.kits) {
+        if (kit.isDefault
+            || (!base.defaults.defaultKitId.isEmpty()
+                && kit.id == base.defaults.defaultKitId)) {
+            defaultKit = &kit;
+            break;
+        }
+    }
+
+    bool kitChanged = false;
+    for (PluginSchemaPage& entry : pluginSchemaPages_) {
+        if (entry.page == nullptr) {
+            continue;
+        }
+        const QJsonObject values = entry.page->values();
+        const LightCpp::Plugin::PluginStorage storage(
+            QDir(baseDir_).filePath(QStringLiteral("plugins")),
+            entry.schema.pluginId);
+        QString storageError;
+        if (!storage.writeJson(entry.schema.fileName, values, &storageError)) {
+            if (errorMessage != nullptr) {
+                *errorMessage = storageError;
+            }
+            return false;
+        }
+        if (defaultKit == nullptr) {
+            continue;
+        }
+        for (const LightCpp::Plugin::PluginSettingGroup& group :
+             entry.schema.groups) {
+            for (const LightCpp::Plugin::PluginSettingField& field :
+                 group.fields) {
+                if (field.toolRole.isEmpty()) {
+                    continue;
+                }
+                const QString value = values.value(field.key).toString();
+                if (value.isEmpty()) {
+                    continue;
+                }
+                const QString role = field.toolRole;
+                if (role == QLatin1String("gcc") || role == QLatin1String("clang")) {
+                    defaultKit->cCompiler = value;
+                } else if (role == QLatin1String("g++")
+                           || role == QLatin1String("clang++")
+                           || role == QLatin1String("cl")) {
+                    defaultKit->cppCompiler = value;
+                } else if (role == QLatin1String("gdb")
+                           || role == QLatin1String("lldb")
+                           || role == QLatin1String("cdb")) {
+                    defaultKit->debugger = value;
+                } else if (role == QLatin1String("clangd")) {
+                    defaultKit->clangd = value;
+                } else if (role == QLatin1String("clangFormat")) {
+                    defaultKit->clangFormat = value;
+                } else if (field.toolGroup == QLatin1String("build")) {
+                    defaultKit->buildTools.insert(role, value);
+                } else {
+                    continue;
+                }
+                if (role.startsWith(QLatin1String("clang"))) {
+                    defaultKit->compilerFamily = QStringLiteral("llvm");
+                } else if (role == QLatin1String("cl")) {
+                    defaultKit->compilerFamily = QStringLiteral("msvc");
+                } else if (role == QLatin1String("gcc")
+                           || role == QLatin1String("g++")) {
+                    if (defaultKit->compilerFamily.isEmpty()) {
+                        defaultKit->compilerFamily = QStringLiteral("gcc");
+                    }
+                }
+                kitChanged = true;
+            }
+        }
+    }
+    if (kitChanged) {
+        base.modified = true;
+    }
+    return true;
+}
+
 bool SettingsDialog::saveModifiedScopes()
 {
     commitUiToState();
+    QString pluginError;
+    if (!savePluginSchemaPages(&pluginError)) {
+        QMessageBox::critical(this, tr("Settings"), pluginError);
+        return false;
+    }
     const Scope scopes[] = {Scope::Base, Scope::Overlay};
     for (Scope scope : scopes) {
         if (!state(scope).modified) {

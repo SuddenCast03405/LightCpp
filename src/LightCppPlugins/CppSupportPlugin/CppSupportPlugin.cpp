@@ -55,11 +55,14 @@ PluginSettingField choice(const QString& key, const QString& label,
 
 }  // namespace
 
-class CppSupportPlugin final : public QObject,
-                               public LightCpp::Plugin::Plugin {
+class CppSupportPlugin final
+    : public QObject,
+      public LightCpp::Plugin::Plugin,
+      public LightCpp::Plugin::SettingsSchemaProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin)
+    Q_INTERFACES(LightCpp::Plugin::Plugin
+                     LightCpp::Plugin::SettingsSchemaProvider)
 
 public:
     QString name() const override { return QStringLiteral("CppSupport"); }
@@ -70,16 +73,10 @@ public:
     {
         services_ = services;
         if (services_ != nullptr) {
-            // The folder is created on first use; asking for it here proves
-            // the host wired the storage root before any settings page is
-            // drawn, and gives the plugin somewhere to put caches later.
-            const QString dir = services_->pluginDataDirectory(
-                QStringLiteral("cpp-support"));
-            services_->log(dir.isEmpty()
-                               ? tr("C/C++ support ready (no plugin storage "
-                                    "available — settings will not persist).")
-                               : tr("C/C++ support ready; settings live in %1")
-                                     .arg(dir));
+            // The host owns the page and its storage; the plugin only
+            // describes the fields.
+            services_->log(
+                tr("C/C++ support ready; settings are stored by the host."));
         }
         return true;
     }

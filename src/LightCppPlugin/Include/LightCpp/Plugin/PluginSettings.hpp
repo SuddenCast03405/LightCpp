@@ -15,6 +15,7 @@
 
 #include <QJsonObject>
 #include <QList>
+#include <QObject>  // Q_DECLARE_INTERFACE
 #include <QString>
 #include <QStringList>
 
@@ -61,6 +62,7 @@ inline constexpr char LanguageServerCompletion[] = "language-server.completion";
 inline constexpr char LanguageServerDiagnostics[] = "language-server.diagnostics";
 inline constexpr char LanguageServerIndexing[] = "language-server.indexing";
 inline constexpr char LanguageServerBackend[] = "language-server.backend";
+inline constexpr char LanguageServerTidy[] = "language-server.tidy";
 /// 没有 .clang-format 时用的风格；格式化器与语言服务共用同一个答案。
 inline constexpr char FormatterEnabled[] = "formatter.enabled";
 inline constexpr char FormatterOnSave[] = "formatter.on-save";
@@ -83,6 +85,10 @@ struct PluginSettingsSchema {
     /// Optional group in the navigation ("语言"); empty means "插件".
     QString category;
     int order = 100;
+    /// Built-in page this one replaces ("general.languageServices"). The host
+    /// hides that page's group instead of showing two controls for the same
+    /// setting; empty means "append, replace nothing".
+    QString replaces;
     /// File name inside the plugin's storage folder.
     QString fileName = QStringLiteral("settings.json");
     QList<PluginSettingGroup> groups;
@@ -96,6 +102,17 @@ struct PluginSettingsSchema {
         }
         return true;
     }
+};
+
+/// A plugin that only wants a settings page (no toolchain) implements this.
+///
+/// ToolchainProvider already carries a schema; this interface is for the
+/// plugins that own a language's settings but do not answer compiler
+/// questions — CppSupport is the first example.
+class SettingsSchemaProvider {
+public:
+    virtual ~SettingsSchemaProvider() = default;
+    [[nodiscard]] virtual PluginSettingsSchema settingsSchema() const = 0;
 };
 
 /// Reads `field` from a stored settings object, returning its default when
@@ -117,3 +134,6 @@ struct PluginSettingsSchema {
 }
 
 }  // namespace LightCpp::Plugin
+
+Q_DECLARE_INTERFACE(LightCpp::Plugin::SettingsSchemaProvider,
+                    "org.lightcpp.SettingsSchemaProvider/1.0")

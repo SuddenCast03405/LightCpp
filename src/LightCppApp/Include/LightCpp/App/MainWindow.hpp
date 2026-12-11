@@ -13,6 +13,7 @@
 
 #include "LightCpp/App/DebugInspector.hpp"
 #include "LightCpp/App/DebugLogWindow.hpp"
+#include "LightCpp/App/IconRail.hpp"
 #include "LightCpp/App/DebugView.hpp"
 #include "LightCpp/App/DebuggerController.hpp"
 #include "LightCpp/App/ConsoleDecoder.hpp"
@@ -338,6 +339,10 @@ private:
     /// defaults, large-file limits, language-service gates, tool paths,
     /// shortcuts. Safe to call again whenever the settings change.
     void applyPreferences();
+    /// Every `Semantics::` slot a loaded plugin declares, resolved from that
+    /// plugin's own settings file. The core reads these by meaning, so a
+    /// plugin can rename its keys without the host knowing the names.
+    [[nodiscard]] QHash<QString, QString> pluginSemanticValues() const;
     /// The clang-format fallback style implied by the settings and the
     /// active kit ("file" keeps the built-in default).
     [[nodiscard]] QString resolvedClangFormatFallbackStyle() const;
@@ -728,10 +733,10 @@ private:
     // --- widgets ---
     std::unique_ptr<LightCpp::Settings::SettingsStore> settings_;
     QTabWidget* tabWidget_;
-    /// The vertical activity bar on the far left, VSCode style: the
-    /// Explorer (the former sidebar), a Git placeholder and the plugin
-    /// management panel.
-    QTabWidget* sideTabs_ = nullptr;
+    /// The vertical activity bar on the far left, VSCode style: an icon
+    /// column plus one page stack. The icon column replaced a west-facing
+    /// QTabWidget whose vertical titles consumed ~100 px of the sidebar.
+    IconRail* sideTabs_ = nullptr;
     /// The shell's two splitters, kept so plugin panels can be inserted on
     /// the right and bottom edges after start-up.
     QSplitter* mainSplitter_ = nullptr;
@@ -1283,6 +1288,9 @@ private:
                                          const QString& filter);
     [[nodiscard]] QString chooseDirectory(const QString& title,
                                           const QString& startDirectory);
+    /// "Source Files (…)" built from the loaded highlighters, so the core
+    /// names no language's extension itself. Empty when no plugin answers.
+    [[nodiscard]] QString sourceFileFilter() const;
 
     /// The plugin-supplied window-title suffix, joined for display.
     QString pluginTitleSuffix_;
