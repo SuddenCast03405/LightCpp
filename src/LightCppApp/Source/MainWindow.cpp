@@ -3439,6 +3439,10 @@ LightCpp::Plugin::BuildRequest MainWindow::makeBuildRequest() const
     }
     request.make = make;
     request.compiler = gxx;
+    request.cmake = resolveBuildTool(QStringLiteral("cmake"),
+                                     QStringLiteral("cmake"));
+    request.ninja = resolveBuildTool(QStringLiteral("ninja"),
+                                     QStringLiteral("ninja"));
     return request;
 }
 
@@ -4601,6 +4605,86 @@ QString MainWindow::kitToolchainDirectory() const
         return {};
     }
     return QFileInfo(kit->cCompiler).absolutePath();
+}
+
+QString MainWindow::resolveBuildTool(const QString& role,
+                                     const QString& executable) const
+{
+    const auto executableNames = [&executable] {
+        QStringList names{executable};
+        if (!executable.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive)) {
+            names.append(executable + QStringLiteral(".exe"));
+        }
+        return names;
+    };
+
+    const auto usable = [](const QString& path) {
+        const QFileInfo info(path);
+        return info.isFile() && info.isExecutable();
+    };
+
+    const auto kit = activeKit();
+    if (kit.has_value()) {
+        const QString configured = kit->buildTools.value(role).trimmed();
+        if (!configured.isEmpty()) {
+            if (usable(configured)) {
+                return QFileInfo(configured).absoluteFilePath();
+            }
+            for (const QString& name : executableNames()) {
+                const QString onPath = QStandardPaths::findExecutable(name);
+                if (!onPath.isEmpty()) {
+                    return onPath;
+                }
+            }
+        }
+    }
+
+    for (const QString& name : executableNames()) {
+        const QString onPath = QStandardPaths::findExecutable(name);
+        if (!onPath.isEmpty()) {
+            return onPath;
+        }
+    }
+
+    // MSVC kits usually come from a Visual Studio install whose CMake and
+    // Ninja are not on PATH. They live under Common7/IDE and are the versions
+    // that install's toolset expects, so use them when nothing else has them.
+    QString clPath;
+    if (kit.has_value() && isMsvcKit(*kit)) {
+        clPath = kit->cppCompiler;
+    }
+    if (clPath.isEmpty() && msvcToolchain_.isValid()) {
+        clPath = msvcToolchain_.clPath;
+    }
+    if (!clPath.isEmpty()) {
+        LightCpp::App::Msvc::Toolchain toolchain;
+        toolchain.clPath = clPath;
+        // Derive from the kit's own compiler first: several Visual Studios can
+        // be installed side by side, and the detected one need not be the one
+        // this kit was configured against.
+        toolchain.installRoot =
+            LightCpp::App::Msvc::installRootFromCompiler(clPath);
+        if (toolchain.installRoot.isEmpty()) {
+            toolchain.installRoot = msvcToolchain_.installRoot;
+        }
+        const QString bundled =
+            LightCpp::App::Msvc::findBundledBuildTool(toolchain, role);
+        if (!bundled.isEmpty()) {
+            return bundled;
+        }
+    }
+
+    const QString bundledDir = ToolchainPaths::mingwBin();
+    if (!bundledDir.isEmpty()) {
+        for (const QString& name : executableNames()) {
+            const QString candidate = QDir(bundledDir).filePath(name);
+            if (usable(candidate)) {
+                return candidate;
+            }
+        }
+    }
+
+    return executable;
 }
 
 void MainWindow::ensureMsvcToolchainDetected()

@@ -30,14 +30,11 @@ LightCpp::Project::BuildConfiguration toConfiguration(const QString& name)
     return BuildConfiguration::Debug;
 }
 
-/// `cmake` as the kit named it, else PATH.
+/// The CMake executable the host resolved, else PATH.
 QString cmakeProgram(const BuildRequest& request)
 {
-    // BuildRequest::compiler carries the C compiler for GNU-family projects;
-    // CMake's own executable has no kit slot, so it is always looked up. A
-    // future kit field can override this without touching the plugin.
-    Q_UNUSED(request)
-    return QStringLiteral("cmake");
+    return request.cmake.trimmed().isEmpty() ? QStringLiteral("cmake")
+                                             : request.cmake;
 }
 
 }  // namespace
@@ -58,6 +55,10 @@ QList<BuildStep> configureStepsFor(const QString& sourceDir,
     step.arguments = LightCpp::Project::configureArguments(
         project, toConfiguration(request.configuration), generator,
         /*exportCompileCommands=*/true);
+    if (!request.ninja.trimmed().isEmpty()) {
+        step.arguments.append(
+            QStringLiteral("-DCMAKE_MAKE_PROGRAM=%1").arg(request.ninja));
+    }
     step.workingDirectory = sourceDir;
     step.label = QStringLiteral("cmake configure (%1)").arg(request.configuration);
     return {step};

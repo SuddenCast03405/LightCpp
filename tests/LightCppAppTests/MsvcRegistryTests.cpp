@@ -18,6 +18,9 @@
 
 #include "LightCpp/App/MsvcToolchain.hpp"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QMap>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -27,6 +30,23 @@
 namespace {
 
 const char kGroup[] = "VS7";
+
+/// Create an executable file at `path`, including its parent directories.
+QString writeExecutable(const QString& path)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        return {};
+    }
+    file.write("test");
+    file.close();
+    QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner
+                                  | QFile::ExeOwner | QFile::ReadGroup
+                                  | QFile::ExeGroup | QFile::ReadOther
+                                  | QFile::ExeOther);
+    return QFileInfo(path).absoluteFilePath();
+}
 
 void writeValues(const QString& path,
                  const QList<QPair<QString, QString>>& values)
@@ -141,6 +161,66 @@ TEST(MsvcRegistry, AKeyThatHoldsNothingYieldsNothing)
     }
 
     EXPECT_TRUE(readRoots(path).isEmpty());
+}
+
+TEST(MsvcBundledTools, FindsCmakeAndNinjaUnderTheVisualStudioRoot)
+{
+    QTemporaryDir root;
+    ASSERT_TRUE(root.isValid());
+    const QString cmake = writeExecutable(
+        root.filePath(QStringLiteral(
+            "Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe")));
+    const QString ninja = writeExecutable(
+        root.filePath(QStringLiteral(
+            "Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe")));
+    ASSERT_FALSE(cmake.isEmpty());
+    ASSERT_FALSE(ninja.isEmpty());
+
+    LightCpp::App::Msvc::Toolchain toolchain;
+    toolchain.installRoot = root.path();
+    EXPECT_EQ(LightCpp::App::Msvc::findBundledBuildTool(toolchain,
+                                                        QStringLiteral("cmake")),
+              cmake);
+    EXPECT_EQ(LightCpp::App::Msvc::findBundledBuildTool(toolchain,
+                                                        QStringLiteral("ninja")),
+              ninja);
+}
+
+TEST(MsvcBundledTools, MissingComponentYieldsNothing)
+{
+    QTemporaryDir root;
+    ASSERT_TRUE(root.isValid());
+    LightCpp::App::Msvc::Toolchain toolchain;
+    toolchain.installRoot = root.path();
+    EXPECT_TRUE(LightCpp::App::Msvc::findBundledBuildTool(
+                    toolchain, QStringLiteral("cmake")).isEmpty());
+    EXPECT_TRUE(LightCpp::App::Msvc::findBundledBuildTool(
+                    toolchain, QStringLiteral("ninja")).isEmpty());
+}
+
+TEST(MsvcBundledTools, InstallRootIsDerivedFromClPath)
+{
+    QTemporaryDir root;
+    ASSERT_TRUE(root.isValid());
+    const QString cl = writeExecutable(root.filePath(QStringLiteral(
+        "VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/cl.exe")));
+    const QString cmake = writeExecutable(
+        root.filePath(QStringLiteral(
+            "Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe")));
+    ASSERT_FALSE(cl.isEmpty());
+    ASSERT_FALSE(cmake.isEmpty());
+    QDir().mkpath(root.filePath(QStringLiteral("Common7/IDE")));
+
+    EXPECT_EQ(LightCpp::App::Msvc::installRootFromCompiler(cl),
+              QFileInfo(root.path()).absoluteFilePath());
+
+    // detect() sets installRoot, but a kit may only carry cl.exe. The helper
+    // has to recover the same root from the compiler path in that case.
+    LightCpp::App::Msvc::Toolchain toolchain;
+    toolchain.clPath = cl;
+    EXPECT_EQ(LightCpp::App::Msvc::findBundledBuildTool(toolchain,
+                                                        QStringLiteral("cmake")),
+              cmake);
 }
 
 #ifndef Q_OS_WIN

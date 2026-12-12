@@ -255,6 +255,7 @@ Msvc::Toolchain resolve(const Candidate& candidate, QString* arch)
 {
     Msvc::Toolchain toolchain;
     const QDir root(candidate.root);
+    toolchain.installRoot = root.absolutePath();
 
     // --- VS 2017+ : VC\Tools\MSVC\<toolset version>\... -------------------
     const QString toolsRoot = root.filePath(QStringLiteral("VC/Tools/MSVC"));
@@ -412,6 +413,59 @@ QList<QPair<QString, QString>> installRootsIn(QSettings& settings)
     }
 
     return out;
+}
+
+QString installRootFromCompiler(const QString& compilerPath)
+{
+    if (compilerPath.isEmpty()) {
+        return {};
+    }
+    QDir dir = QFileInfo(compilerPath).absoluteDir();
+    while (true) {
+        if (QFileInfo(QDir(dir).filePath(QStringLiteral("Common7/IDE"))).isDir()) {
+            return dir.absolutePath();
+        }
+        if (!dir.cdUp()) {
+            break;
+        }
+    }
+    return {};
+}
+
+QString findBundledBuildTool(const Toolchain& toolchain, const QString& tool)
+{
+    QString root = toolchain.installRoot;
+    if (root.isEmpty()) {
+        root = installRootFromCompiler(toolchain.clPath);
+    }
+    if (root.isEmpty()) {
+        return {};
+    }
+
+    QStringList relativePaths;
+    if (tool == QLatin1String("cmake")) {
+        relativePaths = {
+            QStringLiteral("Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"),
+        };
+    } else if (tool == QLatin1String("ninja")) {
+        relativePaths = {
+            QStringLiteral("Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe"),
+            QStringLiteral("Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/ninja.exe"),
+        };
+    } else {
+        return {};
+    }
+
+    const QDir base(root);
+    for (const QString& relativePath : relativePaths) {
+        const QFileInfo candidate(base.filePath(relativePath));
+        // The candidates end in .exe; isExecutable() is not reliable for
+        // Windows files checked from a non-Windows test host.
+        if (candidate.isFile()) {
+            return candidate.absoluteFilePath();
+        }
+    }
+    return {};
 }
 
 Toolchain detect()

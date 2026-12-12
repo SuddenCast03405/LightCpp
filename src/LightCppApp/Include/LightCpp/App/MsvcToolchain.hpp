@@ -39,6 +39,8 @@ struct Toolchain {
     QString label;
     /// Absolute path to cl.exe. Empty when no compiler was found.
     QString clPath;
+    /// Visual Studio installation root, e.g. ".../2022/Community".
+    QString installRoot;
     /// Directory to prepend to PATH so cl.exe finds its own DLLs.
     QString binDir;
     /// Directories for INCLUDE, most specific first.
@@ -80,6 +82,16 @@ struct Toolchain {
 /// candidate is probed for cl.exe before it is used, so a shape nobody expected
 /// costs a `stat`, not a wrong answer.
 [[nodiscard]] QList<QPair<QString, QString>> installRootsIn(QSettings& settings);
+
+/// The Visual Studio root that owns `compilerPath`, or empty when it cannot be
+/// derived. VS2017+ keeps cl.exe below VC/Tools/MSVC, so walking up until the
+/// installer's Common7/IDE directory is found handles every edition.
+[[nodiscard]] QString installRootFromCompiler(const QString& compilerPath);
+
+/// The executable for `tool` ("cmake" or "ninja") shipped with the Visual
+/// Studio installation, or empty when that component is not installed.
+[[nodiscard]] QString findBundledBuildTool(const Toolchain& toolchain,
+                                           const QString& tool);
 
 /// Locate the newest usable MSVC on this machine.
 ///

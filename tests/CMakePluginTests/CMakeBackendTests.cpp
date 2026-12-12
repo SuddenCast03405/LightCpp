@@ -157,6 +157,29 @@ TEST(CMakeBackend, ConfigureStepNamesTheTreeAndTheBuildType)
         << args.join(QLatin1Char(' ')).toStdString();
 }
 
+TEST(CMakeBackend, UsesTheResolvedCmakeAndNinjaPaths)
+{
+    const QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString root = makeProject(dir);
+
+    LightCpp::Plugin::CMakeProjectPlugin plugin;
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(plugin.openProject(QDir(root).filePath(QStringLiteral("CMakeLists.txt")),
+                                   &summary, &error));
+
+    LightCpp::Plugin::BuildRequest r = request(QStringLiteral("Debug"));
+    r.cmake = QStringLiteral("C:/Visual Studio/CMake/bin/cmake.exe");
+    r.ninja = QStringLiteral("C:/Visual Studio/CMake/Ninja/ninja.exe");
+    const QList<LightCpp::Plugin::BuildStep> steps = plugin.configureSteps(r);
+    ASSERT_EQ(steps.size(), 1);
+    EXPECT_EQ(steps.first().program, r.cmake);
+    EXPECT_TRUE(steps.first().arguments.contains(
+        QStringLiteral("-DCMAKE_MAKE_PROGRAM=%1").arg(r.ninja)))
+        << steps.first().arguments.join(QLatin1Char(' ')).toStdString();
+}
+
 TEST(CMakeBackend, AnUnconfiguredTreeIsConfiguredBeforeItIsBuilt)
 {
     const QTemporaryDir dir;

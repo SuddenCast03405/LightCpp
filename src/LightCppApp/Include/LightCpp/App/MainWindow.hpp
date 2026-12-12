@@ -361,6 +361,11 @@ private:
     /// so CMake's compiler detection finds the kit's compiler instead of
     /// whichever one the IDE's own tool directory happens to hold.
     [[nodiscard]] QString kitToolchainDirectory() const;
+
+    /// Resolve a build tool from the active kit, the bundled tool directory,
+    /// PATH, or the Visual Studio installation (for MSVC kits).
+    [[nodiscard]] QString resolveBuildTool(const QString& role,
+                                           const QString& executable) const;
     /// Wait for the background MSVC detection when it is still running and
     /// apply its result. Every path that needs msvcToolchain_ calls this
     /// first, so F7 and Build Project cannot disagree about the toolset.

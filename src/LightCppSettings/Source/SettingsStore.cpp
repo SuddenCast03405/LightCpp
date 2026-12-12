@@ -430,6 +430,10 @@ bool SettingsStore::mergeDocument(const QJsonObject& document, const QString& so
         // recognise the document or every launch prints a spurious error.
         return true;
     }
+    if (type == QLatin1String("debug-watches")) {
+        // MainWindow keeps the debugger watch list in this directory too.
+        return true;
+    }
     if (type == QLatin1String("defaults")) {
         mergedDefaults_ = mergeObjects(mergedDefaults_, document);
         return true;

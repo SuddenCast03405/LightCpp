@@ -1177,6 +1177,26 @@ TEST(SettingsStore, LegacyToolchainsDocumentIsAcceptedSilently)
     EXPECT_TRUE(store.toolchains().isEmpty());
 }
 
+TEST(SettingsStore, DebugWatchesDocumentIsAcceptedSilently)
+{
+    QTemporaryDir base;
+    ASSERT_TRUE(base.isValid());
+    writeJson(QDir(base.path()).filePath("defaults.json"),
+              exampleDefaultsJson());
+
+    // MainWindow writes this file next to the settings documents; the
+    // *.json sweep must not report it as an unknown document type.
+    QJsonObject watches;
+    watches.insert("type", "debug-watches");
+    watches.insert("expressions", QJsonArray{"value", "counter"});
+    writeJson(QDir(base.path()).filePath("debug-watches.json"), watches);
+
+    SettingsStore store;
+    store.setBaseDirectory(base.path());
+    EXPECT_TRUE(store.reload());
+    EXPECT_TRUE(store.lastErrors().isEmpty());
+}
+
 TEST(SettingsStore, ToolchainOverlayMergesFieldWise)
 {
     QTemporaryDir base;

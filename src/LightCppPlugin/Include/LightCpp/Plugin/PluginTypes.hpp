@@ -56,6 +56,8 @@ struct BuildRequest {
     QString configuration;     // canonical name, e.g. "Debug"
     QString compiler;          // the kit's C++ compiler (GNU family projects)
     QString make;              // the kit's make, for custom-makefile projects
+    QString cmake;             // resolved CMake executable; empty means "cmake"
+    QString ninja;             // resolved Ninja executable; empty means PATH
     QStringList extraMakeArgs; // kit build-tool args appended to the make step
 };
 
