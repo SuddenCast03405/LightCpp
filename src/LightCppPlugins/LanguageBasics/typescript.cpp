@@ -65,14 +65,20 @@ LanguageDescriptor typeScriptDescriptor()
     LanguageDescriptor d;
     d.pluginName = "TypeScriptLanguage";
     d.version = "1.0.0";
-    d.languages = {QStringLiteral("lang-typescript")};
-    d.primaryLanguage = QStringLiteral("lang-typescript");
     d.extensions = {QStringLiteral("ts"), QStringLiteral("mts"),
-                    QStringLiteral("cts")};
+                    QStringLiteral("cts"), QStringLiteral("tsx")};
     d.displayName = QStringLiteral("TypeScript");
     d.languageId = QStringLiteral("typescript");
+    d.serverId = QStringLiteral("typescript");
+    d.serverProgram = QStringLiteral("typescript-language-server");
+    d.serverArguments = {QStringLiteral("--stdio")};
+    d.languageIdForFile = [](const QString& path) {
+        return path.endsWith(QStringLiteral(".tsx"), Qt::CaseInsensitive)
+                   ? QStringLiteral("typescriptreact")
+                   : QStringLiteral("typescript");
+    };
     d.highlighter = [](QTextDocument* document)
-        -> LightCpp::Plugin::LanguageHighlighter* {
+        -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, typeScriptHighlightRules());
     };
     return d;
@@ -86,7 +92,9 @@ using LightCpp::Plugins::Basics::SimpleLanguage;
 class TypeScriptLanguagePlugin final : public SimpleLanguage {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata-typescript.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::LanguageSupport)
+    Q_INTERFACES(LightCpp::Plugin::Plugin
+                     LightCpp::Plugin::SyntaxHighlighterProvider
+                     LightCpp::Plugin::LanguageServerProvider)
 public:
     TypeScriptLanguagePlugin() : SimpleLanguage(typeScriptDescriptor()) {}
 };

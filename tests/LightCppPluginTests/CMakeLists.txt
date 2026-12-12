@@ -23,6 +23,7 @@ target_compile_definitions(LightCppPluginTests PRIVATE
 
 target_link_libraries(LightCppPluginTests PRIVATE
     LightCppPlugin
+    Qt6::Gui
     GTest::gtest_main
     LightCppWarnings
 )
@@ -44,6 +45,14 @@ foreach(plugin_target IN ITEMS
         CclsPlugin
         # ShellExtensionTests asserts the C++ highlighter and CMake creator.
         CppBasePlugin
+        # The document languages the shell must open and highlight.
+        JsonLanguagePlugin
+        YamlLanguagePlugin
+        CssLanguagePlugin
+        HtmlLanguagePlugin
+        JavaScriptLanguagePlugin
+        TypeScriptLanguagePlugin
+        JavaLanguagePlugin
         # ToolchainProviderTests loads the toolchain provider for real.
         CppToolchainPlugin
         # The debugger plugins the routing test asserts on.

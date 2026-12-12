@@ -108,6 +108,11 @@ endfunction()
 # Disabling it leaves the editor in plain text, which is the intended
 # degradation now that the IDE core no longer carries a C++ grammar.
 add_subdirectory(CppBasePlugin)
+# The small language plugins (JSON, YAML, CSS, HTML, JavaScript, TypeScript,
+# Java) share one implementation: a descriptor with extensions, a
+# highlighter and the LSP server to launch. They used to sit in this tree
+# without an add_subdirectory() call, so their DLLs were never produced.
+add_subdirectory(LanguageBasics)
 # cpp-toolchain owns the tool vocabulary, the default GCC/Clang presets and
 # the VS Code style C/C++ settings page (compiler path, ABI, standards, flags,
 # clangd, clang-format, clang-tidy). The core reads it through

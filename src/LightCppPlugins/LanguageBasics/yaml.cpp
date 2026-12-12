@@ -27,13 +27,14 @@ LanguageDescriptor yamlDescriptor()
     LanguageDescriptor d;
     d.pluginName = "YamlLanguage";
     d.version = "1.0.0";
-    d.languages = {QStringLiteral("lang-yaml")};
-    d.primaryLanguage = QStringLiteral("lang-yaml");
     d.extensions = {QStringLiteral("yaml"), QStringLiteral("yml")};
     d.displayName = QStringLiteral("YAML");
     d.languageId = QStringLiteral("yaml");
+    d.serverId = QStringLiteral("yaml");
+    d.serverProgram = QStringLiteral("yaml-language-server");
+    d.serverArguments = {QStringLiteral("--stdio")};
     d.highlighter = [](QTextDocument* document)
-        -> LightCpp::Plugin::LanguageHighlighter* {
+        -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, yamlHighlightRules());
     };
     return d;
@@ -47,7 +48,9 @@ using LightCpp::Plugins::Basics::yamlDescriptor;
 class YamlLanguagePlugin final : public SimpleLanguage {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata-yaml.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::LanguageSupport)
+    Q_INTERFACES(LightCpp::Plugin::Plugin
+                     LightCpp::Plugin::SyntaxHighlighterProvider
+                     LightCpp::Plugin::LanguageServerProvider)
 public:
     YamlLanguagePlugin() : SimpleLanguage(yamlDescriptor()) {}
 };

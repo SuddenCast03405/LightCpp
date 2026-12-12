@@ -52,7 +52,12 @@ class QAction;
 class QActionGroup;
 class QProcess;
 class QPushButton;
+class QPlainTextEdit;
+class QStackedWidget;
 class QTimer;
+class QToolButton;
+class QTreeWidget;
+class QTreeWidgetItem;
 class QNetworkAccessManager;
 class QSplitter;
 namespace LightCpp::App {
@@ -880,6 +885,31 @@ private:
     /// only this flag can, and re-inserting without it would double-insert.
     bool gitSlotInserted_ = false;
 
+    // --- git panel ---
+    QWidget* gitPanel_ = nullptr;
+    QStackedWidget* gitStack_ = nullptr;
+    QWidget* gitNoFolderPage_ = nullptr;
+    QWidget* gitNoRepoPage_ = nullptr;
+    QWidget* gitRepoPage_ = nullptr;
+    QLabel* gitNoRepoLabel_ = nullptr;
+    QLabel* gitBranchLabel_ = nullptr;
+    QPlainTextEdit* gitCommitMessage_ = nullptr;
+    QPushButton* gitCommitButton_ = nullptr;
+    QPushButton* gitCreateRepositoryButton_ = nullptr;
+    QToolButton* gitStageAllButton_ = nullptr;
+    QToolButton* gitUnstageAllButton_ = nullptr;
+    QToolButton* gitRefreshButton_ = nullptr;
+    QToolButton* gitSyncButton_ = nullptr;
+    QToolButton* gitMoreButton_ = nullptr;
+    QTreeWidget* gitChangesTree_ = nullptr;
+    /// Repository root the tree was last filled from.
+    QString gitPanelRepositoryRoot_;
+    /// True while the commit currently running came from the panel's box, so
+    /// a successful command is the moment the box may be cleared.
+    bool gitCommitFromPanel_ = false;
+    /// Where a clone started from the wizard should be opened on success.
+    QString pendingCloneTarget_;
+
     // --- open project state ---
     ProjectKind projectKind_ = ProjectKind::None;
     /// Summary of the open project, whatever its format. The full model —
@@ -1250,8 +1280,26 @@ private:
     [[nodiscard]] LightCpp::Settings::Preferences pluginPrefsSnapshot() const;
 
     // --- side bar (the vertical Explorer / Git / Plugins activity bar) ------
-    /// Git tab placeholder — the panel itself is not built yet.
-    QWidget* createGitPlaceholder();
+    /// The Git tab: an Open Folder prompt, a Create Repository prompt, or the
+    /// repository view (branch, commit box, staged/unstaged changes).
+    QWidget* createGitPanel();
+    /// Choose the page that matches the current folder and repository state.
+    void updateGitPanelState();
+    /// Fill the repository page from a fresh `git status`.
+    void updateGitPanel(const LightCpp::Project::GitStatusSummary& summary);
+    /// Rebuild the staged/unstaged tree from `summary`.
+    void rebuildGitChangesTree(
+        const LightCpp::Project::GitStatusSummary& summary);
+    void stageGitPath(const QString& path, bool stage);
+    void discardGitPath(const QString& path, bool untracked);
+    void showGitDiffForPath(const QString& path, bool staged);
+    /// The wizard behind the Create Repository button: initialise this folder
+    /// or clone a remote into a chosen target.
+    void onGitCreateRepository();
+    void onGitCommitFromPanel();
+    void onGitChangesContextMenu(const QPoint& pos);
+    void onGitChangesItemActivated(QTreeWidgetItem* item, int column);
+    void updateGitCommitButton();
     /// The Plugins tab: a list of every loaded plugin, one row per plugin
     /// with publisher / version / kind (C++ / Lua) tag chips.
     QWidget* createPluginPanel();

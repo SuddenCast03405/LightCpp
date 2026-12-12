@@ -109,3 +109,6 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .venv/
+
+# Local downloaded CI artifacts (MSVC bundle, etc.)
+/artifacts/

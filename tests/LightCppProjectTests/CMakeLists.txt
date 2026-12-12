@@ -6,6 +6,7 @@ set(LIGHTCPP_PROJECT_TEST_SOURCES
     DevCppProjectTests.cpp
     DspProjectTests.cpp
     FolderContentsTests.cpp
+    GitRepositoryTests.cpp
     GitStatusTests.cpp
     MsvcProjectTests.cpp
 )

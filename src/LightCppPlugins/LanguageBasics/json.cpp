@@ -26,13 +26,25 @@ LanguageDescriptor jsonDescriptor()
     LanguageDescriptor d;
     d.pluginName = "JsonLanguage";
     d.version = "1.0.0";
-    d.languages = {QStringLiteral("lang-json")};
-    d.primaryLanguage = QStringLiteral("lang-json");
-    d.extensions = {QStringLiteral("json"), QStringLiteral("jsonc")};
+    d.extensions = {QStringLiteral("json"), QStringLiteral("jsonc"),
+                    QStringLiteral("jsonl"), QStringLiteral("ndjson")};
     d.displayName = QStringLiteral("JSON");
     d.languageId = QStringLiteral("json");
+    d.serverId = QStringLiteral("json");
+    d.serverProgram = QStringLiteral("vscode-json-language-server");
+    d.serverArguments = {QStringLiteral("--stdio")};
+    d.languageIdForFile = [](const QString& path) {
+        if (path.endsWith(QStringLiteral(".jsonc"), Qt::CaseInsensitive)) {
+            return QStringLiteral("jsonc");
+        }
+        if (path.endsWith(QStringLiteral(".jsonl"), Qt::CaseInsensitive)
+            || path.endsWith(QStringLiteral(".ndjson"), Qt::CaseInsensitive)) {
+            return QStringLiteral("jsonl");
+        }
+        return QStringLiteral("json");
+    };
     d.highlighter = [](QTextDocument* document)
-        -> LightCpp::Plugin::LanguageHighlighter* {
+        -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, jsonHighlightRules());
     };
     return d;
@@ -46,7 +58,9 @@ using LightCpp::Plugins::Basics::SimpleLanguage;
 class JsonLanguagePlugin final : public SimpleLanguage {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata-json.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::LanguageSupport)
+    Q_INTERFACES(LightCpp::Plugin::Plugin
+                     LightCpp::Plugin::SyntaxHighlighterProvider
+                     LightCpp::Plugin::LanguageServerProvider)
 public:
     JsonLanguagePlugin() : SimpleLanguage(jsonDescriptor()) {}
 };

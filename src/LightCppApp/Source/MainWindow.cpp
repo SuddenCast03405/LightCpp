@@ -40,6 +40,7 @@
 #include "LightCpp/Lua/LuaPluginHost.hpp"
 
 #include "LightCpp/Project/FolderContents.hpp"
+#include "LightCpp/Project/GitRepository.hpp"
 
 #include <algorithm>
 #include <functional>
@@ -85,13 +86,16 @@
 #include <QNetworkRequest>
 #include <QPushButton>
 #include <QPair>
+#include <QPlainTextEdit>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QRadioButton>
 #include <QSaveFile>
 #include <QAbstractButton>
 #include <QSettings>
 #include <QSet>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QStyle>
@@ -102,8 +106,12 @@
 #include <QTextCursor>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <QHeaderView>
+#include <QKeySequence>
+#include <QShortcut>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -376,7 +384,7 @@ MainWindow::MainWindow(QWidget* parent)
     sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("folder")),
                        tr("Explorer"), fileExplorer_);
     sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("vcs-normal")),
-                       tr("Git"), createGitPlaceholder());
+                       tr("Git"), createGitPanel());
     sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("debug-run")),
                        tr("Debug"), debugView_);
     sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("checkmark")),
@@ -2092,21 +2100,220 @@ void MainWindow::loadPlugins()
     configureTestExplorer();
 }
 
-QWidget* MainWindow::createGitPlaceholder()
+QWidget* MainWindow::createGitPanel()
 {
-    auto* panel = new QWidget(this);
-    panel->setObjectName(QStringLiteral("sideGitPanel"));
-    auto* layout = new QVBoxLayout(panel);
-    layout->setContentsMargins(8, 8, 8, 8);
-    auto* note = new QLabel(tr("The Git panel is not built yet — the Git "
-                               "menu and status bar keep working."), panel);
-    note->setObjectName(QStringLiteral("sideGitNote"));
-    note->setWordWrap(true);
-    note->setAlignment(Qt::AlignTop | Qt::AlignHCenter);
-    note->setStyleSheet(QStringLiteral("color: gray; margin-top: 24px;"));
-    layout->addWidget(note);
-    layout->addStretch(1);
-    return panel;
+    gitPanel_ = new QWidget(this);
+    gitPanel_->setObjectName(QStringLiteral("sideGitPanel"));
+    auto* layout = new QVBoxLayout(gitPanel_);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    gitStack_ = new QStackedWidget(gitPanel_);
+    layout->addWidget(gitStack_);
+
+    // --- no folder open ---------------------------------------------------
+    gitNoFolderPage_ = new QWidget(gitStack_);
+    gitNoFolderPage_->setObjectName(QStringLiteral("gitNoFolderPage"));
+    auto* noFolderLayout = new QVBoxLayout(gitNoFolderPage_);
+    noFolderLayout->setContentsMargins(16, 24, 16, 16);
+    noFolderLayout->setSpacing(10);
+    auto* noFolderTitle =
+        new QLabel(tr("No folder is open."), gitNoFolderPage_);
+    noFolderTitle->setAlignment(Qt::AlignHCenter);
+    noFolderTitle->setWordWrap(true);
+    auto* noFolderHint =
+        new QLabel(tr("Open a folder to see its Git repository here."),
+                   gitNoFolderPage_);
+    noFolderHint->setAlignment(Qt::AlignHCenter);
+    noFolderHint->setWordWrap(true);
+    noFolderHint->setStyleSheet(QStringLiteral("color: gray;"));
+    auto* openFolderButton = new QPushButton(
+        style()->standardIcon(QStyle::SP_DirOpenIcon), tr("Open Folder"),
+        gitNoFolderPage_);
+    openFolderButton->setObjectName(QStringLiteral("gitOpenFolderButton"));
+    connect(openFolderButton, &QPushButton::clicked, this,
+            &MainWindow::onOpenFolder);
+    noFolderLayout->addStretch(1);
+    noFolderLayout->addWidget(noFolderTitle);
+    noFolderLayout->addWidget(noFolderHint);
+    noFolderLayout->addWidget(openFolderButton, 0, Qt::AlignHCenter);
+    noFolderLayout->addStretch(1);
+    gitStack_->addWidget(gitNoFolderPage_);
+
+    // --- folder open, but no repository ----------------------------------
+    gitNoRepoPage_ = new QWidget(gitStack_);
+    gitNoRepoPage_->setObjectName(QStringLiteral("gitNoRepoPage"));
+    auto* noRepoLayout = new QVBoxLayout(gitNoRepoPage_);
+    noRepoLayout->setContentsMargins(16, 24, 16, 16);
+    noRepoLayout->setSpacing(10);
+    gitNoRepoLabel_ = new QLabel(gitNoRepoPage_);
+    gitNoRepoLabel_->setAlignment(Qt::AlignHCenter);
+    gitNoRepoLabel_->setWordWrap(true);
+    auto* noRepoHint =
+        new QLabel(tr("Initialise a repository here, or clone one from a "
+                      "remote."),
+                   gitNoRepoPage_);
+    noRepoHint->setAlignment(Qt::AlignHCenter);
+    noRepoHint->setWordWrap(true);
+    noRepoHint->setStyleSheet(QStringLiteral("color: gray;"));
+    gitCreateRepositoryButton_ = new QPushButton(
+        style()->standardIcon(QStyle::SP_FileDialogNewFolder),
+        tr("Create Repository..."), gitNoRepoPage_);
+    gitCreateRepositoryButton_->setObjectName(
+        QStringLiteral("gitCreateRepositoryButton"));
+    connect(gitCreateRepositoryButton_, &QPushButton::clicked, this,
+            &MainWindow::onGitCreateRepository);
+    noRepoLayout->addStretch(1);
+    noRepoLayout->addWidget(gitNoRepoLabel_);
+    noRepoLayout->addWidget(noRepoHint);
+    noRepoLayout->addWidget(gitCreateRepositoryButton_, 0, Qt::AlignHCenter);
+    noRepoLayout->addStretch(1);
+    gitStack_->addWidget(gitNoRepoPage_);
+
+    // --- repository view --------------------------------------------------
+    gitRepoPage_ = new QWidget(gitStack_);
+    gitRepoPage_->setObjectName(QStringLiteral("gitRepoPage"));
+    auto* repoLayout = new QVBoxLayout(gitRepoPage_);
+    repoLayout->setContentsMargins(8, 8, 8, 8);
+    repoLayout->setSpacing(6);
+
+    auto* branchRow = new QHBoxLayout;
+    branchRow->setSpacing(4);
+    auto* branchIcon = new QLabel(gitRepoPage_);
+    branchIcon->setPixmap(style()
+                              ->standardIcon(QStyle::SP_FileDialogDetailedView)
+                              .pixmap(16, 16));
+    gitBranchLabel_ = new QLabel(tr("No branch"), gitRepoPage_);
+    gitBranchLabel_->setObjectName(QStringLiteral("gitBranchLabel"));
+    gitBranchLabel_->setStyleSheet(QStringLiteral("font-weight: 600;"));
+    gitBranchLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    gitSyncButton_ = new QToolButton(gitRepoPage_);
+    gitSyncButton_->setObjectName(QStringLiteral("gitSyncButton"));
+    gitSyncButton_->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
+    gitSyncButton_->setToolTip(tr("Sync Changes"));
+    gitSyncButton_->setAutoRaise(true);
+    auto* syncMenu = new QMenu(gitSyncButton_);
+    auto* pullAction = syncMenu->addAction(tr("Pull"));
+    connect(pullAction, &QAction::triggered, this, [this] {
+        git_->run({QStringLiteral("pull"), QStringLiteral("--rebase")},
+                  QStringLiteral("git pull --rebase"));
+    });
+    auto* pushAction = syncMenu->addAction(tr("Push"));
+    connect(pushAction, &QAction::triggered, this, [this] {
+        git_->run({QStringLiteral("push")}, QStringLiteral("git push"));
+    });
+    auto* fetchAction = syncMenu->addAction(tr("Fetch"));
+    connect(fetchAction, &QAction::triggered, this, [this] {
+        git_->run({QStringLiteral("fetch"), QStringLiteral("--all")},
+                  QStringLiteral("git fetch --all"));
+    });
+    gitSyncButton_->setMenu(syncMenu);
+    gitSyncButton_->setPopupMode(QToolButton::InstantPopup);
+
+    gitMoreButton_ = new QToolButton(gitRepoPage_);
+    gitMoreButton_->setObjectName(QStringLiteral("gitMoreButton"));
+    gitMoreButton_->setText(QStringLiteral("..."));
+    gitMoreButton_->setToolTip(tr("More Git Actions"));
+    gitMoreButton_->setAutoRaise(true);
+    auto* moreMenu = new QMenu(gitMoreButton_);
+    auto* moreStage = moreMenu->addAction(tr("Stage All Changes"));
+    connect(moreStage, &QAction::triggered, this, &MainWindow::onGitStageAll);
+    auto* moreUnstage = moreMenu->addAction(tr("Unstage All Changes"));
+    connect(moreUnstage, &QAction::triggered, this,
+            &MainWindow::onGitUnstageAll);
+    auto* moreRefresh = moreMenu->addAction(tr("Refresh"));
+    connect(moreRefresh, &QAction::triggered, this, &MainWindow::onGitRefresh);
+    gitMoreButton_->setMenu(moreMenu);
+    gitMoreButton_->setPopupMode(QToolButton::InstantPopup);
+
+    branchRow->addWidget(branchIcon);
+    branchRow->addWidget(gitBranchLabel_, 1);
+    branchRow->addWidget(gitSyncButton_);
+    branchRow->addWidget(gitMoreButton_);
+    repoLayout->addLayout(branchRow);
+
+    gitCommitMessage_ = new QPlainTextEdit(gitRepoPage_);
+    gitCommitMessage_->setObjectName(QStringLiteral("gitCommitMessage"));
+    gitCommitMessage_->setPlaceholderText(
+        tr("Message (Ctrl+Enter to commit)"));
+    gitCommitMessage_->setFixedHeight(72);
+    gitCommitMessage_->setTabChangesFocus(true);
+    connect(gitCommitMessage_, &QPlainTextEdit::textChanged, this,
+            &MainWindow::updateGitCommitButton);
+    auto* commitShortcut =
+        new QShortcut(QKeySequence(QStringLiteral("Ctrl+Return")),
+                      gitCommitMessage_);
+    commitShortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(commitShortcut, &QShortcut::activated, this,
+            &MainWindow::onGitCommitFromPanel);
+    repoLayout->addWidget(gitCommitMessage_);
+
+    gitCommitButton_ = new QPushButton(
+        style()->standardIcon(QStyle::SP_DialogApplyButton), tr("Commit"),
+        gitRepoPage_);
+    gitCommitButton_->setObjectName(QStringLiteral("gitCommitButton"));
+    connect(gitCommitButton_, &QPushButton::clicked, this,
+            &MainWindow::onGitCommitFromPanel);
+    repoLayout->addWidget(gitCommitButton_);
+
+    auto* changesRow = new QHBoxLayout;
+    changesRow->setSpacing(4);
+    auto* changesLabel = new QLabel(tr("Changes"), gitRepoPage_);
+    changesLabel->setStyleSheet(QStringLiteral("font-weight: 600;"));
+    gitStageAllButton_ = new QToolButton(gitRepoPage_);
+    gitStageAllButton_->setObjectName(QStringLiteral("gitStageAllButton"));
+    gitStageAllButton_->setIcon(
+        style()->standardIcon(QStyle::SP_DialogApplyButton));
+    gitStageAllButton_->setToolTip(tr("Stage All Changes"));
+    gitStageAllButton_->setAutoRaise(true);
+    connect(gitStageAllButton_, &QToolButton::clicked, this,
+            &MainWindow::onGitStageAll);
+    gitUnstageAllButton_ = new QToolButton(gitRepoPage_);
+    gitUnstageAllButton_->setObjectName(QStringLiteral("gitUnstageAllButton"));
+    gitUnstageAllButton_->setIcon(
+        style()->standardIcon(QStyle::SP_DialogResetButton));
+    gitUnstageAllButton_->setToolTip(tr("Unstage All Changes"));
+    gitUnstageAllButton_->setAutoRaise(true);
+    connect(gitUnstageAllButton_, &QToolButton::clicked, this,
+            &MainWindow::onGitUnstageAll);
+    gitRefreshButton_ = new QToolButton(gitRepoPage_);
+    gitRefreshButton_->setObjectName(QStringLiteral("gitRefreshButton"));
+    gitRefreshButton_->setIcon(
+        style()->standardIcon(QStyle::SP_BrowserReload));
+    gitRefreshButton_->setToolTip(tr("Refresh"));
+    gitRefreshButton_->setAutoRaise(true);
+    connect(gitRefreshButton_, &QToolButton::clicked, this,
+            &MainWindow::onGitRefresh);
+    changesRow->addWidget(changesLabel);
+    changesRow->addStretch(1);
+    changesRow->addWidget(gitStageAllButton_);
+    changesRow->addWidget(gitUnstageAllButton_);
+    changesRow->addWidget(gitRefreshButton_);
+    repoLayout->addLayout(changesRow);
+
+    gitChangesTree_ = new QTreeWidget(gitRepoPage_);
+    gitChangesTree_->setObjectName(QStringLiteral("gitChangesTree"));
+    gitChangesTree_->setHeaderHidden(true);
+    gitChangesTree_->setColumnCount(3);
+    gitChangesTree_->setRootIsDecorated(true);
+    gitChangesTree_->setUniformRowHeights(false);
+    gitChangesTree_->setSelectionMode(QAbstractItemView::SingleSelection);
+    gitChangesTree_->setContextMenuPolicy(Qt::CustomContextMenu);
+    gitChangesTree_->header()->setSectionResizeMode(
+        0, QHeaderView::ResizeToContents);
+    gitChangesTree_->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+    gitChangesTree_->header()->setSectionResizeMode(2, QHeaderView::Fixed);
+    gitChangesTree_->header()->resizeSection(2, 28);
+    connect(gitChangesTree_, &QTreeWidget::itemDoubleClicked, this,
+            &MainWindow::onGitChangesItemActivated);
+    connect(gitChangesTree_, &QTreeWidget::customContextMenuRequested, this,
+            &MainWindow::onGitChangesContextMenu);
+    repoLayout->addWidget(gitChangesTree_, 1);
+    gitStack_->addWidget(gitRepoPage_);
+
+    updateGitPanelState();
+    updateGitCommitButton();
+    return gitPanel_;
 }
 
 QWidget* MainWindow::createPluginPanel()
@@ -7421,6 +7628,7 @@ QString MainWindow::gitWorkingDirectory() const
 
 void MainWindow::syncGitWorkingDirectory()
 {
+    updateGitPanelState();
     if (git_ == nullptr) {
         return;
     }
@@ -7475,6 +7683,19 @@ void MainWindow::onGitStatusReady(const LightCpp::Project::GitStatusSummary& sum
         gitSlotInserted_ = false;
         statusGit_->hide();
         statusGit_->setToolTip(QString());
+        if (gitStack_ != nullptr) {
+            const QString dir = gitWorkingDirectory();
+            if (dir.isEmpty()) {
+                gitStack_->setCurrentWidget(gitNoFolderPage_);
+            } else {
+                if (gitNoRepoLabel_ != nullptr) {
+                    gitNoRepoLabel_->setText(
+                        tr("This folder is not a Git repository.\n%1")
+                            .arg(QDir::toNativeSeparators(dir)));
+                }
+                gitStack_->setCurrentWidget(gitNoRepoPage_);
+            }
+        }
         if (gitStatusWantsFileList_) {
             outputPanel_->showChannel(OutputPanel::ChannelGit);
             outputPanel_->appendGitOutput(
@@ -7505,6 +7726,10 @@ void MainWindow::onGitStatusReady(const LightCpp::Project::GitStatusSummary& sum
     statusGit_->setToolTip(LightCpp::Project::describeGitStatus(summary));
     showGitStatus(summary, gitStatusWantsFileList_);
     gitStatusWantsFileList_ = false;
+    if (gitStack_ != nullptr) {
+        gitStack_->setCurrentWidget(gitRepoPage_);
+        updateGitPanel(summary);
+    }
 }
 
 void MainWindow::setGitActionsEnabled()
@@ -7532,6 +7757,433 @@ void MainWindow::setGitActionsEnabled()
     }
     if (actGitInit_ != nullptr) {
         actGitInit_->setEnabled(!inRepository_);
+    }
+    updateGitCommitButton();
+}
+
+void MainWindow::updateGitPanelState()
+{
+    if (gitStack_ == nullptr) {
+        return;
+    }
+    const QString dir =
+        fileExplorer_ != nullptr ? fileExplorer_->rootPath() : QString();
+    if (dir.isEmpty()) {
+        gitStack_->setCurrentWidget(gitNoFolderPage_);
+        return;
+    }
+
+    const auto repository = LightCpp::Project::gitRepositoryRoot(dir);
+    if (!repository.has_value()) {
+        if (gitNoRepoLabel_ != nullptr) {
+            gitNoRepoLabel_->setText(
+                tr("This folder is not a Git repository.\n%1")
+                    .arg(QDir::toNativeSeparators(dir)));
+        }
+        gitStack_->setCurrentWidget(gitNoRepoPage_);
+        return;
+    }
+
+    if (gitPanelRepositoryRoot_ != *repository) {
+        gitPanelRepositoryRoot_ = *repository;
+        if (gitChangesTree_ != nullptr) {
+            gitChangesTree_->clear();
+        }
+        if (gitBranchLabel_ != nullptr) {
+            gitBranchLabel_->setText(tr("Loading..."));
+        }
+    }
+    gitStack_->setCurrentWidget(gitRepoPage_);
+}
+
+void MainWindow::updateGitPanel(
+    const LightCpp::Project::GitStatusSummary& summary)
+{
+    if (gitRepoPage_ == nullptr) {
+        return;
+    }
+    gitPanelRepositoryRoot_ =
+        LightCpp::Project::gitRepositoryRoot(gitWorkingDirectory())
+            .value_or(gitWorkingDirectory());
+    if (gitBranchLabel_ != nullptr) {
+        gitBranchLabel_->setText(
+            summary.label().isEmpty() ? tr("(no branch)") : summary.label());
+    }
+    if (gitCommitMessage_ != nullptr) {
+        const QString branch = summary.branch.isEmpty() ? tr("HEAD")
+                                                        : summary.branch;
+        gitCommitMessage_->setPlaceholderText(
+            tr("Message (Ctrl+Enter to commit on '%1')").arg(branch));
+    }
+    rebuildGitChangesTree(summary);
+    updateGitCommitButton();
+}
+
+void MainWindow::rebuildGitChangesTree(
+    const LightCpp::Project::GitStatusSummary& summary)
+{
+    if (gitChangesTree_ == nullptr) {
+        return;
+    }
+    gitChangesTree_->clear();
+
+    const auto absolutePath = [this](const QString& path) {
+        return gitPanelRepositoryRoot_.isEmpty()
+                   ? path
+                   : QDir(gitPanelRepositoryRoot_).filePath(path);
+    };
+
+    const auto addGroup = [this](const QString& title, int count) {
+        auto* group = new QTreeWidgetItem(gitChangesTree_);
+        group->setText(0, QStringLiteral("%1 (%2)").arg(title).arg(count));
+        group->setFirstColumnSpanned(true);
+        group->setFlags(Qt::ItemIsEnabled);
+        QFont font = group->font(0);
+        font.setBold(true);
+        group->setFont(0, font);
+        group->setExpanded(true);
+        return group;
+    };
+
+    const auto addEntry = [this, &absolutePath](QTreeWidgetItem* group,
+                                                const LightCpp::Project::GitEntry& entry,
+                                                bool staged) {
+        const QString path = absolutePath(entry.path);
+        auto* item = new QTreeWidgetItem(group);
+        item->setText(0, entry.isUntracked() ? QStringLiteral("U")
+                                             : entry.code());
+        item->setText(1, entry.path);
+        item->setToolTip(1, QDir::toNativeSeparators(path));
+        if (!entry.originalPath.isEmpty()) {
+            item->setToolTip(
+                1, tr("%1 (was %2)")
+                       .arg(QDir::toNativeSeparators(path),
+                            QDir::toNativeSeparators(entry.originalPath)));
+        }
+        item->setData(0, Qt::UserRole, path);
+        item->setData(0, Qt::UserRole + 1, staged);
+        item->setData(0, Qt::UserRole + 2, entry.isUntracked());
+
+        auto* action = new QToolButton(gitChangesTree_);
+        action->setObjectName(QStringLiteral("gitFileActionButton"));
+        action->setAutoRaise(true);
+        action->setText(staged ? QStringLiteral("\u2212")
+                               : QStringLiteral("+"));
+        action->setToolTip(staged ? tr("Unstage") : tr("Stage"));
+        connect(action, &QToolButton::clicked, this,
+                [this, path, staged] { stageGitPath(path, !staged); });
+        gitChangesTree_->setItemWidget(item, 2, action);
+    };
+
+    int stagedCount = 0;
+    int changedCount = 0;
+    for (const LightCpp::Project::GitEntry& entry : summary.entries) {
+        if (entry.hasStagedChanges()) {
+            ++stagedCount;
+        }
+        if (entry.hasUnstagedChanges() || entry.isUntracked()) {
+            ++changedCount;
+        }
+    }
+
+    if (stagedCount > 0) {
+        auto* group = addGroup(tr("Staged Changes"), stagedCount);
+        for (const LightCpp::Project::GitEntry& entry : summary.entries) {
+            if (entry.hasStagedChanges()) {
+                addEntry(group, entry, true);
+            }
+        }
+    }
+    if (changedCount > 0) {
+        auto* group = addGroup(tr("Changes"), changedCount);
+        for (const LightCpp::Project::GitEntry& entry : summary.entries) {
+            if (entry.hasUnstagedChanges() || entry.isUntracked()) {
+                addEntry(group, entry, false);
+            }
+        }
+    }
+    if (stagedCount == 0 && changedCount == 0) {
+        auto* clean = new QTreeWidgetItem(gitChangesTree_);
+        clean->setText(0, tr("No changes"));
+        clean->setFlags(Qt::ItemIsEnabled);
+        clean->setForeground(0, palette().brush(QPalette::Disabled,
+                                               QPalette::Text));
+    }
+    gitChangesTree_->expandAll();
+}
+
+void MainWindow::stageGitPath(const QString& path, bool stage)
+{
+    if (git_ == nullptr || path.isEmpty()) {
+        return;
+    }
+    const QString name = QFileInfo(path).fileName();
+    if (stage) {
+        git_->run({QStringLiteral("add"), QStringLiteral("--"), path},
+                  tr("git add %1").arg(name));
+    } else {
+        git_->run({QStringLiteral("restore"), QStringLiteral("--staged"),
+                   QStringLiteral("--"), path},
+                  tr("git restore --staged %1").arg(name));
+    }
+}
+
+void MainWindow::discardGitPath(const QString& path, bool untracked)
+{
+    if (git_ == nullptr || path.isEmpty()) {
+        return;
+    }
+    const QString name = QFileInfo(path).fileName();
+    const QString question =
+        untracked
+            ? tr("Delete the untracked file \"%1\"? This cannot be undone.")
+                  .arg(name)
+            : tr("Discard all changes in \"%1\"? This cannot be undone.")
+                  .arg(name);
+    if (QMessageBox::question(this, tr("Discard Changes"), question,
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No)
+        != QMessageBox::Yes) {
+        return;
+    }
+    if (untracked) {
+        if (!QFile::remove(path)) {
+            outputPanel_->showChannel(OutputPanel::ChannelGit);
+            outputPanel_->appendGitOutput(
+                tr("Could not delete %1").arg(QDir::toNativeSeparators(path)));
+        }
+        git_->refreshStatus();
+        return;
+    }
+    git_->run({QStringLiteral("checkout"), QStringLiteral("--"), path},
+              tr("git checkout -- %1").arg(name));
+}
+
+void MainWindow::showGitDiffForPath(const QString& path, bool staged)
+{
+    if (git_ == nullptr || path.isEmpty()) {
+        return;
+    }
+    QStringList args{QStringLiteral("diff")};
+    if (staged) {
+        args << QStringLiteral("--staged");
+    }
+    args << QStringLiteral("--") << path;
+    git_->run(args, staged ? tr("git diff --staged") : tr("git diff"));
+}
+
+void MainWindow::onGitChangesContextMenu(const QPoint& pos)
+{
+    if (gitChangesTree_ == nullptr) {
+        return;
+    }
+    QTreeWidgetItem* item = gitChangesTree_->itemAt(pos);
+    if (item == nullptr || item->parent() == nullptr) {
+        return;
+    }
+    const QString path = item->data(0, Qt::UserRole).toString();
+    const bool staged = item->data(0, Qt::UserRole + 1).toBool();
+    const bool untracked = item->data(0, Qt::UserRole + 2).toBool();
+
+    QMenu menu(this);
+    QAction* openAction = menu.addAction(tr("Open File"));
+    QAction* diffAction =
+        menu.addAction(staged ? tr("Open Staged Changes") : tr("Open Changes"));
+    menu.addSeparator();
+    QAction* stageAction = menu.addAction(staged ? tr("Unstage") : tr("Stage"));
+    QAction* discardAction = menu.addAction(tr("Discard Changes"));
+    discardAction->setEnabled(!staged);
+
+    QAction* chosen =
+        menu.exec(gitChangesTree_->viewport()->mapToGlobal(pos));
+    if (chosen == nullptr) {
+        return;
+    }
+    if (chosen == openAction) {
+        openFile(path);
+    } else if (chosen == diffAction) {
+        showGitDiffForPath(path, staged);
+    } else if (chosen == stageAction) {
+        stageGitPath(path, !staged);
+    } else if (chosen == discardAction) {
+        discardGitPath(path, untracked);
+    }
+}
+
+void MainWindow::onGitChangesItemActivated(QTreeWidgetItem* item, int column)
+{
+    Q_UNUSED(column);
+    if (item == nullptr || item->parent() == nullptr) {
+        return;
+    }
+    const QString path = item->data(0, Qt::UserRole).toString();
+    if (!path.isEmpty()) {
+        openFile(path);
+    }
+}
+
+void MainWindow::onGitCreateRepository()
+{
+    const QString dir = gitWorkingDirectory();
+    if (dir.isEmpty() || git_ == nullptr) {
+        onOpenFolder();
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Create Git Repository"));
+    dialog.setMinimumWidth(420);
+    auto* layout = new QVBoxLayout(&dialog);
+    layout->setSpacing(10);
+
+    auto* intro =
+        new QLabel(tr("Set up version control for %1.")
+                       .arg(QDir::toNativeSeparators(dir)),
+                   &dialog);
+    intro->setWordWrap(true);
+    layout->addWidget(intro);
+
+    auto* initRadio = new QRadioButton(
+        tr("Create a new local repository in this folder"), &dialog);
+    initRadio->setChecked(true);
+    auto* cloneRadio =
+        new QRadioButton(tr("Clone a remote repository"), &dialog);
+    layout->addWidget(initRadio);
+    layout->addWidget(cloneRadio);
+
+    auto* form = new QFormLayout;
+    auto* urlEdit = new QLineEdit(&dialog);
+    urlEdit->setPlaceholderText(
+        QStringLiteral("https://github.com/user/repository.git"));
+    auto* targetEdit = new QLineEdit(&dialog);
+    auto* browseButton = new QToolButton(&dialog);
+    browseButton->setText(QStringLiteral("..."));
+    browseButton->setToolTip(tr("Choose a folder"));
+    auto* targetRow = new QWidget(&dialog);
+    auto* targetLayout = new QHBoxLayout(targetRow);
+    targetLayout->setContentsMargins(0, 0, 0, 0);
+    targetLayout->setSpacing(4);
+    targetLayout->addWidget(targetEdit, 1);
+    targetLayout->addWidget(browseButton);
+    form->addRow(tr("Remote URL:"), urlEdit);
+    form->addRow(tr("Clone into:"), targetRow);
+    layout->addLayout(form);
+
+    auto* buttons = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(buttons);
+
+    const auto updateCloneFields = [&] {
+        const bool clone = cloneRadio->isChecked();
+        urlEdit->setEnabled(clone);
+        targetEdit->setEnabled(clone);
+        browseButton->setEnabled(clone);
+    };
+    connect(initRadio, &QRadioButton::toggled, &dialog,
+            [&](bool) { updateCloneFields(); });
+    connect(cloneRadio, &QRadioButton::toggled, &dialog,
+            [&](bool) { updateCloneFields(); });
+    connect(browseButton, &QToolButton::clicked, &dialog, [&] {
+        const QString chosen = QFileDialog::getExistingDirectory(
+            &dialog, tr("Clone Into"), targetEdit->text());
+        if (!chosen.isEmpty()) {
+            targetEdit->setText(chosen);
+        }
+    });
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        if (cloneRadio->isChecked()) {
+            const QString url = urlEdit->text().trimmed();
+            if (url.isEmpty()) {
+                QMessageBox::warning(&dialog, tr("Clone Repository"),
+                                     tr("Enter a repository URL."));
+                return;
+            }
+            QString target = targetEdit->text().trimmed();
+            if (target.isEmpty()) {
+                QString name = url;
+                while (name.endsWith(QLatin1Char('/'))) {
+                    name.chop(1);
+                }
+                name = name.section(QLatin1Char('/'), -1);
+                if (name.endsWith(QStringLiteral(".git"))) {
+                    name.chop(4);
+                }
+                if (name.isEmpty()) {
+                    name = QStringLiteral("repository");
+                }
+                target = QDir(dir).filePath(name);
+            } else if (QDir::isRelativePath(target)) {
+                target = QDir(dir).filePath(target);
+            }
+            if (QFileInfo::exists(target) && !QDir(target).isEmpty()) {
+                QMessageBox::warning(
+                    &dialog, tr("Clone Repository"),
+                    tr("The target folder is not empty:\n%1")
+                        .arg(QDir::toNativeSeparators(target)));
+                return;
+            }
+            pendingCloneTarget_ = target;
+            git_->setWorkingDirectory(dir);
+            git_->run({QStringLiteral("clone"), url, target},
+                      QStringLiteral("git clone"));
+        } else {
+            git_->setWorkingDirectory(dir);
+            git_->run({QStringLiteral("init")}, QStringLiteral("git init"));
+        }
+        if (gitCreateRepositoryButton_ != nullptr) {
+            gitCreateRepositoryButton_->setEnabled(false);
+        }
+        dialog.accept();
+    });
+
+    updateCloneFields();
+    dialog.exec();
+}
+
+void MainWindow::onGitCommitFromPanel()
+{
+    if (git_ == nullptr || !inRepository_ || gitCommitMessage_ == nullptr) {
+        return;
+    }
+    const QString message = gitCommitMessage_->toPlainText().trimmed();
+    if (message.isEmpty()) {
+        return;
+    }
+    // Like VS Code's commit box: when nothing is staged, stage everything
+    // first so a message alone is enough to commit the visible changes.
+    if (gitStatus_.stagedCount() == 0) {
+        if (gitStatus_.isEmpty()) {
+            return;
+        }
+        git_->run({QStringLiteral("add"), QStringLiteral("-A")},
+                  QStringLiteral("git add -A"));
+    }
+    gitCommitFromPanel_ = true;
+    git_->run({QStringLiteral("commit"), QStringLiteral("-m"), message},
+              QStringLiteral("git commit"));
+}
+
+void MainWindow::updateGitCommitButton()
+{
+    if (gitCommitButton_ != nullptr) {
+        const bool hasMessage =
+            gitCommitMessage_ != nullptr
+            && !gitCommitMessage_->toPlainText().trimmed().isEmpty();
+        const bool hasChanges = !gitStatus_.isEmpty();
+        gitCommitButton_->setEnabled(inRepository_ && hasMessage
+                                     && hasChanges);
+        gitCommitButton_->setToolTip(
+            inRepository_ && hasMessage && gitStatus_.stagedCount() == 0
+                ? tr("Stage all changes and commit")
+                : tr("Commit staged changes"));
+    }
+    if (gitStageAllButton_ != nullptr) {
+        gitStageAllButton_->setEnabled(inRepository_ && !gitStatus_.isEmpty());
+    }
+    if (gitUnstageAllButton_ != nullptr) {
+        gitUnstageAllButton_->setEnabled(inRepository_
+                                         && gitStatus_.stagedCount() > 0);
     }
 }
 
@@ -7565,6 +8217,26 @@ void MainWindow::onGitCommandFinished(const QString& title, const QString& text,
     if (!text.isEmpty()) {
         outputPanel_->appendGitOutput(text);
     }
+
+    if (gitCreateRepositoryButton_ != nullptr) {
+        gitCreateRepositoryButton_->setEnabled(true);
+    }
+
+    if (!pendingCloneTarget_.isEmpty() && title == QStringLiteral("git clone")) {
+        const QString target = pendingCloneTarget_;
+        pendingCloneTarget_.clear();
+        if (exitCode == 0) {
+            openFolder(target);
+        }
+    }
+
+    if (title == QStringLiteral("git commit") && gitCommitFromPanel_) {
+        if (exitCode == 0 && gitCommitMessage_ != nullptr) {
+            gitCommitMessage_->clear();
+        }
+        gitCommitFromPanel_ = false;
+    }
+
     // Every command can change the branch, the index or the working tree, so
     // the status bar is re-read rather than guessed at.
     if (inRepository_ || exitCode == 0) {

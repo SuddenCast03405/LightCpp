@@ -113,3 +113,60 @@ TEST(ShellExtensions, EveryLanguagePluginHighlightsServersAndCreates)
         EXPECT_TRUE(QFileInfo::exists(descriptor));
     }
 }
+
+namespace {
+
+struct DocumentLanguageCase {
+    QString file;
+    QString languageId;
+    QString serverId;
+};
+
+}  // namespace
+
+TEST(ShellExtensions, DocumentLanguagesHighlightAndServe)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    loadAll(&manager, &services);
+
+    const QList<DocumentLanguageCase> cases = {
+        {QStringLiteral("main.json"), QStringLiteral("json"),
+         QStringLiteral("json")},
+        {QStringLiteral("settings.jsonc"), QStringLiteral("json"),
+         QStringLiteral("json")},
+        {QStringLiteral("data.jsonl"), QStringLiteral("json"),
+         QStringLiteral("json")},
+        {QStringLiteral("config.yaml"), QStringLiteral("yaml"),
+         QStringLiteral("yaml")},
+        {QStringLiteral("config.yml"), QStringLiteral("yaml"),
+         QStringLiteral("yaml")},
+        {QStringLiteral("style.css"), QStringLiteral("css"),
+         QStringLiteral("css")},
+        {QStringLiteral("index.html"), QStringLiteral("html"),
+         QStringLiteral("html")},
+        {QStringLiteral("app.js"), QStringLiteral("javascript"),
+         QStringLiteral("javascript")},
+        {QStringLiteral("app.ts"), QStringLiteral("typescript"),
+         QStringLiteral("typescript")},
+        {QStringLiteral("Main.java"), QStringLiteral("java"),
+         QStringLiteral("java")},
+    };
+
+    for (const DocumentLanguageCase& item : cases) {
+        const auto* provider = manager.highlighterFor(item.file);
+        ASSERT_NE(provider, nullptr)
+            << "no highlighter for " << item.file.toStdString();
+        EXPECT_EQ(provider->languageId(), item.languageId);
+
+        EXPECT_TRUE(provider->filePatterns().contains(
+            QStringLiteral("*.") + QFileInfo(item.file).suffix()))
+            << "provider does not claim " << item.file.toStdString();
+
+        const auto* server = manager.languageServerFor(item.file);
+        ASSERT_NE(server, nullptr)
+            << "no language server for " << item.file.toStdString();
+        EXPECT_EQ(server->id(), item.serverId);
+        EXPECT_EQ(server->languageId(), item.languageId);
+    }
+}

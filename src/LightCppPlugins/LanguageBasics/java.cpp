@@ -61,13 +61,13 @@ LanguageDescriptor javaDescriptor()
     LanguageDescriptor d;
     d.pluginName = "JavaLanguage";
     d.version = "1.0.0";
-    d.languages = {QStringLiteral("lang-java")};
-    d.primaryLanguage = QStringLiteral("lang-java");
     d.extensions = {QStringLiteral("java")};
     d.displayName = QStringLiteral("Java");
     d.languageId = QStringLiteral("java");
+    d.serverId = QStringLiteral("java");
+    d.serverProgram = QStringLiteral("jdtls");
     d.highlighter = [](QTextDocument* document)
-        -> LightCpp::Plugin::LanguageHighlighter* {
+        -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, javaHighlightRules());
     };
     return d;
@@ -81,7 +81,9 @@ using LightCpp::Plugins::Basics::SimpleLanguage;
 class JavaLanguagePlugin final : public SimpleLanguage {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata-java.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::LanguageSupport)
+    Q_INTERFACES(LightCpp::Plugin::Plugin
+                     LightCpp::Plugin::SyntaxHighlighterProvider
+                     LightCpp::Plugin::LanguageServerProvider)
 public:
     JavaLanguagePlugin() : SimpleLanguage(javaDescriptor()) {}
 };

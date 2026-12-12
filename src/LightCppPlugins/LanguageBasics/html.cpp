@@ -46,13 +46,14 @@ LanguageDescriptor htmlDescriptor()
     LanguageDescriptor d;
     d.pluginName = "HtmlLanguage";
     d.version = "1.0.0";
-    d.languages = {QStringLiteral("lang-html")};
-    d.primaryLanguage = QStringLiteral("lang-html");
     d.extensions = {QStringLiteral("html"), QStringLiteral("htm")};
     d.displayName = QStringLiteral("HTML");
     d.languageId = QStringLiteral("html");
+    d.serverId = QStringLiteral("html");
+    d.serverProgram = QStringLiteral("vscode-html-language-server");
+    d.serverArguments = {QStringLiteral("--stdio")};
     d.highlighter = [](QTextDocument* document)
-        -> LightCpp::Plugin::LanguageHighlighter* {
+        -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, htmlHighlightRules());
     };
     return d;
@@ -66,7 +67,9 @@ using LightCpp::Plugins::Basics::SimpleLanguage;
 class HtmlLanguagePlugin final : public SimpleLanguage {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata-html.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::LanguageSupport)
+    Q_INTERFACES(LightCpp::Plugin::Plugin
+                     LightCpp::Plugin::SyntaxHighlighterProvider
+                     LightCpp::Plugin::LanguageServerProvider)
 public:
     HtmlLanguagePlugin() : SimpleLanguage(htmlDescriptor()) {}
 };

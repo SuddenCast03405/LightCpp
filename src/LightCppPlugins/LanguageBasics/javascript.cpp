@@ -55,14 +55,20 @@ LanguageDescriptor javaScriptDescriptor()
     LanguageDescriptor d;
     d.pluginName = "JavaScriptLanguage";
     d.version = "1.0.0";
-    d.languages = {QStringLiteral("lang-javascript")};
-    d.primaryLanguage = QStringLiteral("lang-javascript");
     d.extensions = {QStringLiteral("js"), QStringLiteral("mjs"),
-                    QStringLiteral("cjs")};
+                    QStringLiteral("cjs"), QStringLiteral("jsx")};
     d.displayName = QStringLiteral("JavaScript");
     d.languageId = QStringLiteral("javascript");
+    d.serverId = QStringLiteral("javascript");
+    d.serverProgram = QStringLiteral("typescript-language-server");
+    d.serverArguments = {QStringLiteral("--stdio")};
+    d.languageIdForFile = [](const QString& path) {
+        return path.endsWith(QStringLiteral(".jsx"), Qt::CaseInsensitive)
+                   ? QStringLiteral("javascriptreact")
+                   : QStringLiteral("javascript");
+    };
     d.highlighter = [](QTextDocument* document)
-        -> LightCpp::Plugin::LanguageHighlighter* {
+        -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, javaScriptHighlightRules());
     };
     return d;
@@ -76,7 +82,9 @@ using LightCpp::Plugins::Basics::SimpleLanguage;
 class JavaScriptLanguagePlugin final : public SimpleLanguage {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata-javascript.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::LanguageSupport)
+    Q_INTERFACES(LightCpp::Plugin::Plugin
+                     LightCpp::Plugin::SyntaxHighlighterProvider
+                     LightCpp::Plugin::LanguageServerProvider)
 public:
     JavaScriptLanguagePlugin() : SimpleLanguage(javaScriptDescriptor()) {}
 };

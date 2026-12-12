@@ -29,13 +29,14 @@ LanguageDescriptor cssDescriptor()
     LanguageDescriptor d;
     d.pluginName = "CssLanguage";
     d.version = "1.0.0";
-    d.languages = {QStringLiteral("lang-css")};
-    d.primaryLanguage = QStringLiteral("lang-css");
     d.extensions = {QStringLiteral("css")};
     d.displayName = QStringLiteral("CSS");
     d.languageId = QStringLiteral("css");
+    d.serverId = QStringLiteral("css");
+    d.serverProgram = QStringLiteral("vscode-css-language-server");
+    d.serverArguments = {QStringLiteral("--stdio")};
     d.highlighter = [](QTextDocument* document)
-        -> LightCpp::Plugin::LanguageHighlighter* {
+        -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, cssHighlightRules());
     };
     return d;
@@ -49,7 +50,9 @@ using LightCpp::Plugins::Basics::SimpleLanguage;
 class CssLanguagePlugin final : public SimpleLanguage {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata-css.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::LanguageSupport)
+    Q_INTERFACES(LightCpp::Plugin::Plugin
+                     LightCpp::Plugin::SyntaxHighlighterProvider
+                     LightCpp::Plugin::LanguageServerProvider)
 public:
     CssLanguagePlugin() : SimpleLanguage(cssDescriptor()) {}
 };

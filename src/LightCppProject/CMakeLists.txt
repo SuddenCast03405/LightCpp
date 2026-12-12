@@ -17,6 +17,7 @@ add_library(LightCppProject STATIC
     Source/DevCppProject.cpp
     Source/DspProject.cpp
     Source/FolderContents.cpp
+    Source/GitRepository.cpp
     Source/GitStatus.cpp
     Source/MsvcProject.cpp
     Source/ProjectText.cpp
