@@ -57,6 +57,8 @@ public:
 
     // --- SyntaxHighlighterProvider -----------------------------------------
     [[nodiscard]] QString languageId() const override;
+    [[nodiscard]] QString displayName() const override;
+    [[nodiscard]] QString displayNameForFile(const QString& path) const override;
     [[nodiscard]] QStringList filePatterns() const override;
     [[nodiscard]] QSyntaxHighlighter*
     createHighlighter(QTextDocument* document) const override;

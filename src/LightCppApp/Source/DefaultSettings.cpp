@@ -196,6 +196,10 @@ Preferences starterPreferences()
                                QStringLiteral("UTF-16BE"),
                                QStringLiteral("Windows-1252")};
     prefs.lineEndingDefault = QStringLiteral("auto");
+    // The IDE core owns only plain text. Any other new-file type is offered
+    // by a loaded language plugin, so the shipped default stays usable even
+    // when no plugins are installed.
+    prefs.defaultFileType = QStringLiteral("plaintext");
 
     prefs.shortcutClangd = QStringLiteral("Alt+G");
     prefs.shortcutClangFormat.clear();

@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QList>
 #include <QMap>
+#include <QPair>
 #include <QPointer>
 #include <QSet>
 #include <QString>
@@ -286,6 +287,38 @@ private:
     [[nodiscard]] bool formattingAvailable() const;
     /// Grey the clipboard actions out when no editor tab is current.
     void updateEditActions();
+    /// One entry in the status-bar file-type picker. `extension` includes
+    /// the leading dot; the built-in plain-text entry has none.
+    struct FileTypeInfo {
+        QString id;
+        QString displayName;
+        QString extension;
+        QString languageId;
+        bool plainText = false;
+    };
+
+    /// Rebuild the picker from the loaded language plugins. The IDE itself
+    /// contributes only plain text; every other entry is a plugin's
+    /// SyntaxHighlighterProvider (or a server-only provider).
+    void rebuildFileTypeCatalog();
+    [[nodiscard]] QList<QPair<QString, QString>> fileTypeChoices() const;
+    [[nodiscard]] const FileTypeInfo* fileTypeForId(const QString& id) const;
+    /// Accept both the picker id ("rs") and the plugin's language id
+    /// ("rust") so hand-written config files keep working.
+    [[nodiscard]] const FileTypeInfo*
+    fileTypeForIdOrLanguage(const QString& value) const;
+    [[nodiscard]] const FileTypeInfo* fileTypeForPath(const QString& path) const;
+    [[nodiscard]] QString defaultFileTypeId() const;
+    /// Point `editor` at `id`: rebuild its highlighter, retarget its virtual
+    /// path, and move the language server to the plugin that claims it.
+    void applyFileType(CodeEditor* editor, const QString& id);
+    /// Show `editor`'s type in the status-bar picker (nullptr disables it).
+    void updateFileTypeCombo(CodeEditor* editor);
+    void onFileTypeChanged(int index);
+    /// Reconfigure/restart the server for the active editor's language, or
+    /// stop it when nothing claims the file.
+    void refreshLanguageServerForActiveEditor();
+
     /// Sync the line-ending combo with `editor`: the per-tab override when
     /// one is set, else what the buffer actually contains (LF vs CRLF), else
     /// the global save default for an empty buffer.
@@ -789,9 +822,15 @@ private:
     /// combo. Reflects the active buffer's line endings; picking one sets a
     /// per-tab override that encodedSavePayload() honours on the next save.
     QComboBox* eolCombo_ = nullptr;
+    /// Status-bar file-type picker. Built from the loaded language plugins;
+    /// plain text is the only entry the IDE core itself provides.
+    QComboBox* fileTypeCombo_ = nullptr;
     QLabel* statusCursor_;
-    QLabel* statusLanguage_;
     QLabel* statusFile_;
+    /// Plugin-provided file types, plain text first.
+    QList<FileTypeInfo> fileTypes_;
+    QString defaultFileType_ = QStringLiteral("plaintext");
+    bool updatingFileTypeCombo_ = false;
 
     // --- actions ---
     QAction* actNew_;

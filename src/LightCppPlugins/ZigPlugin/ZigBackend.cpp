@@ -164,6 +164,7 @@ public:
 
     // --- SyntaxHighlighterProvider -----------------------------------------
     QString languageId() const override { return QStringLiteral("zig"); }
+    QString displayName() const override { return QStringLiteral("Zig"); }
     QStringList filePatterns() const override
     {
         return {QStringLiteral("*.zig")};

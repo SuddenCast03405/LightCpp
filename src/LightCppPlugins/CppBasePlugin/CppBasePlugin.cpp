@@ -70,6 +70,25 @@ QString CppBasePlugin::languageId() const
     return QStringLiteral("cpp");
 }
 
+QString CppBasePlugin::displayName() const
+{
+    return QStringLiteral("C++");
+}
+
+QString CppBasePlugin::displayNameForFile(const QString& path) const
+{
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    if (suffix == QLatin1String("c")) {
+        return QStringLiteral("C");
+    }
+    if (suffix == QLatin1String("h") || suffix == QLatin1String("hh")
+        || suffix == QLatin1String("hpp") || suffix == QLatin1String("hxx")
+        || suffix == QLatin1String("h++")) {
+        return QStringLiteral("C/C++ Header");
+    }
+    return displayName();
+}
+
 QStringList CppBasePlugin::filePatterns() const
 {
     return kCppPatterns;

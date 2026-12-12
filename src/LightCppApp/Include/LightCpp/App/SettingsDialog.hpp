@@ -6,6 +6,7 @@
 #include <QDialog>
 #include <QHash>
 #include <QJsonObject>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 
@@ -78,6 +79,10 @@ public:
     /// dialog's OK / Apply, before the settings are re-read.
     void setPluginPageProviders(
         const QList<LightCpp::Plugin::SettingsPageProvider*>& providers);
+
+    /// The file types a new Untitled buffer can start as. The host builds
+    /// this from the loaded language plugins; "plaintext" is always first.
+    void setFileTypeChoices(const QList<QPair<QString, QString>>& choices);
 
     /// Append declarative pages offered by plugins that do not link Qt
     /// Widgets (the ToolchainProvider's settingsSchema()). Values are read
@@ -345,6 +350,9 @@ private:
     QComboBox* encodingDefault_ = nullptr;
     QPlainTextEdit* encodingPriority_ = nullptr;
     QComboBox* lineEndingDefault_ = nullptr;
+    /// files.defaultFileType — id of the plugin-provided type a new
+    /// Untitled buffer starts as ("plaintext" is always present).
+    QComboBox* fileTypeDefault_ = nullptr;
     /// "scroll" | "wrap" — what a line too long for the editor does.
     QComboBox* longLineMode_ = nullptr;
     QCheckBox* showWhitespaces_ = nullptr;

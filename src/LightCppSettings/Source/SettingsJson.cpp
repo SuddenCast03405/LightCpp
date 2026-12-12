@@ -308,6 +308,10 @@ QJsonObject toJson(const Preferences& prefs)
                                               : prefs.longLineMode);
     files.insert(QStringLiteral("showWhitespaces"), prefs.showWhitespaces);
     files.insert(QStringLiteral("showIndentGuides"), prefs.showIndentGuides);
+    files.insert(QStringLiteral("defaultFileType"),
+                 prefs.defaultFileType.isEmpty()
+                     ? QStringLiteral("plaintext")
+                     : prefs.defaultFileType);
     object.insert(QStringLiteral("files"), files);
 
     QJsonObject general;
@@ -552,6 +556,10 @@ void fromJson(const QJsonObject& object, Preferences& out)
         }
         readBool(files, "showWhitespaces", out.showWhitespaces);
         readBool(files, "showIndentGuides", out.showIndentGuides);
+        readString(files, "defaultFileType", out.defaultFileType);
+        if (out.defaultFileType.isEmpty()) {
+            out.defaultFileType = QStringLiteral("plaintext");
+        }
         // Legacy "platformOverrides" objects are deliberately not read: the
         // per-platform line-ending overrides were removed from the model.
     }

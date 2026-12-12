@@ -316,6 +316,42 @@ TEST(SettingsJson, LongLineModeReadsAndRoundTrips)
               "scroll");
 }
 
+TEST(SettingsJson, DefaultFileTypeIsPlainTextUnlessOverridden)
+{
+    // The core owns only plain text; a missing key must not imply a
+    // compiled-in C++ default.
+    Preferences fresh;
+    EXPECT_EQ(fresh.defaultFileType, "plaintext");
+
+    Preferences absent;
+    fromJson(examplePreferencesJson(), absent);
+    EXPECT_EQ(absent.defaultFileType, "plaintext");
+
+    QJsonObject object = examplePreferencesJson();
+    QJsonObject files = object.value("files").toObject();
+    files.insert("defaultFileType", "rust");
+    object.insert("files", files);
+    Preferences parsed;
+    fromJson(object, parsed);
+    EXPECT_EQ(parsed.defaultFileType, "rust");
+
+    Preferences written;
+    written.defaultFileType = "rust";
+    Preferences back;
+    fromJson(toJson(written), back);
+    EXPECT_EQ(back.defaultFileType, "rust");
+
+    // Empty is serialised as the built-in default rather than "".
+    Preferences empty;
+    empty.defaultFileType.clear();
+    const QJsonObject emptyObject = toJson(empty);
+    EXPECT_EQ(emptyObject.value("files")
+                  .toObject()
+                  .value("defaultFileType")
+                  .toString(),
+              "plaintext");
+}
+
 TEST(SettingsJson, EditorDisplayFlagsReadAndRoundTrip)
 {
     // Absent -> both display flags default to off.

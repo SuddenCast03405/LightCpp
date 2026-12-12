@@ -191,6 +191,7 @@ public:
 
     // --- SyntaxHighlighterProvider -----------------------------------------
     QString languageId() const override { return QStringLiteral("python"); }
+    QString displayName() const override { return QStringLiteral("Python"); }
     QStringList filePatterns() const override
     {
         return {QStringLiteral("*.py"), QStringLiteral("*.pyi")};

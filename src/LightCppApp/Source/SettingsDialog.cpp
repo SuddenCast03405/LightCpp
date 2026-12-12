@@ -42,6 +42,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSet>
+#include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -833,6 +834,13 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
     lineEndingDefault_->addItems(
         {QStringLiteral("auto"), QStringLiteral("LF"), QStringLiteral("CRLF")});
     filesForm->addRow(tr("Line ending"), lineEndingDefault_);
+    fileTypeDefault_ = makeCombo(QStringLiteral("prefs.fileType.default"), false);
+    fileTypeDefault_->addItem(tr("Plain Text"), QStringLiteral("plaintext"));
+    fileTypeDefault_->setToolTip(
+        tr("The type a new Untitled file starts as. Only plain text is built "
+           "into the IDE; every other entry is contributed by a loaded "
+           "language plugin and brings its highlighting and language server."));
+    filesForm->addRow(tr("New-file type"), fileTypeDefault_);
     longLineMode_ = makeCombo(QStringLiteral("prefs.longLineMode"), false);
     longLineMode_->addItems(
         {QStringLiteral("scroll"), QStringLiteral("wrap")});
@@ -1178,6 +1186,28 @@ void SettingsDialog::setOverlayDirectory(const QString& dir)
     if (currentScope_ == Scope::Overlay) {
         loadScopeToUi(Scope::Overlay);
     }
+}
+
+void SettingsDialog::setFileTypeChoices(
+    const QList<QPair<QString, QString>>& choices)
+{
+    if (fileTypeDefault_ == nullptr) {
+        return;
+    }
+    const QString current = fileTypeDefault_->currentData().toString();
+    QSignalBlocker blocker(fileTypeDefault_);
+    fileTypeDefault_->clear();
+    for (const auto& choice : choices) {
+        fileTypeDefault_->addItem(choice.second, choice.first);
+    }
+    if (fileTypeDefault_->count() == 0) {
+        fileTypeDefault_->addItem(tr("Plain Text"), QStringLiteral("plaintext"));
+    }
+    int index = fileTypeDefault_->findData(current);
+    if (index < 0) {
+        index = fileTypeDefault_->findData(QStringLiteral("plaintext"));
+    }
+    fileTypeDefault_->setCurrentIndex(qMax(0, index));
 }
 
 void SettingsDialog::setPluginPageProviders(
@@ -2404,6 +2434,27 @@ void SettingsDialog::loadPreferencesPage(const Settings::Preferences& prefs)
     lineEndingDefault_->setCurrentText(prefs.lineEndingDefault.isEmpty()
                                            ? QStringLiteral("auto")
                                            : prefs.lineEndingDefault);
+    {
+        const QString wanted = prefs.defaultFileType.isEmpty()
+                                   ? QStringLiteral("plaintext")
+                                   : prefs.defaultFileType;
+        int fileTypeIndex = fileTypeDefault_->findData(wanted);
+        if (fileTypeIndex < 0) {
+            // A hand-written config may name the plugin's language id
+            // ("rust") rather than the picker's extension id ("rs").
+            for (int i = 0; i < fileTypeDefault_->count(); ++i) {
+                if (fileTypeDefault_->itemText(i).compare(wanted,
+                                                          Qt::CaseInsensitive)
+                    == 0) {
+                    fileTypeIndex = i;
+                    break;
+                }
+            }
+        }
+        fileTypeDefault_->setCurrentIndex(
+            fileTypeIndex < 0 ? fileTypeDefault_->findData(QStringLiteral("plaintext"))
+                              : fileTypeIndex);
+    }
     longLineMode_->setCurrentText(prefs.longLineMode.isEmpty()
                                       ? QStringLiteral("scroll")
                                       : prefs.longLineMode);
@@ -2475,6 +2526,10 @@ void SettingsDialog::commitPreferencesPage(Settings::Preferences* prefs)
     prefs->defaultEncoding = encodingDefault_->currentText().trimmed();
     prefs->detectionPriority = linesOf(encodingPriority_);
     prefs->lineEndingDefault = lineEndingDefault_->currentText();
+    prefs->defaultFileType = fileTypeDefault_->currentData().toString();
+    if (prefs->defaultFileType.isEmpty()) {
+        prefs->defaultFileType = QStringLiteral("plaintext");
+    }
     prefs->longLineMode = longLineMode_->currentText().trimmed();
     prefs->showWhitespaces = showWhitespaces_->isChecked();
     prefs->showIndentGuides = showIndentGuides_->isChecked();

@@ -196,10 +196,21 @@ void CodeEditor::setHighlighterFactory(HighlighterFactory factory)
 
 void CodeEditor::setFilePath(const QString& path)
 {
-    if (filePath_ == path) {
+    const bool hadTypeOverride = !fileTypePath_.isEmpty();
+    fileTypePath_.clear();
+    if (filePath_ == path && !hadTypeOverride) {
         return;
     }
     filePath_ = path;
+    rebuildHighlighter();
+}
+
+void CodeEditor::setFileTypePath(const QString& path)
+{
+    if (fileTypePath_ == path) {
+        return;
+    }
+    fileTypePath_ = path;
     rebuildHighlighter();
 }
 
@@ -215,7 +226,7 @@ void CodeEditor::rebuildHighlighter()
     if (!syntaxHighlightEnabled_ || !highlighterFactory_) {
         return;
     }
-    highlighter_ = highlighterFactory_(document(), filePath_);
+    highlighter_ = highlighterFactory_(document(), languagePath());
     if (highlighter_ != nullptr) {
         highlighter_->rehighlight();
     }

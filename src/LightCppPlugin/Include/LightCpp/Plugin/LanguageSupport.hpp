@@ -44,6 +44,20 @@ public:
     /// panel; routing is done by filePatterns().
     [[nodiscard]] virtual QString languageId() const = 0;
 
+    /// Human-readable name shown in the status-bar file-type picker and the
+    /// settings page. The default keeps old plugins usable: they show their
+    /// language id until they choose a nicer label.
+    [[nodiscard]] virtual QString displayName() const { return languageId(); }
+
+    /// The label for one concrete file. Languages that distinguish variants
+    /// by extension (JSON vs JSONL, C++ vs C header) override this; the
+    /// default is the language-wide displayName().
+    [[nodiscard]] virtual QString displayNameForFile(
+        const QString& /*filePath*/) const
+    {
+        return displayName();
+    }
+
     /// Glob patterns this provider claims, e.g. {"*.cpp", "*.h", "*.hpp"}.
     /// An empty list means "claims nothing" — a provider that wants every
     /// file must list "*".
@@ -111,8 +125,11 @@ public:
 // The IIDs are part of the ABI: a plugin built against a newer header that
 // changes one of these strings will not be cast successfully by an older
 // host, which is the intended failure mode (silent no-op instead of a crash).
+// 1.1 adds the display-name hooks used by the file-type picker. The IID is
+// bumped so a plugin built against 1.0 fails the cast (plain text) instead of
+// calling a vtable slot its class does not have.
 Q_DECLARE_INTERFACE(LightCpp::Plugin::SyntaxHighlighterProvider,
-                    "org.lightcpp.SyntaxHighlighterProvider/1.0")
+                    "org.lightcpp.SyntaxHighlighterProvider/1.1")
 Q_DECLARE_INTERFACE(LightCpp::Plugin::DocumentFormatter,
                     "org.lightcpp.DocumentFormatter/1.0")
 Q_DECLARE_INTERFACE(LightCpp::Plugin::DiagnosticsParser,

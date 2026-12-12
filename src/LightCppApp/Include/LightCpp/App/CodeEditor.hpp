@@ -84,17 +84,34 @@ public:
 
     /// Set the tab's path. Re-resolves the syntax highlighter: the provider
     /// is matched by file name, so an "Untitled" buffer that is first saved
-    /// as .cpp gains colouring at that moment.
+    /// as .cpp gains colouring at that moment. A status-bar file-type
+    /// override is dropped here: the real name wins after a save-as/open.
     void setFilePath(const QString& path);
     [[nodiscard]] const QString& filePath() const noexcept { return filePath_; }
+
+    /// A synthetic path that decides which plugin claims this buffer. The
+    /// status-bar picker sets it when the user chooses a file type; saving
+    /// the buffer as a real file clears it again. Empty means "use filePath".
+    void setFileTypePath(const QString& path);
+    [[nodiscard]] const QString& fileTypePath() const noexcept
+    {
+        return fileTypePath_;
+    }
+    [[nodiscard]] QString languagePath() const noexcept
+    {
+        return fileTypePath_.isEmpty() ? filePath_ : fileTypePath_;
+    }
 
     /// Path used to identify this buffer to the language server.
     /// Unsaved ("Untitled") buffers get a virtual path so clangd can still
     /// check them — clangd keys everything off file URIs. Empty lintPath
-    /// falls back to filePath().
+    /// falls back to languagePath().
     void setLintPath(const QString& path) { lintPath_ = path; }
     [[nodiscard]] QString lintPath() const noexcept
     {
+        if (!fileTypePath_.isEmpty()) {
+            return fileTypePath_;
+        }
         return lintPath_.isEmpty() ? filePath_ : lintPath_;
     }
 
@@ -362,6 +379,7 @@ private:
     /// instead of one per inserted change notification.
     QTimer* foldRebuildTimer_ = nullptr;
     QString filePath_;
+    QString fileTypePath_;
     QString lintPath_;
     QString encodingLabel_;
     QList<LightCpp::App::LspDiagnostic> diagnostics_;

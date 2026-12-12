@@ -192,6 +192,7 @@ public:
 
     // --- SyntaxHighlighterProvider -----------------------------------------
     QString languageId() const override { return QStringLiteral("rust"); }
+    QString displayName() const override { return QStringLiteral("Rust"); }
     QStringList filePatterns() const override
     {
         return {QStringLiteral("*.rs")};

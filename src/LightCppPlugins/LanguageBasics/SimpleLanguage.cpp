@@ -4,6 +4,7 @@
 #include "SimpleHighlighter.hpp"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QSyntaxHighlighter>
 #include <QTextDocument>
@@ -26,6 +27,22 @@ bool SimpleLanguage::initialize(LightCpp::Plugin::IdeServices* services)
                                 descriptor_.extensions.join(QLatin1Char(' '))));
     }
     return true;
+}
+
+QString SimpleLanguage::displayNameForFile(const QString& path) const
+{
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    if (suffix.isEmpty()) {
+        return descriptor_.displayName;
+    }
+    const QString primary =
+        descriptor_.extensions.isEmpty()
+            ? QString()
+            : descriptor_.extensions.first().toLower();
+    if (suffix == primary) {
+        return descriptor_.displayName;
+    }
+    return suffix.toUpper();
 }
 
 QStringList SimpleLanguage::filePatterns() const

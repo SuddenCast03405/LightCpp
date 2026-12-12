@@ -227,6 +227,7 @@ public:
 
     // --- SyntaxHighlighterProvider -----------------------------------------
     QString languageId() const override { return QStringLiteral("go"); }
+    QString displayName() const override { return QStringLiteral("Go"); }
     QStringList filePatterns() const override
     {
         return {QStringLiteral("*.go")};

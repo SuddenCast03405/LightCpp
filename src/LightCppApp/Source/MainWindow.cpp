@@ -223,21 +223,6 @@ void writeTestSetup(const QJsonObject& setup)
                                                      QJsonDocument(document));
 }
 
-/// Determine a human-readable language label from the file extension.
-QString languageFromSuffix(const QString& path)
-{
-    const QString suf = QFileInfo(path).suffix().toLower();
-    static const QHash<QString, QString> map = {
-        {"cpp", "C++"}, {"cc", "C++"}, {"cxx", "C++"}, {"hpp", "C++"},
-        {"h", "C/C++ Header"}, {"c", "C"},   {"ui", "Qt UI"},
-        {"pro", "QMake"},      {"txt", "Text"}, {"md", "Markdown"},
-        {"cmake", "CMake"},    {"py", "Python"}, {"lua", "Lua"},
-        {"rs", "Rust"},        {"go", "Go"},     {"zig", "Zig"},
-        {"json", "JSON"},      {"xml", "XML"},
-    };
-    return map.value(suf, suf.isEmpty() ? QStringLiteral("Plain") : suf.toUpper());
-}
-
 /// All encodings the drop-down offers, in the order they should appear.
 /// The first two slots (UTF-8 and the local ANSI code page) are pinned to
 /// the top; the rest are alphabetical by display name.
@@ -351,8 +336,8 @@ MainWindow::MainWindow(QWidget* parent)
     , testExplorer_(new LightCpp::App::TestExplorer(this))
     , testController_(new LightCpp::App::TestController(this))
     , encodingCombo_(new QComboBox(this))
+    , fileTypeCombo_(new QComboBox(this))
     , statusCursor_(new QLabel(this))
-    , statusLanguage_(new QLabel(this))
     , statusFile_(new QLabel(this))
     , statusGit_(new QLabel(this))
     , lsp_(new LightCpp::App::LanguageServerClient(
@@ -1204,7 +1189,7 @@ MainWindow::MainWindow(QWidget* parent)
             findBar_->setEditor(currentEditor());
         }
         if (auto* ed = currentEditor()) {
-            statusLanguage_->setText(languageFromSuffix(ed->filePath()));
+            updateFileTypeCombo(ed);
             statusFile_->setText(ed->filePath().isEmpty()
                                  ? QStringLiteral("Untitled") : ed->filePath());
             updateEncodingCombo(ed);
@@ -1212,11 +1197,15 @@ MainWindow::MainWindow(QWidget* parent)
             onCursorPositionChanged();
             requestOutline();  // outline follows the active tab
         } else {
-            statusLanguage_->clear();
+            updateFileTypeCombo(nullptr);
             statusFile_->clear();
             statusCursor_->clear();
             updateEolCombo(nullptr);
         }
+        // One server process serves the active file. Switching to a tab of a
+        // different language therefore re-derives the launch (and restarts it
+        // only when the engine or its flags actually changed).
+        refreshLanguageServerForActiveEditor();
         updateEditActions();
     });
 
@@ -2090,6 +2079,10 @@ void MainWindow::loadPlugins()
         outputPanel_->appendPluginOutput(tr("No plugins found."));
     }
     refreshPluginPanel();
+    // The file-type picker and the new-file default can only be resolved
+    // after the language plugins are loaded: the core itself contributes
+    // plain text alone.
+    rebuildFileTypeCatalog();
 
     // Now that the language plugins are known, ask the selected engine for
     // its launch configuration. This cannot happen in applyPreferences():
@@ -2576,7 +2569,7 @@ QString MainWindow::activeEditorPath() const
         return current->property("path").toString();
     }
     const CodeEditor* editor = currentEditor();
-    return editor == nullptr ? QString() : editor->filePath();
+    return editor == nullptr ? QString() : editor->languagePath();
 }
 
 QString MainWindow::editorText() const
@@ -4612,7 +4605,6 @@ void MainWindow::invalidateBuiltExecutables()
 void MainWindow::createStatusBar()
 {
     statusCursor_->setText(tr("Ln 1, Col 1"));
-    statusLanguage_->setText(tr("C++"));
     statusFile_->setText(tr("Untitled"));
 
     // Branch / drift / dirty marker. Hidden until a repository turns up: a
@@ -4649,15 +4641,30 @@ void MainWindow::createStatusBar()
     connect(eolCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &MainWindow::onEolChanged);
 
+    // File-type picker: the IDE core offers plain text; plugins add the rest
+    // (C++, Rust, Go, JSON/JSONL, CSS, ...). Selecting one retargets both the
+    // highlighter and the language server for the active buffer.
+    fileTypeCombo_->setObjectName(QStringLiteral("statusFileType"));
+    fileTypeCombo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    fileTypeCombo_->setMinimumWidth(96);
+    fileTypeCombo_->addItem(tr("Plain Text"), QStringLiteral("plaintext"));
+    fileTypeCombo_->setToolTip(
+        tr("File type of the active buffer. Choosing a plugin-provided type "
+           "switches syntax highlighting and the language server; new "
+           "Untitled files use the default from Settings."));
+    connect(fileTypeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &MainWindow::onFileTypeChanged);
+
     statusBar()->addWidget(statusFile_, 3);
     // statusGit_ is NOT added here: a hidden permanent widget still leaves
     // its separator behind in the status bar, so the slot is inserted only
     // when a repository actually reports in (onGitStatusReady) and removed
     // again the moment it is gone.
-    statusBar()->addPermanentWidget(statusLanguage_);
+    statusBar()->addPermanentWidget(fileTypeCombo_);
     statusBar()->addPermanentWidget(statusCursor_);
     statusBar()->addPermanentWidget(eolCombo_);
     statusBar()->addPermanentWidget(encodingCombo_);
+    updateFileTypeCombo(nullptr);
 }
 
 // ---------------------------------------------------------------------------
@@ -4668,39 +4675,11 @@ void MainWindow::onNewFile()
     const QString title = tr("Untitled-%1").arg(++untitledCounter_);
     CodeEditor* ed = createEditorTab(title);
     ed->setEncodingLabel(QStringLiteral("UTF-8"));
-    // Give unsaved buffers a virtual source path so the language server can
-    // check them: engines key everything off file URIs and the extension
-    // decides the parse mode. The suffix comes from the first loaded
-    // highlighter, not a compiled-in ".cpp". The file itself never touches
-    // the disk, but the directory has to exist — clangd sets its VFS working
-    // directory to the document's parent and otherwise fails with
-    //   "failed to set CWD to .../lightcpp-untitled: No such file or directory"
-    // on every didOpen, which it then retries for each diagnostic.
-    QString suffix = QStringLiteral(".txt");
-    if (pluginManager_ != nullptr) {
-        for (const LightCpp::Plugin::SyntaxHighlighterProvider* provider :
-             pluginManager_->highlighterProviders()) {
-            if (provider == nullptr) {
-                continue;
-            }
-            for (const QString& pattern : provider->filePatterns()) {
-                if (pattern.startsWith(QLatin1String("*."))
-                    && pattern.indexOf(QLatin1Char('*'), 1) < 0
-                    && !pattern.contains(QLatin1Char('?'))
-                    && !pattern.contains(QLatin1Char('/'))) {
-                    suffix = pattern.mid(1);
-                    break;
-                }
-            }
-            if (suffix != QLatin1String(".txt")) {
-                break;
-            }
-        }
-    }
-    const QString virtualDir = QDir(QDir::tempPath())
-                                   .filePath(QStringLiteral("lightcpp-untitled"));
-    QDir().mkpath(virtualDir);
-    ed->setLintPath(QDir(virtualDir).filePath(title + suffix));
+    // The settings decide what a new buffer starts as. Only "plaintext" is
+    // built into the IDE; every other id names a plugin-provided type, and
+    // applyFileType() gives the buffer a virtual path whose extension routes
+    // both the highlighter and the language server to that plugin.
+    applyFileType(ed, defaultFileTypeId());
     updateEncodingCombo(ed);
     updateEolCombo(ed);
 }
@@ -4722,6 +4701,286 @@ QString MainWindow::sourceFileFilter() const
         return {};
     }
     return tr("Source Files (%1)").arg(patterns.join(QLatin1Char(' ')));
+}
+
+namespace {
+
+/// The extension of a simple "*.ext" glob, dot included. Compound patterns
+/// (CMakeLists.txt, *.{cpp,h}) are not file types the picker can offer.
+QString simpleExtension(const QString& pattern)
+{
+    if (!pattern.startsWith(QLatin1String("*."))
+        || pattern.indexOf(QLatin1Char('*'), 1) >= 0
+        || pattern.contains(QLatin1Char('?'))
+        || pattern.contains(QLatin1Char('/'))) {
+        return {};
+    }
+    return pattern.mid(1).toLower();
+}
+
+}  // namespace
+
+void MainWindow::rebuildFileTypeCatalog()
+{
+    fileTypes_.clear();
+    FileTypeInfo plain;
+    plain.id = QStringLiteral("plaintext");
+    plain.displayName = tr("Plain Text");
+    plain.languageId = QStringLiteral("plaintext");
+    plain.plainText = true;
+    fileTypes_.append(plain);
+
+    const auto hasExtension = [this](const QString& extension) {
+        for (const FileTypeInfo& type : fileTypes_) {
+            if (type.extension.compare(extension, Qt::CaseInsensitive) == 0) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto addType = [this](const QString& extension,
+                                const QString& languageId,
+                                const QString& displayName) {
+        FileTypeInfo type;
+        type.id = extension.mid(1);
+        type.extension = extension;
+        type.languageId = languageId;
+        type.displayName = displayName.isEmpty() ? type.id.toUpper() : displayName;
+        fileTypes_.append(type);
+    };
+
+    if (pluginManager_ != nullptr) {
+        for (const LightCpp::Plugin::SyntaxHighlighterProvider* provider :
+             pluginManager_->highlighterProviders()) {
+            if (provider == nullptr) {
+                continue;
+            }
+            for (const QString& pattern : provider->filePatterns()) {
+                const QString extension = simpleExtension(pattern);
+                if (extension.isEmpty() || hasExtension(extension)) {
+                    continue;
+                }
+                addType(extension, provider->languageId(),
+                        provider->displayNameForFile(QStringLiteral("x")
+                                                     + extension));
+            }
+        }
+        // A plugin may provide only a language server (no highlighter); its
+        // claimed extensions still need to be selectable.
+        for (const LightCpp::Plugin::LanguageServerProvider* provider :
+             pluginManager_->languageServers()) {
+            if (provider == nullptr) {
+                continue;
+            }
+            for (const QString& pattern : provider->filePatterns()) {
+                const QString extension = simpleExtension(pattern);
+                if (extension.isEmpty() || hasExtension(extension)) {
+                    continue;
+                }
+                addType(extension, provider->languageId(),
+                        extension.mid(1).toUpper());
+            }
+        }
+    }
+
+    std::sort(fileTypes_.begin() + 1, fileTypes_.end(),
+              [](const FileTypeInfo& left, const FileTypeInfo& right) {
+                  return left.displayName.localeAwareCompare(right.displayName)
+                         < 0;
+              });
+    if (fileTypeForIdOrLanguage(defaultFileType_) == nullptr) {
+        defaultFileType_ = QStringLiteral("plaintext");
+    }
+    if (fileTypeCombo_ != nullptr) {
+        const QString current = fileTypeCombo_->currentData().toString();
+        updatingFileTypeCombo_ = true;
+        fileTypeCombo_->clear();
+        for (const FileTypeInfo& type : fileTypes_) {
+            fileTypeCombo_->addItem(type.displayName, type.id);
+        }
+        int index = fileTypeCombo_->findData(current);
+        if (index < 0) {
+            index = fileTypeCombo_->findData(QStringLiteral("plaintext"));
+        }
+        fileTypeCombo_->setCurrentIndex(qMax(0, index));
+        updatingFileTypeCombo_ = false;
+    }
+    updateFileTypeCombo(currentEditor());
+}
+
+QList<QPair<QString, QString>> MainWindow::fileTypeChoices() const
+{
+    QList<QPair<QString, QString>> choices;
+    choices.reserve(fileTypes_.size());
+    for (const FileTypeInfo& type : fileTypes_) {
+        choices.append({type.id, type.displayName});
+    }
+    if (choices.isEmpty()) {
+        choices.append({QStringLiteral("plaintext"), tr("Plain Text")});
+    }
+    return choices;
+}
+
+const MainWindow::FileTypeInfo* MainWindow::fileTypeForId(
+    const QString& id) const
+{
+    for (const FileTypeInfo& type : fileTypes_) {
+        if (type.id == id) {
+            return &type;
+        }
+    }
+    return nullptr;
+}
+
+const MainWindow::FileTypeInfo* MainWindow::fileTypeForIdOrLanguage(
+    const QString& value) const
+{
+    if (const FileTypeInfo* byId = fileTypeForId(value)) {
+        return byId;
+    }
+    for (const FileTypeInfo& type : fileTypes_) {
+        if (type.languageId.compare(value, Qt::CaseInsensitive) == 0) {
+            return &type;
+        }
+    }
+    return nullptr;
+}
+
+const MainWindow::FileTypeInfo* MainWindow::fileTypeForPath(
+    const QString& path) const
+{
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    if (!suffix.isEmpty()) {
+        const QString extension = QLatin1Char('.') + suffix;
+        for (const FileTypeInfo& type : fileTypes_) {
+            if (type.extension.compare(extension, Qt::CaseInsensitive) == 0) {
+                return &type;
+            }
+        }
+    }
+    return fileTypeForId(QStringLiteral("plaintext"));
+}
+
+QString MainWindow::defaultFileTypeId() const
+{
+    if (const FileTypeInfo* type = fileTypeForIdOrLanguage(defaultFileType_)) {
+        return type->id;
+    }
+    return QStringLiteral("plaintext");
+}
+
+void MainWindow::applyFileType(CodeEditor* editor, const QString& id)
+{
+    if (editor == nullptr) {
+        return;
+    }
+    const FileTypeInfo* type = fileTypeForId(id);
+    if (type == nullptr) {
+        type = fileTypeForId(QStringLiteral("plaintext"));
+    }
+    if (type == nullptr) {
+        return;
+    }
+
+    QString base = editor->filePath();
+    if (base.isEmpty()) {
+        const QString title = tabTitleFor(editor);
+        const QString virtualDir = QDir(QDir::tempPath())
+                                       .filePath(QStringLiteral("lightcpp-untitled"));
+        QDir().mkpath(virtualDir);
+        base = QDir(virtualDir).filePath(title.isEmpty()
+                                             ? QStringLiteral("Untitled")
+                                             : title);
+    }
+    const QFileInfo baseInfo(base);
+    // A sentinel without a plugin extension: the picker's plain-text entry
+    // must not fall through to a plugin that happens to claim "*.txt".
+    const QString extension = type->plainText
+                                  ? QStringLiteral(".lightcpp-plain")
+                                  : type->extension;
+    const QString languagePath =
+        extension.isEmpty()
+            ? base
+            : QDir(baseInfo.absolutePath())
+                  .filePath(baseInfo.completeBaseName() + extension);
+
+    const QString oldLint = editor->lintPath();
+    editor->setFileTypePath(languagePath);
+    editor->setProperty("fileTypeId", type->id);
+    updateFileTypeCombo(editor);
+    refreshLanguageServerForActiveEditor();
+
+    const QString newLint = editor->lintPath();
+    if (lsp_->isRunning() && oldLint != newLint) {
+        if (!oldLint.isEmpty()) {
+            lsp_->closeDocument(oldLint);
+        }
+        if (usesLanguageServer(newLint)) {
+            lsp_->openDocument(newLint, languageIdForFile(newLint),
+                               editor->toPlainText());
+        }
+    }
+}
+
+void MainWindow::updateFileTypeCombo(CodeEditor* editor)
+{
+    if (fileTypeCombo_ == nullptr) {
+        return;
+    }
+    updatingFileTypeCombo_ = true;
+    if (editor == nullptr) {
+        const int index = fileTypeCombo_->findData(QStringLiteral("plaintext"));
+        fileTypeCombo_->setCurrentIndex(qMax(0, index));
+        fileTypeCombo_->setEnabled(false);
+        updatingFileTypeCombo_ = false;
+        return;
+    }
+
+    QString id = editor->property("fileTypeId").toString();
+    if (id.isEmpty()) {
+        const FileTypeInfo* type = fileTypeForPath(editor->languagePath());
+        id = type != nullptr ? type->id : QStringLiteral("plaintext");
+        editor->setProperty("fileTypeId", id);
+    }
+    int index = fileTypeCombo_->findData(id);
+    if (index < 0) {
+        index = fileTypeCombo_->findData(QStringLiteral("plaintext"));
+    }
+    fileTypeCombo_->setCurrentIndex(qMax(0, index));
+    fileTypeCombo_->setEnabled(true);
+    updatingFileTypeCombo_ = false;
+}
+
+void MainWindow::onFileTypeChanged(int /*index*/)
+{
+    if (updatingFileTypeCombo_) {
+        return;
+    }
+    CodeEditor* editor = currentEditor();
+    if (editor == nullptr || fileTypeCombo_ == nullptr) {
+        return;
+    }
+    applyFileType(editor, fileTypeCombo_->currentData().toString());
+}
+
+void MainWindow::refreshLanguageServerForActiveEditor()
+{
+    if (actSyntaxCheck_ == nullptr || !actSyntaxCheck_->isChecked()) {
+        return;
+    }
+    const bool changed = configureLanguageServer();
+    if (!lsp_->launch().isValid()) {
+        if (lsp_->isRunning()) {
+            lsp_->stop();
+        }
+        return;
+    }
+    if (lsp_->isRunning() && changed) {
+        lsp_->stop();
+    }
+    if (!lsp_->isRunning()) {
+        lsp_->start();
+    }
 }
 
 void MainWindow::onOpenFile()
@@ -4838,6 +5097,7 @@ void MainWindow::onSaveFile()
         path = chooseSaveFile(tr("Save File"), QString(), filter);
         if (path.isEmpty()) return;
         ed->setFilePath(path);
+        ed->setProperty("fileTypeId", QVariant());
     }
 
     if (!saveEditorToDisk(ed)) {
@@ -4927,7 +5187,7 @@ bool MainWindow::saveEditorToDisk(CodeEditor* ed)
         tabWidget_->setTabText(idx, QFileInfo(path).fileName());
     }
     statusFile_->setText(path);
-    statusLanguage_->setText(languageFromSuffix(path));
+    updateFileTypeCombo(ed);
     outputPanel_->appendBuildOutput(tr("Saved: %1").arg(path));
     // Re-sync the language server: the buffer may have moved from its
     // virtual (untitled) path to the real location, and the extension may
@@ -4936,19 +5196,20 @@ bool MainWindow::saveEditorToDisk(CodeEditor* ed)
     // save no longer emits a second didOpen() for an already-open file —
     // which the shared save path would otherwise repeat on every F7 too.
     const QString oldLint = ed->lintPath();
+    ed->setLintPath(path);
+    const QString newLint = ed->lintPath();
     if (lsp_->isRunning()) {
-        if (!oldLint.isEmpty() && QFileInfo(oldLint).absoluteFilePath()
-                                   != QFileInfo(path).absoluteFilePath()) {
+        if (!oldLint.isEmpty()
+            && QFileInfo(oldLint).absoluteFilePath()
+                   != QFileInfo(newLint).absoluteFilePath()) {
             lsp_->closeDocument(oldLint);
         }
-        ed->setLintPath(path);
-        if (usesLanguageServer(path)) {
-            lsp_->changeDocument(path, ed->toPlainText());
+        if (usesLanguageServer(newLint)) {
+            lsp_->changeDocument(newLint, ed->toPlainText());
         }
     }
     // The problem list is keyed by lint path — re-key it, otherwise the
     // entries would end up orphaned under the old virtual path.
-    const QString newLint = ed->lintPath();
     if (oldLint != newLint && diagnosticsByFile_.contains(oldLint)) {
         diagnosticsByFile_.insert(newLint, diagnosticsByFile_.take(oldLint));
         rebuildProblems();
@@ -4956,8 +5217,14 @@ bool MainWindow::saveEditorToDisk(CodeEditor* ed)
     // languageService.clangFormat.formatOnSave: the buffer is formatted
     // after the write. The answer is asynchronous, so the formatted text
     // lands as a modification the user saves like any other edit.
-    if (formatOnSave_ && clangFormatEnabled_ && usesLanguageServer(path)) {
+    if (formatOnSave_ && clangFormatEnabled_ && usesLanguageServer(newLint)) {
         onFormatDocument();
+    }
+    // Save-as can change the extension, and therefore the plugin that owns
+    // the buffer. Re-derive the server for the active editor; a normal save
+    // resolves to the same launch and does not restart it.
+    if (ed == currentEditor()) {
+        refreshLanguageServerForActiveEditor();
     }
     return true;
 }
@@ -5018,6 +5285,7 @@ void MainWindow::onSaveAs()
         return;
     }
     ed->setFilePath(path);
+    ed->setProperty("fileTypeId", QVariant());
     onSaveFile();
 }
 
@@ -5830,23 +6098,17 @@ QString MainWindow::tabTitleFor(const CodeEditor* editor) const
 CodeEditor* MainWindow::createEditorTab(const QString& title)
 {
     auto* editor = new CodeEditor(this);
-    // Highlighting comes from a language plugin, not from the IDE: `cpp-base`
-    // claims the C/C++ extensions. An unsaved buffer is looked up as
-    // "untitled.cpp" because this is a C/C++ IDE and a new file is a C++ file
-    // until the user saves it under another name — at which point setFilePath()
-    // re-runs this lookup and colouring follows the real extension. With no
-    // provider installed the editor is plain text, which is the intended
-    // degradation now that the IDE core carries no keyword table.
+    // Highlighting comes from a language plugin, not from the IDE. The
+    // editor's languagePath() carries either the real file name or the
+    // status-bar override; an empty path means plain text, which is the
+    // intended degradation when no plugin claims the buffer.
     editor->setHighlighterFactory(
         [this](QTextDocument* document, const QString& path)
             -> QSyntaxHighlighter* {
-            if (pluginManager_ == nullptr) {
+            if (pluginManager_ == nullptr || path.isEmpty()) {
                 return nullptr;
             }
-            const QString lookup = path.isEmpty()
-                                       ? QStringLiteral("untitled.cpp")
-                                       : path;
-            auto* provider = pluginManager_->highlighterFor(lookup);
+            auto* provider = pluginManager_->highlighterFor(path);
             return provider != nullptr
                        ? provider->createHighlighter(document)
                        : nullptr;
@@ -6059,7 +6321,11 @@ CodeEditor* MainWindow::openFileInTab(const QString& path)
     editor->setProperty("sourceHadBom", content.hadBom);
     statusFile_->setText(path);
     updateEolCombo(editor);
-    statusLanguage_->setText(languageFromSuffix(path));
+    updateFileTypeCombo(editor);
+    // The tab became current before setFilePath() ran, so the tab-change
+    // handler still saw an empty path. Re-derive the server now that the
+    // plugin that claims this file is known.
+    refreshLanguageServerForActiveEditor();
     outputPanel_->appendBuildOutput(
         tr("Opened: %1  [%2, %3 bytes%4]")
             .arg(path)
@@ -6383,11 +6649,14 @@ void MainWindow::onSyntaxCheckToggled(bool enabled)
     if (enabled) {
         // Re-derive the launch first: the engine may have changed since the
         // last start (a new kit, a different settings page), and starting
-        // with a stale program would run the previous engine.
-        configureLanguageServer();
-        lsp_->start();
-        appendLanguageServerLog(
-            tr("Starting language server: %1").arg(lsp_->serverPath()));
+        // with a stale program would run the previous engine. With no editor
+        // open there is nothing to route, so this stays quiet and the first
+        // tab that a plugin claims starts the matching server.
+        refreshLanguageServerForActiveEditor();
+        if (lsp_->isRunning()) {
+            appendLanguageServerLog(
+                tr("Starting language server: %1").arg(lsp_->serverPath()));
+        }
     } else {
         lsp_->stop();
         appendLanguageServerLog(tr("Language server stopped"));
@@ -10084,12 +10353,12 @@ bool MainWindow::configureLanguageServer()
             ? QStringLiteral("ccls")
             : QStringLiteral("clangd");
 
-    // Route by the file the user is looking at, falling back to a C/C++
-    // pattern when no tab is open: the engine is a C/C++ engine, so that is
-    // what the question means before there is a document.
+    // Route by the file the user is looking at. With no tab open the path has
+    // no extension, so no plugin claims it: the core no longer assumes a
+    // language. Opening a file re-runs this through the tab switch handler.
     QString path = activeEditorPath();
     if (path.isEmpty()) {
-        path = QStringLiteral("untitled.cpp");
+        path = QStringLiteral("untitled");
     }
 
     // The root the server is started against: the open project, else the
@@ -10530,6 +10799,9 @@ void MainWindow::applyPreferences()
         ? QString::fromLatin1(LightCpp::Text::toName(*parsedEncoding))
         : QStringLiteral("UTF-8");
     lineEndingForSaving_ = settings_->lineEndingForSaving();
+    defaultFileType_ = prefs.defaultFileType.isEmpty()
+                           ? QStringLiteral("plaintext")
+                           : prefs.defaultFileType;
 
     // files.longLineMode: "scroll" (one row per line, sideways scroll) or
     // "wrap" (break at the editor edge). Applied to every open buffer, not
@@ -10783,6 +11055,9 @@ void MainWindow::onReloadSettings()
 void MainWindow::onSettings()
 {
     LightCpp::App::SettingsDialog dialog(this);
+    // Populate the new-file type list before the base layer is read so the
+    // stored id selects the matching plugin entry.
+    dialog.setFileTypeChoices(fileTypeChoices());
     dialog.setBaseDirectory(
         LightCpp::Settings::SettingsStore::baseConfigDirectory());
     const QString overlay = overlayConfigDirectory();

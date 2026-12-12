@@ -251,6 +251,12 @@ struct Preferences {
     QStringList detectionPriority;   ///< modelled; detection order is fixed
     QString lineEndingDefault;       ///< "auto" | "LF" | "CRLF"
 
+    /// files.defaultFileType — the plugin-provided file type a new Untitled
+    /// buffer starts as. "plaintext" is the only built-in type; every other
+    /// value must be offered by a loaded language plugin, otherwise the
+    /// buffer falls back to plain text.
+    QString defaultFileType = QStringLiteral("plaintext");
+
     /// What the editor does with a line too long to fit the viewport.
     /// "scroll" (default) keeps one line per row and scrolls it sideways;
     /// "wrap" breaks it at the viewport edge. Unknown values fall back to
