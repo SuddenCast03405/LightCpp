@@ -251,9 +251,10 @@ LIGHTC_TEST(test_core_parses_failure_location) {
 
 LIGHTC_TEST(cli_json_output_is_parseable) {
     // validate --json 必须能被自家 JSON 解析器吃下去，否则集成方无法消费
-    const std::string path = fs::join("/tmp", "lightcpp-validate.json");
+    const std::string path = fs::join(fs::currentDirectory(), "lightcpp-validate.json");
     const std::string command =
-        std::string(LIGHTC_CLI) + " validate --json --root \"" + LIGHTC_ROOT + "\" > \"" + path + "\"";
+        "\"" + std::string(LIGHTC_CLI) + "\" validate --json --root \"" + LIGHTC_ROOT +
+        "\" > \"" + path + "\"";
     CHECK_EQ(0, std::system(command.c_str()));
     const json::Value report = json::parseFile(path);
     CHECK_TRUE(report.isObject());
@@ -264,9 +265,11 @@ LIGHTC_TEST(cli_json_output_is_parseable) {
 }
 
 LIGHTC_TEST(cli_version_flag) {
-    const std::string command = std::string(LIGHTC_CLI) + " --version > /tmp/lightcpp-version.txt";
+    const std::string path = fs::join(fs::currentDirectory(), "lightcpp-version.txt");
+    const std::string command =
+        "\"" + std::string(LIGHTC_CLI) + "\" --version > \"" + path + "\"";
     CHECK_EQ(0, std::system(command.c_str()));
     std::string text;
-    CHECK_TRUE(fs::readFile("/tmp/lightcpp-version.txt", &text));
+    CHECK_TRUE(fs::readFile(path, &text));
     CHECK_TRUE(text.find("lightcpp-pm ") == 0);
 }

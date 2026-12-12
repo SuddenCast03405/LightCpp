@@ -33,6 +33,16 @@ if [[ ! -x "$BIN" ]]; then
     exit 1
 fi
 
+# Python 通过 ctypes 加载同一批插件库；带 ASan 的构建需要先把 ASan 运行时
+# 放进 Python 进程，否则插件库会拒绝加载。
+ASAN_LIB=""
+if [[ "$(uname -s)" == "Linux" ]] && ldd "$BIN" 2>/dev/null | grep -q 'libasan'; then
+    ASAN_LIB="$(gcc -print-file-name=libasan.so 2>/dev/null || true)"
+    if [[ ! -f "$ASAN_LIB" ]]; then
+        ASAN_LIB=""
+    fi
+fi
+
 cd "$ROOT"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -47,7 +57,13 @@ check() {
     "$BIN" $1 >"$TMP/c.out" 2>"$TMP/c.err"
     local rc_c=$?
     # shellcheck disable=SC2086
-    "${PY[@]}" $1 >"$TMP/p.out" 2>"$TMP/p.err"
+    if [[ -n "$ASAN_LIB" ]]; then
+        LD_PRELOAD="$ASAN_LIB${LD_PRELOAD:+:$LD_PRELOAD}" \
+            ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" \
+            "${PY[@]}" $1 >"$TMP/p.out" 2>"$TMP/p.err"
+    else
+        "${PY[@]}" $1 >"$TMP/p.out" 2>"$TMP/p.err"
+    fi
     local rc_p=$?
 
     if ! diff -q "$TMP/c.out" "$TMP/p.out" >/dev/null \

@@ -5,3 +5,7 @@
 
 # Same reasoning for the shell/CI descriptors: they are consumed by Linux runners.
 *.sh text eol=lf
+
+# Generated docs are compared byte-for-byte by `lightcpp-pm docs --check`.
+docs/PLUGINS.md text eol=lf
+docs/FEATURES.md text eol=lf

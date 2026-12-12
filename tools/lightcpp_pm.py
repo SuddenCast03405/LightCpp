@@ -847,11 +847,18 @@ def cmd_host(repo: Repo, args) -> int:
         p = repo.plugins[pid]
         plugin_dir = repo.root / "plugins" / p["_dir"]
         name = _library_name(pid)
+        names = [name]
+        if sys.platform == "darwin":
+            # CMake 的 MODULE 库在 macOS 上默认输出 .so，而 SHARED 库是 .dylib。
+            names.append("lib" + pid.replace("-", "_") + ".so")
         found = None
-        for cand in (plugin_dir / name, plugin_dir / "lib" / name,
-                     plugin_dir / "bin" / name, Path(lib_dir) / name):
-            if cand.is_file():
-                found = cand
+        for directory in (plugin_dir, plugin_dir / "lib", plugin_dir / "bin", Path(lib_dir)):
+            for candidate_name in names:
+                cand = directory / candidate_name
+                if cand.is_file():
+                    found = cand
+                    break
+            if found is not None:
                 break
 
         native_required = any((p.get("contributes") or {}).get(k) for k in native_types)
