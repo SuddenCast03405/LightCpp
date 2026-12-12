@@ -102,6 +102,7 @@
 #include <QSysInfo>
 #include <QTabWidget>
 #include <QTextBlock>
+#include <QTextBrowser>
 #include <QTextDocument>
 #include <QTextCursor>
 #include <QTimer>
@@ -5139,46 +5140,29 @@ void MainWindow::onEncodingChanged(int index)
 
 void MainWindow::onAbout()
 {
-    // Every compiler fact comes from a ToolchainProvider. The core does not
-    // guess a version or an ABI from a file name; when no plugin answers, the
-    // box says so (AboutInfo's rule).
-    LightCpp::App::AboutInfo info;
+    // The compiler rows describe the toolchain that built this executable,
+    // not the kit selected in the IDE. CMake recorded the compiler in
+    // BuildInfo.hpp and buildCompilerInfo() runs its own version probe.
+    LightCpp::App::AboutInfo info = LightCpp::App::buildCompilerInfo();
     info.appVersion = QCoreApplication::applicationVersion();
     info.qtVersion = QString::fromLatin1(qVersion());
     info.qtAbi = LightCpp::App::qtAbiDescription();
-    info.hasToolchainPlugin =
-        pluginManager_ != nullptr && !pluginManager_->toolchainProviders().isEmpty();
-
     if (const auto kit = activeKit(); kit.has_value()) {
         info.kitName = kit->name;
-        const QString compiler = !kit->cppCompiler.isEmpty()
-                                     ? kit->cppCompiler
-                                     : kit->cCompiler;
-        if (!compiler.isEmpty()) {
-            info.compilerPath = compiler;
-            info.compilerName = QFileInfo(compiler).fileName();
-            info.hasCompiler = info.hasToolchainPlugin;
-            if (pluginManager_ != nullptr) {
-                const LightCpp::Plugin::CompilerInfo described =
-                    pluginManager_->describeCompiler(compiler,
-                                                     kit->compilerFamily);
-                if (!described.isEmpty()) {
-                    if (!described.name.isEmpty()) {
-                        info.compilerName = described.name;
-                    }
-                    info.compilerVersion = described.version;
-                    info.compilerAbi = described.abi;
-                    info.compilerTarget = described.target;
-                    if (!described.path.isEmpty()) {
-                        info.compilerPath = described.path;
-                    }
-                }
-            }
-        }
     }
 
-    QMessageBox::about(this, tr("About LightC++"),
-                       LightCpp::App::aboutHtml(info));
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("About LightC++"));
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* browser = new QTextBrowser(&dialog);
+    browser->setOpenExternalLinks(true);
+    browser->setHtml(LightCpp::App::aboutHtml(info));
+    layout->addWidget(browser, 1);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    dialog.resize(760, 640);
+    dialog.exec();
 }
 
 // ---------------------------------------------------------------------------

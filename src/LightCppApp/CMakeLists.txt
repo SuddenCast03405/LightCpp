@@ -119,11 +119,21 @@ endif()
 
 add_executable(lightcpp ${LIGHTCPP_APP_SOURCES})
 
+# Record the compiler that built this executable. The About box shows these
+# values and runs the compiler's own version probe, so the answer describes
+# the IDE binary rather than whichever kit happens to be selected.
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/Include/LightCpp/App/BuildInfo.hpp.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/LightCppBuildInfo.hpp"
+    @ONLY
+)
+
 # Enable MOC for Q_OBJECT classes in headers.
 set_target_properties(lightcpp PROPERTIES AUTOMOC ON)
 
 target_include_directories(lightcpp PRIVATE
     ${LIGHTCPP_CLANG_C_INCLUDE_DIR}
+    ${CMAKE_CURRENT_BINARY_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/Include
     ${CMAKE_SOURCE_DIR}/src/LightCppCore/Include
     ${CMAKE_SOURCE_DIR}/src/LightCppLua/Include
