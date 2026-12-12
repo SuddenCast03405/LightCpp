@@ -22,6 +22,15 @@ using namespace lightcpp;
 
 namespace {
 
+std::string shellCommand(const std::string& command) {
+#ifdef _WIN32
+    // cmd /c strips the first and last quote unless the whole command is wrapped.
+    return "\"" + command + "\"";
+#else
+    return command;
+#endif
+}
+
 bool hasStep(const Resolution& resolution, const std::string& id) {
     for (const InstallStep& step : resolution.steps) {
         if (step.id == id) {
@@ -255,7 +264,7 @@ LIGHTC_TEST(cli_json_output_is_parseable) {
     const std::string command =
         "\"" + std::string(LIGHTC_CLI) + "\" validate --json --root \"" + LIGHTC_ROOT +
         "\" > \"" + path + "\"";
-    CHECK_EQ(0, std::system(command.c_str()));
+    CHECK_EQ(0, std::system(shellCommand(command).c_str()));
     const json::Value report = json::parseFile(path);
     CHECK_TRUE(report.isObject());
     CHECK_EQ(59, static_cast<int>(report["plugins"].asNumber(0)));
@@ -268,7 +277,7 @@ LIGHTC_TEST(cli_version_flag) {
     const std::string path = fs::join(fs::currentDirectory(), "lightcpp-version.txt");
     const std::string command =
         "\"" + std::string(LIGHTC_CLI) + "\" --version > \"" + path + "\"";
-    CHECK_EQ(0, std::system(command.c_str()));
+    CHECK_EQ(0, std::system(shellCommand(command).c_str()));
     std::string text;
     CHECK_TRUE(fs::readFile(path, &text));
     CHECK_TRUE(text.find("lightcpp-pm ") == 0);
