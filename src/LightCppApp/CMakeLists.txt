@@ -119,14 +119,110 @@ endif()
 
 add_executable(lightcpp ${LIGHTCPP_APP_SOURCES})
 
-# Record the compiler that built this executable. The About box shows these
-# values and runs the compiler's own version probe, so the answer describes
-# the IDE binary rather than whichever kit happens to be selected.
-configure_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/Include/LightCpp/App/BuildInfo.hpp.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/LightCppBuildInfo.hpp"
-    @ONLY
+# ---------------------------------------------------------------------------
+# About box facts, captured at configure time.
+#
+# Help > About must not probe anything at runtime: the values below describe
+# the toolchain and Qt build that produced this executable, so they are
+# recorded once here and compiled into LightCppBuildInfo.hpp.
+# ---------------------------------------------------------------------------
+set(LIGHTCPP_ABOUT_COMPILER_ID "${CMAKE_CXX_COMPILER_ID}")
+if(LIGHTCPP_ABOUT_COMPILER_ID STREQUAL "GNU")
+    set(LIGHTCPP_ABOUT_COMPILER_NAME "GCC")
+elseif(LIGHTCPP_ABOUT_COMPILER_ID STREQUAL "AppleClang")
+    set(LIGHTCPP_ABOUT_COMPILER_NAME "Apple Clang")
+else()
+    set(LIGHTCPP_ABOUT_COMPILER_NAME "${LIGHTCPP_ABOUT_COMPILER_ID}")
+endif()
+
+set(LIGHTCPP_ABOUT_COMPILER_FRONTEND "${CMAKE_CXX_COMPILER_FRONTEND_VARIANT}")
+if(LIGHTCPP_ABOUT_COMPILER_ID STREQUAL "MSVC"
+   OR LIGHTCPP_ABOUT_COMPILER_FRONTEND STREQUAL "MSVC")
+    set(LIGHTCPP_ABOUT_MSVC ON)
+else()
+    set(LIGHTCPP_ABOUT_MSVC OFF)
+endif()
+
+if(LIGHTCPP_ABOUT_MSVC)
+    set(LIGHTCPP_ABOUT_PROBE_ARGS "")
+    set(LIGHTCPP_ABOUT_PROBE_TITLE "编译器输出")
+else()
+    set(LIGHTCPP_ABOUT_PROBE_ARGS "-v")
+    set(LIGHTCPP_ABOUT_PROBE_TITLE "编译器 -v 输出")
+endif()
+
+execute_process(
+    COMMAND "${CMAKE_CXX_COMPILER}" ${LIGHTCPP_ABOUT_PROBE_ARGS}
+    OUTPUT_VARIABLE LIGHTCPP_ABOUT_PROBE_STDOUT
+    ERROR_VARIABLE LIGHTCPP_ABOUT_PROBE_STDERR
+    RESULT_VARIABLE LIGHTCPP_ABOUT_PROBE_RESULT
+    TIMEOUT 10
 )
+set(LIGHTCPP_ABOUT_COMPILER_PROBE
+    "${LIGHTCPP_ABOUT_PROBE_STDOUT}${LIGHTCPP_ABOUT_PROBE_STDERR}")
+string(REPLACE "\r\n" "\n" LIGHTCPP_ABOUT_COMPILER_PROBE
+       "${LIGHTCPP_ABOUT_COMPILER_PROBE}")
+string(STRIP "${LIGHTCPP_ABOUT_COMPILER_PROBE}"
+       LIGHTCPP_ABOUT_COMPILER_PROBE)
+if(LIGHTCPP_ABOUT_COMPILER_PROBE STREQUAL "")
+    set(LIGHTCPP_ABOUT_COMPILER_PROBE "compiler produced no output")
+endif()
+
+if(LIGHTCPP_ABOUT_MSVC)
+    set(LIGHTCPP_ABOUT_CXX_ABI "MSVC ABI (MSVC STL)")
+elseif(MINGW)
+    set(LIGHTCPP_ABOUT_CXX_ABI "Itanium C++ ABI (libstdc++)")
+elseif(APPLE)
+    set(LIGHTCPP_ABOUT_CXX_ABI "Itanium C++ ABI (libc++)")
+elseif(LIGHTCPP_ABOUT_COMPILER_ID STREQUAL "GNU")
+    set(LIGHTCPP_ABOUT_CXX_ABI "Itanium C++ ABI (libstdc++)")
+elseif(LIGHTCPP_ABOUT_COMPILER_ID MATCHES "Clang")
+    set(LIGHTCPP_ABOUT_CXX_ABI "Itanium C++ ABI (libstdc++)")
+else()
+    set(LIGHTCPP_ABOUT_CXX_ABI "unknown C++ ABI")
+endif()
+math(EXPR LIGHTCPP_ABOUT_BITS "${CMAKE_SIZEOF_VOID_P} * 8")
+set(LIGHTCPP_ABOUT_QT_ABI "${LIGHTCPP_ABOUT_CXX_ABI} · ${LIGHTCPP_ABOUT_BITS} 位")
+set(LIGHTCPP_ABOUT_COMPILER_ABI "${LIGHTCPP_ABOUT_QT_ABI}")
+
+set(LIGHTCPP_ABOUT_TARGET "${CMAKE_SYSTEM_PROCESSOR}")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "")
+    set(LIGHTCPP_ABOUT_TARGET "${LIGHTCPP_ABOUT_TARGET} (${CMAKE_SYSTEM_NAME})")
+endif()
+if(LIGHTCPP_ABOUT_TARGET STREQUAL "")
+    set(LIGHTCPP_ABOUT_TARGET "unknown")
+endif()
+
+if(Qt6Core_VERSION)
+    set(LIGHTCPP_ABOUT_QT_VERSION "${Qt6Core_VERSION}")
+else()
+    set(LIGHTCPP_ABOUT_QT_VERSION "${Qt6_VERSION}")
+endif()
+
+set(LIGHTCPP_ABOUT_HEADER
+    "#pragma once\n\n// Generated at configure time. Do not edit.\n")
+string(APPEND LIGHTCPP_ABOUT_HEADER
+    "#define LIGHTCPP_ABOUT_APP_VERSION R\"LIGHTCPP(${PROJECT_VERSION})LIGHTCPP\"\n")
+string(APPEND LIGHTCPP_ABOUT_HEADER
+    "#define LIGHTCPP_ABOUT_QT_VERSION R\"LIGHTCPP(${LIGHTCPP_ABOUT_QT_VERSION})LIGHTCPP\"\n")
+string(APPEND LIGHTCPP_ABOUT_HEADER
+    "#define LIGHTCPP_ABOUT_QT_ABI R\"LIGHTCPP(${LIGHTCPP_ABOUT_QT_ABI})LIGHTCPP\"\n")
+string(APPEND LIGHTCPP_ABOUT_HEADER
+    "#define LIGHTCPP_ABOUT_COMPILER_NAME R\"LIGHTCPP(${LIGHTCPP_ABOUT_COMPILER_NAME})LIGHTCPP\"\n")
+string(APPEND LIGHTCPP_ABOUT_HEADER
+    "#define LIGHTCPP_ABOUT_COMPILER_VERSION R\"LIGHTCPP(${CMAKE_CXX_COMPILER_VERSION})LIGHTCPP\"\n")
+string(APPEND LIGHTCPP_ABOUT_HEADER
+    "#define LIGHTCPP_ABOUT_COMPILER_ABI R\"LIGHTCPP(${LIGHTCPP_ABOUT_COMPILER_ABI})LIGHTCPP\"\n")
+string(APPEND LIGHTCPP_ABOUT_HEADER
+    "#define LIGHTCPP_ABOUT_COMPILER_TARGET R\"LIGHTCPP(${LIGHTCPP_ABOUT_TARGET})LIGHTCPP\"\n")
+string(APPEND LIGHTCPP_ABOUT_HEADER
+    "#define LIGHTCPP_ABOUT_COMPILER_PATH R\"LIGHTCPP(${CMAKE_CXX_COMPILER})LIGHTCPP\"\n")
+string(APPEND LIGHTCPP_ABOUT_HEADER
+    "#define LIGHTCPP_ABOUT_PROBE_TITLE R\"LIGHTCPP(${LIGHTCPP_ABOUT_PROBE_TITLE})LIGHTCPP\"\n")
+string(APPEND LIGHTCPP_ABOUT_HEADER
+    "#define LIGHTCPP_ABOUT_COMPILER_PROBE R\"LIGHTCPP(${LIGHTCPP_ABOUT_COMPILER_PROBE})LIGHTCPP\"\n")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/LightCppBuildInfo.hpp"
+     "${LIGHTCPP_ABOUT_HEADER}")
 
 # Enable MOC for Q_OBJECT classes in headers.
 set_target_properties(lightcpp PROPERTIES AUTOMOC ON)

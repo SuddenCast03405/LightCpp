@@ -1,16 +1,14 @@
 // AboutInfo — what the About box shows, and the HTML it is rendered into.
 //
 // Split out of MainWindow because the text is worth a unit test (the compiler
-// / ABI / version rows are a documented requirement, not cosmetic) and the
-// values come from two different places — the running Qt build and the
-// compiler that compiled this executable — which is easier to see when they
-// are gathered into one struct first.
+// / ABI / version rows are a documented requirement, not cosmetic) and because
+// the facts are all captured by CMake at configure time, which is easier to
+// see when they are gathered into one struct first.
 //
-// The compiler rows describe the *build* compiler, not the kit selected in
-// the IDE. CMake bakes its path and identity into BuildInfo.hpp, and the box
-// runs the compiler once to show the complete version banner (`-v`, or bare
-// `cl` for MSVC). The active kit is shown separately and never substitutes
-// for that answer.
+// Everything shown here is captured by CMake when the executable is
+// configured: the Qt version, the compiler path/identity, and the compiler's
+// complete version banner (`-v`, or bare `cl` for MSVC). Opening Help > About
+// runs no process and reads no runtime state; the values are compiled in.
 
 #pragma once
 
@@ -18,15 +16,11 @@
 
 namespace LightCpp::App {
 
-/// The ABI the *running Qt libraries* were built with, e.g.
-/// "Itanium C++ ABI (libstdc++) · 64 位". Unlike the compiler rows this is a
-/// property of this binary, so the core can answer it from its own
-/// compile-time macros.
+/// The ABI recorded for the Qt build, e.g.
+/// "Itanium C++ ABI (libstdc++) · 64 位".
 [[nodiscard]] QString qtAbiDescription();
 
-/// The ABI of the compiler that compiled this executable. Same macro source
-/// as qtAbiDescription(), kept separate because the two are different facts:
-/// Qt may be built with another standard library than the compiler used now.
+/// The ABI recorded for the compiler that compiled this executable.
 [[nodiscard]] QString compilerAbiDescription();
 
 struct AboutInfo {
@@ -47,17 +41,13 @@ struct AboutInfo {
     /// Heading for the captured probe output ("编译器 -v 输出" or
     /// "编译器输出" for MSVC).
     QString compilerProbeTitle;
-    /// Complete output of the build compiler's version probe.
+    /// Complete output of the build compiler's version probe, captured at
+    /// configure time.
     QString compilerVerboseOutput;
-
-    /// Name of the active kit, when there is one. Displayed separately; it
-    /// does not replace the build-compiler rows.
-    QString kitName;
 };
 
-/// Fill the build-compiler fields from BuildInfo.hpp and probe the compiler
-/// once. The returned struct has no application or Qt fields set.
-[[nodiscard]] AboutInfo buildCompilerInfo();
+/// The complete About content, compiled in from LightCppBuildInfo.hpp.
+[[nodiscard]] AboutInfo buildAboutInfo();
 
 /// Render `info` as the About box's HTML body.
 [[nodiscard]] QString aboutHtml(const AboutInfo& info);

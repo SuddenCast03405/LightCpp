@@ -1,12 +1,9 @@
 // AboutInfoTests — the About box's compiler / ABI / version rows.
 //
 // The box has to answer five questions: compiler, compiler ABI, compiler
-// version, Qt version, Qt ABI. The Qt rows are properties of this binary;
-// the compiler rows describe the toolchain that built this executable, not
-// the kit selected in the IDE. These cases pin the parts that are ours: the
-// Qt ABI string is never empty, the build compiler is probed for its full
-// version output, and the renderer shows every row while staying honest when
-// a value is missing.
+// version, Qt version, Qt ABI. All of them are captured by CMake when the
+// executable is configured, so opening About must not run a process or read
+// runtime state. These cases pin the renderer and the compiled-in facts.
 
 #include "LightCpp/App/AboutInfo.hpp"
 
@@ -33,13 +30,12 @@ AboutInfo completeInfo()
     info.compilerProbeTitle = QStringLiteral("编译器 -v 输出");
     info.compilerVerboseOutput =
         QStringLiteral("gcc version 13.2.0\nConfigured with: ...");
-    info.kitName = QStringLiteral("System GCC");
     return info;
 }
 
 }  // namespace
 
-TEST(AboutInfo, QtAbiNamesAnAbiAndAPointerWidth)
+TEST(AboutInfo, QtAbiIsCompiledIn)
 {
     const QString abi = LightCpp::App::qtAbiDescription();
     EXPECT_FALSE(abi.isEmpty());
@@ -73,11 +69,14 @@ TEST(AboutInfo, TheBoxShowsEveryRequiredRow)
     EXPECT_TRUE(html.contains(QStringLiteral("IDE 构建编译器")));
 }
 
-TEST(AboutInfo, TheBuildCompilerProbeIsCaptured)
+TEST(AboutInfo, TheAboutFactsAreCompiledIn)
 {
-    const AboutInfo info = LightCpp::App::buildCompilerInfo();
+    const AboutInfo info = LightCpp::App::buildAboutInfo();
 
     ASSERT_TRUE(info.hasCompiler);
+    EXPECT_FALSE(info.appVersion.isEmpty());
+    EXPECT_FALSE(info.qtVersion.isEmpty());
+    EXPECT_FALSE(info.qtAbi.isEmpty());
     EXPECT_FALSE(info.compilerPath.isEmpty());
     EXPECT_FALSE(info.compilerName.isEmpty());
     EXPECT_FALSE(info.compilerVersion.isEmpty());
@@ -110,18 +109,6 @@ TEST(AboutInfo, WithoutACompilerTheBoxSaysSo)
     // And it must not claim a compiler it does not have.
     EXPECT_FALSE(html.contains(QStringLiteral("编译器 ABI")));
     EXPECT_FALSE(html.contains(QStringLiteral("/usr/bin/g++")));
-}
-
-TEST(AboutInfo, KitIsShownSeparatelyFromTheBuildCompiler)
-{
-    AboutInfo info = completeInfo();
-    info.kitName = QStringLiteral("Embedded ARM");
-
-    const QString html = LightCpp::App::aboutHtml(info);
-    EXPECT_TRUE(html.contains(QStringLiteral("当前 Kit")));
-    EXPECT_TRUE(html.contains(QStringLiteral("Embedded ARM")));
-    // The kit does not replace the build compiler rows.
-    EXPECT_TRUE(html.contains(QStringLiteral("GCC 13.2.0")));
 }
 
 TEST(AboutInfo, ProbeOutputAndValuesAreHtmlEscaped)

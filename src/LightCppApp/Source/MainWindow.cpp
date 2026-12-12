@@ -5140,16 +5140,10 @@ void MainWindow::onEncodingChanged(int index)
 
 void MainWindow::onAbout()
 {
-    // The compiler rows describe the toolchain that built this executable,
-    // not the kit selected in the IDE. CMake recorded the compiler in
-    // BuildInfo.hpp and buildCompilerInfo() runs its own version probe.
-    LightCpp::App::AboutInfo info = LightCpp::App::buildCompilerInfo();
-    info.appVersion = QCoreApplication::applicationVersion();
-    info.qtVersion = QString::fromLatin1(qVersion());
-    info.qtAbi = LightCpp::App::qtAbiDescription();
-    if (const auto kit = activeKit(); kit.has_value()) {
-        info.kitName = kit->name;
-    }
+    // Every value in the About box was captured by CMake at configure time.
+    // Opening this dialog does not run the compiler, query Qt, or look at the
+    // active kit.
+    const LightCpp::App::AboutInfo info = LightCpp::App::buildAboutInfo();
 
     QDialog dialog(this);
     dialog.setWindowTitle(tr("About LightC++"));

@@ -3,136 +3,38 @@
 #include "LightCppBuildInfo.hpp"
 
 #include <QCoreApplication>
-#include <QFileInfo>
-#include <QProcess>
-#include <QStringList>
 
 namespace LightCpp::App {
 
-namespace {
-
-QString cxxAbiName()
-{
-    // Three questions, in the order that decides binary compatibility:
-    // which C++ ABI, which standard library, and how wide a pointer is.
-#if defined(_MSC_VER)
-    return QStringLiteral("MSVC ABI (MSVC STL)");
-#elif defined(__MINGW32__)
-    return QStringLiteral("Itanium C++ ABI (libstdc++)");
-#elif defined(_LIBCPP_VERSION)
-    return QStringLiteral("Itanium C++ ABI (libc++)");
-#elif defined(__GLIBCXX__)
-    return QStringLiteral("Itanium C++ ABI (libstdc++)");
-#else
-    return QCoreApplication::translate("About", "unknown C++ ABI");
-#endif
-}
-
-QString abiWithPointerWidth()
-{
-    return QCoreApplication::translate("About", "%1 · %2 位")
-        .arg(cxxAbiName())
-        .arg(QT_POINTER_SIZE * 8);
-}
-
-QString compilerDisplayName(const QString& id)
-{
-    if (id.compare(QStringLiteral("GNU"), Qt::CaseInsensitive) == 0) {
-        return QStringLiteral("GCC");
-    }
-    if (id.compare(QStringLiteral("AppleClang"), Qt::CaseInsensitive) == 0) {
-        return QStringLiteral("Apple Clang");
-    }
-    return id;
-}
-
-bool usesMsvcCommandLine(const QString& id, const QString& frontend,
-                         const QString& path)
-{
-    if (id.compare(QStringLiteral("MSVC"), Qt::CaseInsensitive) == 0
-        || frontend.compare(QStringLiteral("MSVC"), Qt::CaseInsensitive) == 0) {
-        return true;
-    }
-    const QString file = QFileInfo(path).fileName();
-    return file.compare(QStringLiteral("cl"), Qt::CaseInsensitive) == 0
-           || file.compare(QStringLiteral("cl.exe"), Qt::CaseInsensitive) == 0;
-}
-
-}  // namespace
-
 QString qtAbiDescription()
 {
-    return abiWithPointerWidth();
+    return QString::fromUtf8(LIGHTCPP_ABOUT_QT_ABI);
 }
 
 QString compilerAbiDescription()
 {
-    return abiWithPointerWidth();
+    return QString::fromUtf8(LIGHTCPP_ABOUT_COMPILER_ABI);
 }
 
-AboutInfo buildCompilerInfo()
+AboutInfo buildAboutInfo()
 {
     AboutInfo info;
-    info.compilerPath = QString::fromUtf8(LIGHTCPP_BUILD_COMPILER_PATH);
-    const QString compilerId =
-        QString::fromUtf8(LIGHTCPP_BUILD_COMPILER_ID);
-    info.compilerName = compilerDisplayName(compilerId);
+    info.appVersion = QString::fromUtf8(LIGHTCPP_ABOUT_APP_VERSION);
+    info.qtVersion = QString::fromUtf8(LIGHTCPP_ABOUT_QT_VERSION);
+    info.qtAbi = qtAbiDescription();
+    info.compilerName = QString::fromUtf8(LIGHTCPP_ABOUT_COMPILER_NAME);
     info.compilerVersion =
-        QString::fromUtf8(LIGHTCPP_BUILD_COMPILER_VERSION);
-
-    const QString processor =
-        QString::fromUtf8(LIGHTCPP_BUILD_COMPILER_TARGET);
-    const QString system = QString::fromUtf8(LIGHTCPP_BUILD_SYSTEM_NAME);
-    if (!processor.isEmpty() && !system.isEmpty()) {
-        info.compilerTarget =
-            QStringLiteral("%1 (%2)").arg(processor, system);
-    } else {
-        info.compilerTarget = processor.isEmpty() ? system : processor;
-    }
+        QString::fromUtf8(LIGHTCPP_ABOUT_COMPILER_VERSION);
     info.compilerAbi = compilerAbiDescription();
+    info.compilerTarget =
+        QString::fromUtf8(LIGHTCPP_ABOUT_COMPILER_TARGET);
+    info.compilerPath = QString::fromUtf8(LIGHTCPP_ABOUT_COMPILER_PATH);
+    info.compilerProbeTitle =
+        QString::fromUtf8(LIGHTCPP_ABOUT_PROBE_TITLE);
+    info.compilerVerboseOutput =
+        QString::fromUtf8(LIGHTCPP_ABOUT_COMPILER_PROBE);
     info.hasCompiler =
         !info.compilerPath.isEmpty() || !info.compilerName.isEmpty();
-
-    if (!info.hasCompiler) {
-        return info;
-    }
-
-    const bool msvc = usesMsvcCommandLine(
-        compilerId, QString::fromUtf8(LIGHTCPP_BUILD_COMPILER_FRONTEND),
-        info.compilerPath);
-    info.compilerProbeTitle =
-        msvc ? QCoreApplication::translate("About", "编译器输出")
-             : QCoreApplication::translate("About", "编译器 -v 输出");
-
-    QStringList arguments;
-    if (!msvc) {
-        arguments << QStringLiteral("-v");
-    }
-
-    QProcess process;
-    process.setProcessChannelMode(QProcess::MergedChannels);
-    process.start(info.compilerPath, arguments);
-    if (!process.waitForStarted(3000)) {
-        info.compilerVerboseOutput =
-            QCoreApplication::translate("About", "无法启动编译器：%1")
-                .arg(process.errorString());
-        return info;
-    }
-    if (!process.waitForFinished(8000)) {
-        process.kill();
-        process.waitForFinished(1000);
-        info.compilerVerboseOutput =
-            QCoreApplication::translate("About", "编译器输出超时：%1")
-                .arg(process.errorString());
-        return info;
-    }
-
-    info.compilerVerboseOutput =
-        QString::fromLocal8Bit(process.readAll()).trimmed();
-    if (info.compilerVerboseOutput.isEmpty()) {
-        info.compilerVerboseOutput =
-            QCoreApplication::translate("About", "编译器没有输出。");
-    }
     return info;
 }
 
@@ -194,7 +96,6 @@ QString aboutHtml(const AboutInfo& info)
                                                : info.compilerVersion);
     html += row(tr("目标平台"), info.compilerTarget);
     html += row(tr("路径"), info.compilerPath);
-    html += row(tr("当前 Kit"), info.kitName);
     html += QStringLiteral("</table>");
 
     if (!info.compilerVerboseOutput.isEmpty()) {
