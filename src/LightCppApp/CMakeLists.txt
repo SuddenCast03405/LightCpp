@@ -35,6 +35,8 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/ProcessShutdown.hpp
     Include/LightCpp/App/ProcessTree.hpp
     Include/LightCpp/App/ProjectSearchDialog.hpp
+    Include/LightCpp/App/ProjectScaffolding.hpp
+    Include/LightCpp/App/ProjectWizard.hpp
     Include/LightCpp/App/SettingsDialog.hpp
     Include/LightCpp/App/StartupPage.hpp
     Include/LightCpp/App/ToolchainHeaders.hpp
@@ -75,6 +77,8 @@ set(LIGHTCPP_APP_SOURCES
     Source/ProcessTree.cpp
     ${LIGHTCPP_PROCESS_TREE_PLATFORM_SOURCE}
     Source/ProjectSearchDialog.cpp
+    Source/ProjectScaffolding.cpp
+    Source/ProjectWizard.cpp
     Source/SettingsDialog.cpp
     Source/StartupPage.cpp
     Source/TerminalLaunch.cpp

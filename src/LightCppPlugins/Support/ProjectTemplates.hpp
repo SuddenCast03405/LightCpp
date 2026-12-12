@@ -39,4 +39,19 @@ inline LightCpp::Plugin::ProjectTemplateDefinition makeTemplate(
     return t;
 }
 
+/// Fill the chooser metadata without making every template literal carry a
+/// second block of assignments.
+inline LightCpp::Plugin::ProjectTemplateDefinition& describe(
+    LightCpp::Plugin::ProjectTemplateDefinition& t, const QString& language,
+    const QStringList& platforms, const QStringList& tags,
+    const QString& icon, bool needsKit = true)
+{
+    t.language = language;
+    t.platforms = platforms;
+    t.tags = tags;
+    t.icon = icon;
+    t.needsKit = needsKit;
+    return t;
+}
+
 }  // namespace LightCpp::Plugins::Support

@@ -14,6 +14,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVector>
+#include <QtPlugin>
 
 namespace LightCpp::Plugin {
 
@@ -39,6 +40,28 @@ struct ProjectTemplateDefinition {
     /// 判定创建完成后该走哪个后端。空表示纯文件夹项目。
     QString projectDescriptor;
     QVector<ProjectTemplateFile> files;
+
+    // --- chooser metadata -------------------------------------------------
+    /// Language shown in the wizard's language filter, e.g. "C++".
+    QString language;
+    /// Platforms this template is meant for. Empty means every platform.
+    QStringList platforms;
+    /// Project kinds shown as chips and used by the type filter:
+    /// "Console", "Desktop", "Library", "GUI", "Qt", ...
+    QStringList tags;
+    /// Semantic icon name ("empty", "console", "cmake", "desktop",
+    /// "library", "qt"). The host maps it to a standard icon.
+    QString icon;
+    /// True when the template needs a Qt 6 installation. The wizard hides it
+    /// when qmake/qtpaths cannot be found.
+    bool requiresQt = false;
+    /// True when the class-information page applies to this template.
+    bool classWizard = false;
+    /// Base classes offered by the class page (Qt class names).
+    QStringList baseClasses;
+    /// True when the template is built with an IDE kit and should show the
+    /// kit-selection page.
+    bool needsKit = false;
 };
 
 class ProjectTemplateProvider {
@@ -55,5 +78,8 @@ public:
 
 }  // namespace LightCpp::Plugin
 
+// 1.1 adds the chooser metadata appended to ProjectTemplateDefinition. The
+// IID is bumped so a plugin built against the shorter 1.0 struct fails the
+// cast instead of having the host read past its fields.
 Q_DECLARE_INTERFACE(LightCpp::Plugin::ProjectTemplateProvider,
-                    "org.lightcpp.ProjectTemplateProvider/1.0")
+                    "org.lightcpp.ProjectTemplateProvider/1.1")

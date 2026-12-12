@@ -47,6 +47,8 @@ add_executable(LightCppAppTests
     MsvcRegistryTests.cpp
     ProcessShutdownTests.cpp
     ProcessTreeTests.cpp
+    ProjectScaffoldingTests.cpp
+    ProjectWizardTests.cpp
     TerminalLaunchTests.cpp
     TestControllerTests.cpp
     TestExplorerTests.cpp
@@ -85,6 +87,10 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/MsvcToolchain.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProcessShutdown.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProcessTree.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectScaffolding.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectScaffolding.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectWizard.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectWizard.cpp
     ${LIGHTCPP_PROCESS_TREE_PLATFORM_SOURCE}
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TerminalLaunch.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/TestController.hpp
@@ -130,6 +136,7 @@ target_include_directories(LightCppAppTests PRIVATE
     ${CMAKE_BINARY_DIR}/src/LightCppApp
     # TestOutputSupport.hpp — the ANSI/line helpers the four adapters share.
     ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/Support
+    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CppToolchainPlugin
     ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/ClangCorePlugin
     ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/GdbPlugin
     ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/LldbPlugin

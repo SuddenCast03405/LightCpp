@@ -1,5 +1,7 @@
 // MainWindow — IDE shell implementation.
 
+#include "LightCpp/App/ProjectScaffolding.hpp"
+#include "LightCpp/App/ProjectWizard.hpp"
 #include "LightCpp/App/AboutInfo.hpp"
 #include "LightCpp/App/AttachDialog.hpp"
 #include "LightCpp/App/DebugLogWindow.hpp"
@@ -263,62 +265,9 @@ QList<ComboEntry> buildEncodingList()
     return list;
 }
 
-/// Write a declarative project template under `root`. Returns the descriptor
-/// path (or `root` when the template has none) and fills `error` on failure.
-QString writeProjectTemplate(
-    const QString& root,
-    const LightCpp::Plugin::ProjectTemplateDefinition& definition,
-    QString* error)
+QString nativePath(const QString& path)
 {
-    const QDir base(root);
-    for (const LightCpp::Plugin::ProjectTemplateFile& file : definition.files) {
-        const QString relative = file.relativePath;
-        if (relative.isEmpty() || QDir::isAbsolutePath(relative)
-            || relative == QLatin1String("..")
-            || relative.startsWith(QLatin1String("../"))
-            || relative.contains(QLatin1String("/../"))) {
-            if (error != nullptr) {
-                *error = QCoreApplication::translate(
-                             "MainWindow",
-                             "Template file path \"%1\" escapes the project "
-                             "directory.")
-                             .arg(relative);
-            }
-            return {};
-        }
-        const QString target = base.filePath(relative);
-        if (!QDir().mkpath(QFileInfo(target).absolutePath())) {
-            if (error != nullptr) {
-                *error = QCoreApplication::translate(
-                             "MainWindow", "Cannot create %1.")
-                             .arg(QFileInfo(target).absolutePath());
-            }
-            return {};
-        }
-        QSaveFile out(target);
-        if (!out.open(QIODevice::WriteOnly)
-            || out.write(file.contents.toUtf8()) < 0 || !out.commit()) {
-            if (error != nullptr) {
-                *error = QCoreApplication::translate(
-                             "MainWindow", "Cannot write %1.")
-                             .arg(target);
-            }
-            return {};
-        }
-    }
-    if (definition.projectDescriptor.isEmpty()) {
-        return root;
-    }
-    const QString descriptor = base.filePath(definition.projectDescriptor);
-    if (!QFileInfo::exists(descriptor)) {
-        if (error != nullptr) {
-            *error = QCoreApplication::translate(
-                         "MainWindow", "The template did not create %1.")
-                         .arg(descriptor);
-        }
-        return {};
-    }
-    return descriptor;
+    return QDir::toNativeSeparators(path);
 }
 
 }  // namespace
@@ -3185,12 +3134,28 @@ void MainWindow::onNewProject()
         QString name;
         QString description;
         QString defaultName;
+        QString language;
+        QStringList platforms;
+        QStringList tags;
+        QString icon;
+        QStringList files;
+        bool requiresQt = false;
+        bool classWizard = false;
+        QStringList baseClasses;
+        bool needsKit = false;
     };
 
     const auto normalizedLanguage = [](QString id) {
         id = id.trimmed().toLower();
         if (id.startsWith(QLatin1String("lang-"))) {
             id.remove(0, 5);
+        }
+        return id;
+    };
+    const auto displayLanguage = [&normalizedLanguage](QString id) {
+        id = normalizedLanguage(id);
+        if (!id.isEmpty()) {
+            id[0] = id.at(0).toUpper();
         }
         return id;
     };
@@ -3206,8 +3171,12 @@ void MainWindow::onNewProject()
             if (provider == nullptr) {
                 continue;
             }
+            QString providerLanguage;
             for (const QString& language : provider->languages()) {
                 templatedLanguages.insert(normalizedLanguage(language));
+                if (providerLanguage.isEmpty()) {
+                    providerLanguage = displayLanguage(language);
+                }
             }
             for (const LightCpp::Plugin::ProjectTemplateDefinition& definition :
                  provider->templates()) {
@@ -3217,6 +3186,19 @@ void MainWindow::onNewProject()
                 choice.name = definition.name;
                 choice.description = definition.description;
                 choice.defaultName = definition.suggestedDirectory;
+                choice.language = definition.language.isEmpty()
+                                      ? providerLanguage
+                                      : definition.language;
+                choice.platforms = definition.platforms;
+                choice.tags = definition.tags;
+                choice.icon = definition.icon;
+                choice.requiresQt = definition.requiresQt;
+                choice.classWizard = definition.classWizard;
+                choice.baseClasses = definition.baseClasses;
+                choice.needsKit = definition.needsKit;
+                for (const auto& file : definition.files) {
+                    choice.files.append(file.relativePath);
+                }
                 choices.append(choice);
             }
         }
@@ -3236,6 +3218,7 @@ void MainWindow::onNewProject()
                 choice.name = item.name;
                 choice.description = item.description;
                 choice.defaultName = item.defaultProjectName;
+                choice.language = displayLanguage(creator->languageId());
                 choices.append(choice);
             }
         }
@@ -3248,76 +3231,96 @@ void MainWindow::onNewProject()
         return;
     }
 
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Create Project"));
-    auto* layout = new QVBoxLayout(&dialog);
-    auto* form = new QFormLayout;
-    auto* templateCombo = new QComboBox(&dialog);
+    QVector<LightCpp::App::ProjectWizardTemplate> templates;
+    templates.reserve(choices.size());
     for (const Choice& choice : choices) {
-        templateCombo->addItem(choice.name);
-        templateCombo->setItemData(templateCombo->count() - 1,
-                                   choice.description, Qt::ToolTipRole);
+        LightCpp::App::ProjectWizardTemplate item;
+        item.name = choice.name;
+        item.description = choice.description;
+        item.language = choice.language;
+        item.platforms = choice.platforms;
+        item.tags = choice.tags;
+        item.icon = choice.icon;
+        item.defaultName = choice.defaultName;
+        item.files = choice.files;
+        item.requiresQt = choice.requiresQt;
+        item.classWizard = choice.classWizard;
+        item.baseClasses = choice.baseClasses;
+        item.needsKit = choice.needsKit;
+        templates.append(item);
     }
-    auto* nameEdit = new QLineEdit(choices.first().defaultName, &dialog);
-    auto* directoryEdit = new QLineEdit(&dialog);
-    auto* browse = new QPushButton(tr("Browse…"), &dialog);
-    auto* directoryRow = new QHBoxLayout;
-    directoryRow->addWidget(directoryEdit, 1);
-    directoryRow->addWidget(browse, 0);
-    form->addRow(tr("Template"), templateCombo);
-    form->addRow(tr("Name"), nameEdit);
-    form->addRow(tr("Location"), directoryRow);
-    layout->addLayout(form);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok
-                                         | QDialogButtonBox::Cancel, &dialog);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    connect(browse, &QPushButton::clicked, &dialog, [&] {
-        const QString dir = chooseDirectory(tr("Choose the Project Location"),
-                                            directoryEdit->text());
-        if (!dir.isEmpty()) {
-            directoryEdit->setText(dir);
+
+    QVector<LightCpp::App::ProjectWizardKit> wizardKits;
+    if (settings_ != nullptr) {
+        for (const LightCpp::Settings::Kit& kit : settings_->kits()) {
+            if (!kit.enabled) {
+                continue;
+            }
+            LightCpp::App::ProjectWizardKit item;
+            item.id = kit.id;
+            item.name = kit.name.isEmpty() ? kit.id : kit.name;
+            item.suitable = kit.isValid();
+            item.detail = !kit.cppCompiler.isEmpty()
+                              ? nativePath(kit.cppCompiler)
+                              : (!kit.cCompiler.isEmpty()
+                                     ? nativePath(kit.cCompiler)
+                                     : tr("no compiler configured"));
+            item.configurations = settings_->buildConfigurationNames(kit);
+            wizardKits.append(item);
         }
-    });
-    auto syncDefaultName = [&](int index) {
-        if (index < 0 || index >= choices.size()) {
-            return;
-        }
-        const QString base = choices.at(index).defaultName;
-        if (nameEdit->text().isEmpty()) {
-            nameEdit->setText(base);
-        }
-    };
-    connect(templateCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            &dialog, syncDefaultName);
-    if (dialog.exec() != QDialog::Accepted) {
+    }
+
+    QString defaultLocation =
+        QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    if (defaultLocation.isEmpty()) {
+        defaultLocation = QDir::homePath();
+    }
+
+    LightCpp::App::ProjectWizard wizard(templates, wizardKits, defaultLocation,
+                                        projectRootDirectory(), this);
+    if (wizard.exec() != QDialog::Accepted) {
         return;
     }
-    const int index = templateCombo->currentIndex();
-    const QString name = nameEdit->text().trimmed();
-    const QString location = directoryEdit->text().trimmed();
-    if (index < 0 || index >= choices.size() || name.isEmpty()
-        || location.isEmpty()) {
+    const LightCpp::App::ProjectWizardResult result = wizard.projectResult();
+    if (result.templateIndex < 0 || result.templateIndex >= choices.size()) {
+        return;
+    }
+    const QString name = result.projectName.trimmed();
+    const QString root = result.projectDirectory.isEmpty()
+                             ? QDir(result.location).filePath(name)
+                             : result.projectDirectory;
+    if (name.isEmpty() || root.isEmpty()) {
         QMessageBox::warning(this, tr("Create Project"),
                              tr("A name and a location are required."));
         return;
     }
-    const QString root = QDir(location).filePath(name);
     if (!QDir().mkpath(root)) {
         QMessageBox::warning(this, tr("Create Project"),
-                             tr("Cannot create %1.").arg(root));
+                             tr("Cannot create %1.").arg(nativePath(root)));
         return;
     }
 
-    const Choice& selected = choices.at(index);
+    const Choice& selected = choices.at(result.templateIndex);
     QString error;
     QString descriptor;
     if (selected.kind == Choice::Kind::Creator) {
         descriptor = selected.creator->createProject(
             root, selected.creatorTemplate.id, name, &error);
     } else {
-        descriptor = writeProjectTemplate(root, selected.definition, &error);
+        descriptor = LightCpp::App::writeProjectTemplate(
+            root, selected.definition, name, &error);
+        if (!descriptor.isEmpty() && selected.definition.classWizard
+            && result.classWizard) {
+            QString classError;
+            if (!LightCpp::App::writeGeneratedQtClass(root, result,
+                                                      &classError)) {
+                QMessageBox::warning(
+                    this, tr("Create Project"),
+                    tr("The project was created, but the class files could not "
+                       "be generated:\n%1")
+                        .arg(classError));
+            }
+        }
     }
     if (descriptor.isEmpty()) {
         QMessageBox::warning(this, tr("Create Project"),
@@ -3325,6 +3328,33 @@ void MainWindow::onNewProject()
                                                   "the project.")
                                              : error);
         return;
+    }
+
+    if (result.initGit) {
+        QString gitError;
+        if (!LightCpp::App::initializeGitRepository(
+                root, settings_ != nullptr ? settings_->gitPath() : QString(),
+                &gitError)) {
+            QMessageBox::warning(
+                this, tr("Create Project"),
+                tr("The project was created, but Git could not be initialized:\n%1")
+                    .arg(gitError));
+        }
+    }
+
+    // The wizard's kit choice becomes the active kit for this session; the
+    // project format plugins do not persist a per-project kit yet.
+    if (kitCombo_ != nullptr && !result.kitId.isEmpty()) {
+        const int index = kitCombo_->findData(result.kitId);
+        if (index >= 0) {
+            kitCombo_->setCurrentIndex(index);
+        }
+    }
+    if (configCombo_ != nullptr && !result.configurations.isEmpty()) {
+        const int index = configCombo_->findData(result.configurations.first());
+        if (index >= 0) {
+            configCombo_->setCurrentIndex(index);
+        }
     }
 
     if (selected.kind == Choice::Kind::Template
@@ -3335,7 +3365,11 @@ void MainWindow::onNewProject()
     }
     if (selected.kind == Choice::Kind::Template
         && !selected.definition.openAfterCreate.isEmpty()) {
-        openFile(QDir(root).filePath(selected.definition.openAfterCreate));
+        const QString openPath =
+            QDir(root).filePath(selected.definition.openAfterCreate);
+        if (QFileInfo::exists(openPath)) {
+            openFile(openPath);
+        }
     }
 }
 
