@@ -302,6 +302,10 @@ Repository Repository::load(const std::string& root) {
 
     const std::string pluginsDir = fs::join(repo.root, "plugins");
     for (const std::string& entry : fs::listDirectory(pluginsDir)) {
+        // `cmake -S plugins -B plugins/build` 的输出目录不是插件。
+        if (entry == "build") {
+            continue;
+        }
         const std::string dir = fs::join(pluginsDir, entry);
         if (!fs::isDirectory(dir)) {
             continue;

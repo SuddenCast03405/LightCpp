@@ -72,6 +72,16 @@ bool hasCode(const std::vector<Problem>& problems, const std::string& code) {
 
 }  // namespace
 
+LIGHTC_TEST(repository_ignores_plugin_build_output) {
+    Fixture fixture("plugin-build-output");
+    fixture.writePlugin("a", "a");
+    fs::makeDirectories(fs::join(fixture.root(), "plugins/build"));
+
+    const Repository repo = fixture.load();
+    CHECK_EQ(repo.loadErrors.size(), static_cast<std::size_t>(0));
+    CHECK_EQ(repo.plugins.size(), static_cast<std::size_t>(1));
+}
+
 LIGHTC_TEST(validate_real_repository_is_clean) {
     const Repository repo = Repository::load(LIGHTC_ROOT);
     ValidateOptions options;

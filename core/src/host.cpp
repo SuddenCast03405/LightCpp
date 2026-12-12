@@ -261,11 +261,21 @@ bool Host::load(const Repository& repo) {
         std::vector<std::string> libraryCandidates;
         const std::string pluginDir = fs::join(impl_->options.pluginsDirectory, p->directory);
         const std::string name = libraryName(p->id);
-        libraryCandidates.push_back(fs::join(pluginDir, name));
-        libraryCandidates.push_back(fs::join(fs::join(pluginDir, "lib"), name));
-        libraryCandidates.push_back(fs::join(fs::join(pluginDir, "bin"), name));
+#if defined(__APPLE__)
+        // CMake 的 MODULE 库在 macOS 上默认输出 .so，而 SHARED 库是 .dylib。
+        const std::string moduleName = name.substr(0, name.size() - 6) + ".so";
+#endif
+        const auto addCandidates = [&](const std::string& dir) {
+            libraryCandidates.push_back(fs::join(dir, name));
+#if defined(__APPLE__)
+            libraryCandidates.push_back(fs::join(dir, moduleName));
+#endif
+        };
+        addCandidates(pluginDir);
+        addCandidates(fs::join(pluginDir, "lib"));
+        addCandidates(fs::join(pluginDir, "bin"));
         if (!impl_->options.buildOutputDirectory.empty()) {
-            libraryCandidates.push_back(fs::join(impl_->options.buildOutputDirectory, name));
+            addCandidates(impl_->options.buildOutputDirectory);
         }
         std::string libPath;
         for (const std::string& candidate : libraryCandidates) {
