@@ -20,6 +20,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QStandardPaths>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -37,6 +38,13 @@ using LightCpp::Plugin::TestStatus;
 
 namespace {
 
+/// The shell that runs the script below. A native Windows process cannot
+/// execute the POSIX path "/bin/sh"; the MSYS2/Git shell is on PATH instead.
+QString shellPath()
+{
+    return QStandardPaths::findExecutable(QStringLiteral("sh"));
+}
+
 /// A framework whose output is three words per line. Deliberately not a real
 /// framework: the point is that the controller never looks inside the text.
 class ScriptedProvider : public TestFrameworkProvider {
@@ -47,7 +55,7 @@ public:
     [[nodiscard]] TestCommand
     discoverCommand(const TestRequest& request) const override
     {
-        return {QStringLiteral("/bin/sh"), {request.executable, QStringLiteral("--list")}};
+        return {shellPath(), {request.executable, QStringLiteral("--list")}};
     }
 
     [[nodiscard]] QList<TestCase>
@@ -70,7 +78,7 @@ public:
         if (!request.filter.isEmpty()) {
             arguments << request.filter;
         }
-        return {QStringLiteral("/bin/sh"), arguments};
+        return {shellPath(), arguments};
     }
 
     [[nodiscard]] QList<TestOutcome>
@@ -125,10 +133,15 @@ class TestControllerTest : public ::testing::Test {
 protected:
     void SetUp() override
     {
+        if (shellPath().isEmpty()) {
+            GTEST_SKIP() << "sh is not installed";
+        }
         ASSERT_TRUE(dir_.isValid());
         script_ = dir_.filePath(QStringLiteral("run.sh"));
         QFile file(script_);
-        ASSERT_TRUE(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        // No QIODevice::Text: Windows would turn the script's newlines into
+        // CRLF, which the shell then reads as part of the command word.
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
         QTextStream out(&file);
         out << "#!/bin/sh\n"
                "if [ \"$1\" = \"--list\" ]; then\n"
