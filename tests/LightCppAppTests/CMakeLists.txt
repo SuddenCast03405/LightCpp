@@ -184,15 +184,16 @@ include(GoogleTest)
 # is missing.
 get_filename_component(LIGHTCPP_TOOLCHAIN_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
 
-# PRE_TEST: the test list is read at test time, in the environment below. With
-# the default POST_BUILD the executable is run at build time, where
-# QT_QPA_PLATFORM is not set yet and a widget-constructing test aborts during
-# discovery.
+# PRE_TEST: the test list is read at test time, with the environment below.
+# The suite's main() skips QApplication for --gtest_list_tests, so discovery
+# does not need a Qt platform plugin.
 gtest_discover_tests(LightCppAppTests
     DISCOVERY_MODE PRE_TEST
+    DISCOVERY_TIMEOUT 30
     PROPERTIES
         # DebugView builds real widgets, so the suite needs a Qt platform. The
         # offscreen one is the point: a CI machine has no X display, and this
         # is the same platform the headless smoke run of the IDE uses.
-        ENVIRONMENT "PATH=${LIGHTCPP_TOOLCHAIN_BIN}\;$ENV{PATH};QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${LIGHTCPP_TOOLCHAIN_BIN}"
 )

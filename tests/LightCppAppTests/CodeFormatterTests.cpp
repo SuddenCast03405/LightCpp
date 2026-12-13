@@ -30,6 +30,7 @@
 #include <QStringList>
 #include <QTimer>
 
+#include <cstring>
 #include <optional>
 
 using LightCpp::App::CodeFormatter;
@@ -242,9 +243,19 @@ TEST(CodeFormatterProcess, RefusesClearlyWhenNoFormatterPluginIsLoaded)
 
 int main(int argc, char** argv)
 {
-    // No display: a CI machine has none, and ctest's discovery pass runs this
-    // binary before any test environment is applied. Setting it here covers
-    // every caller — the build, `ctest`, and a person running the binary.
+    // ctest's discovery pass only lists tests. Creating a QApplication there
+    // needs a Qt platform plugin, and on Windows a missing one can block in a
+    // loader dialog until discovery times out, so keep discovery GUI-free.
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--gtest_list_tests") == 0) {
+            ::testing::InitGoogleTest(&argc, argv);
+            return RUN_ALL_TESTS();
+        }
+    }
+
+    // No display: a CI machine has none. Setting it here covers every caller
+    // that actually runs tests — the build, `ctest`, and a person running the
+    // binary.
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
     }
