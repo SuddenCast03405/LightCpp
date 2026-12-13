@@ -31,6 +31,7 @@
 #include <QTimer>
 
 #include <cstring>
+#include <memory>
 #include <optional>
 
 using LightCpp::App::CodeFormatter;
@@ -246,12 +247,26 @@ int main(int argc, char** argv)
     // ctest's discovery pass only lists tests. Creating a QApplication there
     // needs a Qt platform plugin, and on Windows a missing one can block in a
     // loader dialog until discovery times out, so keep discovery GUI-free.
+    QString filter;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--gtest_list_tests") == 0) {
             ::testing::InitGoogleTest(&argc, argv);
             return RUN_ALL_TESTS();
         }
+        if (std::strncmp(argv[i], "--gtest_filter=", 15) == 0) {
+            filter = QString::fromLocal8Bit(argv[i] + 15);
+        }
     }
+
+    // Only the widget suites need the GUI half. A QCoreApplication is enough
+    // for QProcess, QTimer and the event loop, and it does not load a platform
+    // plugin, which keeps the other tests independent of Qt's deployment.
+    const bool needsWidgets =
+        filter.isEmpty() || filter == QLatin1String("*")
+        || filter.startsWith(QLatin1String("DebugViewTest."))
+        || filter.startsWith(QLatin1String("DebugLogWindowTest."))
+        || filter.startsWith(QLatin1String("TestExplorerTest."))
+        || filter.startsWith(QLatin1String("ProjectWizardTests."));
 
     // No display: a CI machine has none. Setting it here covers every caller
     // that actually runs tests — the build, `ctest`, and a person running the
@@ -259,12 +274,14 @@ int main(int argc, char** argv)
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
     }
-    // A QApplication, not a QCoreApplication: DebugView is a widget and Qt
-    // refuses to build one without the application object being a
-    // QApplication. Everything else in the suite only needs the Core half, so
-    // the wider type costs nothing — and it must be *the* application object,
-    // because a second one created inside a test cannot coexist with this one.
-    QApplication app(argc, argv);
+    // It must be *the* application object, because a second one created inside
+    // a test cannot coexist with this one.
+    std::unique_ptr<QCoreApplication> app;
+    if (needsWidgets) {
+        app = std::make_unique<QApplication>(argc, argv);
+    } else {
+        app = std::make_unique<QCoreApplication>(argc, argv);
+    }
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }

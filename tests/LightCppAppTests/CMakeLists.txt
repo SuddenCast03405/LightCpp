@@ -184,6 +184,42 @@ include(GoogleTest)
 # is missing.
 get_filename_component(LIGHTCPP_TOOLCHAIN_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
 
+# DebugView builds real widgets, so the suite needs a Qt platform. Deploy the
+# offscreen plugin next to the test binary: a build-tree executable has no
+# qt.conf, and on Windows Qt otherwise stops in a modal "no platform plugin"
+# dialog that ctest can only report as a 180 s timeout.
+set(LIGHTCPP_TEST_QPA_PLUGIN_DIR "")
+if(WIN32)
+    get_target_property(LIGHTCPP_QMAKE Qt6::qmake IMPORTED_LOCATION)
+    if(LIGHTCPP_QMAKE)
+        execute_process(COMMAND "${LIGHTCPP_QMAKE}" -query QT_INSTALL_PLUGINS
+                        OUTPUT_VARIABLE LIGHTCPP_QT_PLUGINS
+                        OUTPUT_STRIP_TRAILING_WHITESPACE
+                        ERROR_QUIET)
+    endif()
+    if(NOT LIGHTCPP_QT_PLUGINS OR NOT EXISTS "${LIGHTCPP_QT_PLUGINS}/platforms/qoffscreen.dll")
+        get_target_property(LIGHTCPP_QT_CORE Qt6::Core IMPORTED_LOCATION)
+        if(LIGHTCPP_QT_CORE)
+            get_filename_component(LIGHTCPP_QT_BIN "${LIGHTCPP_QT_CORE}" DIRECTORY)
+            set(LIGHTCPP_QT_PLUGINS "${LIGHTCPP_QT_BIN}/../share/qt6/plugins")
+        endif()
+    endif()
+    if(LIGHTCPP_QT_PLUGINS AND EXISTS "${LIGHTCPP_QT_PLUGINS}/platforms/qoffscreen.dll")
+        set(LIGHTCPP_TEST_QPA_PLUGIN_DIR "${CMAKE_CURRENT_BINARY_DIR}/platforms")
+        add_custom_command(TARGET LightCppAppTests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${LIGHTCPP_TEST_QPA_PLUGIN_DIR}"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${LIGHTCPP_QT_PLUGINS}/platforms/qoffscreen.dll"
+                    "${LIGHTCPP_TEST_QPA_PLUGIN_DIR}/qoffscreen.dll")
+    endif()
+endif()
+
+set(LIGHTCPP_TEST_ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+if(LIGHTCPP_TEST_QPA_PLUGIN_DIR)
+    list(APPEND LIGHTCPP_TEST_ENVIRONMENT
+         "QT_QPA_PLATFORM_PLUGIN_PATH=${LIGHTCPP_TEST_QPA_PLUGIN_DIR}")
+endif()
+
 # PRE_TEST: the test list is read at test time, with the environment below.
 # The suite's main() skips QApplication for --gtest_list_tests, so discovery
 # does not need a Qt platform plugin.
@@ -191,9 +227,8 @@ gtest_discover_tests(LightCppAppTests
     DISCOVERY_MODE PRE_TEST
     DISCOVERY_TIMEOUT 30
     PROPERTIES
-        # DebugView builds real widgets, so the suite needs a Qt platform. The
-        # offscreen one is the point: a CI machine has no X display, and this
-        # is the same platform the headless smoke run of the IDE uses.
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        # The offscreen platform is the point: a CI machine has no X display,
+        # and this is the same platform the headless smoke run of the IDE uses.
+        ENVIRONMENT "${LIGHTCPP_TEST_ENVIRONMENT}"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${LIGHTCPP_TOOLCHAIN_BIN}"
 )
