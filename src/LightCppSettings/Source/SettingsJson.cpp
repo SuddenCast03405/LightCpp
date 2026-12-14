@@ -323,6 +323,9 @@ QJsonObject toJson(const Preferences& prefs)
                    prefs.checkToolchainsAtStartup);
     general.insert(QStringLiteral("autoSave"), prefs.autoSave);
     general.insert(QStringLiteral("autoSaveSeconds"), prefs.autoSaveSeconds);
+    general.insert(QStringLiteral("language"),
+                   prefs.language.isEmpty() ? QStringLiteral("system")
+                                            : prefs.language);
     general.insert(QStringLiteral("recentFiles"),
                    fromStringList(prefs.recentFiles));
     object.insert(QStringLiteral("general"), general);
@@ -572,6 +575,10 @@ void fromJson(const QJsonObject& object, Preferences& out)
         readBool(general, "checkToolchainsAtStartup",
                  out.checkToolchainsAtStartup);
         readBool(general, "autoSave", out.autoSave);
+        readString(general, "language", out.language);
+        if (out.language.isEmpty()) {
+            out.language = QStringLiteral("system");
+        }
         if (const auto seconds = general.value(QLatin1String("autoSaveSeconds"));
             seconds.isDouble()) {
             const int v = int(seconds.toDouble());

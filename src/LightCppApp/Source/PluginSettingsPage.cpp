@@ -26,6 +26,30 @@ PluginSettingsPage::PluginSettingsPage(
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(10);
 
+    // Every language plugin gets its own Toolchains section: fields that name
+    // a tool (toolRole is set) are grouped there instead of staying scattered
+    // through the language's other groups. This is the per-language
+    // "Toolchains" page the IDE no longer owns itself.
+    LightCpp::Plugin::PluginSettingGroup toolchains;
+    toolchains.title = tr("Toolchains");
+    toolchains.description =
+        tr("Executables this language's plugins use. Empty means the IDE "
+           "resolves the tool from the active kit and PATH.");
+    for (LightCpp::Plugin::PluginSettingGroup& group : schema_.groups) {
+        QList<LightCpp::Plugin::PluginSettingField> kept;
+        for (const LightCpp::Plugin::PluginSettingField& field : group.fields) {
+            if (!field.toolRole.isEmpty()) {
+                toolchains.fields.append(field);
+            } else {
+                kept.append(field);
+            }
+        }
+        group.fields = kept;
+    }
+    if (!toolchains.fields.isEmpty()) {
+        schema_.groups.append(toolchains);
+    }
+
     for (const LightCpp::Plugin::PluginSettingGroup& group : schema_.groups) {
         if (group.fields.isEmpty()) {
             continue;

@@ -26,6 +26,8 @@
 #include "LightCpp/App/StartupPage.hpp"
 #include "LightCpp/App/TerminalLaunch.hpp"
 #include "LightCpp/App/TextColumns.hpp"
+#include "LightCpp/App/Theme.hpp"
+#include "LightCpp/App/Translation.hpp"
 #include "LightCpp/App/ToolchainPaths.hpp"
 #include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/PluginManager.hpp"
@@ -67,6 +69,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QFrame>
+#include <QEvent>
 #include <QLibrary>
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
@@ -1177,7 +1181,7 @@ MainWindow::MainWindow(QWidget* parent)
     // their size hints, which stretched the sidebar past the intended 210 px.
     // Applying the sizes once the layout exists keeps the default narrow.
     QTimer::singleShot(0, this, [this] {
-        mainSplitter_->setSizes({210, 1070});
+        mainSplitter_->setSizes({180, 1100});
     });
     updateProjectActions();  // nothing is open yet, so most of Project is greyed out
 
@@ -1319,15 +1323,26 @@ void MainWindow::checkStartupCompilers()
     if (missing.isEmpty()) {
         return;
     }
-    const QMessageBox::StandardButton answer = QMessageBox::question(
-        this, tr("Missing compilers"),
+    LightCpp::Plugin::Notification notification;
+    notification.id = QStringLiteral("missing-compilers");
+    notification.title = tr("Compiler not found");
+    notification.message =
         tr("The default kit's compiler(s) cannot be found:\n%1\n\n"
-           "Open the settings to change it?")
-            .arg(missing.join(QLatin1Char('\n'))),
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-    if (answer == QMessageBox::Yes) {
-        onSettings();
-    }
+           "Locate an installed toolchain in the settings, or download one.")
+            .arg(missing.join(QLatin1Char('\n')));
+    LightCpp::Plugin::NotificationAction settings;
+    settings.label = tr("Open toolchain settings");
+    settings.kind = LightCpp::Plugin::NotificationAction::Kind::Settings;
+    settings.payload = QStringLiteral("C/C++ 工具链");
+    notification.actions.append(settings);
+    LightCpp::Plugin::NotificationAction download;
+    download.label = tr("Download LLVM...");
+    download.kind = LightCpp::Plugin::NotificationAction::Kind::Url;
+    download.payload = QStringLiteral("https://releases.llvm.org/");
+    download.confirmation =
+        tr("Open the LLVM download page in your browser?");
+    notification.actions.append(download);
+    showNotification(QStringLiteral("IDE"), notification);
 }
 
 MainWindow::~MainWindow()
@@ -2797,6 +2812,238 @@ void MainWindow::downloadFile(const QString& url, const QString& targetPath,
             });
 }
 
+QString MainWindow::toolsDirectory() const
+{
+    const QString dir =
+        QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("tools"));
+    QDir().mkpath(dir);
+    return dir;
+}
+
+void MainWindow::ensureNotificationLayer()
+{
+    if (notificationLayer_ != nullptr) {
+        return;
+    }
+    QWidget* host = centralWidget() != nullptr ? centralWidget() : this;
+    notificationLayer_ = new QWidget(host);
+    notificationLayer_->setObjectName(QStringLiteral("notificationLayer"));
+    // The layer spans the editor area but must not eat clicks meant for it.
+    notificationLayer_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    auto* layout = new QVBoxLayout(notificationLayer_);
+    layout->setContentsMargins(12, 12, 12, 12);
+    layout->setSpacing(8);
+    layout->addStretch(1);
+    notificationLayer_->setGeometry(host->rect());
+    notificationLayer_->show();
+    notificationLayer_->raise();
+    host->installEventFilter(this);
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event)
+{
+    if (notificationLayer_ != nullptr && watched == notificationLayer_->parentWidget()
+        && event->type() == QEvent::Resize) {
+        notificationLayer_->setGeometry(notificationLayer_->parentWidget()->rect());
+        notificationLayer_->raise();
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
+void MainWindow::showNotification(
+    const QString& pluginName, const LightCpp::Plugin::Notification& notification)
+{
+    ensureNotificationLayer();
+    auto* layout = qobject_cast<QVBoxLayout*>(notificationLayer_->layout());
+    if (layout == nullptr) {
+        return;
+    }
+    // Same plugin + id means "update", not "stack another copy".
+    const QString objectName =
+        QStringLiteral("notification.%1.%2").arg(pluginName, notification.id);
+    for (QWidget* existing : findChildren<QWidget*>(objectName)) {
+        notificationToasts_.removeAll(existing);
+        existing->deleteLater();
+    }
+
+    auto* toast = new QFrame(notificationLayer_);
+    toast->setObjectName(objectName);
+    toast->setFrameShape(QFrame::StyledPanel);
+    toast->setStyleSheet(QStringLiteral(
+        "QFrame#%1 { background: palette(window); border: 1px solid "
+        "palette(mid); border-radius: 6px; }").arg(objectName));
+    toast->setMinimumWidth(320);
+    toast->setMaximumWidth(420);
+    auto* toastLayout = new QVBoxLayout(toast);
+    toastLayout->setContentsMargins(12, 10, 12, 10);
+    toastLayout->setSpacing(6);
+
+    auto* title = new QLabel(notification.title, toast);
+    QFont titleFont = title->font();
+    titleFont.setBold(true);
+    title->setFont(titleFont);
+    title->setWordWrap(true);
+    toastLayout->addWidget(title);
+    if (!notification.message.isEmpty()) {
+        auto* message = new QLabel(notification.message, toast);
+        message->setWordWrap(true);
+        message->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        toastLayout->addWidget(message);
+    }
+    if (!notification.actions.isEmpty()) {
+        auto* buttons = new QHBoxLayout;
+        buttons->setSpacing(6);
+        for (const LightCpp::Plugin::NotificationAction& action :
+             notification.actions) {
+            auto* button = new QPushButton(action.label, toast);
+            button->setCursor(Qt::PointingHandCursor);
+            connect(button, &QPushButton::clicked, this,
+                    [this, pluginName, action] {
+                        runNotificationAction(pluginName, action);
+                    });
+            buttons->addWidget(button);
+        }
+        buttons->addStretch(1);
+        auto* dismiss = new QPushButton(tr("Dismiss"), toast);
+        connect(dismiss, &QPushButton::clicked, toast, &QWidget::deleteLater);
+        buttons->addWidget(dismiss);
+        toastLayout->addLayout(buttons);
+    } else {
+        auto* dismiss = new QPushButton(tr("Dismiss"), toast);
+        connect(dismiss, &QPushButton::clicked, toast, &QWidget::deleteLater);
+        toastLayout->addWidget(dismiss, 0, Qt::AlignRight);
+    }
+    notificationToasts_.append(toast);
+    connect(toast, &QObject::destroyed, this, [this, toast] {
+        notificationToasts_.removeAll(toast);
+    });
+    // Insert above the trailing stretch so toasts stack upward from the
+    // bottom-right corner.
+    layout->insertWidget(layout->count() - 1, toast, 0, Qt::AlignRight);
+    toast->show();
+    notificationLayer_->raise();
+}
+
+void MainWindow::runNotificationAction(
+    const QString& pluginName,
+    const LightCpp::Plugin::NotificationAction& action)
+{
+    using Kind = LightCpp::Plugin::NotificationAction::Kind;
+    switch (action.kind) {
+    case Kind::Command: {
+        const QString id =
+            QStringLiteral("pluginCommand.%1.%2").arg(pluginName, action.payload);
+        for (QAction* candidate : findChildren<QAction*>()) {
+            if (candidate->objectName() == id) {
+                candidate->trigger();
+                return;
+            }
+        }
+        log(tr("Plugin: no command named %1").arg(action.payload));
+        return;
+    }
+    case Kind::Settings:
+        openSettingsPage(action.payload);
+        return;
+    case Kind::Html:
+        openPluginPage(pluginName, action.label, action.payload);
+        return;
+    case Kind::Url: {
+        const QString text = action.confirmation.isEmpty()
+            ? tr("Open this link in your browser?\n\n%1").arg(action.payload)
+            : action.confirmation;
+        if (QMessageBox::question(this, tr("Open external link"), text,
+                                  QMessageBox::Yes | QMessageBox::No,
+                                  QMessageBox::No)
+            == QMessageBox::Yes) {
+            QDesktopServices::openUrl(QUrl(action.payload));
+        }
+        return;
+    }
+    case Kind::Download:
+        // downloadTool() asks for the location; the prompt below is the
+        // "do you want to download anything at all" confirmation.
+        if (QMessageBox::question(
+                this, tr("Download tool"),
+                action.confirmation.isEmpty()
+                    ? tr("Download %1?").arg(action.payload)
+                    : action.confirmation,
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+            == QMessageBox::Yes) {
+            downloadTool(action.payload, action.suggestedFileName, nullptr);
+        }
+        return;
+    case Kind::RunInstaller: {
+        const QString text = action.confirmation.isEmpty()
+            ? tr("Run this program?\n\n%1").arg(action.payload)
+            : action.confirmation;
+        if (QMessageBox::question(this, tr("Run external program"), text,
+                                  QMessageBox::Yes | QMessageBox::No,
+                                  QMessageBox::No)
+            != QMessageBox::Yes) {
+            return;
+        }
+        if (!QProcess::startDetached(action.payload, {})) {
+            QMessageBox::warning(this, tr("Run external program"),
+                                 tr("Could not start %1").arg(action.payload));
+        }
+        return;
+    }
+    }
+}
+
+void MainWindow::openPluginPage(const QString& pluginName, const QString& title,
+                                const QString& html)
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(title.isEmpty() ? pluginName : title);
+    dialog.resize(680, 520);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* browser = new QTextBrowser(&dialog);
+    browser->setOpenExternalLinks(false);
+    browser->setHtml(html);
+    connect(browser, &QTextBrowser::anchorClicked, this, [this](const QUrl& url) {
+        if (QMessageBox::question(this, tr("Open external link"),
+                                  tr("Open this link in your browser?\n\n%1")
+                                      .arg(url.toString()),
+                                  QMessageBox::Yes | QMessageBox::No,
+                                  QMessageBox::No)
+            == QMessageBox::Yes) {
+            QDesktopServices::openUrl(url);
+        }
+    });
+    layout->addWidget(browser);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    dialog.exec();
+}
+
+void MainWindow::downloadTool(
+    const QString& url, const QString& suggestedFileName,
+    std::function<void(bool, const QString&)> done)
+{
+    QString fileName = suggestedFileName;
+    if (fileName.isEmpty()) {
+        fileName = QFileInfo(QUrl(url).path()).fileName();
+    }
+    if (fileName.isEmpty()) {
+        fileName = QStringLiteral("tool");
+    }
+    const QString suggested =
+        QDir(toolsDirectory()).filePath(fileName);
+    const QString target = QFileDialog::getSaveFileName(
+        this, tr("Save downloaded tool"), suggested,
+        tr("All files (*)"));
+    if (target.isEmpty()) {
+        if (done) {
+            done(false, tr("Cancelled"));
+        }
+        return;
+    }
+    downloadFile(url, target, std::move(done));
+}
+
 QJsonObject MainWindow::settingsDocument(const QString& type) const
 {
     if (settings_ == nullptr) {
@@ -2884,6 +3131,12 @@ bool MainWindow::updateSettingsDocument(const QString& type, const QString& id,
     if (settings_ != nullptr) {
         settings_->reload();
         applyPreferences();
+        // Language and theme changes are read from the freshly written
+        // documents; the theme applies at once, the language is installed for
+        // the next window build (Qt cannot retranslate live widgets).
+        LightCpp::App::I18n::install(settings_->preferences().language);
+        LightCpp::App::Theme::applyStored(qobject_cast<QApplication*>(
+            QApplication::instance()));
     }
     updateWindowTitle();
     return true;
@@ -4184,6 +4437,11 @@ void MainWindow::createMenuBar()
     fileMenu->addAction(actOpen_);
     fileMenu->addAction(actOpenFolder_);
     fileMenu->addSeparator();
+    // Project entry points live here: "open/new" are File operations first,
+    // the Project menu keeps the build/run half of the workflow.
+    fileMenu->addAction(actOpenProject_);
+    fileMenu->addAction(actNewProject_);
+    fileMenu->addSeparator();
     fileMenu->addAction(actSave_);
     fileMenu->addAction(actSaveAs_);
     fileMenu->addAction(actSaveAll_);
@@ -4235,9 +4493,6 @@ void MainWindow::createMenuBar()
 
     auto* projectMenu = menuBar()->addMenu(tr("&Project"));
     projectMenu->setObjectName(QStringLiteral("menuProject"));
-    projectMenu->addAction(actOpenProject_);
-    projectMenu->addAction(actNewProject_);
-    projectMenu->addSeparator();
     projectMenu->addAction(actConfigureProject_);
     projectMenu->addAction(actBuildProject_);
     projectMenu->addAction(actBuildRunProject_);
@@ -10516,8 +10771,41 @@ bool MainWindow::configureLanguageServer()
         }
     }
 
-    const LightCpp::Plugin::LanguageServerLaunch previous = lsp_->launch();
-    const bool rootChanged = lsp_->rootPath() != rootPath;
+    // No usable language server: tell the user once, with a route to the
+    // C/C++ plugin's settings page and to the vendor's download page. The
+    // prompt lives bottom-right like every other plugin notification.
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    const bool cppFamily = suffix == QLatin1String("cpp")
+                           || suffix == QLatin1String("cc")
+                           || suffix == QLatin1String("cxx")
+                           || suffix == QLatin1String("h")
+                           || suffix == QLatin1String("hpp")
+                           || suffix == QLatin1String("c");
+    if (!launch.isValid() && cppFamily && !lspMissingNotified_) {
+        lspMissingNotified_ = true;
+        LightCpp::Plugin::Notification notification;
+        notification.id = QStringLiteral("missing-language-server");
+        notification.title = tr("No C/C++ language server found");
+        notification.message =
+            tr("clangd could not be located. Pick an installed clangd in the "
+               "C/C++ toolchain settings, or download it.");
+        LightCpp::Plugin::NotificationAction settings;
+        settings.label = tr("Locate clangd...");
+        settings.kind = LightCpp::Plugin::NotificationAction::Kind::Settings;
+        settings.payload = QStringLiteral("C/C++ 工具链");
+        notification.actions.append(settings);
+        LightCpp::Plugin::NotificationAction download;
+        download.label = tr("Download clangd...");
+        download.kind = LightCpp::Plugin::NotificationAction::Kind::Url;
+        download.payload =
+            QStringLiteral("https://github.com/clangd/clangd/releases");
+        download.confirmation =
+            tr("Open the clangd releases page in your browser?");
+        notification.actions.append(download);
+        showNotification(QStringLiteral("clang-core"), notification);
+    }
+
+    const LightCpp::Plugin::LanguageServerLaunch previous = lsp_->launch();    const bool rootChanged = lsp_->rootPath() != rootPath;
     const bool changed = rootChanged || previous.id != launch.id
                          || previous.program != launch.program
                          || previous.arguments != launch.arguments
@@ -11131,6 +11419,11 @@ void MainWindow::onReloadSettings()
 {
     settings_->reload();
     applyPreferences();
+    // Re-read the appearance and language choices: the theme repaints
+    // immediately, the language installs for the next window build.
+    LightCpp::App::I18n::install(settings_->preferences().language);
+    LightCpp::App::Theme::applyStored(
+        qobject_cast<QApplication*>(QApplication::instance()));
     syncKitUi();
     applyToolchainHeaders();
     outputPanel_->appendBuildOutput(
@@ -11143,6 +11436,11 @@ void MainWindow::onReloadSettings()
 }
 
 void MainWindow::onSettings()
+{
+    openSettingsPage(QString());
+}
+
+void MainWindow::openSettingsPage(const QString& pageTitle)
 {
     LightCpp::App::SettingsDialog dialog(this);
     // Populate the new-file type list before the base layer is read so the
@@ -11157,6 +11455,9 @@ void MainWindow::onSettings()
     if (pluginManager_ != nullptr) {
         dialog.setPluginPageProviders(pluginManager_->settingsPageProviders());
         dialog.setPluginSettingsSchemas(pluginManager_->settingsSchemas());
+    }
+    if (!pageTitle.isEmpty()) {
+        dialog.selectPageByTitle(pageTitle);
     }
     // Apply writes the files but leaves the dialog open — without this the
     // changes would sit on disk inert until the next OK or restart.

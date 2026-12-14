@@ -33,6 +33,8 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/OutputPanel.hpp
     Include/LightCpp/App/PluginSettingsPage.hpp
     Include/LightCpp/App/MainWindow.hpp
+    Include/LightCpp/App/Theme.hpp
+    Include/LightCpp/App/Translation.hpp
     Include/LightCpp/App/ProcessShutdown.hpp
     Include/LightCpp/App/ProcessTree.hpp
     Include/LightCpp/App/ProjectSearchDialog.hpp
@@ -75,6 +77,8 @@ set(LIGHTCPP_APP_SOURCES
     Source/OutputPanel.cpp
     Source/PluginSettingsPage.cpp
     Source/MainWindow.cpp
+    Source/Theme.cpp
+    Source/Translation.cpp
     Source/ProcessShutdown.cpp
     Source/ProcessTree.cpp
     ${LIGHTCPP_PROCESS_TREE_PLATFORM_SOURCE}
@@ -262,6 +266,10 @@ set(LIGHTCPP_DIST_DIR ${CMAKE_BINARY_DIR}/dist)
 add_custom_command(TARGET lightcpp POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory ${LIGHTCPP_DIST_DIR}
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lightcpp> ${LIGHTCPP_DIST_DIR}/
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${LIGHTCPP_DIST_DIR}/translations
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${CMAKE_CURRENT_SOURCE_DIR}/translations/lightcpp_zh_CN.qm
+            ${LIGHTCPP_DIST_DIR}/translations/
 )
 
 # Lua plugins stage into dist/plugins/lua, where the sandboxed host scans.

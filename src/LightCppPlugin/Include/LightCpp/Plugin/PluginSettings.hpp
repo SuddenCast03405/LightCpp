@@ -89,6 +89,10 @@ struct PluginSettingsSchema {
     /// hides that page's group instead of showing two controls for the same
     /// setting; empty means "append, replace nothing".
     QString replaces;
+    /// True when this plugin owns the toolchain registry: the host attaches
+    /// its toolchain editor to this page instead of showing an IDE-owned
+    /// Toolchains page. Set by the language/toolchain plugins.
+    bool ownsToolchains = false;
     /// File name inside the plugin's storage folder.
     QString fileName = QStringLiteral("settings.json");
     QList<PluginSettingGroup> groups;

@@ -117,9 +117,18 @@ public:
                                 QString* error) override;
     void setWindowTitleSuffix(const QString& suffix) override;
     void setMenuVisible(const QString& id, bool visible) override;
+    void showNotification(const QString& pluginName,
+                          const LightCpp::Plugin::Notification& notification) override;
+    [[nodiscard]] QString toolsDirectory() const override;
+    void openSettingsPage(const QString& pageTitle) override;
+    void openPluginPage(const QString& pluginName, const QString& title,
+                        const QString& html) override;
+    void downloadTool(const QString& url, const QString& suggestedFileName,
+                      std::function<void(bool, const QString&)> done) override;
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private slots:
     void onNewFile();
@@ -279,6 +288,12 @@ private slots:
     void onGitCommandFinished(const QString& title, const QString& text, int exitCode);
 
 private:
+    /// Bottom-right notification surface: created lazily, one toast per
+    /// plugin-owned prompt. Actions are executed here so a plugin can never
+    /// open a link or run a program without the user's confirmation.
+    void ensureNotificationLayer();
+    void runNotificationAction(const QString& pluginName,
+                               const LightCpp::Plugin::NotificationAction& action);
     void createActions();
     /// Push the formatter plugin and the settings-derived options into the
     /// per-window formatter objects. Called after plugins load and whenever
@@ -933,6 +948,12 @@ private:
     /// removeWidget() does not reparent, so parentWidget() cannot tell —
     /// only this flag can, and re-inserting without it would double-insert.
     bool gitSlotInserted_ = false;
+
+    // --- plugin notifications (bottom-right prompts) ---
+    QWidget* notificationLayer_ = nullptr;
+    QList<QWidget*> notificationToasts_;
+    /// One missing-language-server prompt per session is enough.
+    bool lspMissingNotified_ = false;
 
     // --- git panel ---
     QWidget* gitPanel_ = nullptr;

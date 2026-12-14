@@ -320,6 +320,9 @@ public:
         // controls under a core-owned title. This page replaces it so the
         // setting lives in exactly one place.
         schema.replaces = QStringLiteral("general.languageServices");
+        // The toolchain registry editor moves under this page: the IDE no
+        // longer owns a Toolchains page.
+        schema.ownsToolchains = true;
         schema.fileName = QStringLiteral("settings.json");
 
         PluginSettingGroup compiler;

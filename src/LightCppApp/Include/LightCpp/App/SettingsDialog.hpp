@@ -74,6 +74,10 @@ public:
     /// Open the dialog editing `scope` (default: the base layer).
     void setInitialScope(Scope scope);
 
+    /// Select the page whose navigation title matches `title` (case
+    /// insensitive); no-op when no page matches or `title` is empty.
+    void selectPageByTitle(const QString& title);
+
     /// Append plugin-contributed pages after the built-in three. Each
     /// provider builds its own widget; its applySettings() runs with the
     /// dialog's OK / Apply, before the settings are re-read.
@@ -270,8 +274,8 @@ private:
     QComboBox* defaultsKitId_ = nullptr;
     QComboBox* defaultsBuildConfig_ = nullptr;
     QLineEdit* defaultsGitPath_ = nullptr;
-    QLineEdit* defaultsClangdPath_ = nullptr;
-    QLineEdit* defaultsClangFormatPath_ = nullptr;
+    QWidget* toolchainsPage_ = nullptr;
+    bool toolchainsHosted_ = false;
 
     // --- toolchains page: toolchain form ----------------------------------------
     QListWidget* toolchainList_ = nullptr;
@@ -358,6 +362,7 @@ private:
     QCheckBox* showWhitespaces_ = nullptr;
     QCheckBox* showIndentGuides_ = nullptr;
     QCheckBox* checkCompilersAtStartup_ = nullptr;
+    QComboBox* language_ = nullptr;
     QCheckBox* showStartupPage_ = nullptr;
     QCheckBox* restoreSession_ = nullptr;
     QCheckBox* checkToolchainsAtStartup_ = nullptr;

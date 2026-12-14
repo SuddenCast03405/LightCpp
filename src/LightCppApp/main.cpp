@@ -1,6 +1,9 @@
 // lightcpp — LightC++ IDE main entry point.
 
 #include "LightCpp/App/MainWindow.hpp"
+#include "LightCpp/App/Theme.hpp"
+#include "LightCpp/App/Translation.hpp"
+#include "LightCpp/Settings/SettingsStore.hpp"
 
 #include <QApplication>
 #include <QColor>
@@ -56,6 +59,16 @@ int main(int argc, char* argv[])
     QSplashScreen splash(makeSplashPixmap());
     splash.show();
     QApplication::processEvents();  // paint it before the blocking constructor
+
+    // Language first: every string the window builds below is translated.
+    {
+        LightCpp::Settings::SettingsStore settings;
+        LightCpp::App::I18n::install(settings.preferences().language);
+    }
+
+    // Stored appearance tokens go on before the window exists, so every
+    // widget is created with the themed stylesheet already active.
+    LightCpp::App::Theme::applyStored(&app);
 
     MainWindow window;
     window.show();

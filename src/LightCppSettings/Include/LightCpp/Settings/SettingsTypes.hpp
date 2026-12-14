@@ -257,6 +257,11 @@ struct Preferences {
     /// buffer falls back to plain text.
     QString defaultFileType = QStringLiteral("plaintext");
 
+    /// general.language — "system" (follow the OS), "en", "zh_CN". Applied
+    /// through QTranslator at start-up; changing it needs a restart for the
+    /// already-built widgets to retranslate.
+    QString language = QStringLiteral("system");
+
     /// What the editor does with a line too long to fit the viewport.
     /// "scroll" (default) keeps one line per row and scrolls it sideways;
     /// "wrap" breaks it at the viewport edge. Unknown values fall back to

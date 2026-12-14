@@ -16,6 +16,8 @@
 #include <QStringList>
 #include <functional>
 
+#include "LightCpp/Plugin/Notification.hpp"
+
 class QAction;
 
 namespace LightCpp::Plugin {
@@ -175,6 +177,49 @@ public:
     {
         (void)id;
         (void)visible;
+    }
+
+    // --- tool prompts (bottom-right notifications) --------------------------
+    /// Show `notification` in the IDE's bottom-right corner. Actions are
+    /// rendered as buttons; the host asks the user for confirmation before
+    /// opening a link, starting a program or downloading anything. The
+    /// default is a no-op so headless hosts and test stubs stay unaffected.
+    virtual void showNotification(const QString& pluginName,
+                                  const Notification& notification)
+    {
+        (void)pluginName;
+        (void)notification;
+    }
+    /// The directory portable tools should be downloaded to by default
+    /// (<exe dir>/tools). Empty when the host has no writable location.
+    [[nodiscard]] virtual QString toolsDirectory() const { return {}; }
+    /// Open the settings dialog on the page whose title is `pageTitle`
+    /// (empty = the first page). Used by a notification's Settings action.
+    virtual void openSettingsPage(const QString& pageTitle)
+    {
+        (void)pageTitle;
+    }
+    /// Show a plugin-authored HTML page in a dialog. Never confirmed: it is
+    /// the plugin's own content, not an external resource.
+    virtual void openPluginPage(const QString& pluginName, const QString& title,
+                                const QString& html)
+    {
+        (void)pluginName;
+        (void)title;
+        (void)html;
+    }
+    /// Download `url` to the user-confirmed location (default: a file named
+    /// `suggestedFileName` inside toolsDirectory()). The user is always
+    /// asked first. `done` runs on the UI thread with (success, error/status).
+    virtual void downloadTool(
+        const QString& url, const QString& suggestedFileName,
+        std::function<void(bool, const QString&)> done)
+    {
+        (void)url;
+        (void)suggestedFileName;
+        if (done) {
+            done(false, QStringLiteral("downloads are not supported by this host"));
+        }
     }
 };
 

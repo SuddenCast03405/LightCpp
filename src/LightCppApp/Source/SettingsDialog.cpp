@@ -7,6 +7,9 @@
 
 #include "LightCpp/App/SettingsDialog.hpp"
 
+#include "LightCpp/App/Theme.hpp"
+#include "LightCpp/App/Translation.hpp"
+
 #include "LightCpp/App/KitToolchainOptions.hpp"
 #include "LightCpp/App/LegacyLanguageService.hpp"
 #include "LightCpp/App/PluginSettingsPage.hpp"
@@ -267,16 +270,20 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     nav_->setObjectName(QStringLiteral("settings.nav"));
     nav_->setFixedWidth(170);
     nav_->addItem(tr("General"));
-    nav_->addItem(tr("Toolchains"));
     nav_->addItem(tr("Kits"));
+    nav_->addItem(tr("Appearance"));
     nav_->setCurrentRow(0);
     bodyRow->addWidget(nav_);
 
     pages_ = new QStackedWidget(this);
     pages_->setObjectName(QStringLiteral("settings.pages"));
     pages_->addWidget(wrapInScroll(buildGeneralPage()));
-    pages_->addWidget(wrapInScroll(buildToolchainsPage()));
     pages_->addWidget(wrapInScroll(buildKitsPage()));
+    pages_->addWidget(wrapInScroll(
+        LightCpp::App::Theme::createSettingsPage(pages_)));
+    // The toolchain registry is no longer an IDE-owned page: it is attached
+    // to the language plugin's settings page (see setPluginSettingsSchemas).
+    toolchainsPage_ = buildToolchainsPage();
     bodyRow->addWidget(pages_, 1);
     rootLayout->addLayout(bodyRow, 1);
 
@@ -434,11 +441,8 @@ QWidget* SettingsDialog::buildDefaultsSection(QWidget* parent)
     };
     addPathRow("defaults.gitPath", &defaultsGitPath_, tr("Git path"),
                tr("Shared git, used when the active kit does not define its own."));
-    addPathRow("defaults.clangdPath", &defaultsClangdPath_, tr("Clangd path"),
-               tr("Shared clangd used for syntax checks and completion."));
-    addPathRow("defaults.clangFormatPath", &defaultsClangFormatPath_,
-               tr("Clang-Format path"),
-               tr("Shared clang-format used by the formatting commands."));
+    // clangd / clang-format paths are owned by the C/C++ plugins now: their
+    // toolchain settings pages are the only place those tools are configured.
     return group;
 }
 
@@ -867,6 +871,15 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
     // --- general -----------------------------------------------------------------
     auto* general = new QGroupBox(tr("General"), this);
     auto* generalForm = new QFormLayout(general);
+    language_ = makeCombo(QStringLiteral("prefs.general.language"), false);
+    for (const LightCpp::App::I18n::Language& language :
+         LightCpp::App::I18n::languages()) {
+        language_->addItem(language.nativeName, language.id);
+    }
+    language_->setToolTip(
+        tr("Interface language. The IDE uses Qt's translation system; a "
+           "restart is needed for open windows to pick up the change."));
+    generalForm->addRow(tr("Language"), language_);
     checkCompilersAtStartup_ =
         makeCheck(QStringLiteral("prefs.general.checkCompilersAtStartup"),
                   tr("Check that the compilers exist at start-up"));
@@ -1057,71 +1070,9 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
     column->addWidget(performance);
 
     // --- language services --------------------------------------------------------------
-    auto* service = new QGroupBox(tr("Language services"), this);
-    service->setObjectName(QStringLiteral("general.languageServices"));
-    languageServicesGroup_ = service;
-    auto* serviceLayout = new QVBoxLayout(service);
-    clangdEnabledByDefault_ = makeCheck(QStringLiteral("prefs.clangd.enabledByDefault"),
-                                        tr("Enable clangd by default for C/C++ files"));
-    serviceLayout->addWidget(clangdEnabledByDefault_);
-    clangdCompletion_ = makeCheck(QStringLiteral("prefs.clangd.completion"),
-                                  tr("Completion"));
-    serviceLayout->addWidget(clangdCompletion_);
-    clangdDiagnostics_ = makeCheck(QStringLiteral("prefs.clangd.diagnostics"),
-                                   tr("Diagnostics"));
-    serviceLayout->addWidget(clangdDiagnostics_);
-    clangdIndexing_ = makeCheck(QStringLiteral("prefs.clangd.indexing"),
-                                tr("Navigation (go to definition)"));
-    serviceLayout->addWidget(clangdIndexing_);
-    clangdTidy_ = makeCheck(QStringLiteral("prefs.clangd.tidy"),
-                            tr("clang-tidy live checks"));
-    clangdTidy_->setToolTip(
-        tr("Runs clang-tidy as part of every parse. Slower, but reports\n"
-           "style and bug-pattern findings inline. Restarting the language\n"
-           "server applies the change."));
-    serviceLayout->addWidget(clangdTidy_);
-    auto* clangdStyleForm = new QFormLayout;
-    clangdFallbackStyle_ = makeCombo(QStringLiteral("prefs.clangd.fallbackStyle"), true);
-    fillStyleCombo(clangdFallbackStyle_);
-    clangdStyleForm->addRow(tr("Clangd fallback style"), clangdFallbackStyle_);
-    serviceLayout->addLayout(clangdStyleForm);
-
-    // --- code-completion engine -------------------------------------------------
-    auto* completionForm = new QFormLayout;
-    completionBackend_ = makeCombo(QStringLiteral("prefs.completion.backend"), false);
-    completionBackend_->addItem(QStringLiteral("clangd"));
-    completionBackend_->addItem(QStringLiteral("libclang"));
-    completionBackend_->addItem(QStringLiteral("ccls"));
-    completionBackend_->setToolTip(
-        tr("Engine that answers code-completion requests.\n"
-           "clangd / ccls are language servers; libclang parses the file\n"
-           "in-process. When the chosen engine cannot answer, the request\n"
-           "is retried the number of times set below."));
-    completionForm->addRow(tr("Default completion backend"), completionBackend_);
-    completionRetry_ = new QSpinBox(this);
-    completionRetry_->setObjectName(QStringLiteral("prefs.completion.retryCount"));
-    completionRetry_->setRange(0, 20);
-    completionRetry_->setSpecialValueText(tr("no retry"));
-    completionRetry_->setToolTip(
-        tr("How many times a failed completion request is retried\n"
-           "(server missing, crashed, or returned nothing)."));
-    connect(completionRetry_, &QSpinBox::valueChanged, this,
-            [this](int) { markDirty(); });
-    completionForm->addRow(tr("Completion retry count"), completionRetry_);
-    serviceLayout->addLayout(completionForm);
-
-    clangFormatEnabled_ = makeCheck(QStringLiteral("prefs.clangFormat.enabled"),
-                                    tr("Enable clang-format"));
-    serviceLayout->addWidget(clangFormatEnabled_);
-    clangFormatOnSave_ = makeCheck(QStringLiteral("prefs.clangFormat.formatOnSave"),
-                                   tr("Format on save"));
-    serviceLayout->addWidget(clangFormatOnSave_);
-    auto* formatStyleForm = new QFormLayout;
-    clangFormatStyle_ = makeCombo(QStringLiteral("prefs.clangFormat.style"), true);
-    fillStyleCombo(clangFormatStyle_);
-    formatStyleForm->addRow(tr("Clang-Format style"), clangFormatStyle_);
-    serviceLayout->addLayout(formatStyleForm);
-    column->addWidget(service);
+    // The clangd / clang-format controls are owned by the C/C++ plugins now.
+    // Their declarative settings pages write the same preferences through
+    // Semantics::* slots, so the IDE keeps no C/C++ settings UI of its own.
 
     // --- formatting -----------------------------------------------------------------------
     auto* formatting = new QGroupBox(tr("Formatting"), this);
@@ -1269,9 +1220,44 @@ void SettingsDialog::setPluginSettingsSchemas(
             }
         }
         auto* page = new PluginSettingsPage(schema, stored, this);
+        QWidget* pageBody = page;
+        if (schema.ownsToolchains && toolchainsPage_ != nullptr) {
+            // A language plugin that owns toolchains hosts the registry under
+            // its own page: the IDE no longer has a Toolchains page.
+            auto* container = new QWidget(this);
+            auto* layout = new QVBoxLayout(container);
+            layout->setContentsMargins(0, 0, 0, 0);
+            layout->addWidget(page);
+            auto* label = new QLabel(tr("Toolchain registry"), container);
+            QFont heading = label->font();
+            heading.setBold(true);
+            label->setFont(heading);
+            layout->addWidget(label);
+            layout->addWidget(toolchainsPage_);
+            pageBody = container;
+            toolchainsHosted_ = true;
+        }
         nav_->addItem(schema.title.isEmpty() ? schema.pluginId : schema.title);
-        pages_->addWidget(wrapInScroll(page));
+        pages_->addWidget(wrapInScroll(pageBody));
         pluginSchemaPages_.append(PluginSchemaPage{schema, page});
+    }
+    if (!toolchainsHosted_ && toolchainsPage_ != nullptr) {
+        // No loaded plugin owns toolchains (plugins disabled): keep the
+        // registry reachable so the Kits page still has something to point at.
+        nav_->addItem(tr("Toolchains"));
+        pages_->addWidget(wrapInScroll(toolchainsPage_));
+    }
+}
+
+void SettingsDialog::selectPageByTitle(const QString& title)
+{
+    if (title.isEmpty()) {
+        return;
+    }
+    const QList<QListWidgetItem*> matches = nav_->findItems(
+        title, Qt::MatchFixedString | Qt::MatchCaseSensitive);
+    if (!matches.isEmpty()) {
+        nav_->setCurrentItem(matches.first());
     }
 }
 
@@ -1454,8 +1440,6 @@ void SettingsDialog::loadDefaultsPage(const Settings::GlobalDefaults& defaults)
     }
     defaultsBuildConfig_->setCurrentText(defaults.defaultBuildConfiguration);
     defaultsGitPath_->setText(defaults.gitPath);
-    defaultsClangdPath_->setText(defaults.clangdPath);
-    defaultsClangFormatPath_->setText(defaults.clangFormatPath);
 }
 
 void SettingsDialog::commitDefaultsPage(Settings::GlobalDefaults* defaults)
@@ -1463,8 +1447,8 @@ void SettingsDialog::commitDefaultsPage(Settings::GlobalDefaults* defaults)
     defaults->defaultKitId = defaultsKitId_->currentText().trimmed();
     defaults->defaultBuildConfiguration = defaultsBuildConfig_->currentText().trimmed();
     defaults->gitPath = defaultsGitPath_->text().trimmed();
-    defaults->clangdPath = defaultsClangdPath_->text().trimmed();
-    defaults->clangFormatPath = defaultsClangFormatPath_->text().trimmed();
+    // clangdPath / clangFormatPath stay untouched: the C/C++ plugins write
+    // them through their own settings pages.
 }
 
 void SettingsDialog::updateDefaultsKitItems()
@@ -2461,6 +2445,12 @@ void SettingsDialog::loadPreferencesPage(const Settings::Preferences& prefs)
     showWhitespaces_->setChecked(prefs.showWhitespaces);
     showIndentGuides_->setChecked(prefs.showIndentGuides);
     checkCompilersAtStartup_->setChecked(prefs.checkCompilersAtStartup);
+    if (language_ != nullptr) {
+        const int index = language_->findData(
+            prefs.language.isEmpty() ? QStringLiteral("system")
+                                     : prefs.language);
+        language_->setCurrentIndex(index < 0 ? 0 : index);
+    }
     showStartupPage_->setChecked(prefs.showStartupPage);
     restoreSession_->setChecked(prefs.restoreSession);
     checkToolchainsAtStartup_->setChecked(prefs.checkToolchainsAtStartup);
@@ -2500,19 +2490,18 @@ void SettingsDialog::loadPreferencesPage(const Settings::Preferences& prefs)
     largeFileHighlight_->setValue(prefs.largeFile.syntaxHighlightDisabledAboveMB);
     largeFileIndex_->setValue(prefs.largeFile.indexDisabledAboveMB);
     largeFileParse_->setValue(prefs.largeFile.parseDisabledAboveMB);
-    clangdEnabledByDefault_->setChecked(prefs.clangd.enabledByDefault);
-    clangdCompletion_->setChecked(prefs.clangd.completion);
-    clangdDiagnostics_->setChecked(prefs.clangd.diagnostics);
-    clangdIndexing_->setChecked(prefs.clangd.indexing);
-    clangdTidy_->setChecked(prefs.clangd.tidy);
-    clangdFallbackStyle_->setCurrentText(prefs.clangd.fallbackStyle);
-    completionBackend_->setCurrentText(
-        prefs.completion.backend.isEmpty() ? QStringLiteral("clangd")
-                                           : prefs.completion.backend);
-    completionRetry_->setValue(prefs.completion.retryCount);
-    clangFormatEnabled_->setChecked(prefs.clangFormat.enabled);
-    clangFormatOnSave_->setChecked(prefs.clangFormat.formatOnSave);
-    clangFormatStyle_->setCurrentText(prefs.clangFormat.style);
+    // clangd / clang-format preferences are edited on the plugins' pages.
+    clangdEnabledByDefault_ = nullptr;
+    clangdCompletion_ = nullptr;
+    clangdDiagnostics_ = nullptr;
+    clangdIndexing_ = nullptr;
+    clangdTidy_ = nullptr;
+    clangdFallbackStyle_ = nullptr;
+    completionBackend_ = nullptr;
+    completionRetry_ = nullptr;
+    clangFormatEnabled_ = nullptr;
+    clangFormatOnSave_ = nullptr;
+    clangFormatStyle_ = nullptr;
     formattingGlobalStyle_->setCurrentText(
         prefs.globalStyle.isEmpty() ? QStringLiteral("file") : prefs.globalStyle);
     formattingDefaultStyleContent_->setPlainText(prefs.defaultStyleContent);
@@ -2534,6 +2523,9 @@ void SettingsDialog::commitPreferencesPage(Settings::Preferences* prefs)
     prefs->showWhitespaces = showWhitespaces_->isChecked();
     prefs->showIndentGuides = showIndentGuides_->isChecked();
     prefs->checkCompilersAtStartup = checkCompilersAtStartup_->isChecked();
+    if (language_ != nullptr) {
+        prefs->language = language_->currentData().toString();
+    }
     prefs->showStartupPage = showStartupPage_->isChecked();
     prefs->restoreSession = restoreSession_->isChecked();
     prefs->checkToolchainsAtStartup = checkToolchainsAtStartup_->isChecked();
@@ -2576,17 +2568,8 @@ void SettingsDialog::commitPreferencesPage(Settings::Preferences* prefs)
     prefs->largeFile.syntaxHighlightDisabledAboveMB = largeFileHighlight_->value();
     prefs->largeFile.indexDisabledAboveMB = largeFileIndex_->value();
     prefs->largeFile.parseDisabledAboveMB = largeFileParse_->value();
-    prefs->clangd.enabledByDefault = clangdEnabledByDefault_->isChecked();
-    prefs->clangd.completion = clangdCompletion_->isChecked();
-    prefs->clangd.diagnostics = clangdDiagnostics_->isChecked();
-    prefs->clangd.indexing = clangdIndexing_->isChecked();
-    prefs->clangd.tidy = clangdTidy_->isChecked();
-    prefs->clangd.fallbackStyle = clangdFallbackStyle_->currentText().trimmed();
-    prefs->completion.backend = completionBackend_->currentText().trimmed();
-    prefs->completion.retryCount = completionRetry_->value();
-    prefs->clangFormat.enabled = clangFormatEnabled_->isChecked();
-    prefs->clangFormat.formatOnSave = clangFormatOnSave_->isChecked();
-    prefs->clangFormat.style = clangFormatStyle_->currentText().trimmed();
+    // The C/C++ preference fields keep their loaded values: the plugins own
+    // the controls and write them through their own settings documents.
     prefs->globalStyle = formattingGlobalStyle_->currentText().trimmed();
     prefs->defaultStyleContent = formattingDefaultStyleContent_->toPlainText();
 }
@@ -2948,13 +2931,24 @@ void SettingsDialog::accept()
 
 void SettingsDialog::reject()
 {
-    if ((state(Scope::Base).modified || state(Scope::Overlay).modified)
-        && QMessageBox::question(this, tr("Discard changes?"),
-                                 tr("Discard unsaved changes?"),
-                                 QMessageBox::Yes | QMessageBox::No,
-                                 QMessageBox::Yes)
-            != QMessageBox::Yes) {
-        return;
+    if (state(Scope::Base).modified || state(Scope::Overlay).modified) {
+        // Three-way close: saving is a real choice, not just "yes/no".
+        QMessageBox box(QMessageBox::Question, tr("Unsaved changes"),
+                        tr("There are unsaved settings changes."),
+                        QMessageBox::NoButton, this);
+        QPushButton* save = box.addButton(tr("Save"), QMessageBox::AcceptRole);
+        box.addButton(tr("Don't Save"), QMessageBox::DestructiveRole);
+        box.addButton(QMessageBox::Cancel);
+        box.setDefaultButton(save);
+        box.exec();
+        if (box.clickedButton() == save) {
+            accept();  // writes both layers, then closes
+            return;
+        }
+        if (box.buttonRole(box.clickedButton()) == QMessageBox::DestructiveRole) {
+            QDialog::reject();
+        }
+        return;  // Cancel: stay open
     }
     QDialog::reject();
 }
