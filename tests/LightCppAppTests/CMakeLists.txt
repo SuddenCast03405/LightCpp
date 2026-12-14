@@ -47,6 +47,7 @@ add_executable(LightCppAppTests
     MsvcRegistryTests.cpp
     ProcessShutdownTests.cpp
     ProcessTreeTests.cpp
+    ProjectManagerTests.cpp
     ProjectScaffoldingTests.cpp
     ProjectWizardTests.cpp
     TerminalLaunchTests.cpp
@@ -87,6 +88,8 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/MsvcToolchain.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProcessShutdown.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProcessTree.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectManager.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectManager.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectScaffolding.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectScaffolding.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectWizard.hpp

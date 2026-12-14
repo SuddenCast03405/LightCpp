@@ -16,6 +16,7 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/TestController.hpp
     Include/LightCpp/App/TestExplorer.hpp
     Include/LightCpp/App/FileExplorer.hpp
+    Include/LightCpp/App/ProjectManager.hpp
     Include/LightCpp/App/FindBar.hpp
     Include/LightCpp/App/FindScan.hpp
     Include/LightCpp/App/GitClient.hpp
@@ -56,6 +57,7 @@ set(LIGHTCPP_APP_SOURCES
     Source/TestController.cpp
     Source/TestExplorer.cpp
     Source/FileExplorer.cpp
+    Source/ProjectManager.cpp
     Source/FindBar.cpp
     Source/FindScan.cpp
     Source/GitClient.cpp

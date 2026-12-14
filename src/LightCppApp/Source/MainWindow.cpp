@@ -13,6 +13,7 @@
 #include "LightCpp/App/ConsoleDecoder.hpp"
 #include "LightCpp/App/DefaultSettings.hpp"
 #include "LightCpp/App/FileExplorer.hpp"
+#include "LightCpp/App/ProjectManager.hpp"
 #include "LightCpp/App/FindBar.hpp"
 #include "LightCpp/App/GitClient.hpp"
 #include "LightCpp/App/OutputPanel.hpp"
@@ -101,7 +102,6 @@
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QStyle>
-#include <QSysInfo>
 #include <QTabWidget>
 #include <QTextBlock>
 #include <QTextBrowser>
@@ -280,6 +280,7 @@ MainWindow::MainWindow(QWidget* parent)
     , settings_(std::make_unique<LightCpp::Settings::SettingsStore>())
     , tabWidget_(new QTabWidget(this))
     , fileExplorer_(new FileExplorer(this))
+    , projectManager_(new ProjectManager(this))
     , outputPanel_(new OutputPanel(this))
     , debugView_(new LightCpp::App::DebugView(this))
     , testExplorer_(new LightCpp::App::TestExplorer(this))
@@ -293,7 +294,7 @@ MainWindow::MainWindow(QWidget* parent)
           QDir(QDir::currentPath()).absolutePath(), this))
     , lintDebounceTimer_(new QTimer(this))
 {
-    setWindowTitle(QStringLiteral("LightC++"));
+    setWindowTitle(QStringLiteral("LightC++ IDE"));
     setWindowIcon(QIcon::fromTheme(QStringLiteral("accessories-text-editor")));
 
     // --- central widget: nested splitters ---------------------------------
@@ -317,6 +318,8 @@ MainWindow::MainWindow(QWidget* parent)
     sideTabs_ = new IconRail(this);
     sideTabs_->setObjectName(QStringLiteral("sideTabs"));
     sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("folder")),
+                       tr("Project"), projectManager_);
+    sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("inode-directory")),
                        tr("Explorer"), fileExplorer_);
     sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("vcs-normal")),
                        tr("Git"), createGitPanel());
@@ -355,7 +358,7 @@ MainWindow::MainWindow(QWidget* parent)
     mainSplitter_->addWidget(editorArea);
     mainSplitter_->setStretchFactor(0, 0);
     mainSplitter_->setStretchFactor(1, 1);
-    mainSplitter_->setSizes({260, 1020});
+    mainSplitter_->setSizes({210, 1070});
 
     outerSplitter_ = new QSplitter(Qt::Vertical, this);
     outerSplitter_->setChildrenCollapsible(false);
@@ -366,7 +369,11 @@ MainWindow::MainWindow(QWidget* parent)
     outerSplitter_->setSizes({600, 190});
 
     fileExplorer_->setMinimumWidth(160);
-    sideTabs_->setMinimumWidth(160);
+    // Both dimensions on purpose: QSplitter derives its clamp from
+    // qSmartMinSize(), which only honours minimumSize when width *and*
+    // height are set — a width-only minimum leaves a page's size hint
+    // (e.g. a wide debug table) to inflate the sidebar past the default.
+    sideTabs_->setMinimumSize(160, 120);
     outputPanel_->setMinimumHeight(80);
 
     setCentralWidget(outerSplitter_);
@@ -1083,6 +1090,11 @@ MainWindow::MainWindow(QWidget* parent)
             this, &MainWindow::onCloseTab);
     connect(fileExplorer_, &FileExplorer::fileActivated,
             this, &MainWindow::onFileActivated);
+    // The Project page's Open Project button and file tree.
+    connect(projectManager_, &ProjectManager::openProjectRequested,
+            this, &MainWindow::onOpenProject);
+    connect(projectManager_, &ProjectManager::fileActivated,
+            this, &MainWindow::onFileActivated);
     // Right-click "Format This Folder" in the Explorer.
     connect(fileExplorer_, &FileExplorer::formatFolderRequested,
             this, &MainWindow::formatFolder);
@@ -1156,9 +1168,17 @@ MainWindow::MainWindow(QWidget* parent)
         // only when the engine or its flags actually changed).
         refreshLanguageServerForActiveEditor();
         updateEditActions();
+        updateWindowTitle();
     });
 
     resize(1280, 800);
+    // The splitter's setSizes() call above runs before the window has a
+    // geometry; when the layout is first computed Qt re-derives the panes from
+    // their size hints, which stretched the sidebar past the intended 210 px.
+    // Applying the sizes once the layout exists keeps the default narrow.
+    QTimer::singleShot(0, this, [this] {
+        mainSplitter_->setSizes({210, 1070});
+    });
     updateProjectActions();  // nothing is open yet, so most of Project is greyed out
 
     // Git runs on demand: nothing polls the working tree behind the user's
@@ -2869,13 +2889,11 @@ bool MainWindow::updateSettingsDocument(const QString& type, const QString& id,
     return true;
 }
 
-void MainWindow::setWindowTitleSuffix(const QString& suffix)
+void MainWindow::setWindowTitleSuffix(const QString&)
 {
-    if (pluginTitleSuffix_ == suffix) {
-        return;
-    }
-    pluginTitleSuffix_ = suffix;
-    updateWindowTitle();
+    // The title bar shows only "<file or project> - LightC++ IDE"; a
+    // plugin-supplied suffix is accepted by the interface but deliberately
+    // not displayed.
 }
 
 void MainWindow::setMenuVisible(const QString& id, bool visible)
@@ -2924,125 +2942,22 @@ QString MainWindow::chooseDirectory(const QString& title,
     return QFileDialog::getExistingDirectory(this, title, startDirectory);
 }
 
-QString MainWindow::toolchainSummary() const
-{
-    QStringList parts;
-    const std::optional<LightCpp::Settings::Kit> kit =
-        settings_ != nullptr ? settings_->defaultKit() : std::nullopt;
-    if (kit.has_value()) {
-        const QString compiler = !kit->cppCompiler.isEmpty()
-                                     ? kit->cppCompiler
-                                     : kit->cCompiler;
-        if (!compiler.isEmpty()) {
-            QString label = QFileInfo(compiler).fileName();
-            if (!toolchainProbeVersion_.isEmpty()
-                && QDir::fromNativeSeparators(toolchainProbePath_)
-                       == QDir::fromNativeSeparators(compiler)) {
-                label += QStringLiteral(" ") + toolchainProbeVersion_;
-                if (!toolchainProbeAbi_.isEmpty()) {
-                    label += QStringLiteral(" (") + toolchainProbeAbi_
-                             + QStringLiteral(")");
-                }
-            } else if (!kit->compilerFamily.isEmpty()) {
-                label += QStringLiteral(" (") + kit->compilerFamily
-                         + QStringLiteral(" ABI)");
-            }
-            parts.append(label);
-        }
-    }
-    parts.append(QStringLiteral("Qt %1 (%2)")
-                     .arg(QString::fromLatin1(qVersion()),
-                          QSysInfo::buildAbi()));
-    return parts.join(QStringLiteral(" | "));
-}
-
-void MainWindow::refreshToolchainProbe()
-{
-    const std::optional<LightCpp::Settings::Kit> kit =
-        settings_ != nullptr ? settings_->defaultKit() : std::nullopt;
-    const QString compiler =
-        kit.has_value()
-            ? (!kit->cppCompiler.isEmpty() ? kit->cppCompiler : kit->cCompiler)
-            : QString();
-    if (compiler.isEmpty() || !QFileInfo::exists(compiler)) {
-        return;
-    }
-    if (QDir::fromNativeSeparators(toolchainProbePath_)
-            == QDir::fromNativeSeparators(compiler)
-        && !toolchainProbeVersion_.isEmpty()) {
-        return;  // already probed this compiler
-    }
-    toolchainProbePath_ = compiler;
-    // Kits may name the compiler bare ("g++") rather than by absolute path;
-    // QProcess resolves PATH too, but resolve up front so the cached probe
-    // key and the label compare the same string.
-    QString program = compiler;
-    if (QFileInfo(compiler).isRelative()) {
-        const QString resolved = QStandardPaths::findExecutable(compiler);
-        if (resolved.isEmpty()) {
-            return;
-        }
-        program = resolved;
-    }
-    auto* process = new QProcess(this);
-    process->setProgram(program);
-    process->setArguments({QStringLiteral("--version")});
-    connect(process, &QProcess::finished, this,
-            [this, process, program](int, QProcess::ExitStatus) {
-                const QString text = QString::fromLocal8Bit(process->readAllStandardOutput())
-                                     + QString::fromLocal8Bit(process->readAllStandardError());
-                const QString firstLine =
-                    text.split(QLatin1Char('\n'), Qt::SkipEmptyParts).value(0).trimmed();
-                if (!firstLine.isEmpty()) {
-                    toolchainProbeVersion_ = firstLine;
-                }
-                process->deleteLater();
-                // The target triple is a second, cheap question. Ask it only
-                // after the banner, so a compiler that rejects --version is
-                // not asked twice.
-                auto* abi = new QProcess(this);
-                abi->setProgram(program);
-                abi->setArguments({QStringLiteral("-dumpmachine")});
-                connect(abi, &QProcess::finished, this,
-                        [this, abi](int, QProcess::ExitStatus) {
-                            const QString triple =
-                                QString::fromLocal8Bit(abi->readAllStandardOutput())
-                                    .trimmed();
-                            if (!triple.isEmpty()) {
-                                toolchainProbeAbi_ = triple;
-                            }
-                            abi->deleteLater();
-                            updateWindowTitle();
-                        });
-                abi->start();
-                updateWindowTitle();
-            });
-    process->start();
-}
-
 void MainWindow::updateWindowTitle()
 {
-    QString title = QStringLiteral("LightC++");
-    LightCpp::Plugin::TitleBarContent* titleBar =
-        pluginManager_ != nullptr ? pluginManager_->titleBarContent() : nullptr;
-    if (titleBar != nullptr && !titleBar->title().isEmpty()) {
-        title = titleBar->title();
+    // One shape only: "<file or project> - LightC++ IDE". The active file wins
+    // because that is what the user is looking at; with no file open the
+    // project's name stands in, and with neither the IDE name is the title.
+    QString name;
+    if (const CodeEditor* editor = currentEditor();
+        editor != nullptr && !editor->filePath().isEmpty()) {
+        name = QFileInfo(editor->filePath()).fileName();
     }
-    const QString subtitle =
-        titleBar != nullptr ? titleBar->currentSubtitle() : QString();
-    const QString project =
-        subtitle.isEmpty() ? projectDisplayName() : subtitle;
-    if (!project.isEmpty()) {
-        title += QStringLiteral(" — ") + project;
+    if (name.isEmpty()) {
+        name = projectDisplayName();
     }
-    const QString toolchain = toolchainSummary();
-    if (!toolchain.isEmpty()) {
-        title += QStringLiteral(" [") + toolchain + QStringLiteral("]");
-    }
-    if (!pluginTitleSuffix_.isEmpty()) {
-        title += QStringLiteral(" — ") + pluginTitleSuffix_;
-    }
-    setWindowTitle(title);
+    setWindowTitle(name.isEmpty()
+                       ? tr("LightC++ IDE")
+                       : tr("%1 - LightC++ IDE").arg(name));
 }
 
 void MainWindow::installPluginUiExtensions()
@@ -4111,6 +4026,14 @@ void MainWindow::createActions()
         tr("Configure if needed, then build the whole project"));
     connect(actBuildProject_, &QAction::triggered, this, &MainWindow::onBuildProject);
 
+    actBuildRunProject_ = new QAction(QIcon::fromTheme(QStringLiteral("run-build")),
+                                      tr("Build and &Run Project"), this);
+    actBuildRunProject_->setShortcut(QKeySequence(QStringLiteral("Shift+F6")));
+    actBuildRunProject_->setStatusTip(
+        tr("Build the project and start it as soon as the build succeeds"));
+    connect(actBuildRunProject_, &QAction::triggered,
+            this, &MainWindow::onBuildAndRunProject);
+
     actRunProject_ = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-start")),
                                  tr("Run Pro&ject"), this);
     // F6, not Ctrl+Shift+F5: that one is already Stop Debugging, and two
@@ -4233,6 +4156,7 @@ void MainWindow::createActions()
         {actNewProject_, "actionNewProject"},
         {actConfigureProject_, "actionConfigureProject"},
         {actBuildProject_, "actionBuildProject"},
+        {actBuildRunProject_, "actionBuildRunProject"},
         {actRunProject_, "actionRunProject"},
         {actCloseProject_, "actionCloseProject"},
         {actGitRefresh_, "actionGitRefresh"},
@@ -4316,6 +4240,7 @@ void MainWindow::createMenuBar()
     projectMenu->addSeparator();
     projectMenu->addAction(actConfigureProject_);
     projectMenu->addAction(actBuildProject_);
+    projectMenu->addAction(actBuildRunProject_);
     projectMenu->addAction(actRunProject_);
     projectMenu->addSeparator();
     projectMenu->addAction(actFormatProject_);
@@ -4410,6 +4335,7 @@ void MainWindow::createToolBar()
     tb->addAction(actRun_);
     tb->addSeparator();
     tb->addAction(actBuildProject_);
+    tb->addAction(actBuildRunProject_);
     tb->addAction(actRunProject_);
 
     // Everything past the spacer goes to the far right, which is where a
@@ -5389,6 +5315,7 @@ void MainWindow::onSaveAs()
             tabWidget_->setTabText(index, QFileInfo(path).fileName());
         }
         outputPanel_->appendBuildOutput(tr("Saved: %1").arg(path));
+        updateWindowTitle();
         return;
     }
 
@@ -5405,6 +5332,7 @@ void MainWindow::onSaveAs()
     ed->setFilePath(path);
     ed->setProperty("fileTypeId", QVariant());
     onSaveFile();
+    updateWindowTitle();
 }
 
 void MainWindow::onSaveAll()
@@ -6376,6 +6304,7 @@ CodeEditor* MainWindow::openFileInTab(const QString& path)
                         tabWidget_->addTab(widget, QFileInfo(path).fileName());
                     tabWidget_->setCurrentIndex(index);
                     noteRecentFile(path);
+                    updateWindowTitle();
                     outputPanel_->appendBuildOutput(
                         tr("Opened: %1  [%2 editor]").arg(path, provider->id()));
                     return nullptr;
@@ -6443,6 +6372,7 @@ CodeEditor* MainWindow::openFileInTab(const QString& path)
     // The tab became current before setFilePath() ran, so the tab-change
     // handler still saw an empty path. Re-derive the server now that the
     // plugin that claims this file is known.
+    updateWindowTitle();
     refreshLanguageServerForActiveEditor();
     outputPanel_->appendBuildOutput(
         tr("Opened: %1  [%2, %3 bytes%4]")
@@ -7527,6 +7457,9 @@ void MainWindow::clearProjectState()
     pluginSummary_ = {};
     projectPath_.clear();
     lastProjectExe_.clear();
+    if (projectManager_ != nullptr) {
+        projectManager_->clearProject();
+    }
     updateWindowTitle();
     updateProjectActions();
     syncGitWorkingDirectory();
@@ -7572,10 +7505,29 @@ void MainWindow::onConfigureProject()
 
 void MainWindow::onBuildProject()
 {
+    runAfterProjectBuild_ = false;
     projectSteps_ = projectBuildSteps();
     if (!projectSteps_.isEmpty()) {
         startProjectBuildSteps();
     }
+}
+
+void MainWindow::onBuildAndRunProject()
+{
+    if (projectKind_ == ProjectKind::None) {
+        outputPanel_->showChannel(OutputPanel::ChannelBuild);
+        outputPanel_->appendBuildOutput(tr("No project is open."));
+        return;
+    }
+    // The run is armed before the build starts: finishProjectBuild() checks
+    // this flag and would otherwise have to know who asked for the build.
+    runAfterProjectBuild_ = true;
+    projectSteps_ = projectBuildSteps();
+    if (projectSteps_.isEmpty()) {
+        runAfterProjectBuild_ = false;  // nothing will reach finishProjectBuild
+        return;
+    }
+    startProjectBuildSteps();
 }
 
 void MainWindow::onRunProject()
@@ -7690,6 +7642,13 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
         fileExplorer_->setRootPath(projectRootDirectory());
     }
 
+    // The Project page now shows what the project is made of — the files CMake
+    // compiles plus the project's own headers and CMake files — rather than
+    // the folder tree.
+    projectManager_->setProject(projectDisplayName(), projectRootDirectory(),
+                                ProjectManager::collectProjectFiles(
+                                    projectRootDirectory()));
+
     updateWindowTitle();
     // The descriptor goes on top of the recent list (the start-up page
     // routes it back through openFromRecent on the next launch).
@@ -7767,9 +7726,13 @@ void MainWindow::startProjectBuildSteps()
         && projectProcess_->state() != QProcess::NotRunning) {
         outputPanel_->appendBuildOutput(tr("A project build is already running."));
         projectSteps_.clear();
+        // The dropped request must not make the running build start a program
+        // when it finishes.
+        runAfterProjectBuild_ = false;
         return;
     }
     if (projectSteps_.isEmpty()) {
+        runAfterProjectBuild_ = false;
         return;
     }
 
@@ -7899,6 +7862,11 @@ void MainWindow::runNextProjectStep()
 void MainWindow::finishProjectBuild(bool succeeded, int exitCode)
 {
     projectSteps_.clear();
+    // "Build and Run Project" runs only when the build it asked for passed.
+    // A failed build disarms it, so the next manual build cannot surprise the
+    // user by starting a program.
+    const bool runAfterBuild = succeeded && runAfterProjectBuild_;
+    runAfterProjectBuild_ = false;
     if (succeeded) {
         outputPanel_->appendBuildOutput(tr("--- Project build succeeded ---"));
         // Resolve what to run. The build tree is the authority: the IDE may not
@@ -7928,6 +7896,9 @@ void MainWindow::finishProjectBuild(bool succeeded, int exitCode)
         }
     }
     updateProjectActions();
+    if (runAfterBuild) {
+        onRunProject();
+    }
 }
 
 void MainWindow::updateProjectActions()
@@ -7948,6 +7919,11 @@ void MainWindow::updateProjectActions()
     }
     if (actBuildProject_ != nullptr) {
         actBuildProject_->setEnabled(hasProject);
+    }
+    if (actBuildRunProject_ != nullptr) {
+        // Unlike Run, this one does not need an output yet: building it is
+        // part of the action. Library projects still have nothing to start.
+        actBuildRunProject_->setEnabled(hasProject && runnable);
     }
     if (actRunProject_ != nullptr) {
         actRunProject_->setEnabled(hasRunTarget);
@@ -11111,10 +11087,6 @@ void MainWindow::applyPreferences()
     }
 
     // --- window chrome ----------------------------------------------------
-    // The title bar reports the active kit's compiler identity and the Qt
-    // runtime, so the ABI in use is visible without opening the Settings
-    // dialog. The compiler version is probed once and cached.
-    refreshToolchainProbe();
     updateWindowTitle();
 }
 

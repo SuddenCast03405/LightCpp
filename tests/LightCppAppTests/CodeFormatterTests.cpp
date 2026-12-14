@@ -266,6 +266,7 @@ int main(int argc, char** argv)
         || filter.startsWith(QLatin1String("DebugViewTest."))
         || filter.startsWith(QLatin1String("DebugLogWindowTest."))
         || filter.startsWith(QLatin1String("TestExplorerTest."))
+        || filter.startsWith(QLatin1String("ProjectManagerTest."))
         || filter.startsWith(QLatin1String("ProjectWizardTests."));
 
     // No display: a CI machine has none. Setting it here covers every caller

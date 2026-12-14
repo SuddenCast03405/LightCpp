@@ -41,6 +41,7 @@
 
 class CodeEditor;
 class FileExplorer;
+class ProjectManager;
 class FindBar;
 class QFileSystemWatcher;
 class QHBoxLayout;
@@ -235,6 +236,8 @@ private slots:
     /// reports for them.
     void onConfigureProject();
     void onBuildProject();
+    /// Build the project and start it as soon as the build succeeds.
+    void onBuildAndRunProject();
     void onRunProject();
     void onCloseProject();
     /// Load a project from an explicit path — the body of
@@ -808,6 +811,7 @@ private:
     QWidget* restartBanner_ = nullptr;
     QPushButton* restartButton_ = nullptr;
     FileExplorer* fileExplorer_;
+    ProjectManager* projectManager_ = nullptr;
     OutputPanel* outputPanel_;
     /// Variables / Watch / Call Stack / Registers. A table, not a transcript:
     /// see DebugView's header for why this is not part of the Output panel.
@@ -903,6 +907,7 @@ private:
     QAction* actNewProject_ = nullptr;     // File > New Project...
     QAction* actConfigureProject_ = nullptr;
     QAction* actBuildProject_ = nullptr;
+    QAction* actBuildRunProject_ = nullptr;
     QAction* actRunProject_ = nullptr;
     QAction* actCloseProject_ = nullptr;
     QAction* actGitRefresh_ = nullptr;
@@ -971,6 +976,9 @@ private:
     QList<ProjectStep> projectSteps_;
     /// Binary the last project build produced, i.e. what "Run Project" starts.
     QString lastProjectExe_;
+    /// Set by "Build and Run Project": the next successful build starts the
+    /// program instead of stopping at the build log.
+    bool runAfterProjectBuild_ = false;
 
     /// MSVC located at start-up, in the background. cl.exe cannot be launched
     /// bare — it needs INCLUDE/LIB pointing at both its own toolset and the
@@ -1359,17 +1367,8 @@ private:
     /// ProjectCreator offers, a name and a directory, then the creator writes
     /// the project and the host opens its descriptor.
     void onNewProject();
-    /// Rebuild the window title from the project name, the active kit's
-    /// compiler information and any plugin-supplied suffix.
+    /// Rebuild the window title as "<file or project> - LightC++ IDE".
     void updateWindowTitle();
-    /// "GCC 13.2.0 (x86_64-linux-gnu)" / "MSVC 19.4 (x64)" / empty when no
-    /// kit is configured. Cheap to compute: the version is the parsed
-    /// --version banner cached at kit switch.
-    [[nodiscard]] QString toolchainSummary() const;
-    /// Probe the default kit's C++ compiler once for its version and target
-    /// ABI (--version / -dumpmachine), caching the result and refreshing the
-    /// title bar when it arrives. Called from applyPreferences().
-    void refreshToolchainProbe();
 
     /// Wrap the host's file dialogs through the highest-priority active
     /// FileDialogProvider. Each returns what QFileDialog would.
@@ -1384,13 +1383,6 @@ private:
     /// names no language's extension itself. Empty when no plugin answers.
     [[nodiscard]] QString sourceFileFilter() const;
 
-    /// The plugin-supplied window-title suffix, joined for display.
-    QString pluginTitleSuffix_;
-    /// Cached identity of the default kit's compiler: path it was probed for,
-    /// the version line and the target ABI triple it reported.
-    QString toolchainProbePath_;
-    QString toolchainProbeVersion_;
-    QString toolchainProbeAbi_;
     /// True once installPluginUiExtensions() has run.
     bool uiExtensionsInstalled_ = false;
 };
