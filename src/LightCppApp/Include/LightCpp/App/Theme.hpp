@@ -4,12 +4,17 @@
 // icon is a named token: the menu bar, the toolbar, the status bar, the
 // sidebar, the editor, the output panel, the tab bar, dialogs, buttons
 // (normal / primary / danger), inputs, selections, borders and accents.
-// Values are stored in <config>/theme.json and turned into a stylesheet, so
-// the user can change one region without touching the others.
+//
+// Tokens are grouped into named themes. The list lives in
+// <config>/theme.json together with the id of the selected theme; the user
+// picks a theme and it is loaded and applied as a whole. A built-in theme
+// with the id "default" is always present (first) and always follows the
+// system palette — it cannot be deleted, renamed or overridden.
 
 #pragma once
 
 #include <QColor>
+#include <QList>
 #include <QMap>
 #include <QString>
 #include <QStringList>
@@ -25,6 +30,19 @@ struct Tokens {
     QMap<QString, QString> actionIcons;
 };
 
+/// One named theme: an id, a label and the token set it applies.
+struct ThemeEntry {
+    QString id;
+    QString name;
+    Tokens tokens;
+};
+
+/// The whole theme list plus the selected theme's id.
+struct Store {
+    QList<ThemeEntry> themes;
+    QString currentId;
+};
+
 /// Every colour token, in the order the settings page shows them.
 struct ColorToken {
     QString key;
@@ -36,7 +54,28 @@ struct ColorToken {
 
 [[nodiscard]] const QList<ColorToken>& colorTokens();
 [[nodiscard]] Tokens defaults();
+
+/// Read <config>/theme.json. The result always holds the built-in theme with
+/// id "default" and name Default (system) at index 0, whose tokens are
+/// defaults(); a missing or broken file therefore yields a usable store. A
+/// legacy single-token-set file is read as one theme "custom" (named
+/// "Custom") and selected. Duplicate ids are normalised to "theme-N".
+[[nodiscard]] Store loadStore();
+
+/// Write the store as
+/// {"type":"theme","current":"<id>","themes":[{"id","name","colors","actionIcons"}]}.
+/// The built-in "default" entry is always written first, with defaults().
+void saveStore(const Store& store);
+
+/// Tokens of theme `id`; an unknown id yields defaults(). The built-in
+/// "default" always yields defaults(), never stored overrides.
+[[nodiscard]] Tokens tokensFor(const Store& store, const QString& id);
+
+/// Tokens of the current theme (compatibility helper).
 [[nodiscard]] Tokens load();
+/// Write `tokens` into the current theme (compatibility helper). The
+/// built-in theme keeps tracking the system palette, so its edits are not
+/// persisted.
 void save(const Tokens& tokens);
 
 /// The generated stylesheet for `tokens`.
@@ -48,8 +87,8 @@ void apply(QApplication* app, const Tokens& tokens);
 /// Load, apply and return the stored theme. Call once at start-up.
 Tokens applyStored(QApplication* app);
 
-/// A settings page that edits the tokens and applies them live. Changes are
-/// written to theme.json immediately so a preview survives a restart.
+/// A settings page that picks, creates and edits themes; picking one applies
+/// it live and every change is written to theme.json immediately.
 QWidget* createSettingsPage(QWidget* parent);
 
 }  // namespace LightCpp::App::Theme

@@ -333,6 +333,48 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                                     const std::string& title) {
                                  impl->ui.setMenuTitle(id, title);
                              })
+                .addFunction("notify",
+                             [impl](const std::string& title,
+                                    const std::string& message) {
+                                 if (impl->services == nullptr) {
+                                     return;
+                                 }
+                                 ::LightCpp::Plugin::Notification notification;
+                                 notification.id = QStringLiteral("lua-notify-")
+                                     + impl->commands.pluginName;
+                                 notification.title =
+                                     QString::fromStdString(title);
+                                 notification.message =
+                                     QString::fromStdString(message);
+                                 impl->services->showNotification(
+                                     impl->commands.pluginName, notification);
+                             })
+            .endNamespace()
+            .beginNamespace("tools")
+                .addFunction("directory", [impl] {
+                    const QString dir = impl->services != nullptr
+                        ? impl->services->toolsDirectory()
+                        : QString();
+                    return dir.toStdString();
+                })
+                .addFunction("download",
+                             [impl](const std::string& url,
+                                    const std::string& fileName) {
+                                 if (impl->services == nullptr) {
+                                     return;
+                                 }
+                                 impl->services->downloadTool(
+                                     QString::fromStdString(url),
+                                     QString::fromStdString(fileName), nullptr);
+                             })
+                .addFunction("openExternal",
+                             [impl](const std::string& url) {
+                                 if (impl->services == nullptr) {
+                                     return;
+                                 }
+                                 impl->services->openExternalUrl(
+                                     QString::fromStdString(url));
+                             })
             .endNamespace()
             .beginNamespace("commands")
                 .addFunction("register",

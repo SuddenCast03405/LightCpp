@@ -11,6 +11,7 @@
 #include <QStringList>
 
 #include <atomic>
+#include <functional>
 
 class QCheckBox;
 class QComboBox;
@@ -95,6 +96,13 @@ public:
     /// compiler path chosen here is what the next build uses.
     void setPluginSettingsSchemas(
         const QList<LightCpp::Plugin::PluginSettingsSchema>& schemas);
+
+    /// Where a plugin page's "Download..." button sends its URL. The handler
+    /// must confirm with the user and own the download; empty hides nothing,
+    /// it just makes the button a no-op in hosts without downloads.
+    void setDownloadHandler(
+        std::function<void(const QString& url,
+                           const QString& suggestedFileName)> handler);
 
     /// Write `scope`'s working state to its four standard files, creating
     /// the directory when needed. Returns false and fills `errorMessage`
@@ -254,6 +262,7 @@ private:
         PluginSettingsPage* page = nullptr;
     };
     QList<PluginSchemaPage> pluginSchemaPages_;
+    std::function<void(const QString&, const QString&)> downloadHandler_;
 
     // --- scope / working state ----------------------------------------------
     ScopeState states_[2];

@@ -337,6 +337,9 @@ private:
     /// manifest names rather than in one derived from the class name.
     QHash<ToolchainProvider*, QString> toolchainPluginIds_;
     QHash<SettingsSchemaProvider*, QString> settingsSchemaPluginIds_;
+    /// Manifest id per syntax highlighter, so a language plugin without its
+    /// own settings page still gets a Toolchains page owned by that plugin.
+    QHash<SyntaxHighlighterProvider*, QString> highlighterPluginIds_;
     QStringList errors_;
     IdeServices* services_ = nullptr;
     bool shutDown_ = false;

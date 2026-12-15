@@ -45,6 +45,9 @@ struct PluginSettingField {
     QString toolRole;
     /// 该工具角色属于哪一组："compiler" | "debugger" | "language-tool" | "build"。
     QString toolGroup;
+    /// 非空时，页面在该字段旁显示“下载”按钮：URL 交给宿主，由宿主先
+    /// 征得用户同意，再下载到可执行文件目录的 tools/（用户可改路径）。
+    QString downloadUrl;
     /// 语义槽（见上面的 Semantics::）；非空时核心按意义读这个字段，
     /// 插件可以随意改名/挪组而不影响核心。
     QString semantic;
@@ -67,6 +70,9 @@ inline constexpr char LanguageServerTidy[] = "language-server.tidy";
 inline constexpr char FormatterEnabled[] = "formatter.enabled";
 inline constexpr char FormatterOnSave[] = "formatter.on-save";
 inline constexpr char FormatterStyle[] = "formatter.style";
+/// IDE action shortcuts the plugin's tools drive ("Ctrl+Shift+K").
+inline constexpr char ShortcutSyntaxCheck[] = "shortcut.syntax-check";
+inline constexpr char ShortcutFormatDocument[] = "shortcut.format-document";
 }  // namespace Semantics
 
 struct PluginSettingGroup {

@@ -123,6 +123,7 @@ public:
     void openSettingsPage(const QString& pageTitle) override;
     void openPluginPage(const QString& pluginName, const QString& title,
                         const QString& html) override;
+    void openExternalUrl(const QString& url) override;
     void downloadTool(const QString& url, const QString& suggestedFileName,
                       std::function<void(bool, const QString&)> done) override;
 

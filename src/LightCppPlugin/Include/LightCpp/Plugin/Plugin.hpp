@@ -208,6 +208,9 @@ public:
         (void)title;
         (void)html;
     }
+    /// Open `url` in the user's browser. The host always asks for
+    /// confirmation first, so a plugin cannot navigate anywhere silently.
+    virtual void openExternalUrl(const QString& url) { (void)url; }
     /// Download `url` to the user-confirmed location (default: a file named
     /// `suggestedFileName` inside toolsDirectory()). The user is always
     /// asked first. `done` runs on the UI thread with (success, error/status).

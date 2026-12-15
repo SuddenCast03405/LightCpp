@@ -3019,6 +3019,20 @@ void MainWindow::openPluginPage(const QString& pluginName, const QString& title,
     dialog.exec();
 }
 
+void MainWindow::openExternalUrl(const QString& url)
+{
+    if (url.isEmpty()) {
+        return;
+    }
+    if (QMessageBox::question(this, tr("Open external link"),
+                              tr("Open this link in your browser?\n\n%1").arg(url),
+                              QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No)
+        == QMessageBox::Yes) {
+        QDesktopServices::openUrl(QUrl(url));
+    }
+}
+
 void MainWindow::downloadTool(
     const QString& url, const QString& suggestedFileName,
     std::function<void(bool, const QString&)> done)
@@ -11130,6 +11144,19 @@ void MainWindow::applyPreferences()
                                                 prefs.clangFormat.formatOnSave);
     prefs.clangFormat.style = semanticText(Semantics::FormatterStyle,
                                            prefs.clangFormat.style);
+    // The two C/C++ shortcuts moved to the plugin's page; an empty value
+    // means "no shortcut", so absent and empty are kept distinct here.
+    prefs.shortcutClangd = [&semantics, &prefs] {
+        const auto it = semantics.constFind(
+            QString::fromLatin1(Semantics::ShortcutSyntaxCheck));
+        return it == semantics.constEnd() ? prefs.shortcutClangd : it.value();
+    }();
+    prefs.shortcutClangFormat = [&semantics, &prefs] {
+        const auto it = semantics.constFind(
+            QString::fromLatin1(Semantics::ShortcutFormatDocument));
+        return it == semantics.constEnd() ? prefs.shortcutClangFormat
+                                          : it.value();
+    }();
 
     // --- fonts ---------------------------------------------------------
     // The toolbar font is the application font: menus, toolbars and every
@@ -11456,6 +11483,12 @@ void MainWindow::openSettingsPage(const QString& pageTitle)
         dialog.setPluginPageProviders(pluginManager_->settingsPageProviders());
         dialog.setPluginSettingsSchemas(pluginManager_->settingsSchemas());
     }
+    dialog.setDownloadHandler([this](const QString& url,
+                                     const QString& fileName) {
+        // The handler is the same one notifications use: ask, then save to
+        // tools/ by default with a user-changeable path.
+        downloadTool(url, fileName, nullptr);
+    });
     if (!pageTitle.isEmpty()) {
         dialog.selectPageByTitle(pageTitle);
     }

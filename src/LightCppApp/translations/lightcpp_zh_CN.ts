@@ -17,7 +17,7 @@
     </message>
     <message>
         <location filename="../Source/MainWindow.cpp" line="325" />
-        <location filename="../Source/MainWindow.cpp" line="7881" />
+        <location filename="../Source/MainWindow.cpp" line="7895" />
         <source>Project</source>
         <translation>项目</translation>
     </message>
@@ -256,9 +256,9 @@
     <message>
         <location filename="../Source/MainWindow.cpp" line="1243" />
         <location filename="../Source/MainWindow.cpp" line="1247" />
-        <location filename="../Source/MainWindow.cpp" line="10905" />
-        <location filename="../Source/MainWindow.cpp" line="11434" />
-        <location filename="../Source/MainWindow.cpp" line="11493" />
+        <location filename="../Source/MainWindow.cpp" line="10919" />
+        <location filename="../Source/MainWindow.cpp" line="11461" />
+        <location filename="../Source/MainWindow.cpp" line="11526" />
         <source>Settings: %1</source>
         <translation type="unfinished" />
     </message>
@@ -304,7 +304,7 @@ Locate an installed toolchain in the settings, or download one.</source>
     <message>
         <location filename="../Source/MainWindow.cpp" line="1653" />
         <location filename="../Source/MainWindow.cpp" line="1673" />
-        <location filename="../Source/MainWindow.cpp" line="3435" />
+        <location filename="../Source/MainWindow.cpp" line="3449" />
         <source>no compiler configured</source>
         <translation type="unfinished" />
     </message>
@@ -411,7 +411,7 @@ Locate an installed toolchain in the settings, or download one.</source>
     </message>
     <message>
         <location filename="../Source/MainWindow.cpp" line="2109" />
-        <location filename="../Source/MainWindow.cpp" line="7592" />
+        <location filename="../Source/MainWindow.cpp" line="7606" />
         <source>Open Folder</source>
         <translation type="unfinished" />
     </message>
@@ -480,13 +480,13 @@ Locate an installed toolchain in the settings, or download one.</source>
     </message>
     <message>
         <location filename="../Source/MainWindow.cpp" line="2230" />
-        <location filename="../Source/MainWindow.cpp" line="8865" />
+        <location filename="../Source/MainWindow.cpp" line="8879" />
         <source>Commit</source>
         <translation type="unfinished" />
     </message>
     <message>
         <location filename="../Source/MainWindow.cpp" line="2239" />
-        <location filename="../Source/MainWindow.cpp" line="8494" />
+        <location filename="../Source/MainWindow.cpp" line="8508" />
         <source>Changes</source>
         <translation type="unfinished" />
     </message>
@@ -537,7 +537,7 @@ Locate an installed toolchain in the settings, or download one.</source>
     </message>
     <message>
         <location filename="../Source/MainWindow.cpp" line="2672" />
-        <location filename="../Source/MainWindow.cpp" line="3161" />
+        <location filename="../Source/MainWindow.cpp" line="3175" />
         <source>Plugin: no menu named %1</source>
         <translation type="unfinished" />
     </message>
@@ -570,6 +570,7 @@ Locate an installed toolchain in the settings, or download one.</source>
     <message>
         <location filename="../Source/MainWindow.cpp" line="2953" />
         <location filename="../Source/MainWindow.cpp" line="3007" />
+        <location filename="../Source/MainWindow.cpp" line="3028" />
         <source>Open this link in your browser?
 
 %1</source>
@@ -578,6 +579,7 @@ Locate an installed toolchain in the settings, or download one.</source>
     <message>
         <location filename="../Source/MainWindow.cpp" line="2955" />
         <location filename="../Source/MainWindow.cpp" line="3006" />
+        <location filename="../Source/MainWindow.cpp" line="3027" />
         <source>Open external link</source>
         <translation>打开外部链接</translation>
     </message>
@@ -610,1259 +612,1259 @@ Locate an installed toolchain in the settings, or download one.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3036" />
+        <location filename="../Source/MainWindow.cpp" line="3050" />
         <source>Save downloaded tool</source>
         <translation>保存下载的工具</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3037" />
-        <location filename="../Source/MainWindow.cpp" line="7674" />
+        <location filename="../Source/MainWindow.cpp" line="3051" />
+        <location filename="../Source/MainWindow.cpp" line="7688" />
         <source>All files (*)</source>
-        <translation type="unfinished" />
+        <translation>所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3040" />
+        <location filename="../Source/MainWindow.cpp" line="3054" />
         <source>Cancelled</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3127" />
+        <location filename="../Source/MainWindow.cpp" line="3141" />
         <source>cannot write %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3212" />
+        <location filename="../Source/MainWindow.cpp" line="3226" />
         <source>LightC++ IDE</source>
         <translation>LightC++ IDE</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3213" />
+        <location filename="../Source/MainWindow.cpp" line="3227" />
         <source>%1 - LightC++ IDE</source>
         <translation>%1 - LightC++ IDE</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3396" />
-        <location filename="../Source/MainWindow.cpp" line="3461" />
-        <location filename="../Source/MainWindow.cpp" line="3466" />
-        <location filename="../Source/MainWindow.cpp" line="3486" />
-        <location filename="../Source/MainWindow.cpp" line="3494" />
-        <location filename="../Source/MainWindow.cpp" line="3507" />
+        <location filename="../Source/MainWindow.cpp" line="3410" />
+        <location filename="../Source/MainWindow.cpp" line="3475" />
+        <location filename="../Source/MainWindow.cpp" line="3480" />
+        <location filename="../Source/MainWindow.cpp" line="3500" />
+        <location filename="../Source/MainWindow.cpp" line="3508" />
+        <location filename="../Source/MainWindow.cpp" line="3521" />
         <source>Create Project</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3397" />
+        <location filename="../Source/MainWindow.cpp" line="3411" />
         <source>No loaded plugin can create a project. Enable a language plugin (C++, Rust, Go, Zig, …) in the Plugins panel.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3462" />
+        <location filename="../Source/MainWindow.cpp" line="3476" />
         <source>A name and a location are required.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3467" />
+        <location filename="../Source/MainWindow.cpp" line="3481" />
         <source>Cannot create %1.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3487" />
+        <location filename="../Source/MainWindow.cpp" line="3501" />
         <source>The project was created, but the class files could not be generated:
 %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3495" />
+        <location filename="../Source/MainWindow.cpp" line="3509" />
         <source>The plugin could not create the project.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3508" />
+        <location filename="../Source/MainWindow.cpp" line="3522" />
         <source>The project was created, but Git could not be initialized:
 %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3625" />
-        <location filename="../Source/MainWindow.cpp" line="5615" />
-        <location filename="../Source/MainWindow.cpp" line="5641" />
+        <location filename="../Source/MainWindow.cpp" line="3639" />
+        <location filename="../Source/MainWindow.cpp" line="5629" />
+        <location filename="../Source/MainWindow.cpp" line="5655" />
         <source>Unsaved Changes</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3626" />
-        <location filename="../Source/MainWindow.cpp" line="5616" />
-        <location filename="../Source/MainWindow.cpp" line="5642" />
+        <location filename="../Source/MainWindow.cpp" line="3640" />
+        <location filename="../Source/MainWindow.cpp" line="5630" />
+        <location filename="../Source/MainWindow.cpp" line="5656" />
         <source>File "%1" has unsaved changes. Save?</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3664" />
+        <location filename="../Source/MainWindow.cpp" line="3678" />
         <source>--- Closing: %1 of %2 running process(es) would not stop; they may still be running ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3734" />
+        <location filename="../Source/MainWindow.cpp" line="3748" />
         <source>&amp;New</source>
         <translation>新建(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3738" />
+        <location filename="../Source/MainWindow.cpp" line="3752" />
         <source>Open &amp;Folder...</source>
         <translation>打开文件夹(&amp;F)...</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3741" />
+        <location filename="../Source/MainWindow.cpp" line="3755" />
         <source>Show a folder in the Explorer; open it as a project if it holds one</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3744" />
+        <location filename="../Source/MainWindow.cpp" line="3758" />
         <source>&amp;Open...</source>
         <translation>打开(&amp;O)...</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3748" />
+        <location filename="../Source/MainWindow.cpp" line="3762" />
         <source>&amp;Save</source>
         <translation>保存(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3752" />
+        <location filename="../Source/MainWindow.cpp" line="3766" />
         <source>Save &amp;As...</source>
         <translation>另存为(&amp;A)...</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3756" />
+        <location filename="../Source/MainWindow.cpp" line="3770" />
         <source>Save A&amp;ll</source>
         <translation>全部保存(&amp;L)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3760" />
+        <location filename="../Source/MainWindow.cpp" line="3774" />
         <source>E&amp;xit</source>
         <translation>退出(&amp;X)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3766" />
+        <location filename="../Source/MainWindow.cpp" line="3780" />
         <source>&amp;Explorer Panel</source>
         <translation>资源管理器面板(&amp;E)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3775" />
+        <location filename="../Source/MainWindow.cpp" line="3789" />
         <source>&amp;Output Panel</source>
         <translation>输出面板(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3782" />
+        <location filename="../Source/MainWindow.cpp" line="3796" />
         <source>&amp;Syntax Check</source>
         <translation>语法检查(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3784" />
+        <location filename="../Source/MainWindow.cpp" line="3798" />
         <source>Run the language server in the background and underline errors and warnings as you type</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3790" />
+        <location filename="../Source/MainWindow.cpp" line="3804" />
         <source>Compil&amp;e Current File</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3792" />
+        <location filename="../Source/MainWindow.cpp" line="3806" />
         <source>Compile the active file with the selected toolchain (gcc / g++ / clang / clang++ / cl.exe)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3799" />
+        <location filename="../Source/MainWindow.cpp" line="3813" />
         <source>Compile &amp;&amp; &amp;Run</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3801" />
+        <location filename="../Source/MainWindow.cpp" line="3815" />
         <source>Compile the active file, then run the program it produces</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3807" />
+        <location filename="../Source/MainWindow.cpp" line="3821" />
         <source>&amp;Run</source>
         <translation>运行(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3809" />
+        <location filename="../Source/MainWindow.cpp" line="3823" />
         <source>Run the program from the last build (without rebuilding)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3815" />
+        <location filename="../Source/MainWindow.cpp" line="3829" />
         <source>&amp;Stop Program</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3817" />
+        <location filename="../Source/MainWindow.cpp" line="3831" />
         <source>Kill the program started by Run</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3823" />
+        <location filename="../Source/MainWindow.cpp" line="3837" />
         <source>Toggle &amp;Breakpoint</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3826" />
+        <location filename="../Source/MainWindow.cpp" line="3840" />
         <source>Set or clear a breakpoint on the current line (F9)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3830" />
+        <location filename="../Source/MainWindow.cpp" line="3844" />
         <source>Start &amp;Debugging</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3833" />
+        <location filename="../Source/MainWindow.cpp" line="3847" />
         <source>Run the last build under the kit's debugger (GDB, LLDB or cdb)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3837" />
+        <location filename="../Source/MainWindow.cpp" line="3851" />
         <source>Stop &amp;Debugging</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3839" />
+        <location filename="../Source/MainWindow.cpp" line="3853" />
         <source>End the debug session</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3844" />
+        <location filename="../Source/MainWindow.cpp" line="3858" />
         <source>&amp;Continue</source>
         <translation>继续(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3846" />
+        <location filename="../Source/MainWindow.cpp" line="3860" />
         <source>Resume execution (while debugging, F5 continues as well)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3854" />
+        <location filename="../Source/MainWindow.cpp" line="3868" />
         <source>Debug &amp;Console</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3856" />
+        <location filename="../Source/MainWindow.cpp" line="3870" />
         <source>Open the debugger's raw output in its own window</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3860" />
+        <location filename="../Source/MainWindow.cpp" line="3874" />
         <source>&amp;Attach to Process or Core...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3862" />
+        <location filename="../Source/MainWindow.cpp" line="3876" />
         <source>Debug something that is already running, a core file, or a remote stub</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3867" />
+        <location filename="../Source/MainWindow.cpp" line="3881" />
         <source>&amp;Pause</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3870" />
+        <location filename="../Source/MainWindow.cpp" line="3884" />
         <source>Interrupt the running program and stop at its current line</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3886" />
+        <location filename="../Source/MainWindow.cpp" line="3900" />
         <source>(This debugger's plugin cannot pause a running target.)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3892" />
+        <location filename="../Source/MainWindow.cpp" line="3906" />
         <source>Step &amp;Over</source>
         <translation>单步跳过(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3901" />
+        <location filename="../Source/MainWindow.cpp" line="3915" />
         <source>Step &amp;Into</source>
         <translation>单步进入(&amp;I)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3910" />
+        <location filename="../Source/MainWindow.cpp" line="3924" />
         <source>Step O&amp;ut</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3923" />
+        <location filename="../Source/MainWindow.cpp" line="3937" />
         <source>&amp;Refresh Test List</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3925" />
+        <location filename="../Source/MainWindow.cpp" line="3939" />
         <source>Ask the test binary for its list of cases</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3929" />
+        <location filename="../Source/MainWindow.cpp" line="3943" />
         <source>Run &amp;All Tests</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3930" />
+        <location filename="../Source/MainWindow.cpp" line="3944" />
         <source>Run every case of the configured binary</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3934" />
+        <location filename="../Source/MainWindow.cpp" line="3948" />
         <source>Run &amp;Selected Test</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3935" />
+        <location filename="../Source/MainWindow.cpp" line="3949" />
         <source>Run the case selected in the tree</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3949" />
+        <location filename="../Source/MainWindow.cpp" line="3963" />
         <source>Re&amp;run Last</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3951" />
+        <location filename="../Source/MainWindow.cpp" line="3965" />
         <source>Repeat the last run, filter and all</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3955" />
+        <location filename="../Source/MainWindow.cpp" line="3969" />
         <source>S&amp;top Tests</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3956" />
+        <location filename="../Source/MainWindow.cpp" line="3970" />
         <source>Kill the running test process</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3961" />
+        <location filename="../Source/MainWindow.cpp" line="3975" />
         <source>Load &amp;Coverage Report...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3963" />
+        <location filename="../Source/MainWindow.cpp" line="3977" />
         <source>Read a gcov .gcov file or an lcov .info report</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3973" />
+        <location filename="../Source/MainWindow.cpp" line="3987" />
         <source>&amp;Settings...</source>
         <translation>设置(&amp;S)...</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3976" />
+        <location filename="../Source/MainWindow.cpp" line="3990" />
         <source>Edit toolchains, kits, defaults and preferences (config/*.json)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3980" />
+        <location filename="../Source/MainWindow.cpp" line="3994" />
         <source>&amp;Reload Settings</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3983" />
+        <location filename="../Source/MainWindow.cpp" line="3997" />
         <source>Re-read every config/*.json and re-apply kits, fonts and limits</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3987" />
+        <location filename="../Source/MainWindow.cpp" line="4001" />
         <source>Open &amp;Config Folder</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3989" />
+        <location filename="../Source/MainWindow.cpp" line="4003" />
         <source>Open the base configuration directory next to the executable</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="3996" />
+        <location filename="../Source/MainWindow.cpp" line="4010" />
         <source>&amp;About LightC++...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4002" />
+        <location filename="../Source/MainWindow.cpp" line="4016" />
         <source>&amp;Fold</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4005" />
+        <location filename="../Source/MainWindow.cpp" line="4019" />
         <source>Collapse the innermost block on the current line</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4012" />
+        <location filename="../Source/MainWindow.cpp" line="4026" />
         <source>&amp;Unfold</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4015" />
+        <location filename="../Source/MainWindow.cpp" line="4029" />
         <source>Expand the collapsed block around the cursor</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4022" />
+        <location filename="../Source/MainWindow.cpp" line="4036" />
         <source>Fold &amp;All</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4023" />
+        <location filename="../Source/MainWindow.cpp" line="4037" />
         <source>Collapse every foldable block in the file</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4030" />
+        <location filename="../Source/MainWindow.cpp" line="4044" />
         <source>Unfold A&amp;ll</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4031" />
+        <location filename="../Source/MainWindow.cpp" line="4045" />
         <source>Expand every collapsed block in the file</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4039" />
+        <location filename="../Source/MainWindow.cpp" line="4053" />
         <source>&amp;Find...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4041" />
+        <location filename="../Source/MainWindow.cpp" line="4055" />
         <source>Search in the current file (regular expressions supported)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4048" />
+        <location filename="../Source/MainWindow.cpp" line="4062" />
         <source>Find &amp;Next</source>
         <translation>查找下一个(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4054" />
+        <location filename="../Source/MainWindow.cpp" line="4068" />
         <source>Find &amp;Previous</source>
         <translation>查找上一个(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4060" />
+        <location filename="../Source/MainWindow.cpp" line="4074" />
         <source>&amp;Replace...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4062" />
+        <location filename="../Source/MainWindow.cpp" line="4076" />
         <source>Search and replace in the current file</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4076" />
+        <location filename="../Source/MainWindow.cpp" line="4090" />
         <source>&amp;Undo</source>
         <translation>撤销(&amp;U)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4078" />
+        <location filename="../Source/MainWindow.cpp" line="4092" />
         <source>Undo the last editing change</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4085" />
+        <location filename="../Source/MainWindow.cpp" line="4099" />
         <source>&amp;Redo</source>
         <translation>重做(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4088" />
+        <location filename="../Source/MainWindow.cpp" line="4102" />
         <source>Redo the last undone change</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4095" />
+        <location filename="../Source/MainWindow.cpp" line="4109" />
         <source>Cu&amp;t</source>
         <translation>剪切(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4097" />
+        <location filename="../Source/MainWindow.cpp" line="4111" />
         <source>Cut the selection to the clipboard</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4104" />
+        <location filename="../Source/MainWindow.cpp" line="4118" />
         <source>&amp;Copy</source>
         <translation>复制(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4106" />
+        <location filename="../Source/MainWindow.cpp" line="4120" />
         <source>Copy the selection to the clipboard</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4113" />
+        <location filename="../Source/MainWindow.cpp" line="4127" />
         <source>&amp;Paste</source>
         <translation>粘贴(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4115" />
+        <location filename="../Source/MainWindow.cpp" line="4129" />
         <source>Paste the clipboard at the cursor</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4129" />
+        <location filename="../Source/MainWindow.cpp" line="4143" />
         <source>Search in &amp;Project...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4132" />
+        <location filename="../Source/MainWindow.cpp" line="4146" />
         <source>Search every text file under the Explorer root (background thread; double-click a hit to open it at that line)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4138" />
+        <location filename="../Source/MainWindow.cpp" line="4152" />
         <source>Switch &amp;Header/Source</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4141" />
+        <location filename="../Source/MainWindow.cpp" line="4155" />
         <source>Open the header or source that pairs with the active file (same basename, .cpp/.cc/.cxx/.c &lt;-&gt; .h/.hh/.hpp/.hxx, next to the file first)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4148" />
+        <location filename="../Source/MainWindow.cpp" line="4162" />
         <source>Go to &amp;Declaration</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4151" />
+        <location filename="../Source/MainWindow.cpp" line="4165" />
         <source>Jump to the declaration of the symbol at the cursor (language server)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4155" />
+        <location filename="../Source/MainWindow.cpp" line="4169" />
         <source>Go to &amp;Implementation</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4159" />
+        <location filename="../Source/MainWindow.cpp" line="4173" />
         <source>Jump to the implementation of the symbol at the cursor (language server)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4163" />
+        <location filename="../Source/MainWindow.cpp" line="4177" />
         <source>Find &amp;References</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4166" />
+        <location filename="../Source/MainWindow.cpp" line="4180" />
         <source>List every usage of the symbol at the cursor (language server)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4170" />
+        <location filename="../Source/MainWindow.cpp" line="4184" />
         <source>Go to &amp;Symbol in File</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4173" />
+        <location filename="../Source/MainWindow.cpp" line="4187" />
         <source>Filter the symbols of the current document (language server)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4177" />
+        <location filename="../Source/MainWindow.cpp" line="4191" />
         <source>Rename S&amp;ymbol...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4181" />
+        <location filename="../Source/MainWindow.cpp" line="4195" />
         <source>Rename the symbol at the cursor across the project (language server)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4185" />
+        <location filename="../Source/MainWindow.cpp" line="4199" />
         <source>&amp;Quick Fix...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4188" />
+        <location filename="../Source/MainWindow.cpp" line="4202" />
         <source>Show code actions for the diagnostics on the caret line (language server)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4193" />
+        <location filename="../Source/MainWindow.cpp" line="4207" />
         <source>&amp;Toggle Bookmark</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4196" />
+        <location filename="../Source/MainWindow.cpp" line="4210" />
         <source>Mark or unmark the current line (blue square in the gutter)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4203" />
+        <location filename="../Source/MainWindow.cpp" line="4217" />
         <source>&amp;Next Bookmark</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4205" />
+        <location filename="../Source/MainWindow.cpp" line="4219" />
         <source>Jump to the next bookmark (wraps)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4212" />
+        <location filename="../Source/MainWindow.cpp" line="4226" />
         <source>&amp;Previous Bookmark</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4215" />
+        <location filename="../Source/MainWindow.cpp" line="4229" />
         <source>Jump to the previous bookmark (wraps)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4229" />
+        <location filename="../Source/MainWindow.cpp" line="4243" />
         <source>&amp;Format Document</source>
         <translation>格式化文档(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4233" />
+        <location filename="../Source/MainWindow.cpp" line="4247" />
         <source>Reindent and rebrace the whole file with the C/C++ formatter.
 A .clang-format in the project wins.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4238" />
+        <location filename="../Source/MainWindow.cpp" line="4252" />
         <source>Format Fol&amp;der...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4240" />
+        <location filename="../Source/MainWindow.cpp" line="4254" />
         <source>Reindent every C/C++ file under a folder with the C/C++ formatter. A .clang-format in the tree wins. At/above %1 files you are asked to confirm first.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4247" />
+        <location filename="../Source/MainWindow.cpp" line="4261" />
         <source>Format Pro&amp;ject Files</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4249" />
+        <location filename="../Source/MainWindow.cpp" line="4263" />
         <source>Reindent every C/C++ file in the open project with clang-format.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4254" />
+        <location filename="../Source/MainWindow.cpp" line="4268" />
         <source>Open Pro&amp;ject...</source>
         <translation>打开项目(&amp;J)...</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4260" />
+        <location filename="../Source/MainWindow.cpp" line="4274" />
         <source>Open a CMakeLists.txt, or a project a plugin supports</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4263" />
+        <location filename="../Source/MainWindow.cpp" line="4277" />
         <source>New Pro&amp;ject...</source>
         <translation>新建项目(&amp;J)...</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4266" />
+        <location filename="../Source/MainWindow.cpp" line="4280" />
         <source>Create a project from a template a language plugin provides</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4269" />
+        <location filename="../Source/MainWindow.cpp" line="4283" />
         <source>&amp;Configure Project</source>
         <translation>配置项目(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4271" />
+        <location filename="../Source/MainWindow.cpp" line="4285" />
         <source>Create the build tree for the selected configuration with CMake</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4276" />
+        <location filename="../Source/MainWindow.cpp" line="4290" />
         <source>&amp;Build Project</source>
         <translation>构建项目(&amp;B)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4279" />
+        <location filename="../Source/MainWindow.cpp" line="4293" />
         <source>Configure if needed, then build the whole project</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4283" />
+        <location filename="../Source/MainWindow.cpp" line="4297" />
         <source>Build and &amp;Run Project</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4286" />
+        <location filename="../Source/MainWindow.cpp" line="4300" />
         <source>Build the project and start it as soon as the build succeeds</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4291" />
+        <location filename="../Source/MainWindow.cpp" line="4305" />
         <source>Run Pro&amp;ject</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4297" />
+        <location filename="../Source/MainWindow.cpp" line="4311" />
         <source>Run the executable the last project build produced</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4300" />
+        <location filename="../Source/MainWindow.cpp" line="4314" />
         <source>&amp;Close Project</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4301" />
+        <location filename="../Source/MainWindow.cpp" line="4315" />
         <source>Forget the open project and its build tree</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4305" />
+        <location filename="../Source/MainWindow.cpp" line="4319" />
         <source>&amp;Refresh Status</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4306" />
+        <location filename="../Source/MainWindow.cpp" line="4320" />
         <source>Re-read the working tree and show every change</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4309" />
+        <location filename="../Source/MainWindow.cpp" line="4323" />
         <source>Stage &amp;All Changes</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4310" />
+        <location filename="../Source/MainWindow.cpp" line="4324" />
         <source>git add -A — stage every change, including deletions</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4313" />
+        <location filename="../Source/MainWindow.cpp" line="4327" />
         <source>&amp;Unstage All Changes</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4314" />
+        <location filename="../Source/MainWindow.cpp" line="4328" />
         <source>git reset — take everything back out of the index</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4317" />
+        <location filename="../Source/MainWindow.cpp" line="4331" />
         <source>&amp;Commit...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4318" />
+        <location filename="../Source/MainWindow.cpp" line="4332" />
         <source>Commit what is staged, with a message you type</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4321" />
+        <location filename="../Source/MainWindow.cpp" line="4335" />
         <source>Show &amp;Log</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4322" />
+        <location filename="../Source/MainWindow.cpp" line="4336" />
         <source>git log --oneline for the current repository</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4325" />
+        <location filename="../Source/MainWindow.cpp" line="4339" />
         <source>Diff &amp;Working Tree</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4326" />
+        <location filename="../Source/MainWindow.cpp" line="4340" />
         <source>Show the unstaged changes of the active file</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4329" />
+        <location filename="../Source/MainWindow.cpp" line="4343" />
         <source>Diff &amp;Staged</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4330" />
+        <location filename="../Source/MainWindow.cpp" line="4344" />
         <source>Show the staged changes of the active file</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4333" />
+        <location filename="../Source/MainWindow.cpp" line="4347" />
         <source>&amp;Initialise Repository</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4334" />
+        <location filename="../Source/MainWindow.cpp" line="4348" />
         <source>git init in the directory git would run in</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4434" />
+        <location filename="../Source/MainWindow.cpp" line="4448" />
         <source>&amp;File</source>
         <translation>文件(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4451" />
+        <location filename="../Source/MainWindow.cpp" line="4465" />
         <source>&amp;Edit</source>
         <translation>编辑(&amp;E)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4484" />
+        <location filename="../Source/MainWindow.cpp" line="4498" />
         <source>&amp;Folding</source>
         <translation>折叠(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4494" />
+        <location filename="../Source/MainWindow.cpp" line="4508" />
         <source>&amp;Project</source>
         <translation>项目(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4505" />
+        <location filename="../Source/MainWindow.cpp" line="4519" />
         <source>&amp;Tools</source>
         <translation>工具(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4516" />
+        <location filename="../Source/MainWindow.cpp" line="4530" />
         <source>&amp;Debug</source>
         <translation>调试(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4542" />
+        <location filename="../Source/MainWindow.cpp" line="4556" />
         <source>Te&amp;sts</source>
         <translation>测试(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4553" />
+        <location filename="../Source/MainWindow.cpp" line="4567" />
         <source>&amp;View</source>
         <translation>视图(&amp;V)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4558" />
+        <location filename="../Source/MainWindow.cpp" line="4572" />
         <source>&amp;Git</source>
         <translation>Git(&amp;G)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4572" />
+        <location filename="../Source/MainWindow.cpp" line="4586" />
         <source>&amp;Help</source>
         <translation>帮助(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4579" />
+        <location filename="../Source/MainWindow.cpp" line="4593" />
         <source>Main</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4612" />
+        <location filename="../Source/MainWindow.cpp" line="4626" />
         <source>Kit:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4617" />
+        <location filename="../Source/MainWindow.cpp" line="4631" />
         <source>The build environment used to compile and to resolve includes.
 Defined in config/kits.json next to the executable.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4628" />
+        <location filename="../Source/MainWindow.cpp" line="4642" />
         <source>Kit: %1 (%2)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4678" />
+        <location filename="../Source/MainWindow.cpp" line="4692" />
         <source>Configuration:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4686" />
+        <location filename="../Source/MainWindow.cpp" line="4700" />
         <source>Flags used when compiling, taken from the kit's build configurations.
 Debug adds debug info and leaves optimisation off;
 Release optimises and defines NDEBUG.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4692" />
+        <location filename="../Source/MainWindow.cpp" line="4706" />
         <source>Build configuration: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4880" />
+        <location filename="../Source/MainWindow.cpp" line="4894" />
         <source>Looking for the MSVC toolchain…</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4898" />
+        <location filename="../Source/MainWindow.cpp" line="4912" />
         <source>Build output for the previous selection dropped — build again before running.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4906" />
+        <location filename="../Source/MainWindow.cpp" line="4920" />
         <source>Ln 1, Col 1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4907" />
+        <location filename="../Source/MainWindow.cpp" line="4921" />
         <source>Untitled</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4913" />
+        <location filename="../Source/MainWindow.cpp" line="4927" />
         <source>Git branch and working tree state</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4938" />
+        <location filename="../Source/MainWindow.cpp" line="4952" />
         <source>Line endings of the active file. LF saves with \n, CRLF with \r\n, CR with \r; the choice applies when the file is saved.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4949" />
-        <location filename="../Source/MainWindow.cpp" line="5027" />
-        <location filename="../Source/MainWindow.cpp" line="5118" />
+        <location filename="../Source/MainWindow.cpp" line="4963" />
+        <location filename="../Source/MainWindow.cpp" line="5041" />
+        <location filename="../Source/MainWindow.cpp" line="5132" />
         <source>Plain Text</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4951" />
+        <location filename="../Source/MainWindow.cpp" line="4965" />
         <source>File type of the active buffer. Choosing a plugin-provided type switches syntax highlighting and the language server; new Untitled files use the default from Settings.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="4974" />
+        <location filename="../Source/MainWindow.cpp" line="4988" />
         <source>Untitled-%1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5002" />
+        <location filename="../Source/MainWindow.cpp" line="5016" />
         <source>Source Files (%1)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5287" />
-        <location filename="../Source/MainWindow.cpp" line="5371" />
-        <location filename="../Source/MainWindow.cpp" line="5390" />
-        <location filename="../Source/MainWindow.cpp" line="5557" />
-        <location filename="../Source/MainWindow.cpp" line="5583" />
+        <location filename="../Source/MainWindow.cpp" line="5301" />
+        <location filename="../Source/MainWindow.cpp" line="5385" />
+        <location filename="../Source/MainWindow.cpp" line="5404" />
+        <location filename="../Source/MainWindow.cpp" line="5571" />
+        <location filename="../Source/MainWindow.cpp" line="5597" />
         <source>All Files (*)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5292" />
+        <location filename="../Source/MainWindow.cpp" line="5306" />
         <source>CMake (*.cmake CMakeLists.txt)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5293" />
-        <location filename="../Source/MainWindow.cpp" line="5395" />
+        <location filename="../Source/MainWindow.cpp" line="5307" />
+        <location filename="../Source/MainWindow.cpp" line="5409" />
         <source>Text (*.txt)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5294" />
+        <location filename="../Source/MainWindow.cpp" line="5308" />
         <source>Open Files</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5351" />
+        <location filename="../Source/MainWindow.cpp" line="5365" />
         <source>Encoding Error</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5352" />
+        <location filename="../Source/MainWindow.cpp" line="5366" />
         <source>Cannot save %1 in %2: %3.
 The text contains characters the encoding cannot represent; switch the encoding (e.g. to UTF-8) or remove those characters.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5370" />
-        <location filename="../Source/MainWindow.cpp" line="5396" />
+        <location filename="../Source/MainWindow.cpp" line="5384" />
+        <location filename="../Source/MainWindow.cpp" line="5410" />
         <source>Save File</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5377" />
-        <location filename="../Source/MainWindow.cpp" line="5407" />
-        <location filename="../Source/MainWindow.cpp" line="5563" />
-        <location filename="../Source/MainWindow.cpp" line="5627" />
+        <location filename="../Source/MainWindow.cpp" line="5391" />
+        <location filename="../Source/MainWindow.cpp" line="5421" />
+        <location filename="../Source/MainWindow.cpp" line="5577" />
+        <location filename="../Source/MainWindow.cpp" line="5641" />
         <source>Save Error</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5381" />
-        <location filename="../Source/MainWindow.cpp" line="5490" />
-        <location filename="../Source/MainWindow.cpp" line="5572" />
+        <location filename="../Source/MainWindow.cpp" line="5395" />
+        <location filename="../Source/MainWindow.cpp" line="5504" />
+        <location filename="../Source/MainWindow.cpp" line="5586" />
         <source>Saved: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5408" />
+        <location filename="../Source/MainWindow.cpp" line="5422" />
         <source>Cannot write to %1.
 
 The file is unchanged; see the Build output for the reason.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5431" />
+        <location filename="../Source/MainWindow.cpp" line="5445" />
         <source>Save with a Guessed Encoding</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5432" />
+        <location filename="../Source/MainWindow.cpp" line="5446" />
         <source>&lt;p&gt;&lt;b&gt;%1&lt;/b&gt; was opened as &lt;b&gt;%2&lt;/b&gt;, and that encoding was guessed — the file is not valid UTF-8.&lt;/p&gt;&lt;p&gt;Saving writes the whole buffer back as %2. If the text looks wrong, cancel and pick the right encoding in the status bar first.&lt;/p&gt;&lt;p&gt;Save anyway?&lt;/p&gt;</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5442" />
+        <location filename="../Source/MainWindow.cpp" line="5456" />
         <source>Not saved: %1 is open as %2, which was guessed. Pick the encoding in the status bar, then save again.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5463" />
+        <location filename="../Source/MainWindow.cpp" line="5477" />
         <source>Cannot save %1: %2</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5545" />
+        <location filename="../Source/MainWindow.cpp" line="5559" />
         <source>Auto-saved: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5556" />
-        <location filename="../Source/MainWindow.cpp" line="5582" />
+        <location filename="../Source/MainWindow.cpp" line="5570" />
+        <location filename="../Source/MainWindow.cpp" line="5596" />
         <source>Save As</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5690" />
+        <location filename="../Source/MainWindow.cpp" line="5704" />
         <source>Ln %1, Col %2</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5718" />
+        <location filename="../Source/MainWindow.cpp" line="5732" />
         <source>About LightC++</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5764" />
+        <location filename="../Source/MainWindow.cpp" line="5778" />
         <source>Choose the Folder to Search In</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5819" />
+        <location filename="../Source/MainWindow.cpp" line="5833" />
         <source>Switch Header/Source: %1 is neither a C/C++ header nor a source file.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="5836" />
+        <location filename="../Source/MainWindow.cpp" line="5850" />
         <source>Switch Header/Source: no %1 next to %2.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6120" />
+        <location filename="../Source/MainWindow.cpp" line="6134" />
         <source>Go to Symbol in File</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6126" />
+        <location filename="../Source/MainWindow.cpp" line="6140" />
         <source>Filter symbols (Enter jumps, Esc closes)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6137" />
+        <location filename="../Source/MainWindow.cpp" line="6151" />
         <source>Reading symbols for %1 — press Ctrl+Shift+O again in a moment.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6140" />
+        <location filename="../Source/MainWindow.cpp" line="6154" />
         <source>No symbol outline for this kind of file.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6293" />
+        <location filename="../Source/MainWindow.cpp" line="6307" />
         <source>Edit not applied — file is not open in a tab: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6298" />
+        <location filename="../Source/MainWindow.cpp" line="6312" />
         <source>%1 edit(s) were dropped because the document changed since the server computed them</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6322" />
+        <location filename="../Source/MainWindow.cpp" line="6336" />
         <source>Rename Symbol</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6322" />
+        <location filename="../Source/MainWindow.cpp" line="6336" />
         <source>New name for "%1":</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6342" />
+        <location filename="../Source/MainWindow.cpp" line="6356" />
         <source>Rename was not requested: the language server is not ready.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6344" />
+        <location filename="../Source/MainWindow.cpp" line="6358" />
         <source>Rename needs a running language server — see the language server output.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6377" />
+        <location filename="../Source/MainWindow.cpp" line="6391" />
         <source>Quick fixes were not requested: the language server is not ready.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6380" />
+        <location filename="../Source/MainWindow.cpp" line="6394" />
         <source>Quick fixes need a running language server — see the language server output.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6390" />
+        <location filename="../Source/MainWindow.cpp" line="6404" />
         <source>the active file</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6564" />
+        <location filename="../Source/MainWindow.cpp" line="6578" />
         <source>Opened: %1  [%2 editor]</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6590" />
+        <location filename="../Source/MainWindow.cpp" line="6604" />
         <source>Error opening %1: %2</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6602" />
+        <location filename="../Source/MainWindow.cpp" line="6616" />
         <source>syntax highlighting</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6612" />
+        <location filename="../Source/MainWindow.cpp" line="6626" />
         <source>Read-only: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6633" />
+        <location filename="../Source/MainWindow.cpp" line="6647" />
         <source>Opened: %1  [%2, %3 bytes%4]</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6652" />
+        <location filename="../Source/MainWindow.cpp" line="6666" />
         <source>parsing</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6685" />
+        <location filename="../Source/MainWindow.cpp" line="6699" />
         <source>Reload with a Different Encoding</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6686" />
+        <location filename="../Source/MainWindow.cpp" line="6700" />
         <source>&lt;p&gt;&lt;b&gt;%1&lt;/b&gt; has unsaved changes.&lt;/p&gt;&lt;p&gt;Re-reading the file as %2 replaces the buffer and clears the undo history, so those changes will be lost.&lt;/p&gt;&lt;p&gt;Reload and discard them?&lt;/p&gt;</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6703" />
-        <location filename="../Source/MainWindow.cpp" line="6799" />
+        <location filename="../Source/MainWindow.cpp" line="6717" />
+        <location filename="../Source/MainWindow.cpp" line="6813" />
         <source>Reload failed for %1: %2</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6724" />
+        <location filename="../Source/MainWindow.cpp" line="6738" />
         <source>Reloaded: %1  [%2]</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6825" />
+        <location filename="../Source/MainWindow.cpp" line="6839" />
         <source>Reloaded (changed on disk): %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6861" />
+        <location filename="../Source/MainWindow.cpp" line="6875" />
         <source>File deleted on disk: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6868" />
+        <location filename="../Source/MainWindow.cpp" line="6882" />
         <source>File changed on disk with unsaved changes in the editor: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6919" />
+        <location filename="../Source/MainWindow.cpp" line="6933" />
         <source>Encoding guessed from the file's bytes — not verified by a BOM. The next save writes the buffer back in this encoding.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6961" />
+        <location filename="../Source/MainWindow.cpp" line="6975" />
         <source>Starting language server: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="6965" />
+        <location filename="../Source/MainWindow.cpp" line="6979" />
         <source>Language server stopped</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7191" />
+        <location filename="../Source/MainWindow.cpp" line="7205" />
         <source>Cannot jump to %1: the file could not be opened.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7200" />
+        <location filename="../Source/MainWindow.cpp" line="7214" />
         <source>No active file to format.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7234" />
-        <location filename="../Source/MainWindow.cpp" line="7300" />
+        <location filename="../Source/MainWindow.cpp" line="7248" />
+        <location filename="../Source/MainWindow.cpp" line="7314" />
         <source>Formatting %1...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7261" />
-        <location filename="../Source/MainWindow.cpp" line="7321" />
+        <location filename="../Source/MainWindow.cpp" line="7275" />
+        <location filename="../Source/MainWindow.cpp" line="7335" />
         <source>%1 was already formatted</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7270" />
+        <location filename="../Source/MainWindow.cpp" line="7284" />
         <source>Formatting produced no applicable edit</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7273" />
-        <location filename="../Source/MainWindow.cpp" line="7319" />
+        <location filename="../Source/MainWindow.cpp" line="7287" />
+        <location filename="../Source/MainWindow.cpp" line="7333" />
         <source>Formatted %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7332" />
+        <location filename="../Source/MainWindow.cpp" line="7346" />
         <source>Formatting failed: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7333" />
+        <location filename="../Source/MainWindow.cpp" line="7347" />
         <source>Formatting failed — see the Build Log</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7342" />
+        <location filename="../Source/MainWindow.cpp" line="7356" />
         <source>Format Folder</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7358" />
+        <location filename="../Source/MainWindow.cpp" line="7372" />
         <source>Format folder: %1 is not a directory.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7372" />
+        <location filename="../Source/MainWindow.cpp" line="7386" />
         <source>Format folder: no C/C++ files under %1.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7393" />
+        <location filename="../Source/MainWindow.cpp" line="7407" />
         <source>About to reformat %1 files under
 %2
 
@@ -1870,852 +1872,915 @@ This rewrites the files in place. Continue?</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7398" />
+        <location filename="../Source/MainWindow.cpp" line="7412" />
         <source>
 
 %1 open file(s) with unsaved changes will be skipped.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7403" />
+        <location filename="../Source/MainWindow.cpp" line="7417" />
         <source>Format Many Files</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7407" />
+        <location filename="../Source/MainWindow.cpp" line="7421" />
         <source>Batch format cancelled (%1 files).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7427" />
+        <location filename="../Source/MainWindow.cpp" line="7441" />
         <source>Skipping %1 open file(s) with unsaved changes.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7430" />
+        <location filename="../Source/MainWindow.cpp" line="7444" />
         <source>--- Formatting %1 files under %2 ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7434" />
+        <location filename="../Source/MainWindow.cpp" line="7448" />
         <source>Formatting %1/%2...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7448" />
+        <location filename="../Source/MainWindow.cpp" line="7462" />
         <source>Formatting %1/%2: %3</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7463" />
+        <location filename="../Source/MainWindow.cpp" line="7477" />
         <source>--- Batch format finished: %1 formatted, %2 failed ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7473" />
+        <location filename="../Source/MainWindow.cpp" line="7487" />
         <source>Batch format finished: %1 file(s)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7476" />
+        <location filename="../Source/MainWindow.cpp" line="7490" />
         <source>Batch format finished with %1 failure(s) — see the Build Log</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7555" />
+        <location filename="../Source/MainWindow.cpp" line="7569" />
         <source>Reload after format failed for %1: %2</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7603" />
+        <location filename="../Source/MainWindow.cpp" line="7617" />
         <source>Cannot open folder: %1 is not a directory.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7613" />
+        <location filename="../Source/MainWindow.cpp" line="7627" />
         <source>Opened folder: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7627" />
+        <location filename="../Source/MainWindow.cpp" line="7641" />
         <source>Project closed: %1 was left behind.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7630" />
+        <location filename="../Source/MainWindow.cpp" line="7644" />
         <source>No project descriptor here — showing the folder on its own.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7669" />
+        <location filename="../Source/MainWindow.cpp" line="7683" />
         <source>Projects (%1)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7678" />
-        <location filename="../Source/MainWindow.cpp" line="7684" />
+        <location filename="../Source/MainWindow.cpp" line="7692" />
+        <location filename="../Source/MainWindow.cpp" line="7698" />
         <source>Open Project</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7701" />
+        <location filename="../Source/MainWindow.cpp" line="7715" />
         <source>Project closed.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7727" />
+        <location filename="../Source/MainWindow.cpp" line="7741" />
         <source>The Explorer still shows %1.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7735" />
-        <location filename="../Source/MainWindow.cpp" line="7774" />
-        <location filename="../Source/MainWindow.cpp" line="7792" />
-        <location filename="../Source/MainWindow.cpp" line="7974" />
+        <location filename="../Source/MainWindow.cpp" line="7749" />
+        <location filename="../Source/MainWindow.cpp" line="7788" />
+        <location filename="../Source/MainWindow.cpp" line="7806" />
+        <location filename="../Source/MainWindow.cpp" line="7988" />
         <source>No project is open.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7747" />
+        <location filename="../Source/MainWindow.cpp" line="7761" />
         <source>The plugin that opened this project is no longer loaded — cannot configure.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7754" />
+        <location filename="../Source/MainWindow.cpp" line="7768" />
         <source>%1 is configured by its own descriptor — nothing to do.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7811" />
+        <location filename="../Source/MainWindow.cpp" line="7825" />
         <source>Nothing to run yet — build the project first (%1).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7843" />
+        <location filename="../Source/MainWindow.cpp" line="7857" />
         <source>Cannot open project: %1 does not exist.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7859" />
+        <location filename="../Source/MainWindow.cpp" line="7873" />
         <source>Unrecognised project file: %1
 Open a CMakeLists.txt, or install a plugin that handles this format.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7869" />
-        <location filename="../Source/MainWindow.cpp" line="11021" />
+        <location filename="../Source/MainWindow.cpp" line="7883" />
+        <location filename="../Source/MainWindow.cpp" line="11035" />
         <source>Cannot read %1: %2</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7884" />
+        <location filename="../Source/MainWindow.cpp" line="7898" />
         <source>%1 project opened: %2 [%3, %4 unit(s)]</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7890" />
+        <location filename="../Source/MainWindow.cpp" line="7904" />
         <source>Output: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7955" />
+        <location filename="../Source/MainWindow.cpp" line="7969" />
         <source>The plugin that opened %1 is no longer loaded — cannot build.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7967" />
+        <location filename="../Source/MainWindow.cpp" line="7981" />
         <source>No build steps for %1 — the required build tools are missing. See the Plugins channel for details.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="7982" />
+        <location filename="../Source/MainWindow.cpp" line="7996" />
         <source>A project build is already running.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8043" />
+        <location filename="../Source/MainWindow.cpp" line="8057" />
         <source>Cannot start %1. Is the toolchain installed and on PATH?</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8065" />
-        <location filename="../Source/MainWindow.cpp" line="8791" />
-        <location filename="../Source/MainWindow.cpp" line="8811" />
+        <location filename="../Source/MainWindow.cpp" line="8079" />
+        <location filename="../Source/MainWindow.cpp" line="8805" />
+        <location filename="../Source/MainWindow.cpp" line="8825" />
         <source>--- %1 ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8089" />
-        <location filename="../Source/MainWindow.cpp" line="9112" />
+        <location filename="../Source/MainWindow.cpp" line="8103" />
+        <location filename="../Source/MainWindow.cpp" line="9126" />
         <source>No MSVC toolchain available: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8126" />
+        <location filename="../Source/MainWindow.cpp" line="8140" />
         <source>--- Project build succeeded ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8143" />
+        <location filename="../Source/MainWindow.cpp" line="8157" />
         <source>Run Project will start: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8147" />
+        <location filename="../Source/MainWindow.cpp" line="8161" />
         <source>--- Project build failed (exit %1) ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8289" />
-        <location filename="../Source/MainWindow.cpp" line="8376" />
+        <location filename="../Source/MainWindow.cpp" line="8303" />
+        <location filename="../Source/MainWindow.cpp" line="8390" />
         <source>This folder is not a Git repository.
 %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8298" />
+        <location filename="../Source/MainWindow.cpp" line="8312" />
         <source>--- %1 is not inside a git repository ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8301" />
+        <location filename="../Source/MainWindow.cpp" line="8315" />
         <source>Git &gt; Initialise Repository creates one here.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8389" />
+        <location filename="../Source/MainWindow.cpp" line="8403" />
         <source>Loading...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8406" />
+        <location filename="../Source/MainWindow.cpp" line="8420" />
         <source>(no branch)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8409" />
+        <location filename="../Source/MainWindow.cpp" line="8423" />
         <source>HEAD</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8412" />
+        <location filename="../Source/MainWindow.cpp" line="8426" />
         <source>Message (Ctrl+Enter to commit on '%1')</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8455" />
+        <location filename="../Source/MainWindow.cpp" line="8469" />
         <source>%1 (was %2)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8468" />
-        <location filename="../Source/MainWindow.cpp" line="8589" />
+        <location filename="../Source/MainWindow.cpp" line="8482" />
+        <location filename="../Source/MainWindow.cpp" line="8603" />
         <source>Unstage</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8468" />
-        <location filename="../Source/MainWindow.cpp" line="8589" />
+        <location filename="../Source/MainWindow.cpp" line="8482" />
+        <location filename="../Source/MainWindow.cpp" line="8603" />
         <source>Stage</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8486" />
+        <location filename="../Source/MainWindow.cpp" line="8500" />
         <source>Staged Changes</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8503" />
+        <location filename="../Source/MainWindow.cpp" line="8517" />
         <source>No changes</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8519" />
+        <location filename="../Source/MainWindow.cpp" line="8533" />
         <source>git add %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8523" />
+        <location filename="../Source/MainWindow.cpp" line="8537" />
         <source>git restore --staged %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8535" />
+        <location filename="../Source/MainWindow.cpp" line="8549" />
         <source>Delete the untracked file "%1"? This cannot be undone.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8537" />
+        <location filename="../Source/MainWindow.cpp" line="8551" />
         <source>Discard all changes in "%1"? This cannot be undone.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8539" />
-        <location filename="../Source/MainWindow.cpp" line="8590" />
+        <location filename="../Source/MainWindow.cpp" line="8553" />
+        <location filename="../Source/MainWindow.cpp" line="8604" />
         <source>Discard Changes</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8549" />
+        <location filename="../Source/MainWindow.cpp" line="8563" />
         <source>Could not delete %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8555" />
+        <location filename="../Source/MainWindow.cpp" line="8569" />
         <source>git checkout -- %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8568" />
-        <location filename="../Source/MainWindow.cpp" line="8892" />
+        <location filename="../Source/MainWindow.cpp" line="8582" />
+        <location filename="../Source/MainWindow.cpp" line="8906" />
         <source>git diff --staged</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8568" />
-        <location filename="../Source/MainWindow.cpp" line="8892" />
+        <location filename="../Source/MainWindow.cpp" line="8582" />
+        <location filename="../Source/MainWindow.cpp" line="8906" />
         <source>git diff</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8585" />
+        <location filename="../Source/MainWindow.cpp" line="8599" />
         <source>Open File</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8587" />
+        <location filename="../Source/MainWindow.cpp" line="8601" />
         <source>Open Staged Changes</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8587" />
+        <location filename="../Source/MainWindow.cpp" line="8601" />
         <source>Open Changes</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8630" />
+        <location filename="../Source/MainWindow.cpp" line="8644" />
         <source>Create Git Repository</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8636" />
+        <location filename="../Source/MainWindow.cpp" line="8650" />
         <source>Set up version control for %1.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8643" />
+        <location filename="../Source/MainWindow.cpp" line="8657" />
         <source>Create a new local repository in this folder</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8646" />
+        <location filename="../Source/MainWindow.cpp" line="8660" />
         <source>Clone a remote repository</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8657" />
+        <location filename="../Source/MainWindow.cpp" line="8671" />
         <source>Choose a folder</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8664" />
+        <location filename="../Source/MainWindow.cpp" line="8678" />
         <source>Remote URL:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8665" />
+        <location filename="../Source/MainWindow.cpp" line="8679" />
         <source>Clone into:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8684" />
+        <location filename="../Source/MainWindow.cpp" line="8698" />
         <source>Clone Into</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8694" />
-        <location filename="../Source/MainWindow.cpp" line="8717" />
+        <location filename="../Source/MainWindow.cpp" line="8708" />
+        <location filename="../Source/MainWindow.cpp" line="8731" />
         <source>Clone Repository</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8695" />
+        <location filename="../Source/MainWindow.cpp" line="8709" />
         <source>Enter a repository URL.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8718" />
+        <location filename="../Source/MainWindow.cpp" line="8732" />
         <source>The target folder is not empty:
 %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8774" />
+        <location filename="../Source/MainWindow.cpp" line="8788" />
         <source>Stage all changes and commit</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8775" />
+        <location filename="../Source/MainWindow.cpp" line="8789" />
         <source>Commit staged changes</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8791" />
+        <location filename="../Source/MainWindow.cpp" line="8805" />
         <source>no branch</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8812" />
+        <location filename="../Source/MainWindow.cpp" line="8826" />
         <source>--- %1 (exit %2) ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8865" />
+        <location filename="../Source/MainWindow.cpp" line="8879" />
         <source>Commit message:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="8908" />
+        <location filename="../Source/MainWindow.cpp" line="8922" />
         <source>--- Nothing to initialise: open a folder or a project first ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9048" />
+        <location filename="../Source/MainWindow.cpp" line="9062" />
         <source>No active file to compile.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9066" />
+        <location filename="../Source/MainWindow.cpp" line="9080" />
         <source>Cannot write temp file %1: %2</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9087" />
+        <location filename="../Source/MainWindow.cpp" line="9101" />
         <source>Build aborted: %1 could not be saved.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9244" />
+        <location filename="../Source/MainWindow.cpp" line="9258" />
         <source>Note: clang has no -fexec-charset support for %1; string literals stay UTF-8 (console output of non-ASCII text may be garbled).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9288" />
+        <location filename="../Source/MainWindow.cpp" line="9302" />
         <source>--- Build succeeded (exit 0) ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9289" />
+        <location filename="../Source/MainWindow.cpp" line="9303" />
         <source>--- Build failed (exit %1) ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9303" />
+        <location filename="../Source/MainWindow.cpp" line="9317" />
         <source>Build failed — nothing was run.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9314" />
+        <location filename="../Source/MainWindow.cpp" line="9328" />
         <source>a compiler on PATH (gcc, g++, clang or clang++)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9317" />
+        <location filename="../Source/MainWindow.cpp" line="9331" />
         <source>Compiler failed to start. Check that %1 exists.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9326" />
+        <location filename="../Source/MainWindow.cpp" line="9340" />
         <source>A build is already running.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9357" />
+        <location filename="../Source/MainWindow.cpp" line="9371" />
         <source>--- Compiling: %1 %2 ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9383" />
+        <location filename="../Source/MainWindow.cpp" line="9397" />
         <source>No active file to run.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9397" />
+        <location filename="../Source/MainWindow.cpp" line="9411" />
         <source>Nothing to run yet: %1 has not been compiled.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9399" />
+        <location filename="../Source/MainWindow.cpp" line="9413" />
         <source>Not Compiled</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9400" />
+        <location filename="../Source/MainWindow.cpp" line="9414" />
         <source>"%1" has not been compiled yet.
 
 Compile and run it now?</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9407" />
+        <location filename="../Source/MainWindow.cpp" line="9421" />
         <source>Hint: Tools &gt; Compile &amp; Run (F5) builds it first.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9421" />
+        <location filename="../Source/MainWindow.cpp" line="9435" />
         <source>Source Changed</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9422" />
+        <location filename="../Source/MainWindow.cpp" line="9436" />
         <source>"%1" was built before the source was last changed.
 
 Rebuild it now?</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9431" />
+        <location filename="../Source/MainWindow.cpp" line="9445" />
         <source>Running the existing %1 without rebuilding.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9441" />
+        <location filename="../Source/MainWindow.cpp" line="9455" />
         <source>Run output encoding changed — rebuilding with %1 string literals for the console.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9461" />
+        <location filename="../Source/MainWindow.cpp" line="9475" />
         <source>--- Stopping program ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9471" />
+        <location filename="../Source/MainWindow.cpp" line="9485" />
         <source>Still running after the stop request: %1 — it may keep the executable locked.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9486" />
+        <location filename="../Source/MainWindow.cpp" line="9500" />
         <source>--- Stopping terminal ---
 </source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9522" />
+        <location filename="../Source/MainWindow.cpp" line="9536" />
         <source>Failed to start the program. It probably needs the MSYS2 runtime DLLs next to it (or on PATH).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9537" />
+        <location filename="../Source/MainWindow.cpp" line="9551" />
         <source>--- Program exited with code %1 ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9538" />
+        <location filename="../Source/MainWindow.cpp" line="9552" />
         <source>--- Program was killed ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9575" />
+        <location filename="../Source/MainWindow.cpp" line="9589" />
         <source>Failed to start the terminal.
 </source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9592" />
+        <location filename="../Source/MainWindow.cpp" line="9606" />
         <source>--- Terminal exited with code %1 ---
 </source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9593" />
+        <location filename="../Source/MainWindow.cpp" line="9607" />
         <source>--- Terminal was killed ---
 </source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9606" />
+        <location filename="../Source/MainWindow.cpp" line="9620" />
         <source>Cannot run: %1 does not exist.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9624" />
+        <location filename="../Source/MainWindow.cpp" line="9638" />
         <source>A program is already running.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9645" />
+        <location filename="../Source/MainWindow.cpp" line="9659" />
         <source>--- Running: %1 ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9724" />
+        <location filename="../Source/MainWindow.cpp" line="9738" />
         <source>Could not stop: %1. It is still running and may keep the executable locked, so the next build can fail to link it.
 </source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9765" />
+        <location filename="../Source/MainWindow.cpp" line="9779" />
         <source>Console Pauser is only available on Windows. Select Program Output or a terminal instead.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9771" />
+        <location filename="../Source/MainWindow.cpp" line="9785" />
         <source>Console Pauser is selected, but ConsolePauser.exe was not found next to the program or next to the IDE.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9799" />
-        <location filename="../Source/MainWindow.cpp" line="9979" />
+        <location filename="../Source/MainWindow.cpp" line="9813" />
+        <location filename="../Source/MainWindow.cpp" line="9993" />
         <source>Failed to start %1.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9803" />
+        <location filename="../Source/MainWindow.cpp" line="9817" />
         <source>--- Running in an external console (Console Pauser): %1 ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9851" />
+        <location filename="../Source/MainWindow.cpp" line="9865" />
         <source>Terminal "%1" has no command configured.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9889" />
+        <location filename="../Source/MainWindow.cpp" line="9903" />
         <source>A program is already running in the terminal.
 </source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9923" />
+        <location filename="../Source/MainWindow.cpp" line="9937" />
         <source>--- Running in %1: %2 ---
 </source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="9983" />
+        <location filename="../Source/MainWindow.cpp" line="9997" />
         <source>--- Running in %1 (external console): %2 ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10078" />
+        <location filename="../Source/MainWindow.cpp" line="10092" />
         <source>Nothing to debug yet — compile first (F7).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10085" />
-        <location filename="../Source/MainWindow.cpp" line="10179" />
+        <location filename="../Source/MainWindow.cpp" line="10099" />
+        <location filename="../Source/MainWindow.cpp" line="10193" />
         <source>No debugger found. Set one in the active kit or install GDB/LLDB (or the Windows SDK cdb debugger for MSVC kits).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10108" />
+        <location filename="../Source/MainWindow.cpp" line="10122" />
         <source>This debugger's plugin has no inspection dialect: variables, stack and registers are unavailable.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10139" />
+        <location filename="../Source/MainWindow.cpp" line="10153" />
         <source>Save Debug Console</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10140" />
+        <location filename="../Source/MainWindow.cpp" line="10154" />
         <source>Log files (*.log *.txt);;All files (*)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10147" />
+        <location filename="../Source/MainWindow.cpp" line="10161" />
         <source>Cannot write %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10156" />
+        <location filename="../Source/MainWindow.cpp" line="10170" />
         <source>Debug console saved to %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10162" />
+        <location filename="../Source/MainWindow.cpp" line="10176" />
         <source>--- Debug console opened; earlier session lines are in the Debug output channel ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10189" />
+        <location filename="../Source/MainWindow.cpp" line="10203" />
         <source>%1 is not a debugger any loaded plugin knows.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10226" />
+        <location filename="../Source/MainWindow.cpp" line="10240" />
         <source>Cannot attach: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10227" />
+        <location filename="../Source/MainWindow.cpp" line="10241" />
         <source>no plan from the plugin</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10251" />
+        <location filename="../Source/MainWindow.cpp" line="10265" />
         <source>--- attaching with %1 ---</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10296" />
+        <location filename="../Source/MainWindow.cpp" line="10310" />
         <source>Target paused.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10297" />
+        <location filename="../Source/MainWindow.cpp" line="10311" />
         <source>Target paused at %1:%2</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10402" />
+        <location filename="../Source/MainWindow.cpp" line="10416" />
         <source>MSVC toolchain: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10403" />
+        <location filename="../Source/MainWindow.cpp" line="10417" />
         <source>No MSVC toolchain: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10452" />
+        <location filename="../Source/MainWindow.cpp" line="10466" />
         <source>Restarting the language server with its own headers</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10453" />
+        <location filename="../Source/MainWindow.cpp" line="10467" />
         <source>Restarting the language server for %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10480" />
+        <location filename="../Source/MainWindow.cpp" line="10494" />
         <source>libclang unavailable; completion request went to the language server</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10591" />
+        <location filename="../Source/MainWindow.cpp" line="10605" />
         <source>Completion unavailable: the language server is not running</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10643" />
+        <location filename="../Source/MainWindow.cpp" line="10657" />
         <source>Waiting for the language server to finish starting</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10788" />
+        <location filename="../Source/MainWindow.cpp" line="10802" />
         <source>No C/C++ language server found</source>
         <translation>未找到 C/C++ 语言服务器</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10790" />
+        <location filename="../Source/MainWindow.cpp" line="10804" />
         <source>clangd could not be located. Pick an installed clangd in the C/C++ toolchain settings, or download it.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10793" />
+        <location filename="../Source/MainWindow.cpp" line="10807" />
         <source>Locate clangd...</source>
         <translation>选择 clangd...</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10798" />
+        <location filename="../Source/MainWindow.cpp" line="10812" />
         <source>Download clangd...</source>
         <translation>下载 clangd...</translation>
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10803" />
+        <location filename="../Source/MainWindow.cpp" line="10817" />
         <source>Open the clangd releases page in your browser?</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10900" />
+        <location filename="../Source/MainWindow.cpp" line="10914" />
         <source>Settings: wrote starter config %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10980" />
+        <location filename="../Source/MainWindow.cpp" line="10994" />
         <source>(no test framework adapter is loaded — install gtest, catch2, boost-test or ctest from the Plugins panel)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="10985" />
+        <location filename="../Source/MainWindow.cpp" line="10999" />
         <source>(%1 test framework adapter(s) available)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="11013" />
+        <location filename="../Source/MainWindow.cpp" line="11027" />
         <source>Open a coverage report</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="11014" />
+        <location filename="../Source/MainWindow.cpp" line="11028" />
         <source>Coverage reports (*.info *.gcov *.txt);;All files (*)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="11035" />
+        <location filename="../Source/MainWindow.cpp" line="11049" />
         <source>(no loaded plugin recognises the coverage format of %1)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="11043" />
+        <location filename="../Source/MainWindow.cpp" line="11057" />
         <source>(%1 produced no line coverage — was it built with --coverage?)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="11049" />
+        <location filename="../Source/MainWindow.cpp" line="11063" />
         <source>(%1: %2% of %3 lines covered in %4 file(s), format %5)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="11305" />
+        <location filename="../Source/MainWindow.cpp" line="11332" />
         <source>no loadable libclang shared library was found in the toolchain, next to clangd or next to the executable; completion stays on clangd</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="11341" />
+        <location filename="../Source/MainWindow.cpp" line="11368" />
         <source>No %1 language server is available — completion and syntax checking stay off until it is installed</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="11344" />
+        <location filename="../Source/MainWindow.cpp" line="11371" />
         <source>Language server: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="11351" />
+        <location filename="../Source/MainWindow.cpp" line="11378" />
         <source>Completion backend: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="11430" />
+        <location filename="../Source/MainWindow.cpp" line="11457" />
         <source>Settings reloaded from %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="11490" />
+        <location filename="../Source/MainWindow.cpp" line="11523" />
         <source>Settings overlay: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/MainWindow.cpp" line="11525" />
+        <location filename="../Source/MainWindow.cpp" line="11558" />
         <source>Large file: %1 — %2 disabled by settings.</source>
         <translation type="unfinished" />
     </message>
 </context>
 <context>
+    <name>PluginManager</name>
+    <message>
+        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="955" />
+        <source>%1 Toolchains</source>
+        <translation>%1 工具链</translation>
+    </message>
+    <message>
+        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="958" />
+        <source>Languages</source>
+        <translation>语言</translation>
+    </message>
+    <message>
+        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="964" />
+        <source>Toolchains</source>
+        <translation>工具链</translation>
+    </message>
+    <message>
+        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="965" />
+        <source>Executables this language's plugin uses. Empty means the plugin resolves the tool itself.</source>
+        <translation>该语言插件使用的可执行文件。留空表示由插件自行解析。</translation>
+    </message>
+    <message>
+        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="981" />
+        <source>Compiler</source>
+        <translation>编译器</translation>
+    </message>
+    <message>
+        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="984" />
+        <source>Interpreter</source>
+        <translation>解释器</translation>
+    </message>
+    <message>
+        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="990" />
+        <source>Language server</source>
+        <translation>语言服务器</translation>
+    </message>
+    <message>
+        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="998" />
+        <source>Formatter</source>
+        <translation>格式化器</translation>
+    </message>
+</context>
+<context>
     <name>PluginSettingsPage</name>
     <message>
-        <location filename="../Source/PluginSettingsPage.cpp" line="159" />
-        <location filename="../Source/PluginSettingsPage.cpp" line="166" />
+        <location filename="../Source/PluginSettingsPage.cpp" line="35" />
+        <source>Toolchains</source>
+        <translation>工具链</translation>
+    </message>
+    <message>
+        <location filename="../Source/PluginSettingsPage.cpp" line="37" />
+        <source>Executables this language's plugins use. Empty means the IDE resolves the tool from the active kit and PATH.</source>
+        <translation>该语言插件使用的可执行文件。留空表示由 IDE 从当前套件和 PATH 解析。</translation>
+    </message>
+    <message>
+        <location filename="../Source/PluginSettingsPage.cpp" line="197" />
+        <location filename="../Source/PluginSettingsPage.cpp" line="204" />
         <source>Choose a folder</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/PluginSettingsPage.cpp" line="160" />
-        <location filename="../Source/PluginSettingsPage.cpp" line="168" />
+        <location filename="../Source/PluginSettingsPage.cpp" line="198" />
+        <location filename="../Source/PluginSettingsPage.cpp" line="206" />
         <source>Choose a file</source>
         <translation type="unfinished" />
+    </message>
+    <message>
+        <location filename="../Source/PluginSettingsPage.cpp" line="212" />
+        <source>Download...</source>
+        <translation>下载...</translation>
+    </message>
+    <message>
+        <location filename="../Source/PluginSettingsPage.cpp" line="214" />
+        <source>Download this tool. The IDE asks before opening the link and saves it under the executable's tools/ folder by default.</source>
+        <translation>下载该工具。IDE 会先询问，默认保存到可执行文件目录下的 tools/。</translation>
     </message>
 </context>
 <context>
@@ -2739,78 +2804,123 @@ Rebuild it now?</source>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../Source/Theme.cpp" line="342" />
-        <source>Every region and action icon is a separate token. Changes apply immediately and are saved to theme.json.</source>
-        <translation>每个区域和操作图标都是独立令牌。修改立即生效，并保存到 theme.json。</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="352" />
+        <location filename="../Source/Theme.cpp" line="553" />
         <source>Token</source>
         <translation>令牌</translation>
     </message>
     <message>
-        <location filename="../Source/Theme.cpp" line="352" />
+        <location filename="../Source/Theme.cpp" line="553" />
         <source>Colour</source>
         <translation>颜色</translation>
     </message>
     <message>
-        <location filename="../Source/Theme.cpp" line="374" />
+        <location filename="../Source/Theme.cpp" line="777" />
         <source>Choose %1</source>
-        <translation type="unfinished" />
+        <translation>选择%1</translation>
     </message>
     <message>
-        <location filename="../Source/Theme.cpp" line="390" />
+        <location filename="../Source/Theme.cpp" line="568" />
         <source>Double-click a row to choose a colour.</source>
         <translation>双击一行以选择颜色。</translation>
     </message>
     <message>
-        <location filename="../Source/Theme.cpp" line="392" />
+        <location filename="../Source/Theme.cpp" line="88" />
+        <source>Default (system)</source>
+        <translation>默认（跟随系统）</translation>
+    </message>
+    <message>
+        <location filename="../Source/Theme.cpp" line="523" />
+        <source>Themes are named token sets: pick one and it is applied at once. Every edit is saved to theme.json.</source>
+        <translation>主题是命名的令牌集合：选择一个即可整体应用；每处修改都会保存到 theme.json。</translation>
+    </message>
+    <message>
+        <location filename="../Source/Theme.cpp" line="532" />
+        <source>Theme:</source>
+        <translation>主题：</translation>
+    </message>
+    <message>
+        <location filename="../Source/Theme.cpp" line="539" />
+        <location filename="../Source/Theme.cpp" line="688" />
+        <source>New theme</source>
+        <translation>新建主题</translation>
+    </message>
+    <message>
+        <location filename="../Source/Theme.cpp" line="540" />
+        <source>Duplicate</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <location filename="../Source/Theme.cpp" line="541" />
+        <source>Rename...</source>
+        <translation>重命名...</translation>
+    </message>
+    <message>
+        <location filename="../Source/Theme.cpp" line="542" />
+        <source>Delete</source>
+        <translation>删除</translation>
+    </message>
+    <message>
+        <location filename="../Source/Theme.cpp" line="543" />
         <source>Reset to defaults</source>
         <translation>恢复默认值</translation>
     </message>
     <message>
-        <location filename="../Source/Theme.cpp" line="409" />
+        <location filename="../Source/Theme.cpp" line="572" />
         <source>Action icons</source>
         <translation>操作图标</translation>
     </message>
     <message>
-        <location filename="../Source/Theme.cpp" line="413" />
+        <location filename="../Source/Theme.cpp" line="576" />
         <source>Action</source>
         <translation>操作</translation>
     </message>
     <message>
-        <location filename="../Source/Theme.cpp" line="413" />
+        <location filename="../Source/Theme.cpp" line="576" />
         <source>Text</source>
         <translation>文本</translation>
     </message>
     <message>
-        <location filename="../Source/Theme.cpp" line="413" />
+        <location filename="../Source/Theme.cpp" line="576" />
         <source>Icon</source>
         <translation>图标</translation>
     </message>
     <message>
-        <location filename="../Source/Theme.cpp" line="440" />
-        <location filename="../Source/Theme.cpp" line="478" />
+        <location filename="../Source/Theme.cpp" line="640" />
         <source>(default)</source>
         <translation>（默认）</translation>
     </message>
     <message>
-        <location filename="../Source/Theme.cpp" line="445" />
+        <location filename="../Source/Theme.cpp" line="603" />
         <source>Choose icon...</source>
         <translation>选择图标...</translation>
     </message>
     <message>
-        <location filename="../Source/Theme.cpp" line="446" />
+        <location filename="../Source/Theme.cpp" line="604" />
         <source>Clear icon</source>
         <translation>清除图标</translation>
     </message>
     <message>
-        <location filename="../Source/Theme.cpp" line="459" />
+        <location filename="../Source/Theme.cpp" line="709" />
+        <source>%1 (copy)</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <location filename="../Source/Theme.cpp" line="727" />
+        <source>Rename theme</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <location filename="../Source/Theme.cpp" line="728" />
+        <source>Theme name:</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <location filename="../Source/Theme.cpp" line="803" />
         <source>Choose an icon</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/Theme.cpp" line="460" />
+        <location filename="../Source/Theme.cpp" line="804" />
         <source>Images (*.svg *.png *.ico *.xpm);;All files (*)</source>
         <translation type="unfinished" />
     </message>
@@ -2911,10 +3021,10 @@ Rebuild it now?</source>
     </message>
     <message>
         <location filename="../Source/SettingsDialog.cpp" line="249" />
-        <location filename="../Source/SettingsDialog.cpp" line="1393" />
-        <location filename="../Source/SettingsDialog.cpp" line="2893" />
-        <location filename="../Source/SettingsDialog.cpp" line="2903" />
-        <location filename="../Source/SettingsDialog.cpp" line="2913" />
+        <location filename="../Source/SettingsDialog.cpp" line="1383" />
+        <location filename="../Source/SettingsDialog.cpp" line="2879" />
+        <location filename="../Source/SettingsDialog.cpp" line="2889" />
+        <location filename="../Source/SettingsDialog.cpp" line="2899" />
         <source>Settings</source>
         <translation>设置</translation>
     </message>
@@ -2925,7 +3035,7 @@ Rebuild it now?</source>
     </message>
     <message>
         <location filename="../Source/SettingsDialog.cpp" line="259" />
-        <location filename="../Source/SettingsDialog.cpp" line="2975" />
+        <location filename="../Source/SettingsDialog.cpp" line="2961" />
         <source>Global settings</source>
         <translation>全局设置</translation>
     </message>
@@ -2985,13 +3095,13 @@ Rebuild it now?</source>
         <location filename="../Source/SettingsDialog.cpp" line="430" />
         <location filename="../Source/SettingsDialog.cpp" line="511" />
         <source>Select a tool</source>
-        <translation type="unfinished" />
+        <translation>选择工具</translation>
     </message>
     <message>
         <location filename="../Source/SettingsDialog.cpp" line="431" />
         <location filename="../Source/SettingsDialog.cpp" line="512" />
         <source>All files (*)</source>
-        <translation type="unfinished" />
+        <translation>所有文件 (*)</translation>
     </message>
     <message>
         <location filename="../Source/SettingsDialog.cpp" line="442" />
@@ -3286,7 +3396,7 @@ Known names: UTF-8, GB18030, GBK, Big5, Shift-JIS, EUC-KR, UTF-16LE, UTF-16BE, W
     </message>
     <message>
         <location filename="../Source/SettingsDialog.cpp" line="842" />
-        <location filename="../Source/SettingsDialog.cpp" line="1155" />
+        <location filename="../Source/SettingsDialog.cpp" line="1131" />
         <source>Plain Text</source>
         <translation type="unfinished" />
     </message>
@@ -3467,305 +3577,264 @@ Program Output: its output is captured in the IDE's Program Output channel, with
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1028" />
-        <source>Shortcuts</source>
-        <translation>快捷键</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1033" />
-        <source>Toggles Tools &gt; Syntax Check. Clear to disable the shortcut.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1036" />
-        <source>Syntax Check (clangd)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1040" />
-        <source>Format Document. Clear to keep the built-in shortcuts.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1043" />
-        <source>Format Document (clang-format)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1047" />
+        <location filename="../Source/SettingsDialog.cpp" line="1032" />
         <source>Large-file limits</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1055" />
+        <location filename="../Source/SettingsDialog.cpp" line="1040" />
         <source>no limit</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1062" />
+        <location filename="../Source/SettingsDialog.cpp" line="1047" />
         <source>Disable syntax highlighting above</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1063" />
+        <location filename="../Source/SettingsDialog.cpp" line="1048" />
         <source>Files larger than this get no syntax highlighting. 0 = no limit.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1065" />
+        <location filename="../Source/SettingsDialog.cpp" line="1050" />
         <source>Disable clangd indexing above</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1066" />
+        <location filename="../Source/SettingsDialog.cpp" line="1051" />
         <source>Files larger than this are not pushed to clangd's index. 0 = no limit.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1068" />
+        <location filename="../Source/SettingsDialog.cpp" line="1053" />
         <source>Disable clangd parsing above</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1069" />
+        <location filename="../Source/SettingsDialog.cpp" line="1054" />
         <source>Files larger than this are not parsed by clangd. 0 = no limit.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1078" />
-        <source>Formatting</source>
-        <translation>格式化</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1082" />
-        <source>Global style</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1086" />
-        <source>Content for a generated .clang-format (reserved; not consumed yet).</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1087" />
-        <source>Default style content</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1130" />
-        <location filename="../Source/SettingsDialog.cpp" line="2973" />
+        <location filename="../Source/SettingsDialog.cpp" line="1106" />
+        <location filename="../Source/SettingsDialog.cpp" line="2959" />
         <source>Project settings</source>
         <translation>项目设置</translation>
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1231" />
-        <location filename="../Source/SettingsDialog.cpp" line="1247" />
+        <location filename="../Source/SettingsDialog.cpp" line="1221" />
+        <source>Toolchain registry</source>
+        <translation>工具链注册表</translation>
+    </message>
+    <message>
+        <location filename="../Source/SettingsDialog.cpp" line="1237" />
         <source>Toolchains</source>
         <translation>工具链</translation>
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1294" />
-        <location filename="../Source/SettingsDialog.cpp" line="1624" />
+        <location filename="../Source/SettingsDialog.cpp" line="1284" />
+        <location filename="../Source/SettingsDialog.cpp" line="1614" />
         <source>%1: %2</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1330" />
+        <location filename="../Source/SettingsDialog.cpp" line="1320" />
         <source>Config warnings: %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1381" />
-        <location filename="../Source/SettingsDialog.cpp" line="2937" />
+        <location filename="../Source/SettingsDialog.cpp" line="1371" />
+        <location filename="../Source/SettingsDialog.cpp" line="2923" />
         <source>Unsaved changes</source>
         <translation>未保存的更改</translation>
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1382" />
+        <location filename="../Source/SettingsDialog.cpp" line="1372" />
         <source>Save changes in %1 before switching?</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1571" />
+        <location filename="../Source/SettingsDialog.cpp" line="1561" />
         <source>New Toolchain</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1590" />
+        <location filename="../Source/SettingsDialog.cpp" line="1580" />
         <source>Remove toolchain</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1591" />
+        <location filename="../Source/SettingsDialog.cpp" line="1581" />
         <source>Remove toolchain "%1"?</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1631" />
-        <location filename="../Source/SettingsDialog.cpp" line="1636" />
+        <location filename="../Source/SettingsDialog.cpp" line="1621" />
+        <location filename="../Source/SettingsDialog.cpp" line="1626" />
         <source>Check toolchain</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1632" />
+        <location filename="../Source/SettingsDialog.cpp" line="1622" />
         <source>Every tool named by "%1" exists on disk.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1637" />
+        <location filename="../Source/SettingsDialog.cpp" line="1627" />
         <source>Missing tools in "%1":
 %2</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1645" />
+        <location filename="../Source/SettingsDialog.cpp" line="1635" />
         <source>Find compilers in a folder</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1656" />
+        <location filename="../Source/SettingsDialog.cpp" line="1646" />
         <source>Scan options</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1657" />
+        <location filename="../Source/SettingsDialog.cpp" line="1647" />
         <source>Recursion depth:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1665" />
+        <location filename="../Source/SettingsDialog.cpp" line="1655" />
         <source>Excluded folder names (comma separated):</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1673" />
+        <location filename="../Source/SettingsDialog.cpp" line="1663" />
         <source>The scan never enters folders with these names, at any depth.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1713" />
+        <location filename="../Source/SettingsDialog.cpp" line="1703" />
         <source>Searching for compilers in %1…</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1750" />
+        <location filename="../Source/SettingsDialog.cpp" line="1740" />
         <source>No compilers found (depth %1).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1752" />
+        <location filename="../Source/SettingsDialog.cpp" line="1742" />
         <source>Identify tools</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1753" />
+        <location filename="../Source/SettingsDialog.cpp" line="1743" />
         <source>No compilers were found under
 %1 (depth %2)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1785" />
+        <location filename="../Source/SettingsDialog.cpp" line="1775" />
         <source>All %1 toolchain(s) found are already in the list.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1796" />
+        <location filename="../Source/SettingsDialog.cpp" line="1786" />
         <source>Created %1 toolchain(s) under %2 (%3 already known)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1801" />
+        <location filename="../Source/SettingsDialog.cpp" line="1791" />
         <source>Created %1 toolchain(s) under %2</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2004" />
-        <location filename="../Source/SettingsDialog.cpp" line="2042" />
+        <location filename="../Source/SettingsDialog.cpp" line="1994" />
+        <location filename="../Source/SettingsDialog.cpp" line="2032" />
         <source>(unnamed)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2092" />
+        <location filename="../Source/SettingsDialog.cpp" line="2082" />
         <source>Remove kit</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2093" />
+        <location filename="../Source/SettingsDialog.cpp" line="2083" />
         <source>Remove kit "%1"?</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2560" />
+        <location filename="../Source/SettingsDialog.cpp" line="2549" />
         <source>Terminal %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2619" />
+        <location filename="../Source/SettingsDialog.cpp" line="2605" />
         <source>Kit #%1 has an empty id.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2625" />
+        <location filename="../Source/SettingsDialog.cpp" line="2611" />
         <source>Duplicate kit id "%1".</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2637" />
+        <location filename="../Source/SettingsDialog.cpp" line="2623" />
         <source>Toolchain #%1 has an empty id.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2644" />
+        <location filename="../Source/SettingsDialog.cpp" line="2630" />
         <source>Duplicate toolchain id "%1".</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2654" />
+        <location filename="../Source/SettingsDialog.cpp" line="2640" />
         <source>Toolchain "%1" has a relative path for %2. Use an absolute path or a command found on PATH.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2682" />
+        <location filename="../Source/SettingsDialog.cpp" line="2668" />
         <source>Kit "%1" inherits a toolchain but names none.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2690" />
+        <location filename="../Source/SettingsDialog.cpp" line="2676" />
         <source>Kit "%1" inherits from toolchain "%2", which does not exist.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2710" />
+        <location filename="../Source/SettingsDialog.cpp" line="2696" />
         <source>The %1 layer has no directory.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2717" />
+        <location filename="../Source/SettingsDialog.cpp" line="2703" />
         <source>Cannot create directory %1.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2728" />
+        <location filename="../Source/SettingsDialog.cpp" line="2714" />
         <source>Cannot write %1.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2793" />
+        <location filename="../Source/SettingsDialog.cpp" line="2779" />
         <source>Saved to %1</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2938" />
+        <location filename="../Source/SettingsDialog.cpp" line="2924" />
         <source>There are unsaved settings changes.</source>
         <translation>设置有未保存的更改。</translation>
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2940" />
+        <location filename="../Source/SettingsDialog.cpp" line="2926" />
         <source>Save</source>
         <translation>保存</translation>
     </message>
     <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2941" />
+        <location filename="../Source/SettingsDialog.cpp" line="2927" />
         <source>Don't Save</source>
         <translation>不保存</translation>
     </message>

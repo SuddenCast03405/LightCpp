@@ -1025,23 +1025,8 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
     column->addWidget(general);
 
     // --- shortcuts ----------------------------------------------------------------
-    auto* shortcuts = new QGroupBox(tr("Shortcuts"), this);
-    auto* shortcutsForm = new QFormLayout(shortcuts);
-    shortcutClangd_ = new QKeySequenceEdit(this);
-    shortcutClangd_->setObjectName(QStringLiteral("prefs.shortcut.clangd"));
-    shortcutClangd_->setToolTip(
-        tr("Toggles Tools > Syntax Check. Clear to disable the shortcut."));
-    connect(shortcutClangd_, &QKeySequenceEdit::keySequenceChanged, this,
-            [this](const QKeySequence&) { markDirty(); });
-    shortcutsForm->addRow(tr("Syntax Check (clangd)"), shortcutClangd_);
-    shortcutClangFormat_ = new QKeySequenceEdit(this);
-    shortcutClangFormat_->setObjectName(QStringLiteral("prefs.shortcut.clangFormat"));
-    shortcutClangFormat_->setToolTip(
-        tr("Format Document. Clear to keep the built-in shortcuts."));
-    connect(shortcutClangFormat_, &QKeySequenceEdit::keySequenceChanged, this,
-            [this](const QKeySequence&) { markDirty(); });
-    shortcutsForm->addRow(tr("Format Document (clang-format)"), shortcutClangFormat_);
-    column->addWidget(shortcuts);
+    // Syntax Check / Format Document are C/C++ shortcuts: their plugin page
+    // owns the editor now.
 
     // --- performance -----------------------------------------------------------------
     auto* performance = new QGroupBox(tr("Large-file limits"), this);
@@ -1074,18 +1059,9 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
     // Their declarative settings pages write the same preferences through
     // Semantics::* slots, so the IDE keeps no C/C++ settings UI of its own.
 
-    // --- formatting -----------------------------------------------------------------------
-    auto* formatting = new QGroupBox(tr("Formatting"), this);
-    auto* formattingForm = new QFormLayout(formatting);
-    formattingGlobalStyle_ = makeCombo(QStringLiteral("prefs.formatting.globalStyle"), true);
-    fillStyleCombo(formattingGlobalStyle_);
-    formattingForm->addRow(tr("Global style"), formattingGlobalStyle_);
-    formattingDefaultStyleContent_ =
-        makeTextEdit(QStringLiteral("prefs.formatting.defaultStyleContent"), 72);
-    formattingDefaultStyleContent_->setToolTip(
-        tr("Content for a generated .clang-format (reserved; not consumed yet)."));
-    formattingForm->addRow(tr("Default style content"), formattingDefaultStyleContent_);
-    column->addWidget(formatting);
+    // --- formatting -------------------------------------------------------
+    // Global clang-format style and .clang-format content are C/C++ settings:
+    // they live on the C/C++ toolchain plugin's page now.
 
     return container;
 }
@@ -1178,6 +1154,12 @@ void SettingsDialog::setPluginPageProviders(
     }
 }
 
+void SettingsDialog::setDownloadHandler(
+    std::function<void(const QString&, const QString&)> handler)
+{
+    downloadHandler_ = std::move(handler);
+}
+
 void SettingsDialog::setPluginSettingsSchemas(
     const QList<LightCpp::Plugin::PluginSettingsSchema>& schemas)
 {
@@ -1220,6 +1202,14 @@ void SettingsDialog::setPluginSettingsSchemas(
             }
         }
         auto* page = new PluginSettingsPage(schema, stored, this);
+        if (downloadHandler_) {
+            connect(page, &PluginSettingsPage::downloadRequested, this,
+                    [this](const QString& url, const QString& fileName) {
+                        if (downloadHandler_) {
+                            downloadHandler_(url, fileName);
+                        }
+                    });
+        }
         QWidget* pageBody = page;
         if (schema.ownsToolchains && toolchainsPage_ != nullptr) {
             // A language plugin that owns toolchains hosts the registry under
@@ -2483,10 +2473,9 @@ void SettingsDialog::loadPreferencesPage(const Settings::Preferences& prefs)
         const int runIndex = runOutputMode_->findData(prefs.programOutput);
         runOutputMode_->setCurrentIndex(runIndex < 0 ? 0 : runIndex);
     }
-    shortcutClangd_->setKeySequence(
-        QKeySequence(prefs.shortcutClangd, QKeySequence::PortableText));
-    shortcutClangFormat_->setKeySequence(
-        QKeySequence(prefs.shortcutClangFormat, QKeySequence::PortableText));
+    // The two C/C++ shortcuts live on the plugin page now.
+    shortcutClangd_ = nullptr;
+    shortcutClangFormat_ = nullptr;
     largeFileHighlight_->setValue(prefs.largeFile.syntaxHighlightDisabledAboveMB);
     largeFileIndex_->setValue(prefs.largeFile.indexDisabledAboveMB);
     largeFileParse_->setValue(prefs.largeFile.parseDisabledAboveMB);
@@ -2502,9 +2491,9 @@ void SettingsDialog::loadPreferencesPage(const Settings::Preferences& prefs)
     clangFormatEnabled_ = nullptr;
     clangFormatOnSave_ = nullptr;
     clangFormatStyle_ = nullptr;
-    formattingGlobalStyle_->setCurrentText(
-        prefs.globalStyle.isEmpty() ? QStringLiteral("file") : prefs.globalStyle);
-    formattingDefaultStyleContent_->setPlainText(prefs.defaultStyleContent);
+    // Formatting is edited on the C/C++ plugin pages.
+    formattingGlobalStyle_ = nullptr;
+    formattingDefaultStyleContent_ = nullptr;
 }
 
 void SettingsDialog::commitPreferencesPage(Settings::Preferences* prefs)
@@ -2561,17 +2550,15 @@ void SettingsDialog::commitPreferencesPage(Settings::Preferences* prefs)
         }
         prefs->terminals.push_back(terminal);
     }
-    prefs->shortcutClangd =
-        shortcutClangd_->keySequence().toString(QKeySequence::PortableText);
-    prefs->shortcutClangFormat =
-        shortcutClangFormat_->keySequence().toString(QKeySequence::PortableText);
+    // The C/C++ shortcuts are edited on the plugin page; saveScope() carries
+    // the loaded values through unchanged.
     prefs->largeFile.syntaxHighlightDisabledAboveMB = largeFileHighlight_->value();
     prefs->largeFile.indexDisabledAboveMB = largeFileIndex_->value();
     prefs->largeFile.parseDisabledAboveMB = largeFileParse_->value();
     // The C/C++ preference fields keep their loaded values: the plugins own
     // the controls and write them through their own settings documents.
-    prefs->globalStyle = formattingGlobalStyle_->currentText().trimmed();
-    prefs->defaultStyleContent = formattingDefaultStyleContent_->toPlainText();
+    // globalStyle / defaultStyleContent keep their loaded values: the C/C++
+    // plugin owns the formatting controls now.
 }
 
 void SettingsDialog::rebuildRunTerminalCombo()

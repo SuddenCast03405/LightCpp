@@ -8,6 +8,7 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
@@ -73,6 +74,12 @@ PluginSettingsPage::PluginSettingsPage(
         }
         if (auto* spin = qobject_cast<QSpinBox*>(row.editor); spin != nullptr) {
             spin->setValue(value.toInt());
+            continue;
+        }
+        if (auto* keys = qobject_cast<QKeySequenceEdit*>(row.editor);
+            keys != nullptr) {
+            keys->setKeySequence(
+                QKeySequence(value, QKeySequence::PortableText));
             continue;
         }
         if (auto* text = qobject_cast<QPlainTextEdit*>(row.editor); text != nullptr) {
@@ -150,6 +157,13 @@ QWidget* PluginSettingsPage::buildField(
         spin->setRange(0, 1000000);
         return spin;
     }
+    if (kind == QLatin1String("shortcut")) {
+        auto* edit = new QKeySequenceEdit(this);
+        if (!field.tooltip.isEmpty()) {
+            edit->setToolTip(field.tooltip);
+        }
+        return edit;
+    }
     if (kind == QLatin1String("multiline")) {
         auto* edit = new QPlainTextEdit(this);
         edit->setFixedHeight(76);
@@ -194,6 +208,19 @@ QWidget* PluginSettingsPage::buildField(
             line->setText(QDir::toNativeSeparators(picked));
         }
     });
+    if (!field.downloadUrl.isEmpty()) {
+        auto* download = new QPushButton(tr("Download..."), container);
+        download->setToolTip(
+            tr("Download this tool. The IDE asks before opening the link and "
+               "saves it under the executable's tools/ folder by default."));
+        const QString suggested =
+            field.key.section(QLatin1Char('.'), -1) + QStringLiteral(".zip");
+        connect(download, &QPushButton::clicked, this,
+                [this, url = field.downloadUrl, suggested] {
+                    emit downloadRequested(url, suggested);
+                });
+        row->addWidget(download, 0);
+    }
     return container;
 }
 
@@ -213,6 +240,13 @@ QJsonObject PluginSettingsPage::values() const
         }
         if (auto* spin = qobject_cast<QSpinBox*>(row.editor); spin != nullptr) {
             object.insert(row.field.key, spin->value());
+            continue;
+        }
+        if (auto* keys = qobject_cast<QKeySequenceEdit*>(row.editor);
+            keys != nullptr) {
+            object.insert(row.field.key,
+                          keys->keySequence().toString(
+                              QKeySequence::PortableText));
             continue;
         }
         if (auto* text = qobject_cast<QPlainTextEdit*>(row.editor);

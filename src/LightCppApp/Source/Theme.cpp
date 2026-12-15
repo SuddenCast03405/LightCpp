@@ -7,6 +7,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QColorDialog>
+#include <QComboBox>
 #include <QDialog>
 #include <QDir>
 #include <QFile>
@@ -14,11 +15,15 @@
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QIcon>
+#include <QInputDialog>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPalette>
 #include <QPushButton>
 #include <QScrollArea>
@@ -71,6 +76,83 @@ QColor paletteColor(const QString& role)
 QColor fallback(QColor color, const QColor& other)
 {
     return color.isValid() ? color : other;
+}
+
+const QString kDefaultThemeId = QStringLiteral("default");
+
+/// The built-in theme: always present, always derived from the palette.
+ThemeEntry builtinTheme()
+{
+    ThemeEntry entry;
+    entry.id = kDefaultThemeId;
+    entry.name = QObject::tr("Default (system)");
+    entry.tokens = defaults();
+    return entry;
+}
+
+/// `base` when no theme uses it yet, else the first free "base-N".
+QString uniqueId(const QList<ThemeEntry>& entries, const QString& base)
+{
+    const QString stem = base.trimmed().isEmpty() ? QStringLiteral("theme")
+                                                  : base.trimmed();
+    const auto taken = [&entries](const QString& id) {
+        if (id == kDefaultThemeId) {
+            return true;
+        }
+        for (const ThemeEntry& entry : entries) {
+            if (entry.id == id) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (!taken(stem)) {
+        return stem;
+    }
+    for (int suffix = 2;; ++suffix) {
+        const QString candidate = QStringLiteral("%1-%2").arg(stem).arg(suffix);
+        if (!taken(candidate)) {
+            return candidate;
+        }
+    }
+}
+
+/// Stored overrides on top of defaults(), so a hand-written theme that names
+/// only a few tokens still yields a complete set.
+Tokens tokensFromJson(const QJsonObject& root)
+{
+    Tokens tokens = defaults();
+    const QJsonObject colors = root.value(QStringLiteral("colors")).toObject();
+    for (auto it = colors.constBegin(); it != colors.constEnd(); ++it) {
+        const QColor color(it.value().toString());
+        if (color.isValid()) {
+            tokens.colors.insert(it.key(), color);
+        }
+    }
+    const QJsonObject icons =
+        root.value(QStringLiteral("actionIcons")).toObject();
+    for (auto it = icons.constBegin(); it != icons.constEnd(); ++it) {
+        const QString path = it.value().toString();
+        if (!path.isEmpty()) {
+            tokens.actionIcons.insert(it.key(), path);
+        }
+    }
+    return tokens;
+}
+
+ThemeEntry* findTheme(Store& store, const QString& id)
+{
+    for (ThemeEntry& entry : store.themes) {
+        if (entry.id == id) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+void applyTheme(const Tokens& tokens)
+{
+    apply(qobject_cast<QApplication*>(QApplication::instance()), tokens);
 }
 
 }  // namespace
@@ -171,52 +253,151 @@ Tokens defaults()
     return tokens;
 }
 
-Tokens load()
+Store loadStore()
 {
-    Tokens tokens = defaults();
+    Store store;
+    store.themes.append(builtinTheme());
+    store.currentId = kDefaultThemeId;
+
     QFile file(themePath());
     if (!file.open(QIODevice::ReadOnly)) {
-        return tokens;
+        return store;
     }
-    const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
-    const QJsonObject colors = root.value(QStringLiteral("colors")).toObject();
-    for (auto it = colors.constBegin(); it != colors.constEnd(); ++it) {
-        const QColor color(it.value().toString());
-        if (color.isValid()) {
-            tokens.colors.insert(it.key(), color);
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    if (!document.isObject()) {
+        return store;
+    }
+    const QJsonObject root = document.object();
+
+    QList<ThemeEntry> loaded;
+    QString preferred;
+    const QJsonValue themes = root.value(QStringLiteral("themes"));
+    if (themes.isArray()) {
+        const QJsonArray themeArray = themes.toArray();
+        for (const QJsonValue& value : themeArray) {
+            if (!value.isObject()) {
+                continue;
+            }
+            const QJsonObject object = value.toObject();
+            const QString id = object.value(QStringLiteral("id")).toString();
+            if (id.trimmed() == kDefaultThemeId) {
+                continue;  // the built-in definition always wins
+            }
+            ThemeEntry entry;
+            entry.id = id;
+            entry.name = object.value(QStringLiteral("name")).toString();
+            entry.tokens = tokensFromJson(object);
+            loaded.append(entry);
+        }
+        preferred = root.value(QStringLiteral("current")).toString();
+    } else if (root.contains(QStringLiteral("colors"))
+               || root.contains(QStringLiteral("actionIcons"))) {
+        // Legacy: one unnamed token set.
+        ThemeEntry entry;
+        entry.id = QStringLiteral("custom");
+        entry.name = QStringLiteral("Custom");
+        entry.tokens = tokensFromJson(root);
+        loaded.append(entry);
+        preferred = entry.id;
+    } else {
+        return store;
+    }
+
+    if (loaded.isEmpty()) {
+        return store;
+    }
+
+    for (const ThemeEntry& entry : loaded) {
+        ThemeEntry normalized = entry;
+        normalized.id = uniqueId(store.themes, entry.id);
+        if (normalized.name.trimmed().isEmpty()) {
+            normalized.name = normalized.id;
+        }
+        if (entry.id == preferred) {
+            preferred = normalized.id;
+        }
+        store.themes.append(normalized);
+    }
+    if (!preferred.isEmpty() && preferred != store.currentId
+        && findTheme(store, preferred) != nullptr) {
+        store.currentId = preferred;
+    }
+    return store;
+}
+
+void saveStore(const Store& store)
+{
+    QJsonArray themes;
+    const auto appendEntry = [&themes](const ThemeEntry& entry) {
+        // The built-in theme follows the palette; its overrides never reach
+        // the file.
+        const Tokens tokens =
+            entry.id == kDefaultThemeId ? defaults() : entry.tokens;
+        QJsonObject colors;
+        for (auto it = tokens.colors.constBegin();
+             it != tokens.colors.constEnd(); ++it) {
+            if (it.value().isValid()) {
+                colors.insert(it.key(), it.value().name(QColor::HexArgb));
+            }
+        }
+        QJsonObject icons;
+        for (auto it = tokens.actionIcons.constBegin();
+             it != tokens.actionIcons.constEnd(); ++it) {
+            if (!it.value().isEmpty()) {
+                icons.insert(it.key(), it.value());
+            }
+        }
+        QJsonObject object;
+        object.insert(QStringLiteral("id"), entry.id);
+        object.insert(QStringLiteral("name"),
+                      entry.name.trimmed().isEmpty() ? entry.id : entry.name);
+        object.insert(QStringLiteral("colors"), colors);
+        object.insert(QStringLiteral("actionIcons"), icons);
+        themes.append(object);
+    };
+    appendEntry(builtinTheme());
+    for (const ThemeEntry& entry : store.themes) {
+        if (entry.id == kDefaultThemeId) {
+            continue;
+        }
+        appendEntry(entry);
+    }
+
+    QJsonObject root;
+    root.insert(QStringLiteral("type"), QStringLiteral("theme"));
+    root.insert(QStringLiteral("current"),
+                store.currentId.isEmpty() ? kDefaultThemeId : store.currentId);
+    root.insert(QStringLiteral("themes"), themes);
+    LightCpp::Settings::SettingsStore::writeDocument(
+        themePath(), QJsonDocument(root));
+}
+
+Tokens tokensFor(const Store& store, const QString& id)
+{
+    if (id.isEmpty() || id == kDefaultThemeId) {
+        return defaults();
+    }
+    for (const ThemeEntry& entry : store.themes) {
+        if (entry.id == id) {
+            return entry.tokens;
         }
     }
-    const QJsonObject icons =
-        root.value(QStringLiteral("actionIcons")).toObject();
-    for (auto it = icons.constBegin(); it != icons.constEnd(); ++it) {
-        const QString path = it.value().toString();
-        if (!path.isEmpty()) {
-            tokens.actionIcons.insert(it.key(), path);
-        }
-    }
-    return tokens;
+    return defaults();
+}
+
+Tokens load()
+{
+    const Store store = loadStore();
+    return tokensFor(store, store.currentId);
 }
 
 void save(const Tokens& tokens)
 {
-    QJsonObject colors;
-    for (auto it = tokens.colors.constBegin(); it != tokens.colors.constEnd();
-         ++it) {
-        colors.insert(it.key(), it.value().name(QColor::HexArgb));
+    Store store = loadStore();
+    if (ThemeEntry* entry = findTheme(store, store.currentId)) {
+        entry->tokens = tokens;
     }
-    QJsonObject icons;
-    for (auto it = tokens.actionIcons.constBegin();
-         it != tokens.actionIcons.constEnd(); ++it) {
-        if (!it.value().isEmpty()) {
-            icons.insert(it.key(), it.value());
-        }
-    }
-    QJsonObject root;
-    root.insert(QStringLiteral("type"), QStringLiteral("theme"));
-    root.insert(QStringLiteral("colors"), colors);
-    root.insert(QStringLiteral("actionIcons"), icons);
-    LightCpp::Settings::SettingsStore::writeDocument(
-        themePath(), QJsonDocument(root));
+    saveStore(store);
 }
 
 QString styleSheet(const Tokens& tokens)
@@ -339,13 +520,33 @@ QWidget* createSettingsPage(QWidget* parent)
     auto* page = new QWidget(parent);
     auto* layout = new QVBoxLayout(page);
     auto* intro = new QLabel(
-        QObject::tr("Every region and action icon is a separate token. Changes "
-                    "apply immediately and are saved to theme.json."),
+        QObject::tr("Themes are named token sets: pick one and it is applied "
+                    "at once. Every edit is saved to theme.json."),
         page);
     intro->setWordWrap(true);
     layout->addWidget(intro);
 
-    auto tokens = std::make_shared<Tokens>(load());
+    auto store = std::make_shared<Store>(loadStore());
+
+    auto* selectorRow = new QHBoxLayout;
+    auto* selectorLabel = new QLabel(QObject::tr("Theme:"), page);
+    auto* selector = new QComboBox(page);
+    selectorRow->addWidget(selectorLabel);
+    selectorRow->addWidget(selector, 1);
+    layout->addLayout(selectorRow);
+
+    auto* themeButtons = new QGridLayout;
+    auto* newTheme = new QPushButton(QObject::tr("New theme"), page);
+    auto* duplicate = new QPushButton(QObject::tr("Duplicate"), page);
+    auto* rename = new QPushButton(QObject::tr("Rename..."), page);
+    auto* remove = new QPushButton(QObject::tr("Delete"), page);
+    auto* reset = new QPushButton(QObject::tr("Reset to defaults"), page);
+    themeButtons->addWidget(newTheme, 0, 0);
+    themeButtons->addWidget(duplicate, 0, 1);
+    themeButtons->addWidget(rename, 0, 2);
+    themeButtons->addWidget(remove, 0, 3);
+    themeButtons->addWidget(reset, 1, 0);
+    layout->addLayout(themeButtons);
 
     auto* colors = new QTableWidget(colorTokens().size(), 2, page);
     colors->setHorizontalHeaderLabels(
@@ -364,46 +565,8 @@ QWidget* createSettingsPage(QWidget* parent)
         colors->setItem(row, 1, new QTableWidgetItem(token.key));
         row++;
     }
-    layout->addWidget(colors, 1);
-
-    auto* buttons = new QGridLayout;
-    const auto pickColor = [colors, tokens](int tableRow) {
-        const ColorToken& token = colorTokens().at(tableRow);
-        const QColor initial = tokens->colors.value(token.key);
-        const QColor chosen = QColorDialog::getColor(
-            initial, colors, QObject::tr("Choose %1").arg(token.label));
-        if (!chosen.isValid()) {
-            return;
-        }
-        tokens->colors.insert(token.key, chosen);
-        save(*tokens);
-        apply(qobject_cast<QApplication*>(QApplication::instance()), *tokens);
-        auto* item = colors->item(tableRow, 1);
-        if (item != nullptr) {
-            item->setText(QStringLiteral("%1  (%2)")
-                              .arg(token.key, chosen.name()));
-            item->setBackground(chosen);
-        }
-    };
-    QObject::connect(colors, &QTableWidget::cellDoubleClicked, colors,
-                     [pickColor](int r, int) { pickColor(r); });
     colors->setToolTip(QObject::tr("Double-click a row to choose a colour."));
-
-    auto* reset = new QPushButton(QObject::tr("Reset to defaults"), page);
-    QObject::connect(reset, &QPushButton::clicked, page, [colors, tokens, page] {
-        *tokens = defaults();
-        save(*tokens);
-        apply(qobject_cast<QApplication*>(QApplication::instance()), *tokens);
-        for (int r = 0; r < colors->rowCount(); ++r) {
-            const ColorToken& token = colorTokens().at(r);
-            auto* item = colors->item(r, 1);
-            if (item != nullptr) {
-                item->setText(token.key);
-            }
-        }
-        page->update();
-    });
-    buttons->addWidget(reset, 0, 0);
+    layout->addWidget(colors, 1);
 
     auto* iconsGroup = new QGroupBox(
         QObject::tr("Action icons"), page);
@@ -433,12 +596,7 @@ QWidget* createSettingsPage(QWidget* parent)
         iconTable->insertRow(r);
         iconTable->setItem(r, 0, new QTableWidgetItem(action->objectName()));
         iconTable->setItem(r, 1, new QTableWidgetItem(action->text()));
-        const QString stored =
-            tokens->actionIcons.value(action->objectName());
-        iconTable->setItem(r, 2, new QTableWidgetItem(
-                                    stored.isEmpty()
-                                        ? QObject::tr("(default)")
-                                        : stored));
+        iconTable->setItem(r, 2, new QTableWidgetItem());
     }
     iconsLayout->addWidget(iconTable, 1);
     auto* iconButtons = new QGridLayout;
@@ -447,38 +605,230 @@ QWidget* createSettingsPage(QWidget* parent)
     iconButtons->addWidget(setIcon, 0, 0);
     iconButtons->addWidget(clearIcon, 0, 1);
     iconsLayout->addLayout(iconButtons);
+    layout->addWidget(iconsGroup, 1);
+
+    // --- views over the selected theme --------------------------------------
+    const auto refreshColors = [colors, store] {
+        const Tokens tokens = tokensFor(*store, store->currentId);
+        for (int r = 0; r < colors->rowCount(); ++r) {
+            const ColorToken& token = colorTokens().at(r);
+            auto* item = colors->item(r, 1);
+            if (item == nullptr) {
+                continue;
+            }
+            const QColor color = tokens.colors.value(token.key);
+            if (!color.isValid()) {
+                item->setText(token.key);
+                continue;
+            }
+            item->setText(
+                QStringLiteral("%1  (%2)").arg(token.key, color.name()));
+            item->setBackground(color);
+            item->setForeground(color.lightness() > 127 ? QColor(Qt::black)
+                                                       : QColor(Qt::white));
+        }
+    };
+    const auto refreshIcons = [iconTable, store] {
+        const Tokens tokens = tokensFor(*store, store->currentId);
+        for (int r = 0; r < iconTable->rowCount(); ++r) {
+            auto* nameItem = iconTable->item(r, 0);
+            auto* iconItem = iconTable->item(r, 2);
+            if (nameItem == nullptr || iconItem == nullptr) {
+                continue;
+            }
+            const QString path = tokens.actionIcons.value(nameItem->text());
+            iconItem->setText(path.isEmpty() ? QObject::tr("(default)") : path);
+        }
+    };
+    // The built-in theme cannot be renamed or deleted.
+    const auto updateButtons = [store, rename, remove] {
+        const bool editable = store->currentId != kDefaultThemeId;
+        rename->setEnabled(editable);
+        remove->setEnabled(editable);
+    };
+    const auto refreshAll = [refreshColors, refreshIcons, updateButtons] {
+        refreshColors();
+        refreshIcons();
+        updateButtons();
+    };
+    const auto rebuildSelector = [selector, store] {
+        const bool blocked = selector->blockSignals(true);
+        selector->clear();
+        for (const ThemeEntry& entry : store->themes) {
+            selector->addItem(entry.name, entry.id);
+        }
+        const int index = selector->findData(store->currentId);
+        selector->setCurrentIndex(index >= 0 ? index : 0);
+        selector->blockSignals(blocked);
+    };
+    // Persist, and preview the result when the edited theme is selected.
+    const auto commit = [store](const QString& editedId) {
+        saveStore(*store);
+        if (editedId == store->currentId) {
+            applyTheme(tokensFor(*store, editedId));
+        }
+    };
+
+    QObject::connect(selector, &QComboBox::currentIndexChanged, page,
+                     [selector, store, refreshAll](int index) {
+                         const QString id = selector->itemData(index).toString();
+                         if (id.isEmpty() || id == store->currentId) {
+                             return;
+                         }
+                         store->currentId = id;
+                         saveStore(*store);
+                         applyTheme(tokensFor(*store, id));
+                         refreshAll();
+                     });
+    QObject::connect(newTheme, &QPushButton::clicked, page,
+                     [store, rebuildSelector, refreshAll] {
+                         ThemeEntry entry;
+                         entry.id = uniqueId(store->themes,
+                                             QStringLiteral("theme"));
+                         entry.name = QObject::tr("New theme");
+                         entry.tokens = defaults();
+                         store->themes.append(entry);
+                         store->currentId = entry.id;
+                         saveStore(*store);
+                         applyTheme(entry.tokens);
+                         rebuildSelector();
+                         refreshAll();
+                     });
+    QObject::connect(duplicate, &QPushButton::clicked, page,
+                     [store, rebuildSelector, refreshAll] {
+                         const Tokens source =
+                             tokensFor(*store, store->currentId);
+                         QString sourceName = store->currentId;
+                         if (const ThemeEntry* found =
+                                 findTheme(*store, store->currentId)) {
+                             sourceName = found->name;
+                         }
+                         ThemeEntry entry;
+                         entry.id = uniqueId(store->themes,
+                                             QStringLiteral("theme"));
+                         entry.name = QObject::tr("%1 (copy)").arg(sourceName);
+                         entry.tokens = source;
+                         store->themes.append(entry);
+                         store->currentId = entry.id;
+                         saveStore(*store);
+                         applyTheme(entry.tokens);
+                         rebuildSelector();
+                         refreshAll();
+                     });
+    QObject::connect(rename, &QPushButton::clicked, page,
+                     [page, store, rebuildSelector] {
+                         ThemeEntry* entry =
+                             findTheme(*store, store->currentId);
+                         if (entry == nullptr) {
+                             return;
+                         }
+                         bool accepted = false;
+                         const QString name = QInputDialog::getText(
+                             page, QObject::tr("Rename theme"),
+                             QObject::tr("Theme name:"), QLineEdit::Normal,
+                             entry->name, &accepted);
+                         if (!accepted || name.trimmed().isEmpty()) {
+                             return;
+                         }
+                         entry->name = name.trimmed();
+                         saveStore(*store);
+                         rebuildSelector();
+                     });
+    QObject::connect(remove, &QPushButton::clicked, page,
+                     [store, rebuildSelector, refreshAll] {
+                         if (store->currentId == kDefaultThemeId) {
+                             return;
+                         }
+                         for (int r = 0; r < store->themes.size(); ++r) {
+                             if (store->themes.at(r).id == store->currentId) {
+                                 store->themes.removeAt(r);
+                                 break;
+                             }
+                         }
+                         store->currentId = kDefaultThemeId;
+                         saveStore(*store);
+                         applyTheme(tokensFor(*store, kDefaultThemeId));
+                         rebuildSelector();
+                         refreshAll();
+                     });
+    QObject::connect(reset, &QPushButton::clicked, page,
+                     [store, refreshAll] {
+                         ThemeEntry* entry =
+                             findTheme(*store, store->currentId);
+                         if (entry == nullptr) {
+                             return;
+                         }
+                         entry->tokens = defaults();
+                         saveStore(*store);
+                         applyTheme(tokensFor(*store, store->currentId));
+                         refreshAll();
+                     });
+    QObject::connect(colors, &QTableWidget::cellDoubleClicked, colors,
+                     [colors, store, refreshColors, commit](int row, int) {
+                         if (row < 0 || row >= colorTokens().size()) {
+                             return;
+                         }
+                         const ColorToken& token = colorTokens().at(row);
+                         const QColor initial =
+                             tokensFor(*store, store->currentId)
+                                 .colors.value(token.key);
+                         const QColor chosen = QColorDialog::getColor(
+                             initial, colors,
+                             QObject::tr("Choose %1").arg(token.label));
+                         if (!chosen.isValid()) {
+                             return;
+                         }
+                         ThemeEntry* entry =
+                             findTheme(*store, store->currentId);
+                         if (entry == nullptr) {
+                             return;
+                         }
+                         entry->tokens.colors.insert(token.key, chosen);
+                         commit(entry->id);
+                         refreshColors();
+                     });
     QObject::connect(setIcon, &QPushButton::clicked, iconsGroup,
-                     [iconTable, tokens] {
+                     [iconTable, store, refreshIcons, commit] {
                          const int r = iconTable->currentRow();
                          if (r < 0) {
                              return;
                          }
-                         const QString actionName =
-                             iconTable->item(r, 0)->text();
+                         auto* nameItem = iconTable->item(r, 0);
+                         ThemeEntry* entry =
+                             findTheme(*store, store->currentId);
+                         if (nameItem == nullptr || entry == nullptr) {
+                             return;
+                         }
                          const QString path = QFileDialog::getOpenFileName(
                              iconTable, QObject::tr("Choose an icon"), QString(),
                              QObject::tr("Images (*.svg *.png *.ico *.xpm);;All files (*)"));
                          if (path.isEmpty()) {
                              return;
                          }
-                         tokens->actionIcons.insert(actionName, path);
-                         save(*tokens);
-                         apply(qobject_cast<QApplication*>(QApplication::instance()),
-                               *tokens);
-                         iconTable->item(r, 2)->setText(path);
+                         entry->tokens.actionIcons.insert(nameItem->text(),
+                                                         path);
+                         commit(entry->id);
+                         refreshIcons();
                      });
     QObject::connect(clearIcon, &QPushButton::clicked, iconsGroup,
-                     [iconTable, tokens] {
+                     [iconTable, store, refreshIcons, commit] {
                          const int r = iconTable->currentRow();
                          if (r < 0) {
                              return;
                          }
-                         tokens->actionIcons.remove(iconTable->item(r, 0)->text());
-                         save(*tokens);
-                         iconTable->item(r, 2)->setText(QObject::tr("(default)"));
+                         auto* nameItem = iconTable->item(r, 0);
+                         ThemeEntry* entry =
+                             findTheme(*store, store->currentId);
+                         if (nameItem == nullptr || entry == nullptr) {
+                             return;
+                         }
+                         entry->tokens.actionIcons.remove(nameItem->text());
+                         commit(entry->id);
+                         refreshIcons();
                      });
-    layout->addWidget(iconsGroup, 1);
-    layout->addLayout(buttons);
+
+    rebuildSelector();
+    refreshAll();
     return page;
 }
 

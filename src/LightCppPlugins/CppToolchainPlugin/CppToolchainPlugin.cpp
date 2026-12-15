@@ -68,6 +68,13 @@ PluginSettingField toolField(const QString& key, const QString& label,
     return f;
 }
 
+/// 附带下载入口：页面会显示“下载”按钮，URL 交给宿主，由宿主确认后下载。
+PluginSettingField downloadable(PluginSettingField f, const QString& url)
+{
+    f.downloadUrl = url;
+    return f;
+}
+
 /// 语义标记：core 按槽名读这个值，插件可以改名。
 PluginSettingField semantic(PluginSettingField f, const char* slot)
 {
@@ -331,14 +338,18 @@ public:
             "与 VSCode 的 C/C++ 扩展同样的思路：先选编译器，再看 ABI 与标准。"
             "留空表示沿用当前 Kit 的解析结果。");
         compiler.fields = {
-            toolField(QStringLiteral("compiler.path"),
-                      QStringLiteral("C++ 编译器路径"), QStringLiteral("g++"),
-                      QStringLiteral("compiler"),
-                      QStringLiteral("例如 /usr/bin/g++、clang++ 或 cl.exe")),
-            toolField(QStringLiteral("compiler.pathC"),
-                      QStringLiteral("C 编译器路径"), QStringLiteral("gcc"),
-                      QStringLiteral("compiler"),
-                      QStringLiteral("留空 = 由 C++ 编译器推导")),
+            downloadable(
+                toolField(QStringLiteral("compiler.path"),
+                          QStringLiteral("C++ 编译器路径"), QStringLiteral("g++"),
+                          QStringLiteral("compiler"),
+                          QStringLiteral("例如 /usr/bin/g++、clang++ 或 cl.exe")),
+                QStringLiteral("https://releases.llvm.org/")),
+            downloadable(
+                toolField(QStringLiteral("compiler.pathC"),
+                          QStringLiteral("C 编译器路径"), QStringLiteral("gcc"),
+                          QStringLiteral("compiler"),
+                          QStringLiteral("留空 = 由 C++ 编译器推导")),
+                QStringLiteral("https://releases.llvm.org/")),
             choice(QStringLiteral("compiler.family"),
                    QStringLiteral("编译器家族"),
                    {QStringLiteral("auto"), QStringLiteral("gcc"),
@@ -401,10 +412,12 @@ public:
             "这些开关原来在 preferences.json 的 languageService 里；现在已经"
             "搬到这里，随插件启用/禁用而生效。");
         intel.fields = {
-            toolField(QStringLiteral("clangd.path"),
-                      QStringLiteral("clangd 路径"), QStringLiteral("clangd"),
-                      QStringLiteral("language-tool"),
-                      QStringLiteral("留空 = 使用 Kit 或 PATH 上的 clangd")),
+            downloadable(
+                toolField(QStringLiteral("clangd.path"),
+                          QStringLiteral("clangd 路径"), QStringLiteral("clangd"),
+                          QStringLiteral("language-tool"),
+                          QStringLiteral("留空 = 使用 Kit 或 PATH 上的 clangd")),
+                QStringLiteral("https://github.com/clangd/clangd/releases")),
             semantic(choice(QStringLiteral("clangd.backend"),
                             QStringLiteral("补全后端"),
                             {QStringLiteral("clangd"), QStringLiteral("libclang"),
@@ -442,11 +455,13 @@ public:
         PluginSettingGroup format;
         format.title = QStringLiteral("格式化");
         format.fields = {
-            toolField(QStringLiteral("clangd.formatPath"),
-                      QStringLiteral("clang-format 路径"),
-                      QStringLiteral("clangFormat"),
-                      QStringLiteral("language-tool"),
-                      QStringLiteral("留空 = 使用 Kit 或 PATH 上的 clang-format")),
+            downloadable(
+                toolField(QStringLiteral("clangd.formatPath"),
+                          QStringLiteral("clang-format 路径"),
+                          QStringLiteral("clangFormat"),
+                          QStringLiteral("language-tool"),
+                          QStringLiteral("留空 = 使用 Kit 或 PATH 上的 clang-format")),
+                QStringLiteral("https://releases.llvm.org/")),
             semantic(choice(QStringLiteral("format.enabled"),
                             QStringLiteral("启用格式化"),
                             {QStringLiteral("on"), QStringLiteral("off")},
@@ -464,8 +479,29 @@ public:
                              QStringLiteral("Mozilla"), QStringLiteral("WebKit")},
                             QStringLiteral("file")),
                      LightCpp::Plugin::Semantics::FormatterStyle),
+            field(QStringLiteral("format.defaultStyleContent"),
+                  QStringLiteral("默认 .clang-format 内容"),
+                  QStringLiteral("multiline"), QString(),
+                  QStringLiteral("生成 .clang-format 时使用（保留字段）")),
         };
         schema.groups.append(format);
+
+        PluginSettingGroup shortcuts;
+        shortcuts.title = QStringLiteral("快捷键");
+        shortcuts.description = QStringLiteral(
+            "这两个快捷键原来在 IDE 的常规设置里，现在随 C/C++ 插件走。");
+        shortcuts.fields = {
+            semantic(field(QStringLiteral("shortcut.syntaxCheck"),
+                           QStringLiteral("语法检查"), QStringLiteral("shortcut"),
+                           QStringLiteral("Alt+G"), QStringLiteral("留空 = 不绑定")),
+                     LightCpp::Plugin::Semantics::ShortcutSyntaxCheck),
+            semantic(field(QStringLiteral("shortcut.formatDocument"),
+                           QStringLiteral("格式化文档"), QStringLiteral("shortcut"),
+                           QStringLiteral("Shift+Alt+F"),
+                           QStringLiteral("留空 = 使用 IDE 内置快捷键")),
+                     LightCpp::Plugin::Semantics::ShortcutFormatDocument),
+        };
+        schema.groups.append(shortcuts);
 
         return schema;
     }

@@ -31,6 +31,12 @@ public:
         return schema_;
     }
 
+signals:
+    /// A field with downloadUrl asked for its tool. The host confirms and
+    /// downloads; the page never opens a link on its own.
+    void downloadRequested(const QString& url,
+                           const QString& suggestedFileName);
+
 private:
     QWidget* buildGroup(const LightCpp::Plugin::PluginSettingGroup& group);
     QWidget* buildField(const LightCpp::Plugin::PluginSettingField& field,
