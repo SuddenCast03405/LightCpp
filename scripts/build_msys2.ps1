@@ -1,11 +1,11 @@
 # Build helper: runs CMake presets with the MSYS2 UCRT64 environment on PATH.
 #
 # Usage:
-#   powershell -File build_msys2.ps1                       # configure + build
-#   powershell -File build_msys2.ps1 -Test                 # ... then the whole ctest
-#   powershell -File build_msys2.ps1 -Target LightCppTextTests -Tests 'DetectLineEndings.*'
-#   powershell -File build_msys2.ps1 -FullSpeed            # do not lower priority
-#   powershell -File build_msys2.ps1 -DeployQt             # stage Qt DLLs with windeployqt
+#   powershell -File scripts/build_msys2.ps1                       # configure + build
+#   powershell -File scripts/build_msys2.ps1 -Test                 # ... then the whole ctest
+#   powershell -File scripts/build_msys2.ps1 -Target LightCppTextTests -Tests 'DetectLineEndings.*'
+#   powershell -File scripts/build_msys2.ps1 -FullSpeed            # do not lower priority
+#   powershell -File scripts/build_msys2.ps1 -DeployQt             # stage Qt DLLs with windeployqt
 #
 # Why the priority switch is the default: a full build plus ctest is 576 test
 # processes on this machine and saturates every core for minutes, which makes
@@ -49,7 +49,7 @@ if (-not $cmakeCommand -or -not $ctestCommand) {
 }
 $cmake = $cmakeCommand.Source
 $ctest = $ctestCommand.Source
-$root = $PSScriptRoot
+$root = Split-Path $PSScriptRoot -Parent
 
 if (-not $FullSpeed) {
     try {

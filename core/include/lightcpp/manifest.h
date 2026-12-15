@@ -1,6 +1,6 @@
 // 插件清单与功能目录的数据模型。
 //
-// 清单是唯一事实源（SSOT）：plugins/<id>/plugin.json。
+// 清单是唯一事实源（SSOT）：manifests/<id>/plugin.json。
 // 这里只负责"读进来并变成稳定形状"，语义规则全部交给 validator。
 #pragma once
 
@@ -45,7 +45,7 @@ struct Plugin {
     /// 贡献点原文：宿主与校验器各自解释，避免每加一种贡献点就改结构体。
     json::Value contributes = json::Value::object();
 
-    std::string directory;  // plugins/<directory>
+    std::string directory;  // manifests/<directory>
     std::string sourcePath;
 
     bool isPack() const { return kind == Kind::Pack; }
@@ -97,10 +97,10 @@ struct Repository {
     /// 加载期错误：JSON 解析失败、缺 features.json 等。
     std::vector<std::string> loadErrors;
 
-    /// 读取 root 下的 plugins/*/plugin.json、catalog/features.json、catalog/invariants.json。
+    /// 读取 root 下的 manifests/*/plugin.json、catalog/features.json、catalog/invariants.json。
     ///
     /// 若 root 下没有 plugin.json（例如宿主运行目录），会自动向上查找包含
-    /// plugins 与 catalog 的最近祖先目录，因此从任意子目录执行都无需额外参数。
+    /// manifests 与 catalog 的最近祖先目录，因此从任意子目录执行都无需额外参数。
     static Repository load(const std::string& root);
 
     const Plugin* find(const std::string& id) const;

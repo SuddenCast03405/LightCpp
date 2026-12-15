@@ -12,7 +12,7 @@
 
 | 规划条目 | 落地 |
 | --- | --- |
-| C/C++ 基础插件：语法高亮 + 基础编译器支持 | `plugins/cpp-base`，功能 `lang.cpp.highlight` |
+| C/C++ 基础插件：语法高亮 + 基础编译器支持 | `manifests/cpp-base`，功能 `lang.cpp.highlight` |
 | 支持 libclang / gcc / llvm / msvc（含 clang-cl） | `cpp-base.contributes.compilers` |
 | 作为生态最底层强依赖 | `layerDependency` 不变量：build-system 与 debugger 层必须依赖 `cpp-base` |
 
@@ -20,7 +20,7 @@
 
 | 规划条目 | 落地 |
 | --- | --- |
-| clangd 提供补全 / 跳转 / 诊断 | `plugins/clang-core` → `intel.core`、`intel.nav` |
+| clangd 提供补全 / 跳转 / 诊断 | `manifests/clang-core` → `intel.core`、`intel.nav` |
 | 单文件格式化优先用 clangd | `clang.format.single` |
 | 多文件 / 项目级格式化用独立 clang-format | `clang.format.project` |
 | ccls 与 clangd 共存、择一启用 | `contributes.lsp.exclusiveGroup = cpp-lsp`，`lightcpp-pm engines` |
@@ -30,7 +30,7 @@
 
 | 规划条目 | 落地 |
 | --- | --- |
-| 所有构建系统插件的前置核心框架 | `plugins/build-core`，`layerDependency` 不变量 |
+| 所有构建系统插件的前置核心框架 | `manifests/build-core`，`layerDependency` 不变量 |
 | 统一项目管理接口 + 任务调度 | `build-core.contributes.buildTaskEngine` |
 | 向下分发第五部分全部标准化能力 | `build-core.capabilitySets` 覆盖 `project.*` / `build.*` 共 32 条功能 |
 

@@ -1,0 +1,54 @@
+cmake_minimum_required(VERSION 3.24)
+
+project(LightCppPlugins
+    VERSION 0.2.0
+    DESCRIPTION "LightCpp first-party plugins (IDE project backends, Lua pack, kernel plugins)"
+    LANGUAGES C CXX)
+
+# 两种使用方式：
+#   1. 作为顶层 LightCpp 项目的子目录（add_subdirectory(plugins)）—— 直接链接同一
+#      构建树内的 IDE / 内核目标，无需安装 SDK；
+#   2. 独立构建：先安装 IDE → SDK（cmake --install <ide-build> --prefix <prefix>），
+#      再执行 cmake -S plugins -B <build> -DCMAKE_PREFIX_PATH="<Qt6>;<prefix>"。
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(LIGHTCPP_PLUGINS_STANDALONE ON)
+else()
+    set(LIGHTCPP_PLUGINS_STANDALONE OFF)
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(LIGHTCPP_PLUGINS_STANDALONE)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    find_package(Qt6 6.5 COMPONENTS Core Xml QUIET)
+    if(NOT TARGET Qt6::Core)
+        find_package(Qt6 6.5 COMPONENTS Core Xml REQUIRED)
+    endif()
+    find_package(LightCpp CONFIG REQUIRED)
+    set(LIGHTCPP_PLUGIN_TARGET LightCpp::Plugin)
+    set(LIGHTCPP_PROJECT_TARGET LightCpp::Project)
+    set(LIGHTCPP_WARNINGS_TARGET LightCpp::Warnings)
+    set(LIGHTC_OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin")
+else()
+    # 顶层构建：这些目标已由 src/ 与 core/ 定义。
+    set(LIGHTCPP_PLUGIN_TARGET LightCppPlugin)
+    set(LIGHTCPP_PROJECT_TARGET LightCppProject)
+    set(LIGHTCPP_WARNINGS_TARGET LightCppWarnings)
+    if(NOT DEFINED LIGHTC_OUTPUT_DIR)
+        set(LIGHTC_OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin")
+    endif()
+endif()
+
+# IDE 插件（.so/.dll）统一输出目录；顶层构建时 app 会从这里暂存到 dist/plugins。
+set(LIGHTCPP_PLUGIN_OUTPUT_DIR "${CMAKE_BINARY_DIR}/plugins" CACHE PATH
+    "Output directory for IDE plugin modules")
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ide/CMakeLists.txt")
+    add_subdirectory(ide)
+endif()
+
+if(TARGET lightcpp_core OR TARGET LightCpp::KernelCore)
+    add_subdirectory(kernel)
+endif()

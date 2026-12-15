@@ -13,21 +13,19 @@ add_library(MsvcPlugin MODULE
 
 set_target_properties(MsvcPlugin PROPERTIES
     AUTOMOC ON
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins
-    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins
+    RUNTIME_OUTPUT_DIRECTORY ${LIGHTCPP_PLUGIN_OUTPUT_DIR}
+    LIBRARY_OUTPUT_DIRECTORY ${LIGHTCPP_PLUGIN_OUTPUT_DIR}
 )
 
 target_include_directories(MsvcPlugin PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugin/Include
-    ${CMAKE_SOURCE_DIR}/src/LightCppProject/Include
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/Support
+    ${CMAKE_CURRENT_SOURCE_DIR}/../Support
 )
 
 target_link_libraries(MsvcPlugin PRIVATE
-    LightCppPlugin
-    LightCppProject
+    ${LIGHTCPP_PLUGIN_TARGET}
+    ${LIGHTCPP_PROJECT_TARGET}
     Qt6::Core
-    LightCppWarnings
+    ${LIGHTCPP_WARNINGS_TARGET}
 )
 
 if(MINGW)

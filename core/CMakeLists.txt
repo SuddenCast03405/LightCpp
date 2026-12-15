@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(LightCpp
+project(LightCppKernel
     VERSION 0.2.0
     DESCRIPTION "轻量级 C/C++ IDE 的插件生态内核"
     HOMEPAGE_URL "https://github.com/SuddenCast03405/LightCpp"
@@ -8,7 +8,7 @@ project(LightCpp
 
 # ---------------------------------------------------------------- 选项
 option(LIGHTC_BUILD_TESTS "构建测试" ON)
-option(LIGHTC_BUILD_PLUGINS "构建内置插件动态库" ON)
+option(LIGHTC_BUILD_PLUGINS "构建内核原生插件动态库" ON)
 option(LIGHTC_WERROR "把编译警告视为错误" OFF)
 option(LIGHTC_WITH_SANITIZERS "启用 ASan + UBSan（仅 Debug，用于本地/CI 检查）" OFF)
 
@@ -35,12 +35,16 @@ if(LIGHTC_WITH_SANITIZERS)
     message(STATUS "Sanitizers: address + undefined")
 endif()
 
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
-include(LightCppPlugins)
-
 # ---------------------------------------------------------------- 共享变量
 set(LIGHTC_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 set(LIGHTC_OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin")
+if(NOT DEFINED LIGHTCPP_PLUGIN_LIB_DIR)
+    if(LIGHTC_BUILD_PLUGINS)
+        set(LIGHTCPP_PLUGIN_LIB_DIR "${LIGHTC_OUTPUT_DIR}/plugins")
+    else()
+        set(LIGHTCPP_PLUGIN_LIB_DIR "")
+    endif()
+endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${LIGHTC_OUTPUT_DIR}")
 
 # ---------------------------------------------------------------- 警告
@@ -114,8 +118,11 @@ target_compile_definitions(lightcpp-pm PRIVATE
     LIGHTC_BUILD_LIB_DIR="${LIGHTC_OUTPUT_DIR}/plugins")
 
 # ---------------------------------------------------------------- 内置插件
-if(LIGHTC_BUILD_PLUGINS)
-    add_subdirectory(plugins)
+if(LIGHTC_BUILD_PLUGINS AND NOT LIGHTC_EXTERNAL_PLUGIN_BUILD)
+    # 内核独立构建（cmake -S core -B core/build）时一并构建 plugins/kernel；
+    # 顶层统一构建由顶层 plugins/ 项目负责，避免重复定义同名的插件目标。
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../plugins/kernel"
+                     "${CMAKE_BINARY_DIR}/plugins-kernel")
 endif()
 
 # ---------------------------------------------------------------- 测试
@@ -128,7 +135,7 @@ endif()
 include(GNUInstallDirs)
 install(TARGETS lightcpp-pm RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(DIRECTORY "${LIGHTC_ROOT}/plugins/" DESTINATION "${CMAKE_INSTALL_DATADIR}/lightcpp/plugins"
+install(DIRECTORY "${LIGHTC_ROOT}/manifests/" DESTINATION "${CMAKE_INSTALL_DATADIR}/lightcpp/manifests"
         FILES_MATCHING PATTERN "plugin.json")
 install(DIRECTORY "${LIGHTC_ROOT}/catalog/" DESTINATION "${CMAKE_INSTALL_DATADIR}/lightcpp/catalog"
         FILES_MATCHING PATTERN "*.json")

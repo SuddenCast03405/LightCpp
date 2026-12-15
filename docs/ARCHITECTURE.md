@@ -3,6 +3,15 @@
 本文件描述 LightCpp 插件生态的结构与硬性规则。功能条目见 [FEATURES.md](FEATURES.md)，
 组件清单见 [PLUGINS.md](PLUGINS.md)，与原始规划的对应关系见 [PLAN-TRACEABILITY.md](PLAN-TRACEABILITY.md)。
 
+## 0. 代码目录
+
+仓库按"IDE 本体 / 插件系统 / 插件实现 / 插件清单 / 插件内核"分层，完整目录表和三种构建方式见
+[PROJECT-LAYOUT.md](PROJECT-LAYOUT.md)。与本文件相关的三个位置：
+
+- `manifests/<id>/plugin.json` — 47 个组件的清单（SSOT）
+- `core/` — 校验、解析、依赖图、宿主与 `lightcpp-pm`
+- `plugins/ide/` 与 `plugins/kernel/` — 第一方插件实现（独立 CMake 工程）
+
 ## 1. 分层与依赖方向
 
 ```

@@ -2,7 +2,8 @@
 
 ## 1. 新增一个插件
 
-1. 建目录 `plugins/<id>/`，`<id>` 用小写字母、数字与连字符，且必须与清单里的 `id` 一致。
+1. 建目录 `manifests/<id>/`，`<id>` 用小写字母、数字与连字符，且必须与清单里的 `id` 一致。
+   清单目录只放 `plugin.json`；实现代码放到 `plugins/ide/`（IDE 插件）或 `plugins/kernel/`（内核原生插件）下的独立目录。
 2. 写 `plugin.json`，最少包含：
 
 ```json
@@ -95,3 +96,21 @@ python tools/lightcpp_pm.py docs
 ```
 
 CI 会跑 `docs --check`，文档与清单不一致就失败。
+
+## 7. 实现代码放在哪里、怎么编译
+
+- 清单只写 `manifests/<id>/plugin.json`；不要在清单目录里放源码。
+- IDE 插件（`QPluginLoader` 动态库、Lua 语言包）放 `plugins/ide/<Name>Plugin/`；
+  内核原生插件（C ABI `lightcpp_plugin_entry`）放 `plugins/kernel/<Name>Plugin/`。
+- 实现目录需要有 `CMakeLists.txt` 并在 `plugins/ide/CMakeLists.txt` 或
+  `plugins/kernel/CMakeLists.txt` 中 `add_subdirectory` 注册。
+- 插件可以独立于 IDE 编译：
+
+```bash
+cmake --install build/native --prefix "$PWD/.sdk"
+cmake -S plugins -B build/plugins -G Ninja \
+      -DCMAKE_PREFIX_PATH="/path/to/Qt/6.8.3/gcc_64;$PWD/.sdk"
+cmake --build build/plugins
+```
+
+目录与构建的完整说明见 [PROJECT-LAYOUT.md](PROJECT-LAYOUT.md)。

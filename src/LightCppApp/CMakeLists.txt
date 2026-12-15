@@ -138,7 +138,7 @@ add_custom_command(TARGET lightcpp POST_BUILD
 
 # Lua plugins stage into dist/plugins/lua, where the sandboxed host scans.
 # (Same directory scope as the lightcpp target — CMake requires it.)
-file(GLOB LIGHTCPP_LUA_PLUGINS "${CMAKE_SOURCE_DIR}/src/LightCppPlugins/lua/*.lua")
+file(GLOB LIGHTCPP_LUA_PLUGINS "${CMAKE_SOURCE_DIR}/plugins/ide/lua/*.lua")
 foreach(script ${LIGHTCPP_LUA_PLUGINS})
     add_custom_command(TARGET lightcpp POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory

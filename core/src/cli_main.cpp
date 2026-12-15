@@ -669,9 +669,9 @@ int main(int argc, char** argv) {
     }
     const std::string root = args.get("--root", ".");
     const Repository repo = Repository::load(root);
-    if (!fs::isDirectory(fs::join(repo.root, "plugins"))) {
+    if (!fs::isDirectory(fs::join(repo.root, "manifests"))) {
         return fail("找不到插件目录：从 " + fs::absolute(root) +
-                    " 向上未找到含 plugins/ 与 catalog/ 的仓库根");
+                    " 向上未找到含 manifests/ 与 catalog/ 的仓库根");
     }
 
     const std::string& command = args.command;

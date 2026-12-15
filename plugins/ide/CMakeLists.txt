@@ -1,19 +1,16 @@
-# src/LightCppPlugins/ — implementation of the first-party IDE plugins.
+# plugins/ide/ — 第一方 IDE 插件的实现（C++ 动态库 + Lua 语言包）。
 #
-# Shared-library plugins are QPluginLoader DLLs loaded once at start-up from
-# <exe dir>/plugins. Lua scripts under lua/ are loaded by the app's sandboxed
-# Lua host from <exe dir>/plugins/lua.
+# 共享库插件由 QPluginLoader 在启动时从 <exe dir>/plugins 加载一次；lua/ 下的
+# 脚本由沙箱 Lua 宿主从 <exe dir>/plugins/lua 加载。
 #
-# The repository-level plugins/ directory is the *manifest* tree of the
-# plugin-ecosystem kernel: one directory per component, each holding only
-# plugin.json, which `lightcpp-pm validate` requires. C++/Lua implementation
-# directories must therefore not live there — this file used to be
-# plugins/CMakeLists.txt, mixed in with the manifests, and the validator
-# reported every implementation directory as "missing plugin.json".
+# 插件清单（manifests/<id>/plugin.json）属于插件生态内核的元数据层，与这里的
+# 实现代码分开存放：清单树只放 plugin.json，插件实现统一放在 plugins/ 下。
+#
+# 构建方式见 plugins/CMakeLists.txt：既可作为顶层项目子目录构建，也可在安装
+# IDE SDK 后独立构建。
 
-# The language/framework backends below are pure Qt Core code: they only
-# parse a descriptor and locate the host tool on PATH. They build on every
-# platform the IDE supports, unlike the Windows-only Dev-C++/MSVC backends.
+# 以下语言/框架后端全部是纯 Qt Core 代码：解析描述文件并在 PATH 上查找宿主工具，
+# 因此在所有 IDE 支持的平台上都能编译（与 Windows 专属的 Dev-C++/MSVC 后端不同）。
 function(lightcpp_add_project_plugin target source)
     add_library(${target} MODULE
         ${source}
@@ -21,17 +18,16 @@ function(lightcpp_add_project_plugin target source)
     )
     set_target_properties(${target} PROPERTIES
         AUTOMOC ON
-        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins
-        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins
+        RUNTIME_OUTPUT_DIRECTORY ${LIGHTCPP_PLUGIN_OUTPUT_DIR}
+        LIBRARY_OUTPUT_DIRECTORY ${LIGHTCPP_PLUGIN_OUTPUT_DIR}
     )
     target_include_directories(${target} PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/LightCppPlugin/Include
-        ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/Support
+        ${CMAKE_CURRENT_SOURCE_DIR}/../Support
     )
     target_link_libraries(${target} PRIVATE
-        LightCppPlugin
+        ${LIGHTCPP_PLUGIN_TARGET}
         Qt6::Core
-        LightCppWarnings
+        ${LIGHTCPP_WARNINGS_TARGET}
     )
     if(MINGW)
         # Same runtime model as the IDE executable: no toolchain DLLs needed.
@@ -65,4 +61,3 @@ add_subdirectory(PythonPlugin)
 add_subdirectory(ZigPlugin)
 add_subdirectory(QtCppPlugin)
 add_subdirectory(WxWidgetsPlugin)
-

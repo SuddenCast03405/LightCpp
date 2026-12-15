@@ -1,8 +1,8 @@
 // 插件宿主：把清单从"静态数据"变成"可加载的运行时"。
 //
 // 一个插件由两部分组成：
-//   1. plugins/<id>/plugin.json —— 清单（贡献点声明）
-//   2. plugins/<id>/lib<id>.so|.dylib|<id>.dll —— 可选的原生实现
+//   1. manifests/<id>/plugin.json —— 清单（贡献点声明）
+//   2. <plugin-dir>/<id>/lib<id>.so|.dylib|<id>.dll —— 可选的原生实现（第三方目录）
 //
 // 清单声明了需要原生实现的贡献点（buildSystems / debuggers / lsp / testFramework ...）时，
 // 宿主必须能加载到对应动态库，否则在加载阶段就报错，而不是等到用户点按钮才发现。
@@ -22,7 +22,7 @@ enum class Level { Debug, Info, Warn, Error };
 using LogSink = void (*)(Level level, const char* target, const char* message, void* user);
 
 struct HostOptions {
-    /// 插件根目录，通常是 <repo>/plugins。
+    /// 第三方插件目录（每个 <id>/ 下放原生实现库）；内置实现库从 buildOutputDirectory 查找。
     std::string pluginsDirectory;
     /// 构建产物中的实现库目录（如 core/build/bin/plugins）；为空时只查插件目录。
     std::string buildOutputDirectory;

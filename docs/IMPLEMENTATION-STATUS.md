@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | **实现** | IDE 里有对应的可执行代码路径 | 代码中存在触发点（菜单项 / 快捷键 / 设置项）且逻辑分支真实执行 |
 | **骨架** | 有代码，但只覆盖该条目的子集，或只有底层命令封装、没有交互界面 | 代码存在但功能面明显残缺，细节见表内备注 |
-| **声明** | 只有 `plugins/<id>/plugin.json` 与 `catalog/features.json` 里的清单条目，无实现代码 | `lightcpp-pm host --require-native` 报「缺少实现库」或「纯清单插件」 |
+| **声明** | 只有 `manifests/<id>/plugin.json` 与 `catalog/features.json` 里的清单条目，无实现代码 | `lightcpp-pm host --require-native` 报「缺少实现库」或「纯清单插件」 |
 
 > **一句话结论**：v0.2.0 交付的是一个**可用的 C/C++ 桌面 IDE**（编辑器、CMake/Dev-C++/MSVC 项目、构建、运行、GDB 调试外壳、clangd 代码智能、clang-format 格式化）＋ **一套完整的插件生态清单与解析内核**。`lightcpp.1.md` 的 189 条功能里约三分之一有实现代码，测试域完全空白，调试器缺视图层。这不是隐瞒缺陷，而是当前里程碑的真实边界——写清楚它比宣称「全部完成」更有用。
 
@@ -116,7 +116,7 @@
 | `debug.log.window` 调试日志窗口 | 骨架 | 输出面板的 Debug 页签承载 |
 | `debug.view.console` 控制台输入输出 | 骨架 | `targetOutput` 信号转发到输出面板 |
 | `debug.bp.conditional` 条件断点 | 声明 | `DebuggerController` 内无 `condition` 字段 |
-| `debug.bp.logpoint` 日志断点 | 声明 | **例外**：`core/plugins/GdbPlugin/GdbBreakpoints.cpp` 已实现 MI 命令生成，并有单测；但 IDE 层未接 |
+| `debug.bp.logpoint` 日志断点 | 声明 | **例外**：`plugins/kernel/GdbPlugin/GdbBreakpoints.cpp` 已实现 MI 命令生成，并有单测；但 IDE 层未接 |
 | `debug.bp.hitcount` 忽略次数断点 | 声明 | 同上——规格层有、IDE 层无 |
 | `debug.bp.temporary` 临时断点 | 声明 | 同上 |
 | `debug.bp.function` 函数断点 | 声明 | 同上 |
@@ -288,7 +288,7 @@
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
-| `qt.project` Qt 项目识别与 `.pro` / `.pri` 解析 | 声明 | `src/LightCppPlugins/QtCppPlugin/QtCppBackend.cpp`（421 行）能解析 `.pro`，但作为 Qt 插件编译、未接入 IDE 主流程 |
+| `qt.project` Qt 项目识别与 `.pro` / `.pri` 解析 | 声明 | `plugins/ide/QtCppPlugin/QtCppBackend.cpp`（421 行）能解析 `.pro`，但作为 Qt 插件编译、未接入 IDE 主流程 |
 | `qt.qmake.build` 基于 qmake 构建 | 声明 | 仅有 `qmake` 字符串匹配，无完整构建链路；`qt-cpp-core` 是纯清单插件 |
 | `qt.cmake.integration` Qt CMake 目标识别与构建 | 声明 | `qt-cmake` 是纯清单插件 |
 | `lang.qml.highlight` QML 语法高亮 | 声明 | `qt-qml` 纯清单插件 |

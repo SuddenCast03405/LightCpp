@@ -7,9 +7,9 @@ This repository ships two layers that are versioned together:
 | Layer | Where | What it is |
 | --- | --- | --- |
 | **Desktop IDE** | `src/LightCpp*`, `apps/`, `tests/` | A working Qt 6 Widgets C/C++ IDE: editing, project model, build/run, LSP client, debugger front-ends, Git integration, Lua plugins |
-| **Plugin-ecosystem kernel** | `core/`, `plugins/*/plugin.json`, `catalog/`, `schemas/`, `tools/` | The machine-readable form of `lightcpp.1.md`: 47 component manifests, 189 catalogued features, dependency/invariant validation, install-order resolution, doc generation, native plugin host |
+| **Plugin-ecosystem kernel** | `core/`, `manifests/*/plugin.json`, `catalog/`, `schemas/`, `tools/` | The machine-readable form of `lightcpp.1.md`: 47 component manifests, 189 catalogued features, dependency/invariant validation, install-order resolution, doc generation, native plugin host |
 
-Both are built from the top-level `CMakeLists.txt`; the kernel is also buildable on its own (`cmake -S core -B core/build`).
+All plugin implementations (the IDE project backends, the Lua language pack and the kernel's native plugins) live in the top-level `plugins/` project. It is built as part of the top-level `CMakeLists.txt` by default, and can also be configured and compiled on its own after installing the IDE SDK (see [Plugins only](#plugins-only-standalone)). The kernel is also buildable on its own (`cmake -S core -B core/build`).
 
 ## What actually works, and what is only declared
 
@@ -39,7 +39,7 @@ Three documents split the question deliberately — none of them alone proves "d
 Requires CMake 3.24+, Ninja, a C++20 compiler, Qt 6.5+ (Core, Widgets, Xml — the CI job uses 6.8.3), and Clang C API headers (`clang-c/Index.h`) for `LibClangCompleter`.
 
 ```bash
-cmake -P _fetch_deps.cmake      # vendors Lua 5.4.7 + LuaBridge3 into third_party/
+cmake -P cmake/_fetch_deps.cmake      # vendors Lua 5.4.7 + LuaBridge3 into third_party/
 cmake --preset native -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/gcc_64 -DLLVM_ROOT=/usr/lib/llvm-18
 cmake --build --preset native --parallel
 ctest --preset native
@@ -52,20 +52,20 @@ Distro Qt 6.4.2 (Ubuntu 22.04/24.04) is **older than the 6.5 floor** the project
 Toolchain packages: `mingw-w64-ucrt-x86_64-gcc`, `-cmake`, `-ninja`, `-qt6-base`, `-clang` (the last one only for `clang-c/Index.h`). Open an MSYS2 UCRT64 shell and run:
 
 ```bash
-cmake -P _fetch_deps.cmake
+cmake -P cmake/_fetch_deps.cmake
 cmake --preset msys2-ucrt64
 cmake --build --preset msys2-ucrt64
 ctest --preset msys2-ucrt64
 ```
 
-`build_msys2.ps1` wraps the same steps from PowerShell and discovers MSYS2 from `PATH` or `MSYS2_ROOT`; Qt deployment is off by default so a failed `windeployqt` cannot masquerade as a successful build (`-DeployQt` to opt in).
+`scripts/build_msys2.ps1` wraps the same steps from PowerShell and discovers MSYS2 from `PATH` or `MSYS2_ROOT`; Qt deployment is off by default so a failed `windeployqt` cannot masquerade as a successful build (`-DeployQt` to opt in).
 
 ### Windows (MSVC 2022 / 2026)
 
 Install VS 2022 (or 2026) with the C++ workload, a matching Qt 6 MSVC x64 kit, and LLVM headers:
 
 ```powershell
-cmake -P _fetch_deps.cmake
+cmake -P cmake/_fetch_deps.cmake
 cmake --preset msvc2022 -DCMAKE_PREFIX_PATH="C:/Qt/6.8.3/msvc2022_64" -DLLVM_ROOT="C:/Program Files/LLVM"
 cmake --build --preset msvc2022 --parallel 2
 ctest --preset msvc2022
@@ -82,6 +82,28 @@ ctest --test-dir core/build --output-on-failure
 ```
 
 Set `-DLIGHTCPP_BUILD_KERNEL=OFF` on the top-level configure to build only the IDE.
+Set `-DLIGHTCPP_BUILD_PLUGINS=OFF` to build the IDE (and kernel) without compiling any
+plugin target — the IDE does not link plugins at build time; they are loaded at runtime.
+
+### Plugins only (standalone)
+
+The `plugins/` directory is a standalone CMake project (`project(LightCppPlugins)`).
+To compile the plugins without recompiling the IDE, first install the IDE SDK, then
+configure `plugins/` against it:
+
+```bash
+cmake --install build/native --prefix "$PWD/.sdk"     # headers + static libs + LightCppConfig.cmake
+cmake -S plugins -B build/plugins -G Ninja \
+      -DCMAKE_PREFIX_PATH="/path/to/Qt/6.8.3/gcc_64;$PWD/.sdk"
+cmake --build build/plugins --parallel
+```
+
+The standalone build produces the same modules as the in-tree build:
+
+| Output | Contents |
+| --- | --- |
+| `build/plugins/plugins/` | IDE plugin modules (`libGoPlugin.so`, `libRustPlugin.so`, …) |
+| `build/plugins/bin/plugins/` | kernel native plugins (`libcmake.so`, `libninja.so`, …) |
 
 ## Using the kernel tooling
 
@@ -101,28 +123,43 @@ lightcpp-pm host --require-native     # load native plugins, fail on manifest-on
 ## Layout
 
 ```
-CMakeLists.txt                 # top-level: IDE modules + kernel (LIGHTCPP_BUILD_KERNEL)
+CMakeLists.txt                 # top-level: IDE modules + kernel + plugins (options below)
 CMakePresets.json              # msys2-ucrt64 / native / msvc2022 / msvc2026 presets
-_fetch_deps.cmake              # vendors Lua 5.4.7 and LuaBridge3 (mirror-aware, verified)
-src/LightCppCore/              # Result, UTF-8, bracket matching, fold model, ready gate
-src/LightCppText/              # text model, encoding detection (GBK/Big5/…), conversion
-src/LightCppProject/           # CMake/.vcxproj/.vcproj/.dev/.dsp/.dsw parsing, diagnostics
-src/LightCppSettings/          # settings store, toolchain/kit discovery
-src/LightCppPlugin/            # plugin interface and registry
-src/LightCppLua/               # sandboxed Lua 5.4 plugin host (LuaBridge3 `ide` API)
-src/LightCppApp/               # Qt Widgets application layer
-src/LightCppPlugins/           # C++/Lua implementations of the first-party IDE plugins
+cmake/                         # CPM.cmake, SDK install rules, _fetch_deps.cmake (Lua vendoring)
+src/                           # IDE本体 (plugin system included):
+  LightCppCore/                #   Result, UTF-8, bracket matching, fold model, ready gate
+  LightCppText/                #   text model, encoding detection (GBK/Big5/…), conversion
+  LightCppProject/             #   CMake/.vcxproj/.vcproj/.dev/.dsp/.dsw parsing, diagnostics
+  LightCppSettings/            #   settings store, toolchain/kit discovery
+  LightCppPlugin/              #   plugin interface and registry (插件系统, not a plugin)
+  LightCppLua/                 #   sandboxed Lua 5.4 plugin host (插件系统)
+  LightCppApp/                 #   Qt Widgets application layer
+plugins/                       # ALL plugin implementations (standalone CMake project):
+  CMakeLists.txt
+  ide/                         #   IDE plugins: Go/Rust/Python/Zig/QtCpp/WxWidgets/DevC++/MSVC + lua/
+  kernel/                      #   kernel native plugins: build-core/cpp-base/clang-core/gdb/test-core/
+                               #                         cmake/make/meson/ninja
+  cmake/KernelPlugins.cmake    #   shared CMake helper for kernel plugin modules
 apps/LightCppEncodingCli/      # lightcpp-enc: encoding detector / converter CLI
 tests/                         # GTest suites per module, registered with CTest
-core/                          # plugin-ecosystem kernel (own CMake project, C++17)
-plugins/<id>/plugin.json       # 47 component manifests — manifests only, no sources
+core/                          # plugin-ecosystem kernel (own CMake project, C++17):
+                               #   manifest loader/validator/resolver, host, lightcpp-pm CLI
+manifests/<id>/plugin.json     # 47 component manifests — manifests only, no sources
 catalog/                       # features.json (189 features) + invariants.json
 schemas/plugin.schema.json     # manifest schema
 tools/lightcpp_pm.py           # Python reference implementation of lightcpp-pm
+scripts/                       # build_all.sh / package.sh / cli_parity.sh / build_msys2.ps1
 docs/                          # architecture, traceability, authoring guide, generated lists
+docs/history/                  # archived review notes, delivery notes and progress log
+third_party/                   # vendored GoogleTest; Lua/LuaBridge fetched by _fetch_deps
 ```
 
-`plugins/` contains **only** `plugin.json` files: the validator treats any subdirectory without a manifest as a broken plugin, so implementation directories live under `src/LightCppPlugins/`.
+**Plugins vs. plugin system.** The plugin *system* (interface, registry, loader, Lua
+sandbox, kernel host) stays in `src/LightCppPlugin/`, `src/LightCppLua/` and `core/`.
+Every actual plugin implementation lives under `plugins/`, split into `ide/` and `kernel/`.
+Manifests (metadata only, one `plugin.json` per component) live under `manifests/` so the
+validator's "every directory in the manifest tree has a plugin.json" invariant stays simple
+without mixing source code into the manifest tree.
 
 ## Modules in detail
 
@@ -156,6 +193,7 @@ Test presets use `--no-tests=error`: an empty selection is a failure, not a gree
 | Workflow | Covers |
 | --- | --- |
 | `.github/workflows/ci.yml` | MSYS2 UCRT64 GCC build + full CTest on every push to `master`; MSVC 2022/2026, Linux and macOS jobs on `workflow_dispatch` |
+| `.github/workflows/plugins.yml` | Standalone `plugins/` build against an installed SDK (IDE built with `LIGHTCPP_BUILD_PLUGINS=OFF`) |
 | `.github/workflows/build.yml` | Kernel standalone build matrix (GCC + ASan/UBSan, Clang, macOS, MSVC), `validate --strict`, `docs --check` |
 | `.github/workflows/validate.yml` | Python reference implementation: `validate --strict`, `docs --check`, unit tests |
 

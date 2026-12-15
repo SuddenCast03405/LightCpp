@@ -69,7 +69,7 @@ fi
 # ---------------------------------------------------------------- 2. 组装
 STAGE="$DIST_DIR/$PKG_NAME"
 rm -rf "$STAGE"
-mkdir -p "$STAGE"/{bin,plugins,include/lightcpp,catalog,docs,schemas,core,scripts}
+mkdir -p "$STAGE"/{bin,plugins,include/lightcpp,manifests,catalog,docs,schemas,core,scripts}
 
 log "拷贝可执行文件"
 cp "$BUILD_DIR/bin/lightcpp-pm" "$STAGE/bin/"
@@ -86,17 +86,18 @@ log "拷贝头文件与源码"
 cp -R core/include/lightcpp/. "$STAGE/include/lightcpp/"
 cp core/CMakeLists.txt "$STAGE/core/"
 cp -R core/src "$STAGE/core/"
-cp -R core/plugins "$STAGE/core/"
+cp -R plugins/kernel "$STAGE/plugins/kernel"
+cp -R plugins/ide "$STAGE/plugins/ide"
 cp -R core/cmake "$STAGE/core/"
 cp -R core/tests "$STAGE/core/"
 
 log "拷贝清单、文档、脚本"
-cp -R plugins/. "$STAGE/plugins/" 2>/dev/null || true
+cp -R manifests/. "$STAGE/manifests/" 2>/dev/null || true
 cp -R catalog/. "$STAGE/catalog/"
 cp -R schemas/. "$STAGE/schemas/"
 cp -R docs/. "$STAGE/docs/"
 cp -R tools "$STAGE/tools"
-cp scripts/package.sh "$STAGE/scripts/"
+cp scripts/package.sh scripts/build_all.sh scripts/cli_parity.sh scripts/build_msys2.ps1 "$STAGE/scripts/"
 for f in README.md LICENSE .gitignore; do
     if [ -f "$f" ]; then cp "$f" "$STAGE/"; fi
 done

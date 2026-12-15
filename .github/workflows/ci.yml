@@ -12,14 +12,14 @@ on:
     branches: [master]
     paths-ignore:
       - '**/*.md'
-      - '.chatgpt/**'
+      - 'docs/**'
       - 'docs/**'
       - '.github/ISSUE_TEMPLATE/**'
   pull_request:
     branches: [master]
     paths-ignore:
       - '**/*.md'
-      - '.chatgpt/**'
+      - 'docs/**'
       - 'docs/**'
       - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
@@ -76,7 +76,7 @@ jobs:
       # .gitignore); _fetch_deps.cmake is what vendors them. Configure fails
       # with "third_party/lua-5.4.7/src/lapi.c not found" if this is skipped.
       - name: Vendor third-party sources (Lua, LuaBridge3)
-        run: cmake -P _fetch_deps.cmake
+        run: cmake -P cmake/_fetch_deps.cmake
 
       # cygpath -m turns the MSYS2 prefix (/ucrt64) into the Windows form
       # (C:/msys64/ucrt64) that the native cmake.exe understands. Passing it
@@ -135,7 +135,7 @@ jobs:
 
       - name: Vendor third-party sources
         shell: pwsh
-        run: cmake -P _fetch_deps.cmake
+        run: cmake -P cmake/_fetch_deps.cmake
 
       - name: Configure with Visual Studio 2022
         shell: pwsh
@@ -188,7 +188,7 @@ jobs:
 
       - name: Vendor third-party sources
         shell: pwsh
-        run: cmake -P _fetch_deps.cmake
+        run: cmake -P cmake/_fetch_deps.cmake
 
       - name: Configure with Visual Studio 2026
         shell: pwsh
@@ -250,7 +250,7 @@ jobs:
           sudo apt-get install -y cmake ninja-build llvm-dev libclang-dev
 
       - name: Vendor third-party sources
-        run: cmake -P _fetch_deps.cmake
+        run: cmake -P cmake/_fetch_deps.cmake
 
       - name: Configure
         run: cmake --preset native
@@ -293,7 +293,7 @@ jobs:
           echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
 
       - name: Vendor third-party sources
-        run: cmake -P _fetch_deps.cmake
+        run: cmake -P cmake/_fetch_deps.cmake
 
       - name: Configure
         run: |

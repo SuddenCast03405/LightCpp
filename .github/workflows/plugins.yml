@@ -1,0 +1,81 @@
+name: plugins
+
+# The first-party plugins live in plugins/ and form their own CMake project.
+# This workflow proves the separation: build the IDE with
+# -DLIGHTCPP_BUILD_PLUGINS=OFF, install its SDK, then configure and build
+# plugins/ on its own. The plugin modules are finally loaded by lightcpp-pm.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugins-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  standalone-plugins:
+    name: Linux / IDE without plugins -> SDK -> plugins standalone
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libclang-dev
+
+      - name: Install Qt 6.8.3
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+
+      - name: Vendor third-party sources
+        run: cmake -P cmake/_fetch_deps.cmake
+
+      - name: Configure IDE without plugins
+        run: >
+          cmake -S . -B build/ide -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DLIGHTCPP_DEPLOY_QT=OFF
+          -DLIGHTCPP_BUILD_PLUGINS=OFF
+          -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+          -DLLVM_ROOT=/usr/lib/llvm-18
+
+      - name: Build IDE
+        run: cmake --build build/ide --parallel "$(nproc)"
+
+      - name: Test IDE (plugin-dependent cases skip)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build/ide --output-on-failure --parallel 4
+
+      - name: Install SDK
+        run: cmake --install build/ide --prefix "$PWD/build/sdk"
+
+      - name: Configure plugins standalone
+        run: >
+          cmake -S plugins -B build/plugins -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR;$PWD/build/sdk"
+
+      - name: Build plugins standalone
+        run: |
+          cmake --build build/plugins --parallel "$(nproc)"
+          test -f build/plugins/bin/plugins/libcmake.so
+          ls build/plugins/plugins/*.so
+
+      - name: Load standalone plugin modules with the kernel host
+        run: |
+          build/ide/bin/lightcpp-pm host --lib-dir build/plugins/bin/plugins --require-native --only cmake,ninja,gdb,clang-core,cpp-base,test-core

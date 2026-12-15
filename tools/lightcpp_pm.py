@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """LightCpp 插件生态管理工具（lightcpp-pm）。
 
-把仓库里的插件清单（plugins/*/plugin.json）与功能目录（catalog/features.json）
+把仓库里的插件清单（manifests/*/plugin.json）与功能目录（catalog/features.json）
 当成单一事实源，提供校验、依赖解析、安装顺序、依赖图与文档生成能力。
 
 这是 C++ 版（core/src/cli_main.cpp）的等价实现，不是玩具：
@@ -198,7 +198,7 @@ class Repo:
         self._load()
 
     def _load(self):
-        for path in sorted((self.root / "plugins").glob("*/plugin.json")):
+        for path in sorted((self.root / "manifests").glob("*/plugin.json")):
             rel = path.relative_to(self.root)
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
@@ -221,7 +221,7 @@ class Repo:
             pid = plugin.get("id") if isinstance(plugin.get("id"), str) else path.parent.name
             if pid in self.plugins:
                 self.load_errors.append(
-                    f"{rel}: 与 plugins/{self.plugins[pid]['_dir']} 重复声明了同一个 id {pid}")
+                    f"{rel}: 与 manifests/{self.plugins[pid]['_dir']} 重复声明了同一个 id {pid}")
                 continue
             self.plugins[pid] = plugin
         self.catalog = self._load_catalog(self.root / "catalog" / "features.json")

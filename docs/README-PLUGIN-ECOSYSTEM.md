@@ -3,7 +3,7 @@
 LightCpp 是一个面向 C/C++ 的轻量级跨平台 IDE。本仓库先把 **插件生态** 这一层落成可执行的东西：
 把 `lightcpp.1.md` 规划里的分层、依赖关系、功能清单和扩展包组合，转成机器可读的清单 + 一套能校验、能解析、能生成文档的工具。
 
-> 结论先说：规划不再是一份读完就放下的文档。`plugins/*/plugin.json` 与 `catalog/features.json` 是唯一事实源（SSOT），
+> 结论先说：规划不再是一份读完就放下的文档。`manifests/*/plugin.json` 与 `catalog/features.json` 是唯一事实源（SSOT），
 > 189 条功能、47 个组件都被结构化登记，任何"某功能没人实现""CMake 忘了装 Ninja""扩展包里混进了业务逻辑"
 > 都会被 `lightcpp-pm validate` 直接判红。
 
@@ -44,7 +44,8 @@ Python 版与 C++ 版（`core/src/cli_main.cpp`）是平级的两个实现：10 
 
 | 路径 | 作用 |
 | --- | --- |
-| `plugins/<id>/plugin.json` | 插件清单：层级、强依赖、推荐/自动安装、功能集、贡献点、激活事件 |
+| `manifests/<id>/plugin.json` | 插件清单：层级、强依赖、推荐/自动安装、功能集、贡献点、激活事件 |
+| `plugins/ide/`、`plugins/kernel/` | 第一方插件实现（C++ 动态库、Lua 语言包）；可按 `plugins/CMakeLists.txt` 独立构建 |
 | `catalog/features.json` | 189 条功能目录，按 12 个域、40 个功能集组织，标注归属插件与状态 |
 | `catalog/invariants.json` | 规划中的硬性条款（如"Dev-C++ 强依赖 Make""CMake 连带 Ninja"），逐条自动校验 |
 | `schemas/plugin.schema.json` | 插件清单的 JSON Schema |
@@ -90,7 +91,7 @@ graph TD
 - **汇编**：仅 x86 系与 Arm 系，其他架构不提供高亮与编译。
 - **宿主 UI**：原生加载器与贡献点注册已在 `core/src/host.cpp` 实现（`lightcpp-pm host` 可验证，
   Python 版用 ctypes 走同一份 ABI），但把贡献点接到 IDE 界面（菜单、设置页、构建按钮）
-  仍属后续里程碑；`plugins/` 里也只登记声明，不代表对应的 clangd / ccls / git 引擎已经实现。
+  仍属后续里程碑；`manifests/` 里也只登记声明，不代表对应的 clangd / ccls / git 引擎已经实现。
 - **IDE 功能完成度**：189 条功能中实现 37、骨架 49、声明 102，逐条证据见
   [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md)。
 

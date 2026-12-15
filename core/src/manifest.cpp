@@ -282,7 +282,7 @@ std::string knownKeyHint(const std::string& key, const std::vector<std::string>&
 }
 
 bool looksLikePluginRoot(const std::string& dir) {
-    return fs::isDirectory(fs::join(dir, "plugins")) && fs::isDirectory(fs::join(dir, "catalog"));
+    return fs::isDirectory(fs::join(dir, "manifests")) && fs::isDirectory(fs::join(dir, "catalog"));
 }
 
 }  // namespace
@@ -300,27 +300,27 @@ Repository Repository::load(const std::string& root) {
     }
     repo.root = resolved;
 
-    const std::string pluginsDir = fs::join(repo.root, "plugins");
-    for (const std::string& entry : fs::listDirectory(pluginsDir)) {
-        const std::string dir = fs::join(pluginsDir, entry);
+    const std::string manifestsDir = fs::join(repo.root, "manifests");
+    for (const std::string& entry : fs::listDirectory(manifestsDir)) {
+        const std::string dir = fs::join(manifestsDir, entry);
         if (!fs::isDirectory(dir)) {
             continue;
         }
         const std::string manifestPath = fs::join(dir, kManifestFile);
         if (!fs::isRegularFile(manifestPath)) {
             // 目录存在但没有清单：通常是删插件时漏删目录，报出来。
-            repo.loadErrors.push_back("plugins/" + entry + "：缺少 " + kManifestFile);
+            repo.loadErrors.push_back("manifests/" + entry + "：缺少 " + kManifestFile);
             continue;
         }
         json::ParseError error;
         json::Value raw = json::parseFile(manifestPath, &error);
         if (!error.message.empty()) {
-            repo.loadErrors.push_back("plugins/" + entry + "/" + kManifestFile + "：" + error.what());
+            repo.loadErrors.push_back("manifests/" + entry + "/" + kManifestFile + "：" + error.what());
             continue;
         }
         NormalizedPlugin normalized = normalizePlugin(raw, entry, manifestPath);
         for (std::string& issue : normalized.typeIssues) {
-            issue = "plugins/" + entry + "/" + kManifestFile + "：" + issue;
+            issue = "manifests/" + entry + "/" + kManifestFile + "：" + issue;
         }
         std::set<std::string> known;
         for (const auto& [key, value] : raw.members()) {
@@ -336,7 +336,7 @@ Repository Repository::load(const std::string& root) {
             if (std::find(kKnown.begin(), kKnown.end(), key) == kKnown.end()) {
                 const std::string hint = knownKeyHint(key, kKnown);
                 normalized.typeIssues.push_back(
-                    "plugins/" + entry + "/" + kManifestFile + "：未知字段 \"" + key + "\"" +
+                    "manifests/" + entry + "/" + kManifestFile + "：未知字段 \"" + key + "\"" +
                     (hint.empty() ? "" : "，是否想写 \"" + hint + "\"？"));
             }
         }

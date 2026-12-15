@@ -62,6 +62,11 @@ option(LIGHTCPP_ENABLE_COVERAGE "Enable gcov instrumentation for coverage report
 # step is the one part of the build that depends on a writable Qt install).
 option(LIGHTCPP_DEPLOY_QT "Deploy the Qt runtime next to lightcpp (Windows only)" ON)
 
+# All plugin implementations live in the top-level plugins/ project. Turning
+# this off builds the IDE (and kernel) without compiling any plugin target.
+option(LIGHTCPP_BUILD_PLUGINS
+    "Build the first-party plugins (IDE plugins + kernel native plugins)" ON)
+
 if(LIGHTCPP_ENABLE_COVERAGE)
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         message(FATAL_ERROR "Coverage requires GCC or Clang (gcov-based).")
@@ -127,6 +132,14 @@ else()
         "unsupported platform: ${CMAKE_SYSTEM_NAME}")
 endif()
 
+# Shared output directory for kernel-side binaries/libraries (bin/).
+set(LIGHTC_OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin")
+if(LIGHTCPP_BUILD_PLUGINS)
+    set(LIGHTCPP_PLUGIN_LIB_DIR "${LIGHTC_OUTPUT_DIR}/plugins")
+else()
+    set(LIGHTCPP_PLUGIN_LIB_DIR "")
+endif()
+
 # ---------------------------------------------------------------------------
 # Modules
 # ---------------------------------------------------------------------------
@@ -138,7 +151,6 @@ add_subdirectory(src/LightCppPlugin)
 add_subdirectory(src/LightCppLua)
 add_subdirectory(src/LightCppApp)
 add_subdirectory(apps/LightCppEncodingCli)
-add_subdirectory(src/LightCppPlugins)
 
 # ---------------------------------------------------------------------------
 # Plugin-ecosystem kernel (core/)
@@ -151,7 +163,25 @@ add_subdirectory(src/LightCppPlugins)
 option(LIGHTCPP_BUILD_KERNEL
     "Build the plugin-ecosystem kernel (core/) and its tests in this tree" ON)
 if(LIGHTCPP_BUILD_KERNEL)
+    # The plugin implementations live in the top-level plugins/ project; tell
+    # the kernel not to pull its own copy in when built inside this tree.
+    set(LIGHTC_EXTERNAL_PLUGIN_BUILD ON)
     add_subdirectory(core)
+endif()
+
+# ---------------------------------------------------------------------------
+# First-party plugins (plugins/)
+# ---------------------------------------------------------------------------
+# All plugin implementations (IDE project backends, the Lua language pack and
+# the kernel's native plugins) live in plugins/ and are built as their own
+# CMake project, so they can be compiled independently of the IDE:
+#   cmake -S plugins -B build/plugins -DCMAKE_PREFIX_PATH="<Qt>;<sdk>"
+# Turning this option off builds the IDE without any plugin target.
+if(LIGHTCPP_BUILD_PLUGINS)
+    # Keep CMake's own build tree for the plugin project separate from the
+    # plugin module output directory (<build>/plugins), which the IDE's
+    # PluginPaths resolution expects for an in-tree build.
+    add_subdirectory(plugins "${CMAKE_BINARY_DIR}/plugins-build")
 endif()
 
 if(BUILD_TESTING)
@@ -163,3 +193,8 @@ if(BUILD_TESTING)
     add_subdirectory(tests/LightCppLuaTests)
     add_subdirectory(tests/LightCppAppTests)
 endif()
+
+# ---------------------------------------------------------------------------
+# SDK install (for building plugins/ outside this source tree)
+# ---------------------------------------------------------------------------
+include(cmake/LightCppSdk.cmake)

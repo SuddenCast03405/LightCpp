@@ -22,7 +22,7 @@ compile_commands.json
 # Third-party sources
 # ---------------------------------------------------------------------------
 # GoogleTest is vendored *and committed* so configure works offline.
-# Lua and LuaBridge3 are fetched by _fetch_deps.cmake and must not be committed
+# Lua and LuaBridge3 are fetched by cmake/_fetch_deps.cmake and must not be committed
 # (a 3 MiB source dump in every diff buries the review).
 third_party/*
 !third_party/googletest-1.14.0/
