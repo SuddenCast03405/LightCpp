@@ -12,6 +12,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
+#include <QFont>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -79,6 +80,50 @@ QColor fallback(QColor color, const QColor& other)
 }
 
 const QString kDefaultThemeId = QStringLiteral("default");
+
+/// The application palette and font Qt created at start-up (before any
+/// theme was applied). Switching back to Default (system) restores them so
+/// the whole application is once again painted by Qt's own style.
+const QPalette& initialPalette()
+{
+    static const QPalette palette = QApplication::palette();
+    return palette;
+}
+
+const QFont& initialFont()
+{
+    static const QFont font = QApplication::font();
+    return font;
+}
+
+/// Per-action icon overrides: an action whose objectName is named in
+/// `tokens.actionIcons` gets that icon; an action named nowhere keeps the
+/// icon it was created with.
+void applyActionIcons(QApplication* app, const Tokens& tokens)
+{
+    if (app == nullptr) {
+        return;
+    }
+    // Top-level windows are not QObject children of QApplication, so walk
+    // them too.
+    QList<QAction*> actions = app->findChildren<QAction*>();
+    for (QWidget* window : app->topLevelWidgets()) {
+        actions.append(window->findChildren<QAction*>());
+    }
+    for (QAction* action : actions) {
+        if (action == nullptr) {
+            continue;
+        }
+        const QString objectName = action->objectName();
+        if (objectName.isEmpty()) {
+            continue;
+        }
+        const QString path = tokens.actionIcons.value(objectName);
+        if (!path.isEmpty()) {
+            action->setIcon(QIcon(path));
+        }
+    }
+}
 
 /// The built-in theme: always present, always derived from the palette.
 ThemeEntry builtinTheme()
@@ -150,9 +195,42 @@ ThemeEntry* findTheme(Store& store, const QString& id)
     return nullptr;
 }
 
-void applyTheme(const Tokens& tokens)
+/// Whether `id` is the built-in Default (system) theme. That theme means
+/// "follow the platform": no stylesheet is loaded and the palette Qt created
+/// for the current style stays in place, so buttons and every other control
+/// are painted exactly as the system style paints them.
+bool isSystemThemeId(const QString& id)
 {
-    apply(qobject_cast<QApplication*>(QApplication::instance()), tokens);
+    return id.isEmpty() || id == kDefaultThemeId;
+}
+
+/// Apply one theme id to the running application. The single place that
+/// decides whether a stylesheet is loaded at all:
+///   * Default (system) → no QSS; the application palette goes back to the
+///     one Qt started with (the previous theme may have replaced it);
+///   * any other theme  → its generated stylesheet.
+void applyThemeId(QApplication* app, const Store& store, const QString& id)
+{
+    if (app == nullptr) {
+        return;
+    }
+    if (isSystemThemeId(id)) {
+        app->setStyleSheet(QString());
+        app->setPalette(initialPalette());
+        app->setFont(initialFont());
+        applyActionIcons(app, Tokens{});
+        return;
+    }
+    apply(app, tokensFor(store, id));
+}
+
+/// Apply the theme `id` of `store` to the running application. Default
+/// (system) loads no stylesheet at all; every other theme loads its
+/// generated one.
+void applyStoreTheme(const Store& store, const QString& id)
+{
+    applyThemeId(qobject_cast<QApplication*>(QApplication::instance()), store,
+                 id);
 }
 
 }  // namespace
@@ -487,32 +565,14 @@ void apply(QApplication* app, const Tokens& tokens)
         return;
     }
     app->setStyleSheet(styleSheet(tokens));
-    // Per-action icon overrides are looked up by objectName. Top-level
-    // windows are not QObject children of QApplication, so walk them.
-    QList<QAction*> actions = app->findChildren<QAction*>();
-    for (QWidget* window : app->topLevelWidgets()) {
-        actions.append(window->findChildren<QAction*>());
-    }
-    for (QAction* action : actions) {
-        if (action == nullptr) {
-            continue;
-        }
-        const QString objectName = action->objectName();
-        if (objectName.isEmpty()) {
-            continue;
-        }
-        const QString path = tokens.actionIcons.value(objectName);
-        if (!path.isEmpty()) {
-            action->setIcon(QIcon(path));
-        }
-    }
+    applyActionIcons(app, tokens);
 }
 
 Tokens applyStored(QApplication* app)
 {
-    const Tokens tokens = load();
-    apply(app, tokens);
-    return tokens;
+    const Store store = loadStore();
+    applyThemeId(app, store, store.currentId);
+    return tokensFor(store, store.currentId);
 }
 
 QWidget* createSettingsPage(QWidget* parent)
@@ -665,7 +725,7 @@ QWidget* createSettingsPage(QWidget* parent)
     const auto commit = [store](const QString& editedId) {
         saveStore(*store);
         if (editedId == store->currentId) {
-            applyTheme(tokensFor(*store, editedId));
+            applyStoreTheme(*store, editedId);
         }
     };
 
@@ -677,7 +737,7 @@ QWidget* createSettingsPage(QWidget* parent)
                          }
                          store->currentId = id;
                          saveStore(*store);
-                         applyTheme(tokensFor(*store, id));
+                         applyStoreTheme(*store, id);
                          refreshAll();
                      });
     QObject::connect(newTheme, &QPushButton::clicked, page,
@@ -690,7 +750,7 @@ QWidget* createSettingsPage(QWidget* parent)
                          store->themes.append(entry);
                          store->currentId = entry.id;
                          saveStore(*store);
-                         applyTheme(entry.tokens);
+                         applyStoreTheme(*store, entry.id);
                          rebuildSelector();
                          refreshAll();
                      });
@@ -711,7 +771,7 @@ QWidget* createSettingsPage(QWidget* parent)
                          store->themes.append(entry);
                          store->currentId = entry.id;
                          saveStore(*store);
-                         applyTheme(entry.tokens);
+                         applyStoreTheme(*store, entry.id);
                          rebuildSelector();
                          refreshAll();
                      });
@@ -747,7 +807,7 @@ QWidget* createSettingsPage(QWidget* parent)
                          }
                          store->currentId = kDefaultThemeId;
                          saveStore(*store);
-                         applyTheme(tokensFor(*store, kDefaultThemeId));
+                         applyStoreTheme(*store, kDefaultThemeId);
                          rebuildSelector();
                          refreshAll();
                      });
@@ -760,7 +820,7 @@ QWidget* createSettingsPage(QWidget* parent)
                          }
                          entry->tokens = defaults();
                          saveStore(*store);
-                         applyTheme(tokensFor(*store, store->currentId));
+                         applyStoreTheme(*store, store->currentId);
                          refreshAll();
                      });
     QObject::connect(colors, &QTableWidget::cellDoubleClicked, colors,

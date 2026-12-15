@@ -31,6 +31,10 @@
 add_executable(LightCppAppTests
     AboutInfoTests.cpp
     CodeFormatterTests.cpp
+    FileExplorerTests.cpp
+    FileOperationsTests.cpp
+    ThemeTests.cpp
+    WindowTitleTests.cpp
     CompileDatabaseTests.cpp
     ConsoleDecoderTests.cpp
     DebuggerControllerTests.cpp
@@ -90,6 +94,14 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProcessTree.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectManager.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectManager.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/FileOperations.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/FileOperations.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/FileExplorer.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/FileExplorer.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/WindowTitle.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/WindowTitle.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Theme.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Theme.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectScaffolding.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectScaffolding.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectWizard.hpp
@@ -162,6 +174,8 @@ target_link_libraries(LightCppAppTests PRIVATE
     Qt6::Widgets
     # GitClient's own header includes the status type it reports.
     LightCppProject
+    # SettingsStore, read by the Theme tests.
+    LightCppSettings
     # DocumentFormatter lives in the plugin framework.
     LightCppPlugin
     GTest::gtest

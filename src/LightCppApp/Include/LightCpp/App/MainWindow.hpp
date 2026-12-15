@@ -130,6 +130,11 @@ public:
 protected:
     void closeEvent(QCloseEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
+    /// Dropping files onto the window (or the Explorer) opens them in editor
+    /// tabs. Folders are ignored — use File > Open Folder for those.
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 
 private slots:
     void onNewFile();
@@ -145,6 +150,17 @@ private slots:
     void onWatchedFileChanged(const QString& path);
     void onCloseTab(int index);
     void onFileActivated(const QString& path);
+    /// The Explorer created or deleted an entry: the project file list is
+    /// refreshed, and a deleted file's open tab keeps its buffer but notes
+    /// the file is gone.
+    void onExplorerFilesystemChanged(const QString& path);
+    /// The Explorer renamed an entry: any tab showing the old path is
+    /// re-pointed to the new one (and the project file list refreshed).
+    void onExplorerEntryRenamed(const QString& oldPath,
+                                const QString& newPath);
+    /// Rebuild the Project page's file list from disk (no-op without a
+    /// project).
+    void refreshProjectManager();
     void onCursorPositionChanged();
     void onEncodingChanged(int index);
     void onAbout();

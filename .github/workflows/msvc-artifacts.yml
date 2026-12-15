@@ -18,6 +18,11 @@ jobs:
     steps:
       - name: Check out master
         uses: actions/checkout@v4
+        with:
+          # BUILD-INFO.txt lists the source files changed by this commit, which
+          # needs the parent commit: the default shallow clone (depth 1) does
+          # not carry it.
+          fetch-depth: 2
 
       - name: Install LLVM development headers
         shell: pwsh
@@ -92,6 +97,37 @@ jobs:
             "qt=$qtVersion"
             "runner=$env:RUNNER_OS"
           ) | Set-Content "$stage\BUILD-INFO.txt"
+
+          # Which files changed since the previous commit — the sources this
+          # build compiled, then what came out of it: the lightcpp.exe and
+          # plugin DLLs this very build produced. Written into BUILD-INFO.txt
+          # so the artifact says what the MSVC build actually rebuilt.
+          $parent = ""
+          if ($env:GITHUB_SHA) {
+            $parent = (& git rev-parse "$env:GITHUB_SHA^" 2>$null)
+          }
+          $changes = @()
+          if ($parent) {
+            $changes = @(& git diff --name-status $parent $env:GITHUB_SHA)
+          }
+          if ($changes.Count -gt 0) {
+            "source-changes-since=$parent" | Add-Content "$stage\BUILD-INFO.txt"
+            $changes | Add-Content "$stage\BUILD-INFO.txt"
+          }
+
+          # Compiled outputs produced by this build (files newer than the
+          # build start, or the executable and every plugin DLL).
+          "compiled-files:" | Add-Content "$stage\BUILD-INFO.txt"
+          Get-ChildItem -Path $stage -File |
+            Sort-Object Name |
+            ForEach-Object {
+              "{0}  ({1} bytes)" -f $_.Name, $_.Length
+            } | Add-Content "$stage\BUILD-INFO.txt"
+          Get-ChildItem -Path (Join-Path $stage "plugins") -File -Filter *.dll |
+            Sort-Object Name |
+            ForEach-Object {
+              "plugins/{0}  ({1} bytes)" -f $_.Name, $_.Length
+            } | Add-Content "$stage\BUILD-INFO.txt"
 
           Get-ChildItem -Path $stage | Format-Table Name,Length
 

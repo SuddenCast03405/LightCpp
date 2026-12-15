@@ -267,7 +267,10 @@ int main(int argc, char** argv)
         || filter.startsWith(QLatin1String("DebugLogWindowTest."))
         || filter.startsWith(QLatin1String("TestExplorerTest."))
         || filter.startsWith(QLatin1String("ProjectManagerTest."))
-        || filter.startsWith(QLatin1String("ProjectWizardTests."));
+        || filter.startsWith(QLatin1String("ProjectWizardTests."))
+        || filter.startsWith(QLatin1String("ThemeTest."))
+        || filter.startsWith(QLatin1String("FileExplorerTest."))
+        || filter.startsWith(QLatin1String("FileOperationsTest."));
 
     // No display: a CI machine has none. Setting it here covers every caller
     // that actually runs tests — the build, `ctest`, and a person running the

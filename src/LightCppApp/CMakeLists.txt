@@ -16,6 +16,7 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/TestController.hpp
     Include/LightCpp/App/TestExplorer.hpp
     Include/LightCpp/App/FileExplorer.hpp
+    Include/LightCpp/App/FileOperations.hpp
     Include/LightCpp/App/ProjectManager.hpp
     Include/LightCpp/App/FindBar.hpp
     Include/LightCpp/App/FindScan.hpp
@@ -34,6 +35,7 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/PluginSettingsPage.hpp
     Include/LightCpp/App/MainWindow.hpp
     Include/LightCpp/App/Theme.hpp
+    Include/LightCpp/App/WindowTitle.hpp
     Include/LightCpp/App/Translation.hpp
     Include/LightCpp/App/ProcessShutdown.hpp
     Include/LightCpp/App/ProcessTree.hpp
@@ -59,6 +61,7 @@ set(LIGHTCPP_APP_SOURCES
     Source/TestController.cpp
     Source/TestExplorer.cpp
     Source/FileExplorer.cpp
+    Source/FileOperations.cpp
     Source/ProjectManager.cpp
     Source/FindBar.cpp
     Source/FindScan.cpp
@@ -78,6 +81,7 @@ set(LIGHTCPP_APP_SOURCES
     Source/PluginSettingsPage.cpp
     Source/MainWindow.cpp
     Source/Theme.cpp
+    Source/WindowTitle.cpp
     Source/Translation.cpp
     Source/ProcessShutdown.cpp
     Source/ProcessTree.cpp

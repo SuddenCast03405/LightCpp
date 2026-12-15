@@ -14,6 +14,7 @@
 #include "LightCpp/App/DefaultSettings.hpp"
 #include "LightCpp/App/FileExplorer.hpp"
 #include "LightCpp/App/ProjectManager.hpp"
+#include "LightCpp/App/WindowTitle.hpp"
 #include "LightCpp/App/FindBar.hpp"
 #include "LightCpp/App/GitClient.hpp"
 #include "LightCpp/App/OutputPanel.hpp"
@@ -62,7 +63,11 @@
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QFileDialog>
+#include <QMimeData>
 #include <QDir>
 #include <QDirIterator>
 #include <QDateTime>
@@ -300,6 +305,9 @@ MainWindow::MainWindow(QWidget* parent)
 {
     setWindowTitle(QStringLiteral("LightC++ IDE"));
     setWindowIcon(QIcon::fromTheme(QStringLiteral("accessories-text-editor")));
+    // Files dragged from the desktop, an Explorer window or the IDE's own
+    // Explorer panel are opened as editor tabs (see dropEvent()).
+    setAcceptDrops(true);
 
     // --- central widget: nested splitters ---------------------------------
     // The explorer and the output panel used to be QDockWidgets, which could
@@ -1099,9 +1107,25 @@ MainWindow::MainWindow(QWidget* parent)
             this, &MainWindow::onOpenProject);
     connect(projectManager_, &ProjectManager::fileActivated,
             this, &MainWindow::onFileActivated);
+    // The Project page created, renamed or deleted a file: re-collect the
+    // project files and rebuild its tree from disk. A rename/delete from
+    // this panel must move open tabs the same way the Explorer's do.
+    connect(projectManager_, &ProjectManager::projectFilesChanged, this,
+            &MainWindow::refreshProjectManager);
+    connect(projectManager_, &ProjectManager::entryRenamed, this,
+            &MainWindow::onExplorerEntryRenamed);
+    connect(projectManager_, &ProjectManager::entryDeleted, this,
+            &MainWindow::onExplorerFilesystemChanged);
     // Right-click "Format This Folder" in the Explorer.
     connect(fileExplorer_, &FileExplorer::formatFolderRequested,
             this, &MainWindow::formatFolder);
+    // Entries created / renamed / deleted in the Explorer: open tabs and the
+    // project page follow the filesystem so a rename never strands an editor
+    // on a path that no longer exists.
+    connect(fileExplorer_, &FileExplorer::filesystemChanged, this,
+            &MainWindow::onExplorerFilesystemChanged);
+    connect(fileExplorer_, &FileExplorer::entryRenamed, this,
+            &MainWindow::onExplorerEntryRenamed);
     // Clicking a row in the Problems list jumps to the source location.
     connect(outputPanel_, &OutputPanel::problemActivated,
             this, &MainWindow::onProblemActivated);
@@ -2850,6 +2874,71 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     return QMainWindow::eventFilter(watched, event);
 }
 
+namespace {
+
+/// The files a drag carries that the IDE can open: local files (not
+/// folders) from a URL list. A URL the desktop cannot map to a local path
+/// (an http link, say) is not a file to open.
+QStringList droppedFiles(const QMimeData* mime)
+{
+    QStringList files;
+    if (mime == nullptr || !mime->hasUrls()) {
+        return files;
+    }
+    for (const QUrl& url : mime->urls()) {
+        if (!url.isLocalFile()) {
+            continue;
+        }
+        const QString path = url.toLocalFile();
+        if (!path.isEmpty() && QFileInfo(path).isFile()) {
+            files.append(path);
+        }
+    }
+    return files;
+}
+
+}  // namespace
+
+void MainWindow::dragEnterEvent(QDragEnterEvent* event)
+{
+    if (event != nullptr && !droppedFiles(event->mimeData()).isEmpty()) {
+        event->acceptProposedAction();
+        return;
+    }
+    if (event != nullptr) {
+        event->ignore();
+    }
+}
+
+void MainWindow::dragMoveEvent(QDragMoveEvent* event)
+{
+    if (event != nullptr && !droppedFiles(event->mimeData()).isEmpty()) {
+        event->acceptProposedAction();
+        return;
+    }
+    if (event != nullptr) {
+        event->ignore();
+    }
+}
+
+void MainWindow::dropEvent(QDropEvent* event)
+{
+    if (event == nullptr) {
+        return;
+    }
+    const QStringList files = droppedFiles(event->mimeData());
+    if (files.isEmpty()) {
+        event->ignore();
+        return;
+    }
+    event->acceptProposedAction();
+    // Each dropped file opens in its own tab; the last one ends up in front.
+    for (const QString& path : files) {
+        openFileInTab(QDir::cleanPath(path));
+    }
+    activateWindow();
+}
+
 void MainWindow::showNotification(
     const QString& pluginName, const LightCpp::Plugin::Notification& notification)
 {
@@ -2914,9 +3003,15 @@ void MainWindow::showNotification(
         toastLayout->addWidget(dismiss, 0, Qt::AlignRight);
     }
     notificationToasts_.append(toast);
-    connect(toast, &QObject::destroyed, this, [this, toast] {
-        notificationToasts_.removeAll(toast);
-    });
+    // The list is a member of this window, and it is destructed before the
+    // QObject children (the toast included). Do NOT reach it from a lambda
+    // that is connected to the toast's destroyed() signal: during the
+    // window's teardown that signal fires after the member is gone, so
+    // touching the list is a use-after-free and made the process abort on
+    // exit after any notification had been shown. The vector is only read
+    // while the window is alive (new notifications), so a destroyed toast is
+    // left as a stale pointer only until the whole window goes away -- which
+    // is exactly what every other widget pointer in this class does.
     // Insert above the trailing stretch so toasts stack upward from the
     // bottom-right corner.
     layout->insertWidget(layout->count() - 1, toast, 0, Qt::AlignRight);
@@ -3211,20 +3306,44 @@ QString MainWindow::chooseDirectory(const QString& title,
 
 void MainWindow::updateWindowTitle()
 {
-    // One shape only: "<file or project> - LightC++ IDE". The active file wins
-    // because that is what the user is looking at; with no file open the
-    // project's name stands in, and with neither the IDE name is the title.
-    QString name;
-    if (const CodeEditor* editor = currentEditor();
-        editor != nullptr && !editor->filePath().isEmpty()) {
-        name = QFileInfo(editor->filePath()).fileName();
+    // The rules live in LightCpp::App::WindowTitle::compose():
+    //   <file> - <project> - LightC++ IDE   (a file of the open project)
+    //   <file> - LightC++ IDE              (a file outside any project,
+    //                                       or an Untitled buffer)
+    //   LightC++ IDE                       (the start page)
+    // The project name only appears for a saved file inside the project: an
+    // unsaved Untitled buffer or the start page never shows it.
+    const QString project = projectKind_ != ProjectKind::None
+                                ? projectDisplayName()
+                                : QString();
+    const QString root = project.isEmpty() ? QString() : projectRootDirectory();
+    QString fileName;
+    QString filePath;
+    if (const CodeEditor* editor = currentEditor()) {
+        filePath = editor->filePath();
+        if (!filePath.isEmpty()) {
+            fileName = QFileInfo(filePath).fileName();
+        } else if (const int index = tabWidget_->indexOf(editor); index >= 0) {
+            fileName = tabWidget_->tabText(index);
+            if (fileName.endsWith(QChar(0x25CF))) {
+                fileName = fileName.left(fileName.length() - 2).trimmed();
+            }
+        }
+    } else if (QWidget* page = tabWidget_->currentWidget();
+               page != nullptr && !pluginEditors_.contains(page)
+               && page != startupTab_) {
+        // A plugin-owned editor showing a saved file.
+        filePath = page->property("path").toString();
+        if (!filePath.isEmpty()) {
+            fileName = QFileInfo(filePath).fileName();
+        }
     }
-    if (name.isEmpty()) {
-        name = projectDisplayName();
-    }
-    setWindowTitle(name.isEmpty()
-                       ? tr("LightC++ IDE")
-                       : tr("%1 - LightC++ IDE").arg(name));
+    const bool isSavedFile = !filePath.isEmpty();
+    const bool belongs = isSavedFile && !root.isEmpty()
+                         && LightCpp::App::WindowTitle::isInsideProject(
+                             filePath, root);
+    setWindowTitle(LightCpp::App::WindowTitle::compose(
+        fileName, project, belongs, isSavedFile, tr("LightC++ IDE")));
 }
 
 void MainWindow::installPluginUiExtensions()
@@ -5685,6 +5804,82 @@ void MainWindow::onFileActivated(const QString& path)
     // Opening a file elsewhere can move the whole session into a different
     // repository, so the git pane follows the active file.
     syncGitWorkingDirectory();
+}
+
+void MainWindow::onExplorerFilesystemChanged(const QString& path)
+{
+    Q_UNUSED(path);
+    // Created or deleted from the Explorer: the project page lists what is
+    // on disk, so it is rebuilt. A deleted file's open tab keeps its buffer
+    // (unsaved work is never thrown away) but says the file is gone.
+    const QString cleanPath = QDir::cleanPath(path);
+    if (!QFileInfo::exists(cleanPath)) {
+        for (int i = 0; i < tabWidget_->count(); ++i) {
+            QWidget* page = tabWidget_->widget(i);
+            QString pagePath;
+            if (auto* ed = qobject_cast<CodeEditor*>(page)) {
+                pagePath = ed->filePath();
+            } else if (pluginEditors_.contains(page)) {
+                pagePath = page->property("path").toString();
+            }
+            if (pagePath.isEmpty()
+                || QDir::cleanPath(pagePath) != cleanPath) {
+                continue;
+            }
+            const QString name = tabWidget_->tabText(i);
+            if (!name.endsWith(QStringLiteral(" (deleted)"))) {
+                tabWidget_->setTabText(i,
+                                       name + QStringLiteral(" (deleted)"));
+            }
+            fileWatcher_->removePath(pagePath);
+        }
+    }
+    refreshProjectManager();
+}
+
+void MainWindow::onExplorerEntryRenamed(const QString& oldPath,
+                                        const QString& newPath)
+{
+    const QString oldClean = QDir::cleanPath(oldPath);
+    const QString newClean = QDir::cleanPath(newPath);
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        QWidget* page = tabWidget_->widget(i);
+        CodeEditor* ed = qobject_cast<CodeEditor*>(page);
+        if (ed != nullptr && !ed->filePath().isEmpty()
+            && QDir::cleanPath(ed->filePath()) == oldClean) {
+            ed->setFilePath(newClean);
+            fileWatcher_->removePath(oldClean);
+            watchEditorFile(ed, true);
+            tabWidget_->setTabText(i, QFileInfo(newClean).fileName());
+            if (ed == currentEditor()) {
+                statusFile_->setText(newClean);
+                updateWindowTitle();
+            }
+            continue;
+        }
+        if (page != nullptr && pluginEditors_.contains(page)
+            && QDir::cleanPath(page->property("path").toString())
+                   == oldClean) {
+            page->setProperty("path", newClean);
+            tabWidget_->setTabText(i, QFileInfo(newClean).fileName());
+            continue;
+        }
+    }
+    refreshProjectManager();
+}
+
+void MainWindow::refreshProjectManager()
+{
+    if (projectManager_ == nullptr || projectKind_ == ProjectKind::None) {
+        return;
+    }
+    const QString root = projectRootDirectory();
+    if (root.isEmpty()) {
+        return;
+    }
+    projectManager_->setProject(projectDisplayName(), root,
+                                ProjectManager::collectProjectFiles(root));
+    updateWindowTitle();
 }
 
 void MainWindow::onCursorPositionChanged()

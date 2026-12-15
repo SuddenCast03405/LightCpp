@@ -1,22 +1,30 @@
 #include "LightCpp/App/ProjectManager.hpp"
 
 #include "LightCpp/App/CompileDatabase.hpp"
+#include "LightCpp/App/FileOperations.hpp"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QFont>
 #include <QHash>
+#include <QHeaderView>
 #include <QIcon>
+#include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPoint>
 #include <QPushButton>
 #include <QSet>
 #include <QStackedWidget>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
+#include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -176,7 +184,63 @@ QIcon iconForFile(const QString& path)
     return generic;
 }
 
+/// Two-column tree: the name and its type. The type is the human-readable
+/// kind of the file, so the panel says what belongs to the project — not just
+/// that a file exists.
+constexpr int kColumnName = 0;
+constexpr int kColumnType = 1;
+/// File rows carry their path in Qt::UserRole (the historical role tests and
+/// the host rely on); directory rows carry it in Qt::UserRole + 1 so a row
+/// with a Qt::UserRole path always names a file.
+constexpr int kDirectoryPathRole = Qt::UserRole + 1;
+
+QString pathOf(const QTreeWidgetItem* item)
+{
+    if (item == nullptr) {
+        return {};
+    }
+    const QString file = item->data(kColumnName, Qt::UserRole).toString();
+    if (!file.isEmpty()) {
+        return file;
+    }
+    return item->data(kColumnName, kDirectoryPathRole).toString();
+}
+
 }  // namespace
+
+QString ProjectManager::fileTypeLabel(const QString& path)
+{
+    const QFileInfo info(path);
+    if (info.isDir()) {
+        return QObject::tr("Folder");
+    }
+    const QString fileName = info.fileName();
+    if (fileName.compare(QStringLiteral("CMakeLists.txt"),
+                         Qt::CaseInsensitive) == 0) {
+        return QStringLiteral("CMake");
+    }
+    const QString suffix = info.suffix().toLower();
+    if (suffix == QStringLiteral("c")) {
+        return QStringLiteral("C Source");
+    }
+    if (suffix == QStringLiteral("cc") || suffix == QStringLiteral("cpp")
+        || suffix == QStringLiteral("cxx") || suffix == QStringLiteral("c++")) {
+        return QStringLiteral("C++ Source");
+    }
+    if (suffix == QStringLiteral("h") || suffix == QStringLiteral("hh")
+        || suffix == QStringLiteral("hpp") || suffix == QStringLiteral("hxx")
+        || suffix == QStringLiteral("h++")) {
+        return QStringLiteral("C++ Header");
+    }
+    if (suffix == QStringLiteral("inl") || suffix == QStringLiteral("ipp")
+        || suffix == QStringLiteral("tpp")) {
+        return QStringLiteral("C++ Inline");
+    }
+    if (suffix == QStringLiteral("cmake")) {
+        return QStringLiteral("CMake Script");
+    }
+    return {};
+}
 
 ProjectManager::ProjectManager(QWidget* parent)
     : QWidget(parent)
@@ -221,17 +285,56 @@ ProjectManager::ProjectManager(QWidget* parent)
     titleLabel_->setContentsMargins(6, 4, 6, 4);
     tree_ = new QTreeWidget(projectPage);
     tree_->setObjectName(QStringLiteral("projectManagerTree"));
-    tree_->setHeaderHidden(true);
+    tree_->setColumnCount(2);
+    tree_->setHeaderLabels({tr("Name"), tr("Type")});
+    tree_->header()->setStretchLastSection(false);
+    tree_->header()->setSectionResizeMode(kColumnName, QHeaderView::Stretch);
+    tree_->header()->setSectionResizeMode(kColumnType,
+                                          QHeaderView::ResizeToContents);
     tree_->setUniformRowHeights(true);
     tree_->setAnimated(false);
     tree_->setSelectionMode(QAbstractItemView::SingleSelection);
     tree_->setRootIsDecorated(true);
+    tree_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(tree_, &QTreeWidget::itemActivated, this,
             [this](QTreeWidgetItem* item, int) {
-                const QString path = item->data(0, Qt::UserRole).toString();
-                if (!path.isEmpty()) {
+                const QString path = pathOf(item);
+                if (!path.isEmpty() && !QFileInfo(path).isDir()) {
                     emit fileActivated(path);
                 }
+            });
+    connect(tree_, &QWidget::customContextMenuRequested, this,
+            [this](const QPoint& pos) {
+                QTreeWidgetItem* item = tree_->itemAt(pos);
+                QString target = targetDirectory(item);
+                if (target.isEmpty()) {
+                    target = rootDirectory_;
+                }
+                if (target.isEmpty()) {
+                    return;
+                }
+                const QString clickedPath = pathOf(item);
+                const bool hasClicked = !clickedPath.isEmpty()
+                                        && QFileInfo::exists(clickedPath);
+
+                auto* menu = new QMenu(tree_);
+                menu->setAttribute(Qt::WA_DeleteOnClose);
+                menu->addAction(tr("New File..."), this,
+                                [this, target] { performNewFile(target); });
+                menu->addAction(tr("New Folder..."), this,
+                                [this, target] { performNewFolder(target); });
+                if (hasClicked) {
+                    menu->addSeparator();
+                    menu->addAction(tr("Rename..."), this,
+                                    [this, clickedPath] {
+                                        performRename(clickedPath);
+                                    });
+                    menu->addAction(tr("Delete"), this,
+                                    [this, clickedPath] {
+                                        performDelete(clickedPath);
+                                    });
+                }
+                menu->popup(tree_->viewport()->mapToGlobal(pos));
             });
     projectLayout->addWidget(titleLabel_);
     projectLayout->addWidget(tree_, 1);
@@ -292,6 +395,33 @@ QStringList ProjectManager::collectProjectFiles(const QString& rootDir)
     return files;
 }
 
+QTreeWidgetItem* ProjectManager::addFileItem(QTreeWidgetItem* parent,
+                                             const QString& path)
+{
+    auto* item = parent != nullptr ? new QTreeWidgetItem(parent)
+                                   : new QTreeWidgetItem(tree_);
+    item->setText(kColumnName, QFileInfo(path).fileName());
+    item->setIcon(kColumnName, iconForFile(path));
+    item->setText(kColumnType, fileTypeLabel(path));
+    item->setData(kColumnName, Qt::UserRole, QDir::toNativeSeparators(path));
+    item->setToolTip(kColumnName, QDir::toNativeSeparators(path));
+    return item;
+}
+
+QTreeWidgetItem* ProjectManager::addDirectoryItem(QTreeWidgetItem* parent,
+                                                  const QString& path)
+{
+    auto* item = parent != nullptr ? new QTreeWidgetItem(parent)
+                                   : new QTreeWidgetItem(tree_);
+    item->setText(kColumnName, QFileInfo(path).fileName());
+    item->setIcon(kColumnName, QIcon::fromTheme(QStringLiteral("folder")));
+    item->setText(kColumnType, fileTypeLabel(path));
+    item->setData(kColumnName, kDirectoryPathRole,
+                  QDir::toNativeSeparators(path));
+    item->setToolTip(kColumnName, QDir::toNativeSeparators(path));
+    return item;
+}
+
 void ProjectManager::rebuildTree()
 {
     tree_->clear();
@@ -299,12 +429,6 @@ void ProjectManager::rebuildTree()
         return;
     }
     QHash<QString, QTreeWidgetItem*> directoryItems;
-    const auto newItem = [this](QTreeWidgetItem* parent) {
-        // A null parent means a top-level row, and QTreeWidgetItem(nullptr)
-        // would create a detached item instead of attaching it to the tree.
-        return parent != nullptr ? new QTreeWidgetItem(parent)
-                                 : new QTreeWidgetItem(tree_);
-    };
     for (const QString& file : files_) {
         const QString relative = QDir(rootDirectory_).relativeFilePath(file);
         const QStringList parts = relative.split(QLatin1Char('/'), Qt::SkipEmptyParts);
@@ -312,25 +436,215 @@ void ProjectManager::rebuildTree()
             continue;
         }
         QTreeWidgetItem* parent = nullptr;
-        QString key;
+        // Relative path from the project root to the directory that holds
+        // this file ("src" / "src/ui"). No leading separator: QDir treats a
+        // leading "/" as an absolute path, which turned the directory into
+        // "/src" — a path that does not exist, so its type label came out
+        // empty.
+        QString relativeDir;
         for (int i = 0; i + 1 < parts.size(); ++i) {
-            key += QLatin1Char('/') + parts.at(i);
-            auto it = directoryItems.find(key);
+            if (i > 0) {
+                relativeDir += QLatin1Char('/');
+            }
+            relativeDir += parts.at(i);
+            auto it = directoryItems.find(relativeDir);
             if (it == directoryItems.end()) {
-                auto* directory = newItem(parent);
-                directory->setText(0, parts.at(i));
-                directory->setIcon(0, QIcon::fromTheme(QStringLiteral("folder")));
-                directoryItems.insert(key, directory);
+                auto* directory = addDirectoryItem(
+                    parent,
+                    QDir(rootDirectory_).absoluteFilePath(relativeDir));
+                directoryItems.insert(relativeDir, directory);
                 parent = directory;
             } else {
                 parent = *it;
             }
         }
-        auto* item = newItem(parent);
-        item->setText(0, parts.constLast());
-        item->setIcon(0, iconForFile(file));
-        item->setData(0, Qt::UserRole, QDir::toNativeSeparators(file));
-        item->setToolTip(0, QDir::toNativeSeparators(file));
+        addFileItem(parent, file);
     }
     tree_->expandToDepth(0);
+
+    // A project file created through the panel's "New File" may be of a kind
+    // the collector does not list yet (the collector only names C/C++ and
+    // CMake files). Nothing to do here: the host re-collects after the
+    // create, so the view always mirrors collectProjectFiles().
+    if (!pendingSelection_.isEmpty()) {
+        for (QTreeWidgetItemIterator it(tree_); *it != nullptr; ++it) {
+            if (QDir::cleanPath(pathOf(*it))
+                == QDir::cleanPath(pendingSelection_)) {
+                tree_->setCurrentItem(*it);
+                tree_->scrollToItem(*it);
+                break;
+            }
+        }
+        pendingSelection_.clear();
+    }
+}
+
+QString ProjectManager::targetDirectory(const QTreeWidgetItem* item) const
+{
+    if (item == nullptr) {
+        return {};
+    }
+    const QString path = pathOf(item);
+    if (path.isEmpty()) {
+        return {};
+    }
+    const QFileInfo info(path);
+    return info.isDir() ? info.absoluteFilePath() : info.absolutePath();
+}
+
+bool ProjectManager::createFileIn(const QString& directory, const QString& name,
+                                  QString* resultPath, QString* error)
+{
+    QString path;
+    QString localError;
+    if (!LightCpp::App::FileOperations::createFile(directory, name, &path,
+                                                  &localError)) {
+        if (error != nullptr) {
+            *error = localError;
+        }
+        return false;
+    }
+    if (resultPath != nullptr) {
+        *resultPath = path;
+    }
+    pendingSelection_ = path;
+    emit entryCreated(path);
+    emit projectFilesChanged();
+    return true;
+}
+
+bool ProjectManager::createFolderIn(const QString& directory,
+                                    const QString& name,
+                                    QString* resultPath, QString* error)
+{
+    QString path;
+    QString localError;
+    if (!LightCpp::App::FileOperations::createDirectory(directory, name, &path,
+                                                       &localError)) {
+        if (error != nullptr) {
+            *error = localError;
+        }
+        return false;
+    }
+    if (resultPath != nullptr) {
+        *resultPath = path;
+    }
+    emit entryCreated(path);
+    emit projectFilesChanged();
+    return true;
+}
+
+bool ProjectManager::renameEntry(const QString& path, const QString& newName,
+                                 QString* resultPath, QString* error)
+{
+    QString newPath;
+    QString localError;
+    if (!LightCpp::App::FileOperations::rename(path, newName, &newPath,
+                                              &localError)) {
+        if (error != nullptr) {
+            *error = localError;
+        }
+        return false;
+    }
+    if (resultPath != nullptr) {
+        *resultPath = newPath;
+    }
+    pendingSelection_ = newPath;
+    emit entryRenamed(path, newPath);
+    emit projectFilesChanged();
+    return true;
+}
+
+bool ProjectManager::deleteEntry(const QString& path, QString* error)
+{
+    QString localError;
+    if (!LightCpp::App::FileOperations::moveToTrash(path, &localError)) {
+        if (error != nullptr) {
+            *error = localError;
+        }
+        return false;
+    }
+    emit entryDeleted(path);
+    emit projectFilesChanged();
+    return true;
+}
+
+void ProjectManager::performNewFile(const QString& directory)
+{
+    bool accepted = false;
+    const QString name = QInputDialog::getText(
+        tree_, tr("New File"), tr("File name:"), QLineEdit::Normal,
+        QStringLiteral("untitled.cpp"), &accepted);
+    if (!accepted) {
+        return;
+    }
+    QString error;
+    if (!createFileIn(directory, name.trimmed(), nullptr, &error)) {
+        QMessageBox::warning(tree_, tr("New File"),
+                             tr("Could not create the file \"%1\": %2")
+                                 .arg(name, error));
+    }
+}
+
+void ProjectManager::performNewFolder(const QString& directory)
+{
+    bool accepted = false;
+    const QString name = QInputDialog::getText(
+        tree_, tr("New Folder"), tr("Folder name:"), QLineEdit::Normal,
+        QStringLiteral("New Folder"), &accepted);
+    if (!accepted) {
+        return;
+    }
+    QString error;
+    if (!createFolderIn(directory, name.trimmed(), nullptr, &error)) {
+        QMessageBox::warning(tree_, tr("New Folder"),
+                             tr("Could not create the folder \"%1\": %2")
+                                 .arg(name, error));
+    }
+}
+
+void ProjectManager::performRename(const QString& path)
+{
+    const QFileInfo info(path);
+    if (!info.exists()) {
+        return;
+    }
+    bool accepted = false;
+    const QString name = QInputDialog::getText(
+        tree_, tr("Rename"), tr("New name:"), QLineEdit::Normal,
+        info.fileName(), &accepted);
+    if (!accepted || name.trimmed() == info.fileName()) {
+        return;
+    }
+    QString error;
+    if (!renameEntry(path, name.trimmed(), nullptr, &error)) {
+        QMessageBox::warning(tree_, tr("Rename"),
+                             tr("Could not rename \"%1\": %2")
+                                 .arg(info.fileName(), error));
+    }
+}
+
+void ProjectManager::performDelete(const QString& path)
+{
+    const QFileInfo info(path);
+    if (!info.exists()) {
+        return;
+    }
+    const QString question =
+        info.isDir()
+            ? tr("Move the folder \"%1\" and everything in it to the trash?")
+                  .arg(info.fileName())
+            : tr("Move the file \"%1\" to the trash?").arg(info.fileName());
+    const auto reply = QMessageBox::question(
+        tree_, tr("Delete"), question,
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (reply != QMessageBox::Yes) {
+        return;
+    }
+    QString error;
+    if (!deleteEntry(path, &error)) {
+        QMessageBox::warning(tree_, tr("Delete"),
+                             tr("Could not delete \"%1\": %2")
+                                 .arg(info.fileName(), error));
+    }
 }
