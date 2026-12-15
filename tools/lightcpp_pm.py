@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -811,7 +812,11 @@ def cmd_host(repo: Repo, args) -> int:
     因此这条命令在两个实现里都能跑，也顺带成了 ABI 的第二份交叉验证。
     """
     require_native = getattr(args, "require_native", False)
-    lib_dir = getattr(args, "lib_dir", None) or str(repo.root / "core" / "build" / "bin" / "plugins")
+    lib_dir = (
+        getattr(args, "lib_dir", None)
+        or os.environ.get("LIGHTC_PLUGIN_LIB_DIR")
+        or str(repo.root / "core" / "build" / "bin" / "plugins")
+    )
     only = [s for s in (getattr(args, "only", "") or "").replace(" ", "").split(",") if s]
 
     candidates = [pid for pid, p in repo.plugins.items()

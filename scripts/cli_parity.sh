@@ -34,6 +34,9 @@ if [[ ! -x "$BIN" ]]; then
 fi
 
 cd "$ROOT"
+# The C++ binary was compiled with its build-tree plugin output directory;
+# tell the Python implementation to look there too, so `host` compares equal.
+export LIGHTC_PLUGIN_LIB_DIR="$(cd "$(dirname "$BIN")" && pwd)/plugins"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
