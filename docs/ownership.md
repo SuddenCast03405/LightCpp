@@ -18,14 +18,14 @@
 | --- | --- | --- |
 | `src/LightCppCore/` | Qt-free 纯算法：括号匹配、折叠模型、`ReadyGate`、UTF-8 读写、词出现扫描、`Result<T>` | 改动会波及 Text / Project / App / CLI 四处（它们都直接或传递依赖 Core）。因为零依赖、无 Qt，**加单测最容易**（`tests/LightCppCoreTests/`）。新增算法优先放这里而不是塞进 App。 |
 | `src/LightCppText/` | 编码探测与转换（UTF-8 / BOM / GBK / Big5 / …）、`TextFile` | 公开头里包含 `LightCpp/Core/Result.hpp`，所以 Core 是 `PUBLIC` 依赖。Linux/macOS 上额外 `PRIVATE` 链接 Iconv。改探测规则会同时影响项目描述文件读取（Project）和 CLI `lightcpp-enc`。 |
-| `src/LightCppProject/` | "IDE 对磁盘上项目的全部认知"：构建配置、CMake / Dev-C++ / MSVC / DSP 项目模型、git status 解析、编译器诊断、目录识别 | 全部 Qt Core only（无 widget），可无显示环境单测。**`.dev` / `.vcxproj` 的解析在这里，但"打开它"的后端壳在 `src/LightCppPlugins/{DevCpp,Msvc}Plugin/`** —— 改格式解析要同时看这两处。`.cpp` 里 `PRIVATE` 依赖 Text（Dev-C++ 用机器 ANSI 页写文件）。 |
+| `src/LightCppProject/` | "IDE 对磁盘上项目的全部认知"：构建配置、CMake / Dev-C++ / MSVC / DSP 项目模型、git status 解析、编译器诊断、目录识别 | 全部 Qt Core only（无 widget），可无显示环境单测。**`.dev` / `.vcxproj` 的解析在这里，但"打开它"的后端壳在 `plugins/ide/{DevCpp,Msvc}Plugin/`** —— 改格式解析要同时看这两处。`.cpp` 里 `PRIVATE` 依赖 Text（Dev-C++ 用机器 ANSI 页写文件）。 |
 | `src/LightCppTesting/` | 测试域：框架探测（gtest / Catch2 / Boost.Test / CTest）、四种输出解析、运行计划、lcov/gcov 覆盖率 | 公开头（`TestModel.hpp` / `TestRunner.hpp` / `CoverageReport.hpp`）在 `Include/LightCpp/Testing/`，**已跟踪**。UI 侧在 `src/LightCppApp/Source/TestExplorerPanel.cpp`。 |
 | `src/LightCppWorkbench/` | 19 个"读工具输出 → 判定 → 展示"的纯文本域：静态分析报告、Git 模型/三方合并/diff、Markdown+RST 渲染、Qt 工程文件与预览、LSP 数据模型、编辑器工具、调试符号、包管理器、hex/log 查看器、终端模拟器、PTY、shell 集成、外部工具、文档目录 | 最大的非 App 模块（13459 行），但**零跨模块依赖**（只 Qt Core + Xml），是 App 层"把逻辑挪出来以便单测"的主要去处。新增一个"解析某工具输出"的功能，先问能不能放这里。 |
 | `src/LightCppSettings/` | 配置模型：`<exe dir>/config/` 下的 JSON 文档（toolchain 注册表、kit、默认值、偏好设置）+ workspace 覆盖层的合并规则 | **`IdeServices::setting*` 五个虚函数读写的正是这个模块的 `preferences()` 序列化结果**（`LightCpp::Settings::toJson(settings_->preferences())`）。加一个新的偏好项 = 改 `SettingsTypes.hpp` + `SettingsJson.cpp` + App 的 `applyPreferences()` + 可能还要动 `ide.settings` 的可写路径白名单。 |
 | `src/LightCppPlugin/` | **插件框架**：`Plugin` 基类、**`IdeServices` 白名单接口**、`ProjectBackend` 扩展点、`PluginManager`（`QPluginLoader` + 热卸载）、`PluginPaths`、`PluginTypes` | **这是插件能力面的"宪法"。** `IdeServices` 里声明的每个虚函数就是插件被允许做的全部。改这里会同时要求改 `MainWindow`（实现）和 `LuaPluginHost`（Lua 绑定）。加纯虚函数会让所有 stub host 编译不过（见 adding-a-capability.md）。`PluginTypes` 刻意放在这里而不是 Project/App，是为了让插件 dll 只链 `LightCppPlugin` + Qt Core。 |
 | `src/LightCppLua/` | 沙箱化 Lua 5.4 宿主：`LuaSandbox`（分配器 + 预算 + 标准库白名单）、`LuaPluginHost`（`*.lua` → `Plugin` 适配、LuaBridge3 绑定 `ide.*`、**撤销日志 `UiTextUndo`**） | **插件能力面的"Lua 侧 + 撤销侧"。** 新增一项会改 IDE 状态的能力，必须在这里同时加 `addFunction` 和 `UiTextUndo` 记录，否则禁用插件后 IDE 回不到原状。`LuaPluginHost.hpp` 顶部那段 `ide.*` 清单注释是 Lua 插件作者唯一的 API 文档，**改绑定就要同步改它**。 |
 | `src/LightCppApp/` | **IDE 本体**，唯一用 Qt Widgets 的模块，唯一实现 `IdeServices` 的地方 | 见下面 1.2 的细分。 |
-| `src/LightCppPlugins/` | 随 IDE 分发的**内置插件实现**：8 个 `ProjectBackend` dll（`DevCpp` / `Msvc` 仅 Windows；`Go` / `Rust` / `Python` / `Zig` / `QtCpp` / `WxWidgets` 全平台）+ `lua/zh-cn.lua`（简体中文语言包） | 每个插件一个目录：`XxxBackend.cpp` + `metadata.json` + `CMakeLists.txt`。`metadata.json` 只有 `name` / `version` / `publisher` / `description`（`PluginManager` 从 `QPluginLoader::metaData().MetaData.publisher` 读 publisher）。**注意：仓库根的 `plugins/` 是内核的插件树（清单 + 原生实现），跟这里无关**（architecture.md 第 4 节）。 |
+| `plugins/ide/` | 随 IDE 分发的**内置插件实现**：8 个 `ProjectBackend` dll（`DevCpp` / `Msvc` 仅 Windows；`Go` / `Rust` / `Python` / `Zig` / `QtCpp` / `WxWidgets` 全平台）+ `lua/zh-cn.lua`（简体中文语言包） | 每个插件一个目录：`XxxBackend.cpp` + `metadata.json` + `CMakeLists.txt`。`metadata.json` 只有 `name` / `version` / `publisher` / `description`（`PluginManager` 从 `QPluginLoader::metaData().MetaData.publisher` 读 publisher）。**注意：仓库根的 `plugins/` 是内核的插件树（清单 + 原生实现），跟这里无关**（architecture.md 第 4 节）。 |
 
 ### 1.2 `src/LightCppApp/` 内部细分
 
@@ -40,7 +40,7 @@
 | `Source/GitClient.cpp` / `GitCommandPolicy.cpp` / `GitBranchDialog.cpp` / `Source/Git*.cpp` | Git 面板、分支/标签/远程/stash 对话框、命令队列与策略 | `GitClient` 是"没有工作目录就拒绝跑 git"的队列；`GitCommandPolicy` 是命令白名单。两者 Qt Core only，有单测。 |
 | `Source/CodeFormatter.cpp` / `BatchFormatter.cpp` / `Source/CompileDatabase.cpp` | clang-format 单文件/批量格式化、compile_commands 解析 | `CodeFormatter` 是 QProcess 上的状态机，有单测。 |
 | `Source/OutputPanel.cpp` | 输出面板（Build / Plugins / Server / Ccls / LibClang 等通道） | **`IdeServices::log()` 的落点就是 `outputPanel_->appendPluginOutput()`。** |
-| `Source/SettingsDialog.cpp` + `DefaultSettings.cpp` | 设置对话框、默认值 | **`src/LightCppPlugins/lua/zh-cn.lua` 里那张"设置对话框汉化表"的 key 就是这个文件里 `tr()` 的英文原文** —— 改这里的文案要同步改语言包，否则汉化会漏。语言包目前在等一个尚不存在的 `ide.ui.setWidgetTexts(map)`（它用 `type(ui.setWidgetTexts) ~= "function"` 做特性检测）。 |
+| `Source/SettingsDialog.cpp` + `DefaultSettings.cpp` | 设置对话框、默认值 | **`plugins/ide/lua/zh-cn.lua` 里那张"设置对话框汉化表"的 key 就是这个文件里 `tr()` 的英文原文** —— 改这里的文案要同步改语言包，否则汉化会漏。语言包目前在等一个尚不存在的 `ide.ui.setWidgetTexts(map)`（它用 `type(ui.setWidgetTexts) ~= "function"` 做特性检测）。 |
 | `Source/TestExplorerPanel.cpp` / `AnalysisPanel.cpp` / `FileExplorer.cpp` / `StartupPage.cpp` / `CommandPalette.cpp` / `MarkdownPreviewDialog.cpp` / `TerminalWidget.cpp` / `TerminalLaunch.cpp` | 测试浏览器、静态分析面板、文件浏览器、启动页、命令面板、Markdown/RST 预览、终端 | `TerminalLaunch` 是"往内嵌终端里打哪一行"的小逻辑，被单独拆出来单测。 |
 | `Source/ProcessTree*.cpp` / `ProcessShutdown.cpp` | 进程树（Windows / POSIX 双后端）与关闭策略 | 平台源文件由顶层 `CMakeLists.txt` 的 `LIGHTCPP_PROCESS_TREE_PLATFORM_SOURCE` 统一选择，**App 和它的测试编译的是同一份实现**。 |
 | `Source/ToolchainPaths.cpp` / `MsvcToolchain.cpp` / `MsvcNames.cpp` / `KitToolchainOptions.cpp` | 工具链路径、MSVC 探测、kit 选项 | MSVC 相关只对 MSVC kit 生效。 |
@@ -70,7 +70,7 @@
 | `plugins/<id>/*` | 内核原生插件：`build-core`（构建系统适配器公共实现）、`cpp-base` / `clang-core` / `gdb` / `test-core`、Rust/Go/Python/Zig/Java/Html/Css/Js/Ts/Json/Yaml/Ini 语言层、`cmake` / `make` / `meson` / `ninja`，以及只注册贡献点的插件（共用 `plugins/RegistrationPlugin.cpp`） | 每个目录同时有 `plugin.json` 与实现（`CMakeLists.txt` + `*.cpp`）。整个目录可独立构建：`cmake -S plugins -B plugins/build`。目录在 `core/` 之外，内核本身不带插件源码。 |
 | `core/tests/` | 内核单测（自研 `test_framework.h`，不用 GTest） | |
 | `core/cmake/LightCppPlugins.cmake` | 内核插件的构建辅助 | |
-| `plugins/<id>/plugin.json` | **59 个清单**，与实现同目录 | 清单是契约，改动后必须跑 `python tools/lightcpp_pm.py docs` 重新生成 `docs/PLUGINS.md` 和 `docs/FEATURES.md`。目录里除清单与实现之外不要放无关文件（validator 会把没有 `plugin.json` 的目录报成残缺插件）。 |
+| `manifests/<id>/plugin.json` | **59 个清单**，只放清单，实现代码在 `plugins/` | 清单是契约，改动后必须跑 `python tools/lightcpp_pm.py docs` 重新生成 `docs/PLUGINS.md` 和 `docs/FEATURES.md`。目录里除清单之外不要放无关文件（validator 会把没有 `plugin.json` 的目录报成残缺插件）。 |
 | `catalog/features.json` | 189 条功能条目 / 功能集 | **先登记功能，再写插件**（`PLUGIN-AUTHORING.md` 明确要求）。 |
 | `catalog/invariants.json` | 规划不变量（`devcpp-requires-make`、`cmake-pulls-ninja`、`cpp-pack-members` …） | 任何一条不满足 → `validate` 报 `E100`–`E105`。 |
 | `schemas/plugin.schema.json` | 清单的 JSON Schema（结构层） | 语义校验不在这里，在 `tools/lightcpp_pm.py`。 |
@@ -153,10 +153,10 @@
 本身除了 CMake 不认识任何具体格式。所以：
 
 - 改已有格式的解析：`src/LightCppProject/Source/{DevCppProject,MsvcProject,DspProject}.cpp`
-  + 对应 `tests/LightCppProjectTests/` + 可能 `src/LightCppPlugins/{DevCpp,Msvc}Plugin/*Backend.cpp`
+  + 对应 `tests/LightCppProjectTests/` + 可能 `plugins/ide/{DevCpp,Msvc}Plugin/*Backend.cpp`
 - 加新格式：`src/LightCppProject/`（模型 + 单测）→ 新建
-  `src/LightCppPlugins/<X>Plugin/{XBackend.cpp,metadata.json,CMakeLists.txt}` →
-  `src/LightCppPlugins/CMakeLists.txt`（`add_subdirectory`，Windows-only 的要包在
+  `plugins/ide/<X>Plugin/{XBackend.cpp,metadata.json,CMakeLists.txt}` →
+  `plugins/ide/CMakeLists.txt`（`add_subdirectory`，Windows-only 的要包在
   `if(WIN32)` 里）→ `tests/LightCppPluginTests/ProjectPluginTests.cpp`
 
 ### 2.4 热点四：改一个偏好设置项
@@ -165,7 +165,7 @@
 `src/LightCppSettings/Source/SettingsJson.cpp`（`toJson` / 反序列化）→
 `src/LightCppApp/Source/MainWindow.cpp` 的 `applyPreferences()`（应用）→
 `src/LightCppApp/Source/SettingsDialog.cpp`（UI）→
-**`src/LightCppPlugins/lua/zh-cn.lua` 的 `settingsTexts` 汉化表**（key 是
+**`plugins/ide/lua/zh-cn.lua` 的 `settingsTexts` 汉化表**（key 是
 `SettingsDialog.cpp` 里 `tr()` 的英文原文，改文案要同步）→
 `tests/LightCppSettingsTests/`。
 
@@ -215,7 +215,7 @@
    的建议** —— 但新人需要知道"改插件能力 = 改一个 1.3 万行的文件"。
 2. ~~**`src/LightCppTesting/Include/` 被 `.gitignore` 整目录吞掉。**~~ **已修复**（`58cdc3f`）：
    三个公开头都已跟踪。
-3. **`src/LightCppPlugins/` 与仓库根 `plugins/` 名字几乎一样但完全无关**（一个是 IDE 的
+3. **`plugins/ide/` 与仓库根 `plugins/` 名字几乎一样但完全无关**（一个是 IDE 的
    dll/Lua 实现，一个是内核的插件树：清单 + C ABI 原生实现）。
 4. **`zh-cn.lua` 在等一个不存在的 `ide.ui.setWidgetTexts(map)`。** 语言包用
    `type(ui.setWidgetTexts) ~= "function"` 做特性检测，当前构建没有这个函数，所以设置

@@ -792,7 +792,7 @@ ide.status.removeItem(mine)   -- host 去删 "myplugin.myplugin.build"，什么�
 
 ## 6. 现成的练手目标
 
-`src/LightCppPlugins/lua/zh-cn.lua` 在等一个**尚不存在**的能力：
+`plugins/ide/lua/zh-cn.lua` 在等一个**尚不存在**的能力：
 
 ```lua
 local function applySettingsTexts(ui)

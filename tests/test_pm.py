@@ -17,7 +17,7 @@ import lightcpp_pm as pm  # noqa: E402
 # --------------------------------------------------------------- 合成仓库
 def make_repo(tmp: Path, plugins: dict, sets: list | None = None, rules: list | None = None) -> pm.Repo:
     for pid, data in plugins.items():
-        path = tmp / "plugins" / pid
+        path = tmp / "manifests" / pid
         path.mkdir(parents=True)
         body = {"id": pid, "name": pid, "nameZh": pid, "version": "0.1.0",
                 "publisher": "test", "kind": "plugin", "layer": "tooling",
@@ -144,16 +144,16 @@ class RealRepoTests(unittest.TestCase):
         """防止 .gitignore 规则（如 build-*/）把插件目录吞掉。"""
         if not (ROOT / ".git").exists():
             self.skipTest("非 git 工作区")
-        out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "plugins"],
+        out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "manifests"],
                              capture_output=True, text=True, check=True).stdout
         tracked = {Path(line).parts[1] for line in out.splitlines()
                    if line.endswith("plugin.json")}
-        # plugins/ holds both manifests and native implementations now. The
-        # invariant stays simple: every directory under plugins/ that exists on
-        # disk must carry a plugin.json, and every such directory must be
-        # tracked by git. A manifest directory swallowed by an ignore rule
-        # still shows up in on_disk and still fails here.
-        on_disk = {p.name for p in (ROOT / "plugins").iterdir()
+        # manifests/ holds one directory per component. The invariant stays
+        # simple: every directory under manifests/ that exists on disk must
+        # carry a plugin.json, and every such directory must be tracked by git.
+        # A manifest directory swallowed by an ignore rule still shows up in
+        # on_disk and still fails here.
+        on_disk = {p.name for p in (ROOT / "manifests").iterdir()
                    if p.is_dir() and (p / "plugin.json").is_file()}
         self.assertEqual(on_disk - tracked, set(), "存在未被 git 跟踪的插件目录")
 
@@ -288,7 +288,7 @@ class RobustnessTests(unittest.TestCase):
 
     def test_duplicate_plugin_id(self):
         make_repo(self.tmp, {"a": {}})
-        other = self.tmp / "plugins" / "a-copy"
+        other = self.tmp / "manifests" / "a-copy"
         other.mkdir()
         (other / "plugin.json").write_text(
             json.dumps({"id": "a", "name": "a", "nameZh": "a", "version": "0.1.0",

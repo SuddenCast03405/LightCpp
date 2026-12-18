@@ -7,9 +7,9 @@
 | 层 | 路径 | 是什么 | 构建入口 |
 |---|---|---|---|
 | **IDE** | `src/`、`apps/`、`tests/` | Qt 6 Widgets 的 C/C++ IDE（编辑器、项目模型、调试器、测试浏览器、分析面板、Git 面板、Lua 插件宿主） | 顶层 `CMakeLists.txt` + `CMakePresets.json` |
-| **内核** | `core/`、`plugins/`、`catalog/`、`schemas/`、`tools/` | 插件生态的**契约层**：清单校验、依赖解析、宿主自检，以及插件的原生实现（与清单同树）。Qt-free，纯 C++ + 一份 Python 参考实现 | `cmake -S core -B core/build` 或只构建插件 `cmake -S plugins -B plugins/build`（也可以由顶层一并构建） |
+| **内核** | `core/`、`manifests/`、`plugins/kernel/`、`catalog/`、`schemas/`、`tools/` | 插件生态的**契约层**：清单校验、依赖解析、宿主自检，以及插件的原生实现。Qt-free，纯 C++ + 一份 Python 参考实现 | `cmake -S core -B core/build` 或只构建插件 `cmake -S plugins -B plugins/build`（需要先安装 IDE SDK，也可以由顶层一并构建） |
 
-> **最容易搞混的一点**：`docs/PLUGIN-AUTHORING.md` 讲的是**内核的插件清单**（`plugins/*/plugin.json` 的字段、版本约束、校验规则），**不是** IDE 里 Lua 脚本用的 `ide.*` API。后者在 `src/LightCppPlugin/Include/LightCpp/Plugin/Plugin.hpp` 和 `src/LightCppLua/Include/LightCpp/Lua/LuaPluginHost.hpp`。两套"插件"没有代码共用。
+> **最容易搞混的一点**：`docs/PLUGIN-AUTHORING.md` 讲的是**内核的插件清单**（`manifests/*/plugin.json` 的字段、版本约束、校验规则），**不是** IDE 里 Lua 脚本用的 `ide.*` API。后者在 `src/LightCppPlugin/Include/LightCpp/Plugin/Plugin.hpp` 和 `src/LightCppLua/Include/LightCpp/Lua/LuaPluginHost.hpp`。两套"插件"没有代码共用。
 
 ---
 
@@ -35,7 +35,7 @@
 - **Lua 5.4.7 + LuaBridge3 3.0-rc12 —— 没有提交**，被 `.gitignore` 忽略。**每次全新 clone 都要先跑一次**：
 
 ```sh
-cmake -P _fetch_deps.cmake
+cmake -P cmake/_fetch_deps.cmake
 ```
 
 跳过这步，configure 会失败并报 `third_party/lua-5.4.7/src/lapi.c not found`。这个脚本是幂等的（目录已存在就跳过）、会校验已存在的 tarball 大小（防止半截文件被永久信任）、每个依赖配了多个镜像 URL。
@@ -45,7 +45,7 @@ cmake -P _fetch_deps.cmake
 **Linux / macOS —— `native`**
 
 ```sh
-cmake -P _fetch_deps.cmake
+cmake -P cmake/_fetch_deps.cmake
 cmake --preset native -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/gcc_64 -DLLVM_ROOT=/usr/lib/llvm-18
 cmake --build --preset native --parallel
 ctest --preset native
@@ -58,7 +58,7 @@ ctest --preset native
 需要 `mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,qt6-base,clang}`（`clang` 只是为了 `clang-c/Index.h`）。在 **MSYS2 UCRT64 shell** 里：
 
 ```sh
-cmake -P _fetch_deps.cmake
+cmake -P cmake/_fetch_deps.cmake
 cmake --preset msys2-ucrt64
 cmake --build --preset msys2-ucrt64
 ctest --preset msys2-ucrt64
@@ -69,7 +69,7 @@ ctest --preset msys2-ucrt64
 **Windows / MSVC —— `msvc2022`（或 `msvc2026`）**
 
 ```sh
-cmake -P _fetch_deps.cmake
+cmake -P cmake/_fetch_deps.cmake
 cmake --preset msvc2022 -DCMAKE_PREFIX_PATH="C:/Qt/6.8.3/msvc2022_64" -DLLVM_ROOT="C:/Program Files/LLVM"
 cmake --build --preset msvc2022 --parallel 2
 ctest --preset msvc2022

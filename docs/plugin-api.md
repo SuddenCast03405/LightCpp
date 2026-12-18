@@ -8,7 +8,7 @@
 > | 加载 | `QPluginLoader`（dll）+ 沙箱 Lua 宿主 | `dlopen` / `LoadLibrary` + 清单驱动 |
 > | 文档 | **本文档** + `src/LightCppPlugin/Include/LightCpp/Plugin/Plugin.hpp` | [PLUGIN-AUTHORING.md](PLUGIN-AUTHORING.md) + [ARCHITECTURE.md](ARCHITECTURE.md) |
 >
-> `docs/PLUGIN-AUTHORING.md` 讲的是**内核的插件清单**（`plugins/*/plugin.json` 的字段、
+> `docs/PLUGIN-AUTHORING.md` 讲的是**内核的插件清单**（`manifests/*/plugin.json` 的字段、
 > 版本约束、校验规则），**不是**这里说的 `ide.*` API。
 
 ---
@@ -809,7 +809,7 @@ message shifts it by one every time, and the caller's own pops then read the wro
 
 ## 7. 现成的完整 Lua 插件范例
 
-`src/LightCppPlugins/lua/zh-cn.lua` —— 简体中文语言包。它：
+`plugins/ide/lua/zh-cn.lua` —— 简体中文语言包。它：
 
 - 用 `plugin = { name, version, publisher, description }` 声明元数据；
 - 在 `plugin.onInit()` 里遍历 `ide.ui.menuIds()` / `ide.ui.actionIds()` 能对上的 id，

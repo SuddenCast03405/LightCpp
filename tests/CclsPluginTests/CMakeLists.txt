@@ -5,12 +5,12 @@
 
 add_executable(CclsPluginTests
     CclsLanguageServerTests.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CclsPlugin/CclsLanguageServer.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CclsPlugin/CclsLanguageServer.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CclsPlugin/CclsLanguageServer.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CclsPlugin/CclsLanguageServer.hpp
 )
 
 target_include_directories(CclsPluginTests PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CclsPlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CclsPlugin
 )
 
 target_link_libraries(CclsPluginTests PRIVATE

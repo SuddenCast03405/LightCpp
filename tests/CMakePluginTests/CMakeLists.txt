@@ -7,8 +7,8 @@
 
 add_executable(CMakePluginTests
     CMakeBackendTests.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CMakePlugin/CMakeProjectPlugin.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CMakePlugin/CMakeProjectPlugin.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CMakePlugin/CMakeProjectPlugin.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CMakePlugin/CMakeProjectPlugin.hpp
 )
 
 set_target_properties(CMakePluginTests PROPERTIES AUTOMOC ON)
@@ -18,8 +18,8 @@ target_compile_definitions(CMakePluginTests PRIVATE
 )
 
 target_include_directories(CMakePluginTests PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CMakePlugin
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/Support
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CMakePlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/Support
     ${CMAKE_SOURCE_DIR}/src/LightCppProject/Include
 )
 

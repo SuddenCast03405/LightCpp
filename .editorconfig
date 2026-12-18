@@ -44,7 +44,7 @@ indent_size = 2
 [*.py]
 indent_size = 4
 
-# Lua —— src/LightCppPlugins/lua/*.lua，脚本宿主。
+# Lua —— plugins/ide/lua/*.lua，脚本宿主。
 [*.lua]
 indent_style = space
 indent_size = 4

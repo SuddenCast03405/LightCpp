@@ -60,13 +60,14 @@
 /tests/LightCppWorkbenchTests/  @SuddenCast03405
 
 # ---------------------------------------------------------------- 随 IDE 分发的内置插件
-/src/LightCppPlugins/           @SuddenCast03405
+/plugins/ide/                   @SuddenCast03405
 /apps/                          @SuddenCast03405
 
 # ---------------------------------------------------------------- 内核（core/，Qt-free 契约层）
 # 与 IDE 完全独立：只构建 core/ 的 PR 由 build.yml + validate.yml 覆盖。
 /core/                          @SuddenCast03405
 /plugins/                       @SuddenCast03405
+/manifests/                     @SuddenCast03405
 /catalog/                       @SuddenCast03405
 /schemas/                       @SuddenCast03405
 /tools/                         @SuddenCast03405

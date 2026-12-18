@@ -40,9 +40,11 @@ include(LightCppPlugins)
 
 # ---------------------------------------------------------------- 共享变量
 set(LIGHTC_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
-# 插件（清单 + 实现）位于 core/ 之外，core/ 只保留内核。
-set(LIGHTC_PLUGINS_DIR "${LIGHTC_ROOT}/plugins"
-    CACHE PATH "插件目录（core/ 之外，清单与实现同树）")
+# 插件清单（SSOT）在 manifests/；原生实现在 plugins/kernel/，core/ 只保留内核。
+set(LIGHTC_MANIFESTS_DIR "${LIGHTC_ROOT}/manifests"
+    CACHE PATH "插件清单目录（只放 <id>/plugin.json）")
+set(LIGHTC_PLUGINS_DIR "${LIGHTC_ROOT}/plugins/kernel"
+    CACHE PATH "内核原生插件实现目录")
 set(LIGHTC_OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${LIGHTC_OUTPUT_DIR}")
 
@@ -135,7 +137,7 @@ endif()
 include(GNUInstallDirs)
 install(TARGETS lightcpp-pm RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(DIRECTORY "${LIGHTC_ROOT}/plugins/" DESTINATION "${CMAKE_INSTALL_DATADIR}/lightcpp/plugins"
+install(DIRECTORY "${LIGHTC_MANIFESTS_DIR}/" DESTINATION "${CMAKE_INSTALL_DATADIR}/lightcpp/manifests"
         FILES_MATCHING PATTERN "plugin.json")
 install(DIRECTORY "${LIGHTC_ROOT}/catalog/" DESTINATION "${CMAKE_INSTALL_DATADIR}/lightcpp/catalog"
         FILES_MATCHING PATTERN "*.json")

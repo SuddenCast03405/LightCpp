@@ -2,17 +2,24 @@
 
 **Code identifier:** `LightCpp` · **Display name:** LightC++ · **Binary:** `lightcpp`
 
-## 分支说明（2026-12 拆分）
+## 仓库结构
 
-原仓库一个 `master` 装了三件东西，现按目录边界拆成三个同级分支，均基于同一个提交：
+`master` 是完整产品：Qt6 Widgets IDE、C++17 插件生态内核（`core/`）以及两者的插件实现。
 
-| 分支 | 本分支负责 | 不含 |
-|------|------------|------|
-| `app`（本分支） | Qt6 Widgets IDE 本体：`src/`（含 `LightCppPlugins` 内置插件模块）、`apps/`、`tests/`、`third_party/`、构建预设与 App CI | `core/` 内核、`plugins/` 清单包、`catalog/`、`schemas/`、`tools/`、`docs/` |
-| `kernel` | C++17 插件生态内核、校验器、解析器、`lightcpp-pm`、功能目录与规范 | Qt 应用、插件清单与实现 |
-| `plugins` | `plugins/` 58 个插件清单包 + `core/plugins/` 内置 C++ 插件 + 插件规范 | 应用与内核实现 |
+| 路径 | 内容 |
+|------|------|
+| `src/` | IDE 本体的静态库与 Qt 应用层（含 `LightCppPlugin` 插件框架、`LightCppLua` 宿主） |
+| `core/` | 插件生态内核：清单加载/校验/解析、原生宿主、`lightcpp-pm`，可独立构建（无 Qt） |
+| `manifests/<id>/plugin.json` | 插件清单（SSOT），共 59 个组件 |
+| `plugins/ide/` | IDE 插件实现（C++ 动态库 + Lua 语言包） |
+| `plugins/kernel/` | 内核原生插件实现（MODULE 动态库） |
+| `plugins/cmake/` | 内核插件构建辅助（`KernelPlugins.cmake`） |
+| `cmake/` | `CPM.cmake`、SDK 安装（`LightCppSdk.cmake`/`LightCppConfig.cmake`）、依赖拉取 |
+| `catalog/`、`schemas/`、`tools/` | 功能目录、JSON Schema、Python 参考实现 |
+| `tests/` | 各模块 GTest 套件与 Python `test_pm.py`，全部注册到 CTest |
 
-`plugins/` 清单与 `core/plugins/` 实现拆走之后，本分支仍可完整构建：IDE 从 `<exeDir>/plugins` 读取已安装插件，没有任何编译期依赖；`src/LightCppPlugins/` 是编译进 IDE 的随包插件模块，留在本分支，因为它直接实现 IDE 的插件接口并由 `tests/LightCppAppTests` 覆盖。想得到 `master` 的旧行为，把 `plugins` 分支的 `plugins/` 检出到本仓库根即可。
+插件实现与清单分离：`manifests/` 只放 `plugin.json`，`plugins/` 放实现代码；两者都
+可以脱离 IDE 主工程构建（见 `docs/PROJECT-LAYOUT.md`）。
 
 ## Current status
 
@@ -24,7 +31,7 @@ pluggable completion/syntax-check backend (clangd / libclang / ccls over
 LSP), debugging (GDB-MI / LLDB / cdb), Git status, Lua 5.4 plugins, and a
 settings system with per-project overlays.
 
-Six static logic libraries plus the Qt application layer:
+Eight static logic libraries plus the Qt application layer:
 
 | Module | Purpose |
 |--------|---------|
@@ -34,6 +41,8 @@ Six static logic libraries plus the Qt application layer:
 | `src/LightCppSettings/` | Preferences/toolchains/kits, JSON config store |
 | `src/LightCppPlugin/` | Plugin interface and registry |
 | `src/LightCppLua/` | Sandboxed Lua 5.4 plugin host (`ide` API bound with LuaBridge3) |
+| `src/LightCppTesting/` | Test explorer model and framework adapters |
+| `src/LightCppWorkbench/` | Workbench shell: panels, terminals, pty sessions |
 | `src/LightCppApp/` | Qt Widgets application layer (MainWindow, editors, panels, dialogs) |
 
 Each logic library has a GTest suite under `tests/`, registered with CTest —
@@ -203,13 +212,22 @@ until the corresponding CI build and tests pass.
 
 ```
 cmake/CPM.cmake              # CPM.cmake bootstrap
+cmake/_fetch_deps.cmake      # Lua 5.4.7 / LuaBridge3 vendoring
+cmake/LightCppSdk.cmake      # SDK install for standalone plugins
 src/LightCppCore/            # core logic library (static)
 src/LightCppText/            # text model / encoding / folding (static)
 src/LightCppProject/         # project & build configs, diagnostics (static)
 src/LightCppSettings/        # settings store, toolchains/kits (static)
 src/LightCppPlugin/          # plugin interface (static)
 src/LightCppLua/             # Lua 5.4 plugin host (static)
+src/LightCppTesting/         # test explorer model (static)
+src/LightCppWorkbench/       # workbench shell / pty sessions (static)
 src/LightCppApp/             # Qt Widgets application (native host executable)
-tests/LightCpp*Tests/        # GTest suites, run via CTest
+core/                        # Qt-free plugin-ecosystem kernel + lightcpp-pm
+manifests/<id>/plugin.json   # component manifests (SSOT)
+plugins/ide/                 # IDE plugin implementations (Qt modules, lua/)
+plugins/kernel/              # kernel native plugin implementations (MODULE)
+plugins/cmake/               # kernel plugin build helper
+tests/                       # GTest suites + Python parity tests, run via CTest
 CMakePresets.json            # MSYS2 and native host build/test presets
 ```

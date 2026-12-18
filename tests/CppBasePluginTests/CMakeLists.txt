@@ -16,14 +16,14 @@
 add_executable(CppBasePluginTests
     CppTokenScanTests.cpp
     CppDiagnosticsParserTests.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CppBasePlugin/CppTokenScan.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CppBasePlugin/CppTokenScan.hpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CppBasePlugin/CppDiagnosticsParser.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CppBasePlugin/CppDiagnosticsParser.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppTokenScan.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppTokenScan.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppDiagnosticsParser.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppDiagnosticsParser.hpp
 )
 
 target_include_directories(CppBasePluginTests PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/CppBasePlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin
 )
 
 # LightCppPlugin for the DiagnosticsParser interface the parser implements;

@@ -9,18 +9,18 @@ add_executable(ClangCorePluginTests
     ClangConfigDiscoveryTests.cpp
     ClangFormatFormatterTests.cpp
     ClangdLanguageServerTests.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/ClangCorePlugin/ClangConfigDiscovery.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/ClangCorePlugin/ClangConfigDiscovery.hpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/ClangCorePlugin/ClangFormatFormatter.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/ClangCorePlugin/ClangFormatFormatter.hpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/ClangCorePlugin/ClangdLanguageServer.cpp
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/ClangCorePlugin/ClangdLanguageServer.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangConfigDiscovery.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangConfigDiscovery.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangFormatFormatter.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangFormatFormatter.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangdLanguageServer.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangdLanguageServer.hpp
 )
 
 set_target_properties(ClangCorePluginTests PROPERTIES AUTOMOC ON)
 
 target_include_directories(ClangCorePluginTests PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/LightCppPlugins/ClangCorePlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin
 )
 
 target_link_libraries(ClangCorePluginTests PRIVATE

@@ -16,7 +16,7 @@ class Fixture {
 public:
     explicit Fixture(const std::string& name) {
         root_ = fs::join(fs::join("/tmp", "lightcpp-test"), name);
-        fs::makeDirectories(fs::join(root_, "plugins"));
+        fs::makeDirectories(fs::join(root_, "manifests"));
         fs::makeDirectories(fs::join(root_, "catalog"));
         writeFeatures(R"({"domains":[{"id":"build","label":"构建"}],
                           "sets":[{"id":"build.exec","domain":"build","label":"构建执行",
@@ -31,11 +31,11 @@ public:
             "{\"id\":\"" + id + "\",\"name\":\"" + id + "\",\"nameZh\":\"测试插件\",\"version\":\"0.1.0\"," +
             "\"publisher\":\"t\",\"kind\":\"plugin\",\"layer\":\"build-system\"," +
             "\"description\":\"用于测试的插件说明\"" + extra + "}";
-        fs::writeFile(fs::join(fs::join(fs::join(root_, "plugins"), dir), "plugin.json"), body);
+        fs::writeFile(fs::join(fs::join(fs::join(root_, "manifests"), dir), "plugin.json"), body);
     }
 
     void writeRaw(const std::string& dir, const std::string& content) {
-        fs::writeFile(fs::join(fs::join(fs::join(root_, "plugins"), dir), "plugin.json"), content);
+        fs::writeFile(fs::join(fs::join(fs::join(root_, "manifests"), dir), "plugin.json"), content);
     }
 
     void writeFeatures(const std::string& content) {
@@ -71,16 +71,6 @@ bool hasCode(const std::vector<Problem>& problems, const std::string& code) {
 }
 
 }  // namespace
-
-LIGHTC_TEST(repository_ignores_plugin_build_output) {
-    Fixture fixture("plugin-build-output");
-    fixture.writePlugin("a", "a");
-    fs::makeDirectories(fs::join(fixture.root(), "plugins/build"));
-
-    const Repository repo = fixture.load();
-    CHECK_EQ(repo.loadErrors.size(), static_cast<std::size_t>(0));
-    CHECK_EQ(repo.plugins.size(), static_cast<std::size_t>(1));
-}
 
 LIGHTC_TEST(validate_real_repository_is_clean) {
     const Repository repo = Repository::load(LIGHTC_ROOT);
