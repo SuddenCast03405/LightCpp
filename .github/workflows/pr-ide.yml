@@ -100,7 +100,7 @@ jobs:
       # "third_party/lua-5.4.7/src/lapi.c not found"。
       # googletest 1.14.0 是提交在仓库里的，不用管。
       - name: Vendor third-party sources (Lua, LuaBridge3)
-        run: cmake -P _fetch_deps.cmake
+        run: cmake -P cmake/_fetch_deps.cmake
 
       # QT_ROOT_DIR 由 install-qt-action 导出。native preset 刻意不写死安装路径
       # （README 的 Linux 段落也是让调用方传 CMAKE_PREFIX_PATH），所以在这里传。

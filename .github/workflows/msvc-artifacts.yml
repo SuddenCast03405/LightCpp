@@ -39,7 +39,7 @@ jobs:
 
       - name: Vendor third-party sources
         shell: pwsh
-        run: cmake -P _fetch_deps.cmake
+        run: cmake -P cmake/_fetch_deps.cmake
 
       - name: Configure with Visual Studio 2022
         shell: pwsh

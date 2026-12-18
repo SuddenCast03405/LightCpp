@@ -1,5 +1,5 @@
 # Fetch and vendor third-party sources for the Lua plugin host.
-# Run: cmake -P _fetch_deps.cmake
+# Run: cmake -P cmake/_fetch_deps.cmake
 # (Direct curl is blocked by the sandbox and git has no https support, but
 # CMake's file(DOWNLOAD) works — same approach as the ccls fetch.)
 #
