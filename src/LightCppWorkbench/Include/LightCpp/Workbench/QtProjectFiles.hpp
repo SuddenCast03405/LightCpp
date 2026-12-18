@@ -82,7 +82,7 @@ struct UiForm {
     bool valid = false;
 
     /// Widgets of `className`, in document order.
-    [[nodiscard]] QList<UiWidget> ofClass(const QString& className) const;
+    [[nodiscard]] QList<UiWidget> ofClass(const QString& name) const;
 };
 
 /// Parse a `.ui` file's XML.

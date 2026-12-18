@@ -252,11 +252,11 @@ QmakeProject parseQmakeText(const QString& text, const QString& baseDirectory, i
 // .ui
 // ---------------------------------------------------------------------------
 
-QList<UiWidget> UiForm::ofClass(const QString& className) const
+QList<UiWidget> UiForm::ofClass(const QString& name) const
 {
     QList<UiWidget> out;
     for (const UiWidget& widget : widgets) {
-        if (widget.className == className) {
+        if (widget.className == name) {
             out << widget;
         }
     }

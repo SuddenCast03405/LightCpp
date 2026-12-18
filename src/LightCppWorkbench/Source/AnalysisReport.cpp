@@ -639,12 +639,12 @@ QList<Finding> parseCompilerWarnings(const QString& text)
                 finding.ruleId = named.captured(1);
                 finding.message = finding.message.left(named.capturedStart()).trimmed();
             }
-        } else if (const auto match = msvc.match(line); match.hasMatch()) {
-            finding.file = normalize(match.captured(1));
-            finding.line = match.captured(2).toInt();
-            level = match.captured(3);
-            finding.ruleId = match.captured(4);
-            finding.message = match.captured(5).trimmed();
+        } else if (const auto msvcMatch = msvc.match(line); msvcMatch.hasMatch()) {
+            finding.file = normalize(msvcMatch.captured(1));
+            finding.line = msvcMatch.captured(2).toInt();
+            level = msvcMatch.captured(3);
+            finding.ruleId = msvcMatch.captured(4);
+            finding.message = msvcMatch.captured(5).trimmed();
         } else {
             continue;
         }

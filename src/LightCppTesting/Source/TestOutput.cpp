@@ -338,9 +338,9 @@ TestRun parseCtestOutput(const QString& text, int exitCode)
             name = match.captured(2);
             status = match.captured(4);
             seconds = match.captured(5);
-        } else if (const auto match = simple.match(raw); match.hasMatch()) {
-            name = match.captured(2);
-            status = match.captured(4);
+        } else if (const auto simpleMatch = simple.match(raw); simpleMatch.hasMatch()) {
+            name = simpleMatch.captured(2);
+            status = simpleMatch.captured(4);
         } else {
             continue;
         }
