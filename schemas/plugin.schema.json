@@ -61,6 +61,14 @@
       "items": { "type": "string" },
       "description": "激活事件，如 onLanguage:cpp / workspaceContains:CMakeLists.txt / onStartup"
     },
+    "permissions": {
+      "type": "array",
+      "description": "插件要求宿主授予的外部访问权限。filesystem.* 与 process.execute 会在安装时逐条警告并要求用户确认；network 仅作声明。",
+      "items": {
+        "enum": ["filesystem.read", "filesystem.write", "process.execute", "network"]
+      },
+      "uniqueItems": true
+    },
     "contributes": {
       "type": "object",
       "description": "对宿主的贡献点：languages / buildSystems / debuggers / lsp / commands / settings / scm 等，扩展包禁止声明"

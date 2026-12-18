@@ -24,6 +24,34 @@ namespace LightCpp::Plugin {
 
 class IdeServices;
 
+/// One external process a plugin asks the host to run.
+///
+/// The host owns the process: it applies the timeout, captures both streams
+/// and reports the result on the UI thread. `outputLimitBytes` truncates the
+/// captured streams, so a chatty program cannot make the result grow without
+/// bound.
+struct ProcessRequest {
+    QString program;
+    QStringList arguments;
+    QString workingDirectory;
+    QByteArray standardInput;
+    int timeoutMs = 10'000;
+    int outputLimitBytes = 4 * 1024 * 1024;
+};
+
+/// What a ProcessRequest produced. `started == false` means the program could
+/// not be launched at all and `error` explains why.
+struct ProcessResult {
+    bool started = false;
+    bool timedOut = false;
+    bool crashed = false;
+    int exitCode = -1;
+    QByteArray standardOutput;
+    QByteArray standardError;
+    qint64 durationMs = 0;
+    QString error;
+};
+
 class Plugin {
 public:
     virtual ~Plugin() = default;
@@ -222,6 +250,61 @@ public:
         (void)suggestedFileName;
         if (done) {
             done(false, QStringLiteral("downloads are not supported by this host"));
+        }
+    }
+
+    // --- capabilities added in 0.3 ------------------------------------------
+    //
+    // Appended, never inserted: a plugin built against an older SDK keeps its
+    // vtable offsets, so an in-tree rebuild is the only thing these methods
+    // require. The host is the implementer, and it overrides all of them.
+    /// True when the active buffer has edits that are not on disk yet. A
+    /// plugin that submits or builds the active file must check this before
+    /// it reads the path: the buffer and the file disagree until it is saved.
+    [[nodiscard]] virtual bool isActiveEditorModified() const { return false; }
+    /// Save the active buffer to its existing path. Returns false and fills
+    /// `error` when there is no path (an Untitled buffer) or the write fails.
+    /// A host that cannot save reports "not supported".
+    virtual bool saveActiveEditor(QString* error)
+    {
+        if (error != nullptr) {
+            *error = QStringLiteral("saving the active editor is not supported "
+                                    "by this host");
+        }
+        return false;
+    }
+    /// Read `path` into `data`. Fills `error` and returns false on failure.
+    /// This is the read half the write API used to lack: a plugin that judges
+    /// a submission reads its test data through here instead of opening the
+    /// file behind the host's back.
+    virtual bool readFile(const QString& path, QByteArray* data, QString* error)
+    {
+        (void)path;
+        if (data != nullptr) {
+            data->clear();
+        }
+        if (error != nullptr) {
+            *error = QStringLiteral("file reads are not supported by this host");
+        }
+        return false;
+    }
+    /// Run `request.program` for the plugin named `pluginName`. The host
+    /// checks that the plugin's manifest declares `process.execute`, applies
+    /// the timeout and output limit, and calls `done` on the UI thread.
+    ///
+    /// The default reports "not supported" and never blocks, so a headless
+    /// host stays safe and a plugin sees an honest failure instead of a hang.
+    virtual void runProcess(const QString& pluginName,
+                            const ProcessRequest& request,
+                            std::function<void(const ProcessResult&)> done)
+    {
+        (void)pluginName;
+        (void)request;
+        if (done) {
+            ProcessResult result;
+            result.error = QStringLiteral(
+                "external programs are not supported by this host");
+            done(result);
         }
     }
 };

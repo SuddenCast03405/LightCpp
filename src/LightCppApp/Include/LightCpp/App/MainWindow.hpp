@@ -93,6 +93,8 @@ public:
     void setEditorText(const QString& text) override;
     void insertAtCursor(const QString& text) override;
     void gotoLine(int line) override;
+    [[nodiscard]] bool isActiveEditorModified() const override;
+    bool saveActiveEditor(QString* error) override;
     [[nodiscard]] QStringList actionIds() const override;
     [[nodiscard]] QString actionText(const QString& id) const override;
     void setActionText(const QString& id, const QString& text) override;
@@ -104,12 +106,18 @@ public:
                          std::function<void()> callback) override;
     void openFile(const QString& path) override;
     void openProject(const QString& descriptorPath) override;
+    bool readFile(const QString& path, QByteArray* data,
+                  QString* error) override;
     bool writeFile(const QString& path, const QByteArray& contents,
                    QString* error) override;
     bool createFile(const QString& path, const QString& text,
                     QString* error) override;
     void downloadFile(const QString& url, const QString& targetPath,
                       std::function<void(bool, const QString&)> done) override;
+    void runProcess(const QString& pluginName,
+                    const LightCpp::Plugin::ProcessRequest& request,
+                    std::function<void(const LightCpp::Plugin::ProcessResult&)>
+                        done) override;
     [[nodiscard]] QJsonObject
     settingsDocument(const QString& type) const override;
     bool updateSettingsDocument(const QString& type, const QString& id,
@@ -833,6 +841,9 @@ private:
     /// button per scope level.
     QWidget* breadcrumbBar_ = nullptr;
     QHBoxLayout* breadcrumbLayout_ = nullptr;
+    /// The strip plugin EditorTopBarProviders fill, directly above the editor
+    /// tabs. Hidden while no provider contributes a widget.
+    QWidget* editorTopBarArea_ = nullptr;
     /// Names of the last breadcrumb chain — rebuilding is skipped while the
     /// chain is unchanged (cursor moves fire per keystroke).
     QString breadcrumbKey_;
@@ -1349,7 +1360,8 @@ private:
     /// layer's preferences.json ("plugins" key), leaving every other
     /// document field untouched.
     bool persistPluginLists(const QStringList& disabled,
-                            const QStringList& pendingDeletes);
+                            const QStringList& pendingDeletes,
+                            const QStringList& permissionGrants);
     /// Disable / enable / uninstall one plugin by plugins-directory-relative
     /// path. Lua plugins apply immediately (hot unload / load); C++ plugins
     /// mark the change and need a restart, uninstalling a loaded dll
@@ -1398,9 +1410,22 @@ private:
 
     // --- plugin-supplied shell extensions -----------------------------------
     /// Mount every extension point the loaded plugins contribute: start page,
-    /// side panels, menus and settings pages. Runs once, after the plugins
-    /// have loaded and before the start page is shown.
+    /// side panels, menus, the editor-top bar, menu-bar buttons and status-bar
+    /// widgets. Runs once, after the plugins have loaded and before the start
+    /// page is shown.
     void installPluginUiExtensions();
+    /// Show the install-time warning for every plugin that asks for direct
+    /// access to external files or programs and has not been approved yet.
+    /// Plugins the user declines are added to the returned disable list before
+    /// the loader sees them; approvals are persisted. Runs from loadPlugins(),
+    /// before any plugin code is initialised.
+    [[nodiscard]] QStringList reviewPluginPermissions(
+        const QStringList& disabled);
+    /// Ask the user to save every modified buffer before a Git commit.
+    /// Returns true when the commit may proceed: either nothing was modified,
+    /// everything was saved, or the user chose to commit anyway. Returns false
+    /// on Cancel or a failed save.
+    [[nodiscard]] bool ensureSavedBeforeCommit();
     /// Open the "Create Project" wizard: one row per template a loaded
     /// ProjectCreator offers, a name and a directory, then the creator writes
     /// the project and the host opens its descriptor.

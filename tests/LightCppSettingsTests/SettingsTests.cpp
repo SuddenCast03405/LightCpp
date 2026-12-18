@@ -639,6 +639,7 @@ TEST(SettingsJson, PluginDisableListsParseAndRoundTrip)
     fromJson(QJsonObject{{"type", "preferences"}}, fresh);
     EXPECT_TRUE(fresh.disabledPlugins.isEmpty());
     EXPECT_TRUE(fresh.pendingPluginDeletes.isEmpty());
+    EXPECT_TRUE(fresh.approvedPluginPermissions.isEmpty());
 
     // Present -> parsed, and survives a write/read round trip.
     Preferences prefs;
@@ -647,13 +648,17 @@ TEST(SettingsJson, PluginDisableListsParseAndRoundTrip)
                  {"plugins", QJsonObject{
                                  {"disabled", QJsonArray{"hello.dll",
                                                          "lua/timer.lua"}},
-                                 {"pendingDeletes", QJsonArray{"old.dll"}}}}},
+                                 {"pendingDeletes", QJsonArray{"old.dll"}},
+                                 {"permissionGrants",
+                                  QJsonArray{"judge.dll#1.2.0"}}}}},
              prefs);
     ASSERT_EQ(prefs.disabledPlugins.size(), 2);
     EXPECT_EQ(prefs.disabledPlugins[0], "hello.dll");
     EXPECT_EQ(prefs.disabledPlugins[1], "lua/timer.lua");
     ASSERT_EQ(prefs.pendingPluginDeletes.size(), 1);
     EXPECT_EQ(prefs.pendingPluginDeletes[0], "old.dll");
+    ASSERT_EQ(prefs.approvedPluginPermissions.size(), 1);
+    EXPECT_EQ(prefs.approvedPluginPermissions[0], "judge.dll#1.2.0");
 
     const Preferences roundTripped = [&] {
         Preferences p;
@@ -662,6 +667,8 @@ TEST(SettingsJson, PluginDisableListsParseAndRoundTrip)
     }();
     EXPECT_EQ(roundTripped.disabledPlugins, prefs.disabledPlugins);
     EXPECT_EQ(roundTripped.pendingPluginDeletes, prefs.pendingPluginDeletes);
+    EXPECT_EQ(roundTripped.approvedPluginPermissions,
+              prefs.approvedPluginPermissions);
 
     // Wrong type -> untouched defaults.
     Preferences guarded;

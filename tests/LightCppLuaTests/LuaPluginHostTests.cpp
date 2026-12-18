@@ -10,9 +10,11 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QTemporaryDir>
 #include <QTextStream>
 
+#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -34,6 +36,10 @@ public:
     QString editorBuffer = QStringLiteral("int main() {}\n");
     QString menuFileTitle = QStringLiteral("&File");
     QString actionNewText = QStringLiteral("&New");
+    /// The fake file store ide.fs.* reads and writes.
+    QHash<QString, QString> files;
+    bool editorModified = true;
+    bool savesSucceed = true;
 
     // --- IdeServices -------------------------------------------------------
     void log(const QString& message) override { logs.append(message); }
@@ -42,6 +48,37 @@ public:
     void setEditorText(const QString& text) override { editorBuffer = text; }
     void insertAtCursor(const QString& text) override { editorBuffer += text; }
     void gotoLine(int) override {}
+    [[nodiscard]] bool isActiveEditorModified() const override
+    {
+        return editorModified;
+    }
+    bool saveActiveEditor(QString*) override
+    {
+        if (!savesSucceed) {
+            return false;
+        }
+        editorModified = false;
+        return true;
+    }
+    bool readFile(const QString& path, QByteArray* data,
+                  QString* error) override
+    {
+        const auto it = files.constFind(path);
+        if (it == files.constEnd()) {
+            if (error != nullptr) {
+                *error = QStringLiteral("not found");
+            }
+            return false;
+        }
+        *data = it.value().toUtf8();
+        return true;
+    }
+    bool writeFile(const QString& path, const QByteArray& data,
+                   QString*) override
+    {
+        files.insert(path, QString::fromUtf8(data));
+        return true;
+    }
     [[nodiscard]] QStringList actionIds() const override
     {
         return {QStringLiteral("actionNew")};
@@ -171,6 +208,97 @@ end
     // Triggering the registered command runs the Lua callback, sandboxed.
     services.callbacks.front()();
     EXPECT_TRUE(services.logs.contains(QStringLiteral("greeted")));
+}
+
+TEST(LuaPluginHost, ScriptsReadWriteFilesAndSeeEditorState)
+{
+    StubServices services;
+    const QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    // exists() goes to the real filesystem; the read/write stubs are the
+    // fake store, so the script proves both halves of ide.fs independently.
+    const QString probePath = QDir::fromNativeSeparators(
+        dir.filePath(QStringLiteral("probe.txt")));
+    QFile probe(probePath);
+    ASSERT_TRUE(probe.open(QIODevice::WriteOnly | QIODevice::Text));
+    probe.write("on disk");
+    probe.close();
+
+    const QString code =
+        QStringLiteral("-- lightcpp.permissions: filesystem.read, "
+                       "filesystem.write\n")
+        + QStringLiteral(R"lua(
+plugin = { name = "fs-user" }
+function plugin.onInit()
+    local target = "%1/answer.txt"
+    ide.log("write=" .. tostring(ide.fs.write(target, "42")))
+    ide.log("read=" .. ide.fs.read(target))
+    ide.log("exists=" .. tostring(ide.fs.exists("%2")))
+    ide.log("modified=" .. tostring(ide.editor.isModified()))
+    ide.log("saved=" .. tostring(ide.editor.save()))
+    ide.log("modifiedAfter=" .. tostring(ide.editor.isModified()))
+end
+)lua")
+              .arg(QDir::fromNativeSeparators(dir.path()), probePath);
+    const QString path = writeScript(dir, "fs.lua", code);
+    ASSERT_FALSE(path.isEmpty());
+
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("write=true")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("read=42")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("exists=true")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("modified=true")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("saved=true")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("modifiedAfter=false")));
+    EXPECT_FALSE(services.editorModified);
+    ASSERT_TRUE(services.files.contains(
+        QDir::fromNativeSeparators(dir.filePath(QStringLiteral("answer.txt")))));
+    EXPECT_EQ(services.files.value(
+                  QDir::fromNativeSeparators(dir.filePath(QStringLiteral("answer.txt")))),
+              QStringLiteral("42"));
+}
+
+TEST(LuaPluginHost, FileAccessWithoutDeclarationIsRefused)
+{
+    StubServices services;
+    const QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString target = QDir::fromNativeSeparators(
+        dir.filePath(QStringLiteral("secret.txt")));
+
+    const QString code = QStringLiteral(R"lua(
+plugin = { name = "no-access" }
+function plugin.onInit()
+    ide.log("read=" .. ide.fs.read("%1"))
+    ide.log("write=" .. tostring(ide.fs.write("%1", "nope")))
+end
+)lua")
+                          .arg(target);
+    const QString path = writeScript(dir, "no-access.lua", code);
+    ASSERT_FALSE(path.isEmpty());
+
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(path, &services,
+                                                           tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(loaded.plugin->initialize(&services));
+
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("read=")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("write=false")));
+    const bool refusedRead = std::any_of(
+        services.logs.cbegin(), services.logs.cend(), [](const QString& line) {
+            return line.contains(QStringLiteral("read refused"));
+        });
+    const bool refusedWrite = std::any_of(
+        services.logs.cbegin(), services.logs.cend(), [](const QString& line) {
+            return line.contains(QStringLiteral("write refused"));
+        });
+    EXPECT_TRUE(refusedRead);
+    EXPECT_TRUE(refusedWrite);
+    EXPECT_FALSE(services.files.contains(target));
 }
 
 TEST(LuaPluginHost, SnippetsRegisterInsertingCommands)

@@ -11,7 +11,9 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QFile>
 #include <QStringList>
+#include <QTemporaryDir>
 
 using LightCpp::Plugin::PluginDependencyGraph;
 using LightCpp::Plugin::PluginManifest;
@@ -64,6 +66,63 @@ TEST(PluginManifest, AcceptsTheCommaShorthand)
     EXPECT_EQ(manifest.dependencies,
               (QStringList{QStringLiteral("cpp-base"),
                            QStringLiteral("build-core")}));
+}
+
+TEST(PluginManifest, ReadsPermissionsAndFlagsDangerousOnes)
+{
+    QJsonObject object;
+    object.insert(QStringLiteral("permissions"),
+                  QJsonArray{QStringLiteral("filesystem.read"),
+                             QStringLiteral("process.execute"),
+                             QStringLiteral("network")});
+    const PluginManifest manifest =
+        LightCpp::Plugin::manifestFromMetadata(object);
+    EXPECT_EQ(manifest.permissions,
+              (QStringList{QStringLiteral("filesystem.read"),
+                           QStringLiteral("process.execute"),
+                           QStringLiteral("network")}));
+    EXPECT_TRUE(LightCpp::Plugin::manifestHasPermission(
+        manifest, QStringLiteral("PROCESS.EXECUTE")));
+    EXPECT_FALSE(LightCpp::Plugin::manifestHasPermission(
+        manifest, QStringLiteral("filesystem.write")));
+
+    // Only the two capabilities that escape the IDE's own document model are
+    // dangerous; network is listed but does not trigger the install warning.
+    const QStringList dangerous =
+        LightCpp::Plugin::dangerousPluginPermissions(manifest.permissions);
+    EXPECT_EQ(dangerous, (QStringList{QStringLiteral("filesystem.read"),
+                                      QStringLiteral("process.execute")}));
+    EXPECT_TRUE(LightCpp::Plugin::pluginPermissionIsDangerous(
+        QStringLiteral("filesystem.write")));
+    EXPECT_FALSE(LightCpp::Plugin::pluginPermissionIsDangerous(
+        QStringLiteral("network")));
+    EXPECT_FALSE(LightCpp::Plugin::pluginPermissionTitle(
+                     QStringLiteral("process.execute"))
+                     .isEmpty());
+}
+
+TEST(PluginManifest, ReadsPermissionsFromALuaHeader)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("judge.lua"));
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly | QIODevice::Text));
+    file.write("-- lightcpp.id: judge\n"
+               "-- lightcpp.permissions: filesystem.read, process.execute\n"
+               "plugin = { name = \"judge\" }\n");
+    file.close();
+
+    const PluginManifest manifest =
+        LightCpp::Plugin::readPluginManifest(path);
+    EXPECT_EQ(manifest.id, QStringLiteral("judge"));
+    EXPECT_EQ(manifest.permissions,
+              (QStringList{QStringLiteral("filesystem.read"),
+                           QStringLiteral("process.execute")}));
+    EXPECT_EQ(LightCpp::Plugin::dangerousPluginPermissions(
+                  manifest.permissions)
+                  .size(),
+              2);
 }
 
 TEST(PluginManifest, FallsBackToAReadableIdFromTheFileName)

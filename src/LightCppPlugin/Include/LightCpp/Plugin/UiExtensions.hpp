@@ -203,6 +203,72 @@ public:
     virtual void populateMenu(QMenu* menu, IdeServices* services) = 0;
 };
 
+/// Adds a widget directly above the editor tabs.
+///
+/// The host places the widget in the editor column, between the main toolbar
+/// and the tab bar, with no margins of its own — the provider decides its own
+/// padding. A judging plugin uses it for the strip that carries its menus,
+/// submit buttons and progress text, which must stay attached to the editor
+/// rather than floating in a side panel.
+class EditorTopBarProvider {
+public:
+    virtual ~EditorTopBarProvider() = default;
+
+    /// Stable id, used in logs and as the widget's objectName suffix.
+    [[nodiscard]] virtual QString id() const = 0;
+    /// Ordering hint; providers are laid out in load order.
+    [[nodiscard]] virtual int priority() const { return 0; }
+    /// Build the bar. Ownership passes to the caller (parent it to `parent`).
+    [[nodiscard]] virtual QWidget* createEditorTopBar(QWidget* parent) = 0;
+};
+
+/// Which half of the status bar a plugin widget joins.
+enum class StatusBarArea { Left, Right };
+
+/// Adds a plugin-owned widget to the IDE's status bar.
+///
+/// This is where a plugin reports its own state ("OJ: 3/10 passed", "Indexing
+/// 42%"). The host owns the status bar; the plugin owns the widget and updates
+/// it however it likes.
+class StatusBarProvider {
+public:
+    virtual ~StatusBarProvider() = default;
+
+    [[nodiscard]] virtual QString id() const = 0;
+    [[nodiscard]] virtual StatusBarArea area() const
+    {
+        return StatusBarArea::Right;
+    }
+    /// Ordering hint; widgets are added in load order.
+    [[nodiscard]] virtual int priority() const { return 0; }
+    /// Build the widget. Ownership passes to the caller.
+    [[nodiscard]] virtual QWidget* createStatusBarWidget(QWidget* parent) = 0;
+};
+
+/// One button a plugin wants directly in the menu bar.
+///
+/// Unlike MenuBarProvider (which adds a dropdown), this is a plain clickable
+/// item next to File/Edit/…, which is what "Submit to judge" needs.
+struct MenuBarAction {
+    QString id;       ///< unique within the plugin
+    QString text;     ///< the label the user reads
+    QString tooltip;  ///< optional hover text
+    bool checkable = false;
+    bool checked = false;
+};
+
+/// Contributes plain buttons to the menu bar.
+class MenuBarActionProvider {
+public:
+    virtual ~MenuBarActionProvider() = default;
+
+    /// Every button this plugin wants in the menu bar.
+    [[nodiscard]] virtual QList<MenuBarAction> menuBarActions() const = 0;
+    [[nodiscard]] virtual int priority() const { return 0; }
+    /// Called when one of the buttons is clicked.
+    virtual void triggerMenuBarAction(const QString& id) = 0;
+};
+
 }  // namespace LightCpp::Plugin
 
 Q_DECLARE_INTERFACE(LightCpp::Plugin::StartupPageProvider,
@@ -219,3 +285,9 @@ Q_DECLARE_INTERFACE(LightCpp::Plugin::SidebarPanelProvider,
                     "org.lightcpp.SidebarPanelProvider/1.0")
 Q_DECLARE_INTERFACE(LightCpp::Plugin::MenuBarProvider,
                     "org.lightcpp.MenuBarProvider/1.0")
+Q_DECLARE_INTERFACE(LightCpp::Plugin::EditorTopBarProvider,
+                    "org.lightcpp.EditorTopBarProvider/1.0")
+Q_DECLARE_INTERFACE(LightCpp::Plugin::StatusBarProvider,
+                    "org.lightcpp.StatusBarProvider/1.0")
+Q_DECLARE_INTERFACE(LightCpp::Plugin::MenuBarActionProvider,
+                    "org.lightcpp.MenuBarActionProvider/1.0")

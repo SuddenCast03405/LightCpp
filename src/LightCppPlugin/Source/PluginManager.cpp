@@ -135,6 +135,7 @@ QStringList PluginManager::loadSharedPlugins(
         record.kind = Loaded::Kind::Cpp;
         // Publisher comes straight from the plugin's metadata.json.
         record.publisher = manifest.publisher;
+        record.permissions = manifest.permissions;
 
         if (auto* backend = qobject_cast<ProjectBackend*>(instance);
             backend != nullptr) {
@@ -189,6 +190,9 @@ QStringList PluginManager::loadSharedPlugins(
         auto* settingsPage = qobject_cast<SettingsPageProvider*>(instance);
         auto* sidebarPanel = qobject_cast<SidebarPanelProvider*>(instance);
         auto* menuBar = qobject_cast<MenuBarProvider*>(instance);
+        auto* editorTopBar = qobject_cast<EditorTopBarProvider*>(instance);
+        auto* statusBar = qobject_cast<StatusBarProvider*>(instance);
+        auto* menuBarAction = qobject_cast<MenuBarActionProvider*>(instance);
         auto* titleBar = qobject_cast<TitleBarContent*>(instance);
         auto* toolchain = qobject_cast<ToolchainProvider*>(instance);
         auto* schemaProvider = qobject_cast<SettingsSchemaProvider*>(instance);
@@ -216,6 +220,15 @@ QStringList PluginManager::loadSharedPlugins(
         if (menuBar != nullptr) {
             menuBarProviders_.append(menuBar);
         }
+        if (editorTopBar != nullptr) {
+            editorTopBarProviders_.append(editorTopBar);
+        }
+        if (statusBar != nullptr) {
+            statusBarProviders_.append(statusBar);
+        }
+        if (menuBarAction != nullptr) {
+            menuBarActionProviders_.append(menuBarAction);
+        }
         if (titleBar != nullptr) {
             titleBarContents_.append(titleBar);
         }
@@ -228,7 +241,13 @@ QStringList PluginManager::loadSharedPlugins(
             settingsSchemaPluginIds_.insert(schemaProvider, pluginId);
         }
 
+        // Make the record visible before initialize(): a plugin that runs an
+        // external program from initialize() asks IdeServices::runProcess(),
+        // which checks this record's permissions. The record is withdrawn
+        // again when initialize() refuses.
+        loaded_.append(record);
         if (!plugin->initialize(services_)) {
+            loaded_.removeLast();
             errors_.append(
                 QStringLiteral("%1: initialize() failed").arg(file));
             // Undo every registration this plugin made before refusing: the
@@ -281,6 +300,15 @@ QStringList PluginManager::loadSharedPlugins(
             if (menuBar != nullptr) {
                 menuBarProviders_.removeLast();
             }
+            if (editorTopBar != nullptr) {
+                editorTopBarProviders_.removeLast();
+            }
+            if (statusBar != nullptr) {
+                statusBarProviders_.removeLast();
+            }
+            if (menuBarAction != nullptr) {
+                menuBarActionProviders_.removeLast();
+            }
             if (titleBar != nullptr) {
                 titleBarContents_.removeLast();
             }
@@ -300,7 +328,6 @@ QStringList PluginManager::loadSharedPlugins(
         }
 
         sharedEntries_.push_back(SharedEntry{std::move(loader), plugin});
-        loaded_.append(record);
     }
     return errors_;
 }
@@ -316,7 +343,12 @@ void PluginManager::registerPlugin(std::unique_ptr<Plugin> plugin,
     record.version = plugin->version();
     record.kind = Loaded::Kind::Lua;
     record.publisher = plugin->publisher();
+    record.permissions = readPluginManifest(source).permissions;
+    // Same ordering as the shared-library path: a script's onInit may call
+    // runProcess(), which needs to see this record's permissions.
+    loaded_.append(record);
     if (!plugin->initialize(services_)) {
+        loaded_.removeLast();
         errors_.append(QStringLiteral("%1: initialize() failed").arg(source));
         // Same reason as the shared-library path. The Lua host also cleans up
         // under the script's file name from inside its own initialize(); this
@@ -340,6 +372,9 @@ void PluginManager::registerPlugin(std::unique_ptr<Plugin> plugin,
         backend != nullptr) {
         backends_.append(backend);
         record.hasBackend = true;
+        if (!loaded_.isEmpty()) {
+            loaded_.last().hasBackend = true;
+        }
     }
     // The same applies to the other language-support interfaces. A registered
     // (in-process) plugin is a normal QObject, so the casts work identically;
@@ -417,6 +452,19 @@ void PluginManager::registerPlugin(std::unique_ptr<Plugin> plugin,
             menuBar != nullptr) {
             menuBarProviders_.append(menuBar);
         }
+        if (auto* editorTopBar = qobject_cast<EditorTopBarProvider*>(instance);
+            editorTopBar != nullptr) {
+            editorTopBarProviders_.append(editorTopBar);
+        }
+        if (auto* statusBar = qobject_cast<StatusBarProvider*>(instance);
+            statusBar != nullptr) {
+            statusBarProviders_.append(statusBar);
+        }
+        if (auto* menuBarAction =
+                qobject_cast<MenuBarActionProvider*>(instance);
+            menuBarAction != nullptr) {
+            menuBarActionProviders_.append(menuBarAction);
+        }
         if (auto* titleBar = qobject_cast<TitleBarContent*>(instance);
             titleBar != nullptr) {
             titleBarContents_.append(titleBar);
@@ -436,7 +484,6 @@ void PluginManager::registerPlugin(std::unique_ptr<Plugin> plugin,
         }
     }
     registeredEntries_.push_back(RegisteredEntry{std::move(plugin), source});
-    loaded_.append(record);
 }
 
 void PluginManager::removeCommandsFor(const QString& pluginName)
@@ -478,6 +525,9 @@ void PluginManager::shutdownPlugins()
     settingsPageProviders_.clear();
     sidebarPanelProviders_.clear();
     menuBarProviders_.clear();
+    editorTopBarProviders_.clear();
+    statusBarProviders_.clear();
+    menuBarActionProviders_.clear();
     titleBarContents_.clear();
     toolchainProviders_.clear();
     toolchainPluginIds_.clear();
@@ -579,6 +629,20 @@ bool PluginManager::unloadRegistered(const QString& source)
             if (auto* menuBar = qobject_cast<MenuBarProvider*>(instance);
                 menuBar != nullptr) {
                 menuBarProviders_.removeAll(menuBar);
+            }
+            if (auto* editorTopBar =
+                    qobject_cast<EditorTopBarProvider*>(instance);
+                editorTopBar != nullptr) {
+                editorTopBarProviders_.removeAll(editorTopBar);
+            }
+            if (auto* statusBar = qobject_cast<StatusBarProvider*>(instance);
+                statusBar != nullptr) {
+                statusBarProviders_.removeAll(statusBar);
+            }
+            if (auto* menuBarAction =
+                    qobject_cast<MenuBarActionProvider*>(instance);
+                menuBarAction != nullptr) {
+                menuBarActionProviders_.removeAll(menuBarAction);
             }
             if (auto* titleBar = qobject_cast<TitleBarContent*>(instance);
                 titleBar != nullptr) {
@@ -1018,6 +1082,28 @@ CompilerInfo PluginManager::describeCompiler(const QString& path,
         }
     }
     return {};
+}
+
+bool PluginManager::hasPermission(const QString& pluginName,
+                                  const QString& permission) const
+{
+    if (pluginName.isEmpty() || permission.isEmpty()) {
+        return false;
+    }
+    for (const Loaded& entry : loaded_) {
+        const QString stem = QFileInfo(entry.path).completeBaseName();
+        const bool matches = entry.name.compare(pluginName, Qt::CaseInsensitive) == 0
+                             || stem.compare(pluginName, Qt::CaseInsensitive) == 0;
+        if (!matches) {
+            continue;
+        }
+        for (const QString& declared : entry.permissions) {
+            if (declared.compare(permission, Qt::CaseInsensitive) == 0) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 }  // namespace LightCpp::Plugin

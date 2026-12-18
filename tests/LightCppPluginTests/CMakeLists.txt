@@ -5,12 +5,14 @@
 add_executable(LightCppPluginTests
     PluginManagerTests.cpp
     PluginPathsTests.cpp
+    PluginDependencyTests.cpp
     ProjectPluginTests.cpp
     LanguageServerRoutingTests.cpp
     LanguageServerAvailabilityTests.cpp
     ShellExtensionTests.cpp
     DebuggerSupportRoutingTests.cpp
     ToolchainProviderTests.cpp
+    PluginShellContributionTests.cpp
 )
 
 # The availability tests register a fake engine, which needs Q_OBJECT to be

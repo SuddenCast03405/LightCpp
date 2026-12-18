@@ -31,6 +31,7 @@
 #include "LightCpp/App/Translation.hpp"
 #include "LightCpp/App/ToolchainPaths.hpp"
 #include "LightCpp/Plugin/LanguageSupport.hpp"
+#include "LightCpp/Plugin/PluginManifest.hpp"
 #include "LightCpp/Plugin/PluginManager.hpp"
 #include "LightCpp/Plugin/PluginPaths.hpp"
 #include "LightCpp/Plugin/PluginSettings.hpp"
@@ -353,6 +354,17 @@ MainWindow::MainWindow(QWidget* parent)
     auto* editorLayout = new QVBoxLayout(editorArea);
     editorLayout->setContentsMargins(0, 0, 0, 0);
     editorLayout->setSpacing(0);
+    // Plugins that need a strip attached to the editor (menus, submit
+    // buttons, their own status line) fill this container. It sits directly
+    // above the tab bar with no margins so the strip reads as part of the
+    // editor, not as another side panel.
+    editorTopBarArea_ = new QWidget(editorArea);
+    editorTopBarArea_->setObjectName(QStringLiteral("pluginEditorTopBarArea"));
+    auto* editorTopBarLayout = new QVBoxLayout(editorTopBarArea_);
+    editorTopBarLayout->setContentsMargins(0, 0, 0, 0);
+    editorTopBarLayout->setSpacing(0);
+    editorTopBarArea_->hide();
+    editorLayout->addWidget(editorTopBarArea_);
     editorLayout->addWidget(tabWidget_);
     // Breadcrumb bar (hidden until an outline answer provides scopes).
     breadcrumbBar_ = new QWidget(editorArea);
@@ -1389,7 +1401,8 @@ LightCpp::Settings::Preferences MainWindow::pluginPrefsSnapshot() const
 }
 
 bool MainWindow::persistPluginLists(const QStringList& disabled,
-                                    const QStringList& pendingDeletes)
+                                    const QStringList& pendingDeletes,
+                                    const QStringList& permissionGrants)
 {
     const QString path =
         QDir(LightCpp::Settings::SettingsStore::baseConfigDirectory())
@@ -1399,7 +1412,7 @@ bool MainWindow::persistPluginLists(const QStringList& disabled,
     // The file may be a single document or an array of documents.
     const QJsonDocument doc = QJsonDocument::fromJson(readDocumentBytes(path));
     const auto apply = [](const QJsonObject& obj, const QStringList& dis,
-                          const QStringList& pend) {
+                          const QStringList& pend, const QStringList& grants) {
         QJsonArray disabledArr;
         for (const QString& p : dis) {
             disabledArr.append(p);
@@ -1408,9 +1421,14 @@ bool MainWindow::persistPluginLists(const QStringList& disabled,
         for (const QString& p : pend) {
             pendingArr.append(p);
         }
+        QJsonArray grantArr;
+        for (const QString& g : grants) {
+            grantArr.append(g);
+        }
         QJsonObject plugins;
         plugins.insert(QStringLiteral("disabled"), disabledArr);
         plugins.insert(QStringLiteral("pendingDeletes"), pendingArr);
+        plugins.insert(QStringLiteral("permissionGrants"), grantArr);
         QJsonObject out = obj;
         out.insert(QStringLiteral("plugins"), plugins);
         return out;
@@ -1432,19 +1450,20 @@ bool MainWindow::persistPluginLists(const QStringList& disabled,
             const QJsonObject obj = arr.at(i).toObject();
             if (obj.value(QStringLiteral("type")).toString()
                 == QLatin1String("preferences")) {
-                arr[i] = apply(obj, disabled, pendingDeletes);
+                arr[i] = apply(obj, disabled, pendingDeletes, permissionGrants);
             }
         }
         return save(QJsonDocument(arr));
     }
     if (doc.isObject()) {
         return save(QJsonDocument(apply(doc.object(), disabled,
-                                        pendingDeletes)));
+                                        pendingDeletes, permissionGrants)));
     }
     // No usable document yet: create a minimal preferences document.
     QJsonObject obj;
     obj.insert(QStringLiteral("type"), QStringLiteral("preferences"));
-    return save(QJsonDocument(apply(obj, disabled, pendingDeletes)));
+    return save(
+        QJsonDocument(apply(obj, disabled, pendingDeletes, permissionGrants)));
 }
 
 // ---------------------------------------------------------------------------
@@ -1858,6 +1877,91 @@ QList<MainWindow::PluginCandidate> MainWindow::pluginCandidates() const
     return candidates;
 }
 
+QStringList MainWindow::reviewPluginPermissions(const QStringList& disabled)
+{
+    if (pluginManager_ == nullptr) {
+        return disabled;
+    }
+    const LightCpp::Settings::Preferences prefs = pluginPrefsSnapshot();
+    QStringList grants = prefs.approvedPluginPermissions;
+    QStringList declined = disabled;
+    bool changed = false;
+
+    for (const PluginCandidate& candidate : pluginCandidates()) {
+        if (declined.contains(candidate.relPath, Qt::CaseInsensitive)) {
+            continue;
+        }
+        const LightCpp::Plugin::PluginManifest manifest =
+            LightCpp::Plugin::readPluginManifest(candidate.absolutePath);
+        const QStringList dangerous =
+            LightCpp::Plugin::dangerousPluginPermissions(manifest.permissions);
+        if (dangerous.isEmpty()) {
+            continue;
+        }
+        // Approvals are tied to the version of the code that was approved.
+        // A plugin without a version falls back to the file's timestamp, so
+        // replacing the binary asks again instead of inheriting the grant.
+        const QString version =
+            manifest.version.isEmpty()
+                ? QString::number(
+                      QFileInfo(candidate.absolutePath).lastModified().toSecsSinceEpoch())
+                : manifest.version;
+        const QString grant = candidate.relPath + QLatin1Char('#') + version;
+        if (grants.contains(grant, Qt::CaseInsensitive)) {
+            continue;
+        }
+
+        QStringList details;
+        for (const QString& permission : dangerous) {
+            details.append(
+                tr("<p><b>%1</b> <code>%2</code><br/>%3</p>")
+                    .arg(LightCpp::Plugin::pluginPermissionTitle(permission),
+                         permission,
+                         LightCpp::Plugin::pluginPermissionDescription(
+                             permission)));
+        }
+        const QString displayName = manifest.name.isEmpty()
+                                        ? (manifest.id.isEmpty()
+                                               ? candidate.fileName
+                                               : manifest.id)
+                                        : manifest.name;
+        QMessageBox box(this);
+        box.setIcon(QMessageBox::Warning);
+        box.setWindowTitle(tr("Plugin Requests External Access"));
+        box.setTextFormat(Qt::RichText);
+        box.setText(
+            tr("<p><b>%1</b> %2 asks for permissions that let it reach "
+               "outside the IDE:</p>%3"
+               "<p>Only allow this if you trust where the plugin came from. "
+               "You can change the decision later by removing the plugin.</p>")
+                .arg(displayName.toHtmlEscaped(), manifest.version.toHtmlEscaped(),
+                     details.join(QString())));
+        QPushButton* allow = box.addButton(tr("Allow"), QMessageBox::AcceptRole);
+        QPushButton* block =
+            box.addButton(tr("Do Not Load"), QMessageBox::DestructiveRole);
+        box.setDefaultButton(allow);
+        box.exec();
+        if (box.clickedButton() == block) {
+            declined.append(candidate.relPath);
+            changed = true;
+            outputPanel_->appendPluginOutput(
+                tr("Plugin blocked (external access not allowed): %1")
+                    .arg(displayName));
+        } else {
+            grants.append(grant);
+            changed = true;
+            outputPanel_->appendPluginOutput(
+                tr("Plugin access allowed: %1 (%2)")
+                    .arg(displayName, dangerous.join(QStringLiteral(", "))));
+        }
+    }
+
+    if (changed) {
+        persistPluginLists(declined, prefs.pendingPluginDeletes, grants);
+    }
+    return declined;
+}
+
 void MainWindow::onPluginDisable(const QString& relPath)
 {
     const LightCpp::Settings::Preferences prefs = pluginPrefsSnapshot();
@@ -1888,7 +1992,8 @@ void MainWindow::onPluginDisable(const QString& relPath)
     // applies (and a still-running one is covered by the loaded check in
     // refreshPluginPanel).
     cppReloadPending_ = false;
-    persistPluginLists(disabled, prefs.pendingPluginDeletes);
+    persistPluginLists(disabled, prefs.pendingPluginDeletes,
+                       prefs.approvedPluginPermissions);
     refreshPluginPanel();
 }
 
@@ -1904,11 +2009,19 @@ void MainWindow::onPluginEnable(const QString& relPath)
     if (disabled.size() == prefs.disabledPlugins.size()) {
         return;  // not on the disable list
     }
-    persistPluginLists(disabled, prefs.pendingPluginDeletes);
+    persistPluginLists(disabled, prefs.pendingPluginDeletes,
+                       prefs.approvedPluginPermissions);
 
     // A Lua plugin comes back right away: load and register it now.
     if (relPath.startsWith(QLatin1String("lua/"), Qt::CaseInsensitive)
         && pluginManager_ != nullptr) {
+        // Enabling is the same install decision as first start: the script may
+        // ask for external access the user has not approved.
+        if (reviewPluginPermissions(disabled)
+                .contains(relPath, Qt::CaseInsensitive)) {
+            refreshPluginPanel();
+            return;
+        }
         const QString absolute = QDir(pluginDirectory()).filePath(relPath);
         auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(
             absolute, this);
@@ -1962,13 +2075,15 @@ void MainWindow::onPluginUninstall(const QString& relPath)
         if (!pending.contains(relPath, Qt::CaseInsensitive)) {
             pending.append(relPath);
         }
-        persistPluginLists(prefs.disabledPlugins, pending);
+        persistPluginLists(prefs.disabledPlugins, pending,
+                           prefs.approvedPluginPermissions);
         outputPanel_->appendPluginOutput(
             tr("Plugin file is locked — it will be deleted on the next "
                "start: %1")
                 .arg(relPath));
     } else {
-        persistPluginLists(prefs.disabledPlugins, pending);
+        persistPluginLists(prefs.disabledPlugins, pending,
+                           prefs.approvedPluginPermissions);
         outputPanel_->appendPluginOutput(
             tr("Plugin uninstalled: %1").arg(relPath));
     }
@@ -2050,14 +2165,22 @@ void MainWindow::loadPlugins()
         }
     }
     if (stillPending.size() != prefs.pendingPluginDeletes.size()) {
-        persistPluginLists(prefs.disabledPlugins, stillPending);
+        persistPluginLists(prefs.disabledPlugins, stillPending,
+                           prefs.approvedPluginPermissions);
     }
+
+    // External-access review comes before the loader sees a single file: a
+    // plugin that asks for filesystem or process access runs only after the
+    // user approved that list, and a declined plugin is added to the disable
+    // list on the spot.
+    const QStringList disabledAfterReview =
+        reviewPluginPermissions(prefs.disabledPlugins);
 
     // Split the disable list by kind: shared plugins match by bare file
     // name, Lua scripts by their file name inside the lua/ subdirectory.
     QStringList disabledCpp;
     QStringList disabledLua;
-    for (const QString& rel : prefs.disabledPlugins) {
+    for (const QString& rel : disabledAfterReview) {
         if (rel.startsWith(QLatin1String("lua/"), Qt::CaseInsensitive)) {
             disabledLua.append(rel.mid(4));
         } else {
@@ -2455,6 +2578,16 @@ void MainWindow::refreshPluginPanel()
         } else if (!entry.has_value()) {
             addChip(tr("Not loaded"), QColor(140, 140, 140));
         }
+        // External-access permissions are visible on the card, so the grant
+        // shown at install can always be reviewed afterwards.
+        const LightCpp::Plugin::PluginManifest manifest =
+            LightCpp::Plugin::readPluginManifest(c.absolutePath);
+        for (const QString& permission : manifest.permissions) {
+            addChip(LightCpp::Plugin::pluginPermissionTitle(permission),
+                    LightCpp::Plugin::pluginPermissionIsDangerous(permission)
+                        ? QColor(185, 28, 28)    // red: external access
+                        : QColor(107, 114, 128));  // gray: network
+        }
         tags->addStretch(1);
         layout->addLayout(tags);
 
@@ -2633,6 +2766,67 @@ void MainWindow::gotoLine(int line)
     }
 }
 
+bool MainWindow::isActiveEditorModified() const
+{
+    if (QWidget* current = tabWidget_->currentWidget();
+        current != nullptr && pluginEditors_.contains(current)) {
+        const LightCpp::Plugin::EditorHandle* handle =
+            pluginEditors_.value(current);
+        return handle != nullptr && handle->isModified();
+    }
+    const CodeEditor* editor = currentEditor();
+    return editor != nullptr && editor->document()->isModified();
+}
+
+bool MainWindow::saveActiveEditor(QString* error)
+{
+    if (QWidget* current = tabWidget_->currentWidget();
+        current != nullptr && pluginEditors_.contains(current)) {
+        LightCpp::Plugin::EditorHandle* handle = pluginEditors_.value(current);
+        const QString path = current->property("path").toString();
+        if (handle == nullptr || path.isEmpty()) {
+            if (error != nullptr) {
+                *error = tr("the active buffer has no file path yet");
+            }
+            return false;
+        }
+        QString writeError;
+        if (!writeFile(path, handle->text().toUtf8(), &writeError)) {
+            if (error != nullptr) {
+                *error = writeError;
+            }
+            return false;
+        }
+        handle->setModified(false);
+        return true;
+    }
+
+    CodeEditor* editor = currentEditor();
+    if (editor == nullptr) {
+        if (error != nullptr) {
+            *error = tr("there is no active editor");
+        }
+        return false;
+    }
+    if (editor->filePath().isEmpty()) {
+        if (error != nullptr) {
+            *error = tr("the active buffer has no file path yet; save it with "
+                        "Save As first");
+        }
+        return false;
+    }
+    if (!editor->document()->isModified()) {
+        return true;
+    }
+    if (!saveEditorToDisk(editor)) {
+        if (error != nullptr) {
+            *error = tr("the file could not be written");
+        }
+        return false;
+    }
+    return true;
+}
+
 QStringList MainWindow::actionIds() const
 {
     QStringList ids;
@@ -2800,6 +2994,137 @@ bool MainWindow::createFile(const QString& path, const QString& text,
                             QString* error)
 {
     return writeFile(path, text.toUtf8(), error);
+}
+
+bool MainWindow::readFile(const QString& path, QByteArray* data,
+                          QString* error)
+{
+    if (data == nullptr) {
+        if (error != nullptr) {
+            *error = tr("no destination buffer was supplied");
+        }
+        return false;
+    }
+    data->clear();
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error != nullptr) {
+            *error = file.errorString();
+        }
+        return false;
+    }
+    *data = file.readAll();
+    if (file.error() != QFileDevice::NoError) {
+        if (error != nullptr) {
+            *error = file.errorString();
+        }
+        return false;
+    }
+    return true;
+}
+
+void MainWindow::runProcess(
+    const QString& pluginName, const LightCpp::Plugin::ProcessRequest& request,
+    std::function<void(const LightCpp::Plugin::ProcessResult&)> done)
+{
+    LightCpp::Plugin::ProcessResult result;
+    if (request.program.trimmed().isEmpty()) {
+        result.error = tr("no program was named");
+        if (done) {
+            done(result);
+        }
+        return;
+    }
+    // The manifest is the contract: a plugin that never asked for
+    // process.execute does not get to start programs through the host.
+    if (pluginManager_ == nullptr
+        || !pluginManager_->hasPermission(pluginName,
+                                          QStringLiteral("process.execute"))) {
+        result.error = tr("plugin \"%1\" did not declare the process.execute "
+                          "permission")
+                           .arg(pluginName);
+        log(tr("Plugin %1: %2").arg(pluginName, result.error));
+        if (done) {
+            done(result);
+        }
+        return;
+    }
+
+    auto* process = new QProcess(this);
+    process->setProgram(request.program);
+    process->setArguments(request.arguments);
+    if (!request.workingDirectory.isEmpty()) {
+        process->setWorkingDirectory(request.workingDirectory);
+    }
+
+    auto state = std::make_shared<LightCpp::Plugin::ProcessResult>();
+    state->started = false;
+    auto elapsed = std::make_shared<QElapsedTimer>();
+    elapsed->start();
+    auto finished = std::make_shared<bool>(false);
+    const auto deliver = [process, state, elapsed, finished, done] {
+        if (*finished) {
+            return;
+        }
+        *finished = true;
+        state->durationMs = elapsed->elapsed();
+        process->deleteLater();
+        if (done) {
+            done(*state);
+        }
+    };
+
+    const int timeoutMs = std::max(1, request.timeoutMs);
+    auto* timer = new QTimer(process);
+    timer->setSingleShot(true);
+    connect(timer, &QTimer::timeout, process, [process, state] {
+        state->timedOut = true;
+        // kill() is asynchronous; the finished handler does the delivery, so
+        // the callback never fires while the process object is still running.
+        process->kill();
+    });
+    timer->start(timeoutMs);
+
+    connect(process, &QProcess::started, this, [process, state, request] {
+        state->started = true;
+        if (!request.standardInput.isEmpty()) {
+            process->write(request.standardInput);
+        }
+        process->closeWriteChannel();
+    });
+    connect(process, &QProcess::errorOccurred, this,
+            [process, state, deliver](QProcess::ProcessError error) {
+                if (error == QProcess::FailedToStart) {
+                    state->error = process->errorString();
+                    state->started = false;
+                    deliver();
+                }
+            });
+    connect(process,
+            QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [process, state, request, deliver](int exitCode,
+                                               QProcess::ExitStatus status) {
+                state->started = true;
+                state->exitCode = exitCode;
+                state->crashed = status == QProcess::CrashExit
+                                 && !state->timedOut;
+                state->standardOutput = process->readAllStandardOutput();
+                state->standardError = process->readAllStandardError();
+                // A program that prints without end is a plugin-visible
+                // failure, not a way to exhaust the IDE's memory.
+                const int limit = std::max(0, request.outputLimitBytes);
+                if (state->standardOutput.size() > limit) {
+                    state->standardOutput.truncate(limit);
+                    state->standardError.append(
+                        "\n[output truncated by the host]\n");
+                }
+                if (state->standardError.size() > limit) {
+                    state->standardError.truncate(limit);
+                }
+                deliver();
+            });
+
+    process->start();
 }
 
 void MainWindow::downloadFile(const QString& url, const QString& targetPath,
@@ -3353,6 +3678,28 @@ void MainWindow::installPluginUiExtensions()
     }
     uiExtensionsInstalled_ = true;
 
+    // --- editor-top bar ----------------------------------------------------
+    // Directly above the tab bar, in the editor column: this is the strip a
+    // judging plugin uses for its own menus, buttons and progress line.
+    bool hasEditorTopBar = false;
+    for (LightCpp::Plugin::EditorTopBarProvider* provider :
+         pluginManager_->editorTopBarProviders()) {
+        if (provider == nullptr || editorTopBarArea_ == nullptr) {
+            continue;
+        }
+        QWidget* bar = provider->createEditorTopBar(editorTopBarArea_);
+        if (bar == nullptr) {
+            continue;
+        }
+        bar->setObjectName(
+            QStringLiteral("pluginEditorTopBar.%1").arg(provider->id()));
+        editorTopBarArea_->layout()->addWidget(bar);
+        hasEditorTopBar = true;
+    }
+    if (editorTopBarArea_ != nullptr) {
+        editorTopBarArea_->setVisible(hasEditorTopBar);
+    }
+
     // --- side panels ------------------------------------------------------
     for (LightCpp::Plugin::SidebarPanelProvider* provider :
          pluginManager_->sidebarPanelProviders()) {
@@ -3421,6 +3768,63 @@ void MainWindow::installPluginUiExtensions()
             menuBar()->addMenu(menu);
         }
         provider->populateMenu(menu, this);
+    }
+
+    // --- menu-bar buttons -------------------------------------------------
+    // A plain clickable item next to the menus (no dropdown): the "Submit"
+    // button a judging plugin needs. Inserted before Help like plugin menus.
+    const auto insertBeforeHelp = [this](QAction* action) {
+        for (QAction* existing : menuBar()->actions()) {
+            if (existing->objectName() == QLatin1String("menuHelp")) {
+                menuBar()->insertAction(existing, action);
+                return;
+            }
+        }
+        menuBar()->addAction(action);
+    };
+    for (LightCpp::Plugin::MenuBarActionProvider* provider :
+         pluginManager_->menuBarActionProviders()) {
+        if (provider == nullptr) {
+            continue;
+        }
+        for (const LightCpp::Plugin::MenuBarAction& spec :
+             provider->menuBarActions()) {
+            if (spec.id.isEmpty() || spec.text.isEmpty()) {
+                continue;
+            }
+            auto* action = new QAction(spec.text, this);
+            action->setObjectName(
+                QStringLiteral("pluginMenuBarAction.%1").arg(spec.id));
+            action->setToolTip(spec.tooltip);
+            action->setCheckable(spec.checkable);
+            action->setChecked(spec.checkable && spec.checked);
+            connect(action, &QAction::triggered, this,
+                    [provider, id = spec.id] {
+                        provider->triggerMenuBarAction(id);
+                    });
+            insertBeforeHelp(action);
+        }
+    }
+
+    // --- status bar -------------------------------------------------------
+    // A plugin widget joins the IDE's own status bar: left for messages that
+    // belong to the active editor, right (permanent) for plugin-global state.
+    for (LightCpp::Plugin::StatusBarProvider* provider :
+         pluginManager_->statusBarProviders()) {
+        if (provider == nullptr || statusBar() == nullptr) {
+            continue;
+        }
+        QWidget* widget = provider->createStatusBarWidget(statusBar());
+        if (widget == nullptr) {
+            continue;
+        }
+        widget->setObjectName(
+            QStringLiteral("pluginStatusBar.%1").arg(provider->id()));
+        if (provider->area() == LightCpp::Plugin::StatusBarArea::Left) {
+            statusBar()->addWidget(widget);
+        } else {
+            statusBar()->addPermanentWidget(widget);
+        }
     }
 }
 
@@ -8946,9 +9350,86 @@ void MainWindow::onGitCreateRepository()
     dialog.exec();
 }
 
+bool MainWindow::ensureSavedBeforeCommit()
+{
+    QStringList modifiedHtml;
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        QWidget* page = tabWidget_->widget(i);
+        if (page == nullptr) {
+            continue;
+        }
+        bool isModified = false;
+        if (LightCpp::Plugin::EditorHandle* handle = pluginEditors_.value(page);
+            handle != nullptr) {
+            isModified = handle->isModified();
+        } else if (auto* editor = qobject_cast<CodeEditor*>(page);
+                   editor != nullptr) {
+            isModified = editor->document()->isModified();
+        }
+        if (isModified) {
+            modifiedHtml.append(tabWidget_->tabText(i).toHtmlEscaped());
+        }
+    }
+    if (modifiedHtml.isEmpty()) {
+        return true;
+    }
+
+    QMessageBox box(this);
+    box.setIcon(QMessageBox::Warning);
+    box.setWindowTitle(tr("Unsaved Changes"));
+    box.setTextFormat(Qt::RichText);
+    box.setText(tr("<p>These buffers have changes that are not on disk:</p>"
+                   "<p>%1</p>"
+                   "<p>A commit only records what Git can read from disk, so "
+                   "unsaved edits would be left out.</p>")
+                    .arg(modifiedHtml.join(QStringLiteral("<br/>"))));
+    QPushButton* save = box.addButton(tr("Save All and Commit"),
+                                      QMessageBox::AcceptRole);
+    QPushButton* commitAnyway =
+        box.addButton(tr("Commit Without Saving"), QMessageBox::DestructiveRole);
+    QPushButton* cancel = box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(save);
+    box.exec();
+
+    if (box.clickedButton() == cancel) {
+        return false;
+    }
+    if (box.clickedButton() == commitAnyway) {
+        return true;
+    }
+
+    // Save through the ordinary Save path: it asks for a name when a buffer is
+    // still Untitled, and it runs the same encoding checks as Ctrl+S.
+    const int previous = tabWidget_->currentIndex();
+    onSaveAll();
+    if (previous >= 0 && previous < tabWidget_->count()) {
+        tabWidget_->setCurrentIndex(previous);
+    }
+    // onSaveAll() returns silently when the user cancels a Save As: a commit
+    // after that would knowingly leave the buffer out, so refuse it.
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        QWidget* page = tabWidget_->widget(i);
+        bool stillModified = false;
+        if (LightCpp::Plugin::EditorHandle* handle = pluginEditors_.value(page);
+            handle != nullptr) {
+            stillModified = handle->isModified();
+        } else if (auto* editor = qobject_cast<CodeEditor*>(page);
+                   editor != nullptr) {
+            stillModified = editor->document()->isModified();
+        }
+        if (stillModified) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void MainWindow::onGitCommitFromPanel()
 {
     if (git_ == nullptr || !inRepository_ || gitCommitMessage_ == nullptr) {
+        return;
+    }
+    if (!ensureSavedBeforeCommit()) {
         return;
     }
     const QString message = gitCommitMessage_->toPlainText().trimmed();
@@ -9067,6 +9548,9 @@ void MainWindow::onGitUnstageAll()
 void MainWindow::onGitCommit()
 {
     if (!inRepository_) {
+        return;
+    }
+    if (!ensureSavedBeforeCommit()) {
         return;
     }
     bool accepted = false;

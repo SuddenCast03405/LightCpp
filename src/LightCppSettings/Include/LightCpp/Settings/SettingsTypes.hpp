@@ -325,6 +325,12 @@ struct Preferences {
     /// still loaded (the locked dll): deleted on the next start, before
     /// loading. Lua scripts are deleted right away and never listed here.
     QStringList pendingPluginDeletes;
+    /// External-access grants the user approved at install time, as
+    /// "<relative path>#<manifest version>" entries. A plugin that asks for
+    /// filesystem/program access is only loaded after the user saw the list;
+    /// a version change asks again because the code that gets the access is
+    /// no longer the code that was approved.
+    QStringList approvedPluginPermissions;
 
     /// Files and project descriptors opened recently, most recent first
     /// (absolute paths). Feeds the start-up page; capped at a short list.

@@ -66,6 +66,59 @@ function(lightcpp_add_language_plugin target)
     endif()
 endfunction()
 
+# A widget plugin owns real QWidgets: the editor-top bar, status-bar
+# contributions, menu-bar buttons and side panels all return them. Those
+# interfaces live in the same SDK headers, but the plugin needs Qt Widgets
+# (and, for the judge-style plugins this variant is for, Qt Network) linked.
+function(lightcpp_add_widget_plugin target)
+    cmake_parse_arguments(ARG "" "METADATA" "SOURCES" ${ARGN})
+    if(NOT ARG_SOURCES)
+        message(FATAL_ERROR "lightcpp_add_widget_plugin(${target}) needs SOURCES")
+    endif()
+    if(ARG_METADATA)
+        set(_metadata ${ARG_METADATA})
+    else()
+        set(_metadata ${CMAKE_CURRENT_SOURCE_DIR}/metadata.json)
+    endif()
+    add_library(${target} MODULE
+        ${ARG_SOURCES}
+        ${_metadata}
+    )
+    set_target_properties(${target} PROPERTIES
+        AUTOMOC ON
+        RUNTIME_OUTPUT_DIRECTORY ${LIGHTCPP_PLUGIN_OUTPUT_DIR}
+        LIBRARY_OUTPUT_DIRECTORY ${LIGHTCPP_PLUGIN_OUTPUT_DIR}
+    )
+    target_include_directories(${target} PRIVATE
+        ${LIGHTCPP_PLUGIN_INCLUDE_DIR}
+        ${LIGHTCPP_PROJECT_INCLUDE_DIR}
+        ${LIGHTCPP_SUPPORT_DIR}
+        ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    target_link_libraries(${target} PRIVATE
+        ${LIGHTCPP_PLUGIN_TARGET}
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Widgets
+        Qt6::Network
+        ${LIGHTCPP_WARNINGS_TARGET}
+    )
+    if(MINGW)
+        target_link_options(${target} PRIVATE -static-libgcc -static-libstdc++)
+    endif()
+    if(TARGET lightcpp)
+        add_dependencies(lightcpp ${target})
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory
+                    ${CMAKE_BINARY_DIR}/dist/plugins
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    $<TARGET_FILE:${target}>
+                    ${CMAKE_BINARY_DIR}/dist/plugins/
+            COMMENT "Staging ${target} into dist/plugins"
+        )
+    endif()
+endfunction()
+
 # The language/framework backends below are pure Qt Core code: they only
 # parse a descriptor and locate the host tool on PATH. They build on every
 # platform the IDE supports, unlike the Windows-only Dev-C++/MSVC backends.

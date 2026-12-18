@@ -399,9 +399,14 @@ QJsonObject toJson(const Preferences& prefs)
     for (const QString& path : prefs.pendingPluginDeletes) {
         pendingDeletes.append(path);
     }
+    QJsonArray permissionGrants;
+    for (const QString& grant : prefs.approvedPluginPermissions) {
+        permissionGrants.append(grant);
+    }
     QJsonObject plugins;
     plugins.insert(QStringLiteral("disabled"), disabled);
     plugins.insert(QStringLiteral("pendingDeletes"), pendingDeletes);
+    plugins.insert(QStringLiteral("permissionGrants"), permissionGrants);
     object.insert(QStringLiteral("plugins"), plugins);
 
     return object;
@@ -680,6 +685,8 @@ void fromJson(const QJsonObject& object, Preferences& out)
         const QJsonObject plugins = pluginsValue.toObject();
         readStringList(plugins, "disabled", out.disabledPlugins);
         readStringList(plugins, "pendingDeletes", out.pendingPluginDeletes);
+        readStringList(plugins, "permissionGrants",
+                       out.approvedPluginPermissions);
     }
 }
 

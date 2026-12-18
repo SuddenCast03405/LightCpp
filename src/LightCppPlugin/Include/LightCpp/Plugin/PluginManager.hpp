@@ -49,6 +49,9 @@ public:
         QString name;
         QString version;
         QString publisher; // empty when the plugin declares none
+        /// Permissions the manifest asked for. Empty means the plugin only
+        /// uses the IDE's document model.
+        QStringList permissions;
         Kind kind = Kind::Cpp;
         bool hasBackend = false;  // also implements ProjectBackend
     };
@@ -269,8 +272,28 @@ public:
     {
         return menuBarProviders_;
     }
+    [[nodiscard]] const QList<EditorTopBarProvider*>& editorTopBarProviders() const
+    {
+        return editorTopBarProviders_;
+    }
+    [[nodiscard]] const QList<StatusBarProvider*>& statusBarProviders() const
+    {
+        return statusBarProviders_;
+    }
+    [[nodiscard]] const QList<MenuBarActionProvider*>&
+    menuBarActionProviders() const
+    {
+        return menuBarActionProviders_;
+    }
     /// The first plugin that supplies window title text, or nullptr.
     [[nodiscard]] TitleBarContent* titleBarContent() const;
+
+    /// Whether the plugin named `pluginName` (its manifest id, its display
+    /// name or its file stem) declared `permission`. Unknown plugins and
+    /// undeclared permissions both answer false: a plugin cannot claim a
+    /// capability it did not put in its manifest.
+    [[nodiscard]] bool hasPermission(const QString& pluginName,
+                                     const QString& permission) const;
 
     // --- toolchains ---------------------------------------------------------
 
@@ -330,6 +353,9 @@ private:
     QList<SettingsPageProvider*> settingsPageProviders_;
     QList<SidebarPanelProvider*> sidebarPanelProviders_;
     QList<MenuBarProvider*> menuBarProviders_;
+    QList<EditorTopBarProvider*> editorTopBarProviders_;
+    QList<StatusBarProvider*> statusBarProviders_;
+    QList<MenuBarActionProvider*> menuBarActionProviders_;
     QList<TitleBarContent*> titleBarContents_;
     QList<ToolchainProvider*> toolchainProviders_;
     QList<SettingsSchemaProvider*> settingsSchemaProviders_;

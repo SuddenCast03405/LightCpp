@@ -19,6 +19,7 @@ extern "C" {
 #endif
 
 #include "LightCpp/Plugin/PluginManager.hpp"
+#include "LightCpp/Plugin/PluginManifest.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -53,8 +54,28 @@ public:
     void setText(const std::string& value);
     void insert(const std::string& value);
     void gotoLine(int line);
+    bool isModified() const;
+    bool save();
 
     ::LightCpp::Plugin::IdeServices* services;
+};
+
+/// `ide.fs.*` — the read/write pair a script needs to keep its own data
+/// (settings, cached test cases) next to itself. The host performs the I/O;
+/// the sandbox still has no io/os library of its own.
+class FsApi {
+public:
+    FsApi() : services(nullptr) {}
+    std::string read(const std::string& path) const;
+    bool write(const std::string& path, const std::string& text);
+    bool exists(const std::string& path) const;
+
+    ::LightCpp::Plugin::IdeServices* services;
+    /// Whether the script's header declared filesystem.read / .write. The
+    /// host mediates every call, so an undeclared script fails instead of
+    /// quietly gaining the access the manifest never asked for.
+    bool allowRead = false;
+    bool allowWrite = false;
 };
 
 /// The menu / action texts a script rewrote, together with the values they
@@ -153,6 +174,7 @@ public:
     // Stable addresses: the `ide` instances point at these members.
     LogApi log;
     EditorApi editor;
+    FsApi fs;
     UiApi ui;
     CommandApi commands;
     SnippetApi snippets;
@@ -315,6 +337,23 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                 .addFunction("gotoLine", [impl](int line) {
                     impl->editor.gotoLine(line);
                 })
+                .addFunction("isModified", [impl] {
+                    return impl->editor.isModified();
+                })
+                .addFunction("save", [impl] { return impl->editor.save(); })
+            .endNamespace()
+            .beginNamespace("fs")
+                .addFunction("read", [impl](const std::string& path) {
+                    return impl->fs.read(path);
+                })
+                .addFunction("write",
+                             [impl](const std::string& path,
+                                    const std::string& text) {
+                                 return impl->fs.write(path, text);
+                             })
+                .addFunction("exists", [impl](const std::string& path) {
+                    return impl->fs.exists(path);
+                })
             .endNamespace()
             .beginNamespace("ui")
                 .addFunction("actionText", [impl](const std::string& id) {
@@ -461,6 +500,70 @@ void EditorApi::gotoLine(int line)
     if (services != nullptr) {
         services->gotoLine(line);
     }
+}
+
+bool EditorApi::isModified() const
+{
+    return services != nullptr && services->isActiveEditorModified();
+}
+
+bool EditorApi::save()
+{
+    if (services == nullptr) {
+        return false;
+    }
+    QString error;
+    const bool ok = services->saveActiveEditor(&error);
+    if (!ok && !error.isEmpty()) {
+        services->log(QStringLiteral("[Lua] save failed: %1").arg(error));
+    }
+    return ok;
+}
+
+std::string FsApi::read(const std::string& path) const
+{
+    if (services == nullptr) {
+        return {};
+    }
+    if (!allowRead) {
+        services->log(QStringLiteral(
+            "[Lua] read refused: the plugin did not declare "
+            "filesystem.read"));
+        return {};
+    }
+    QByteArray data;
+    QString error;
+    if (!services->readFile(QString::fromStdString(path), &data, &error)) {
+        services->log(QStringLiteral("[Lua] read failed: %1").arg(error));
+        return {};
+    }
+    return QString::fromUtf8(data).toStdString();
+}
+
+bool FsApi::write(const std::string& path, const std::string& text)
+{
+    if (services == nullptr) {
+        return false;
+    }
+    if (!allowWrite) {
+        services->log(QStringLiteral(
+            "[Lua] write refused: the plugin did not declare "
+            "filesystem.write"));
+        return false;
+    }
+    QString error;
+    const QString target = QString::fromStdString(path);
+    if (!services->writeFile(target, QByteArray::fromStdString(text), &error)) {
+        services->log(QStringLiteral("[Lua] write failed: %1").arg(error));
+        return false;
+    }
+    return true;
+}
+
+bool FsApi::exists(const std::string& path) const
+{
+    // Existence is file metadata: it belongs to the same grant as reading.
+    return allowRead && QFileInfo::exists(QString::fromStdString(path));
 }
 
 std::string UiApi::actionText(const std::string& id) const
@@ -633,6 +736,11 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
     const QString code = QString::fromUtf8(file.readAll());
     const QFileInfo info(filePath);
     const QString stem = info.completeBaseName();
+    // The script's header is its permission declaration. ide.fs.* checks
+    // these flags per call; an undeclared script gets an explicit refusal in
+    // the plugin log rather than silent access.
+    const ::LightCpp::Plugin::PluginManifest manifest =
+        ::LightCpp::Plugin::readPluginManifest(info.absoluteFilePath());
 
     auto impl = std::make_unique<LuaPlugin::Impl>();
     impl->services = services;
@@ -643,6 +751,11 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
     }
     impl->log.services = services;
     impl->editor.services = services;
+    impl->fs.services = services;
+    impl->fs.allowRead = ::LightCpp::Plugin::manifestHasPermission(
+        manifest, QStringLiteral("filesystem.read"));
+    impl->fs.allowWrite = ::LightCpp::Plugin::manifestHasPermission(
+        manifest, QStringLiteral("filesystem.write"));
     impl->ui.services = services;
     impl->ui.undo = &impl->uiUndo;
     impl->commands.services = services;

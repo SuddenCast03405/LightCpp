@@ -61,8 +61,8 @@ QHash<QString, QString> luaHeader(const QString& path)
         if (colon <= 0) {
             continue;
         }
-        // "lightcpp." is 10 characters; the key follows it up to the colon.
-        const QString key = body.mid(10, colon - 10).trimmed().toLower();
+        // "lightcpp." is 9 characters; the key follows it up to the colon.
+        const QString key = body.mid(9, colon - 9).trimmed().toLower();
         const QString value = body.mid(colon + 1).trimmed();
         if (!key.isEmpty()) {
             header.insert(key, value);
@@ -72,6 +72,87 @@ QHash<QString, QString> luaHeader(const QString& path)
 }
 
 }  // namespace
+
+QStringList knownPluginPermissions()
+{
+    return {QStringLiteral("filesystem.read"),
+            QStringLiteral("filesystem.write"),
+            QStringLiteral("process.execute"), QStringLiteral("network")};
+}
+
+QString pluginPermissionTitle(const QString& id)
+{
+    const QString key = id.trimmed().toLower();
+    if (key == QLatin1String("filesystem.read")) {
+        return QStringLiteral("Read external files");
+    }
+    if (key == QLatin1String("filesystem.write")) {
+        return QStringLiteral("Write external files");
+    }
+    if (key == QLatin1String("process.execute")) {
+        return QStringLiteral("Run external programs");
+    }
+    if (key == QLatin1String("network")) {
+        return QStringLiteral("Access the network");
+    }
+    return id;
+}
+
+QString pluginPermissionDescription(const QString& id)
+{
+    const QString key = id.trimmed().toLower();
+    if (key == QLatin1String("filesystem.read")) {
+        return QStringLiteral(
+            "Read any file the user can read, including files outside the "
+            "opened project.");
+    }
+    if (key == QLatin1String("filesystem.write")) {
+        return QStringLiteral(
+            "Create, change or delete files on disk, including files outside "
+            "the opened project.");
+    }
+    if (key == QLatin1String("process.execute")) {
+        return QStringLiteral(
+            "Start external programs or shell commands, with the same "
+            "permissions as the IDE process.");
+    }
+    if (key == QLatin1String("network")) {
+        return QStringLiteral("Send and receive data over the network.");
+    }
+    return QStringLiteral("Unrecognised permission requested by the plugin.");
+}
+
+bool pluginPermissionIsDangerous(const QString& id)
+{
+    const QString key = id.trimmed().toLower();
+    // External files and programs are the two capabilities that escape the
+    // IDE's own document model, so they are the ones the user must approve.
+    return key == QLatin1String("filesystem.read")
+           || key == QLatin1String("filesystem.write")
+           || key == QLatin1String("process.execute");
+}
+
+QStringList dangerousPluginPermissions(const QStringList& permissions)
+{
+    QStringList out;
+    for (const QString& permission : permissions) {
+        if (pluginPermissionIsDangerous(permission)
+            && !out.contains(permission, Qt::CaseInsensitive)) {
+            out.append(permission);
+        }
+    }
+    return out;
+}
+
+bool manifestHasPermission(const PluginManifest& manifest, const QString& id)
+{
+    for (const QString& permission : manifest.permissions) {
+        if (permission.compare(id, Qt::CaseInsensitive) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
 
 QString fallbackPluginId(const QString& path)
 {
@@ -122,6 +203,8 @@ PluginManifest manifestFromMetadata(const QJsonObject& metaData)
         stringList(metaData.value(QStringLiteral("recommends")));
     manifest.capabilities =
         stringList(metaData.value(QStringLiteral("capabilities")));
+    manifest.permissions =
+        stringList(metaData.value(QStringLiteral("permissions")));
     return manifest;
 }
 
@@ -145,6 +228,8 @@ PluginManifest readPluginManifest(const QString& path)
             stringList(header.value(QStringLiteral("recommends")));
         manifest.capabilities =
             stringList(header.value(QStringLiteral("capabilities")));
+        manifest.permissions =
+            stringList(header.value(QStringLiteral("permissions")));
         return manifest;
     }
 

@@ -53,7 +53,7 @@ REQUIRED_FIELDS = ["id", "name", "nameZh", "version", "publisher", "kind", "laye
 CURRENT_PLATFORM = {"win32": "win32", "darwin": "darwin"}.get(sys.platform, "linux")
 
 OPTIONAL_FIELDS = ["platforms", "engines", "dependencies", "recommends", "capabilitySets",
-                   "activation", "contributes", "tags"]
+                   "activation", "contributes", "tags", "permissions"]
 # contributes 下各键的期望形状，用于类型规整
 CONTRIBUTE_SHAPES = {
     "commands": "list", "languages": "list", "fileAssociations": "list",
@@ -149,7 +149,7 @@ def normalize_plugin(raw: dict) -> Normalized:
             cleaned[dep] = spec
         data[key] = cleaned
 
-    for key in ("capabilitySets", "activation", "platforms", "tags"):
+    for key in ("capabilitySets", "activation", "platforms", "tags", "permissions"):
         value = data.get(key)
         if value is None:
             continue

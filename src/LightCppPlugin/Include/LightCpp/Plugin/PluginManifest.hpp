@@ -34,9 +34,28 @@ struct PluginManifest {
     /// IDE 核心的 C/C++ 菜单、设置、语言特性都挂在这些能力上：没有插件
     /// 声明某个能力，对应界面就不出现 —— 这就是"核心不硬绑生态"。
     QStringList capabilities;
+    /// 插件要求宿主授予的权限（"filesystem.read"、"filesystem.write"、
+    /// "process.execute"、"network"）。空表示只使用 IDE 内部的编辑器能力。
+    /// 危险权限在安装时向用户逐条展示并确认。
+    QStringList permissions;
     /// metadata 里明确写了 id。false 时 id 由文件名推导，仅用于展示。
     bool declaredId = false;
 };
+
+/// 宿主认识的权限。未知 id 会被保留在清单里，但不会被当成"已授权"。
+[[nodiscard]] QStringList knownPluginPermissions();
+/// 展示给用户的权限标题（英文），未知 id 原样返回。
+[[nodiscard]] QString pluginPermissionTitle(const QString& id);
+/// 一句话说明这个权限允许插件做什么。
+[[nodiscard]] QString pluginPermissionDescription(const QString& id);
+/// 是否需要安装时警告：直接访问外部文件或执行外部程序。
+[[nodiscard]] bool pluginPermissionIsDangerous(const QString& id);
+/// `permissions` 里的危险项，按清单顺序、去重。
+[[nodiscard]] QStringList dangerousPluginPermissions(
+    const QStringList& permissions);
+/// 清单是否声明了 `id`（大小写不敏感）。
+[[nodiscard]] bool manifestHasPermission(const PluginManifest& manifest,
+                                         const QString& id);
 
 /// 解析 QPluginLoader::metaData() 里的 "MetaData" 子对象。
 [[nodiscard]] PluginManifest manifestFromMetadata(const QJsonObject& metaData);
