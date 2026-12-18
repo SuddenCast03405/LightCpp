@@ -3682,8 +3682,15 @@ void MainWindow::installPluginUiExtensions()
     // Directly above the tab bar, in the editor column: this is the strip a
     // judging plugin uses for its own menus, buttons and progress line.
     bool hasEditorTopBar = false;
-    for (LightCpp::Plugin::EditorTopBarProvider* provider :
-         pluginManager_->editorTopBarProviders()) {
+    // priority() is an ordering hint: lower goes first, ties keep load order.
+    QList<LightCpp::Plugin::EditorTopBarProvider*> topBars =
+        pluginManager_->editorTopBarProviders();
+    std::stable_sort(topBars.begin(), topBars.end(),
+                     [](const auto* a, const auto* b) {
+                         return (a == nullptr ? 0 : a->priority())
+                                < (b == nullptr ? 0 : b->priority());
+                     });
+    for (LightCpp::Plugin::EditorTopBarProvider* provider : topBars) {
         if (provider == nullptr || editorTopBarArea_ == nullptr) {
             continue;
         }
@@ -3809,8 +3816,14 @@ void MainWindow::installPluginUiExtensions()
     // --- status bar -------------------------------------------------------
     // A plugin widget joins the IDE's own status bar: left for messages that
     // belong to the active editor, right (permanent) for plugin-global state.
-    for (LightCpp::Plugin::StatusBarProvider* provider :
-         pluginManager_->statusBarProviders()) {
+    QList<LightCpp::Plugin::StatusBarProvider*> statusProviders =
+        pluginManager_->statusBarProviders();
+    std::stable_sort(statusProviders.begin(), statusProviders.end(),
+                     [](const auto* a, const auto* b) {
+                         return (a == nullptr ? 0 : a->priority())
+                                < (b == nullptr ? 0 : b->priority());
+                     });
+    for (LightCpp::Plugin::StatusBarProvider* provider : statusProviders) {
         if (provider == nullptr || statusBar() == nullptr) {
             continue;
         }
