@@ -107,7 +107,7 @@ public:
                          std::function<void()> callback) override;
     void openFile(const QString& path) override;
     void openProject(const QString& descriptorPath) override;
-    bool readFile(const QString& path, QByteArray* data,
+    bool readFile(const QString& path, QByteArray* contents,
                   QString* error) override;
     bool writeFile(const QString& path, const QByteArray& contents,
                    QString* error) override;

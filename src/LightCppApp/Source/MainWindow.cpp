@@ -3011,16 +3011,16 @@ bool MainWindow::createFile(const QString& path, const QString& text,
     return writeFile(path, text.toUtf8(), error);
 }
 
-bool MainWindow::readFile(const QString& path, QByteArray* data,
+bool MainWindow::readFile(const QString& path, QByteArray* contents,
                           QString* error)
 {
-    if (data == nullptr) {
+    if (contents == nullptr) {
         if (error != nullptr) {
             *error = tr("no destination buffer was supplied");
         }
         return false;
     }
-    data->clear();
+    contents->clear();
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         if (error != nullptr) {
@@ -3028,7 +3028,7 @@ bool MainWindow::readFile(const QString& path, QByteArray* data,
         }
         return false;
     }
-    *data = file.readAll();
+    *contents = file.readAll();
     if (file.error() != QFileDevice::NoError) {
         if (error != nullptr) {
             *error = file.errorString();
