@@ -102,6 +102,7 @@
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QProgressBar>
 #include <QRadioButton>
 #include <QSaveFile>
 #include <QAbstractButton>
@@ -1209,6 +1210,18 @@ MainWindow::MainWindow(QWidget* parent)
         refreshLanguageServerForActiveEditor();
         updateEditActions();
         updateWindowTitle();
+        // Plugins that follow the active file (a judge panel, a minimap)
+        // need to know which tab the user is on; an untitled buffer reports
+        // an empty path, which is what "no file" means everywhere else here.
+        QString activePath;
+        if (CodeEditor* activeEditor = currentEditor()) {
+            activePath = activeEditor->filePath();
+        } else if (QWidget* page = tabWidget_->currentWidget();
+                   page != nullptr && pluginEditors_.contains(page)) {
+            activePath = page->property("path").toString();
+        }
+        emitPluginEvent(QStringLiteral("editor.activeChanged"),
+                        QJsonObject{{QStringLiteral("path"), activePath}});
     });
 
     resize(1280, 800);
@@ -2798,6 +2811,8 @@ bool MainWindow::saveActiveEditor(QString* error)
             return false;
         }
         handle->setModified(false);
+        emitPluginEvent(QStringLiteral("file.saved"),
+                        QJsonObject{{QStringLiteral("path"), path}});
         return true;
     }
 
@@ -3258,6 +3273,243 @@ void MainWindow::httpRequest(
                     done(response);
                 }
             });
+}
+
+// ---------------------------------------------------------------------------
+// IdeServices: plugin output channels, tasks, events and side panels
+// ---------------------------------------------------------------------------
+void MainWindow::appendOutput(const QString& channel, const QString& text)
+{
+    if (outputPanel_ != nullptr && !channel.trimmed().isEmpty()) {
+        outputPanel_->appendPluginChannel(channel, text);
+    }
+}
+
+void MainWindow::clearOutput(const QString& channel)
+{
+    if (outputPanel_ != nullptr) {
+        outputPanel_->clearPluginChannel(channel.trimmed());
+    }
+}
+
+int MainWindow::beginTask(const QString& pluginName, const QString& title,
+                          std::function<void()> onCancel)
+{
+    Q_UNUSED(pluginName);
+    if (title.trimmed().isEmpty()) {
+        return 0;
+    }
+    const int id = nextPluginTaskId_++;
+    PluginTask task;
+    task.title = title.trimmed();
+    task.onCancel = std::move(onCancel);
+    pluginTasks_.insert(id, task);
+    currentPluginTaskId_ = id;
+    updatePluginTaskUi();
+    return id;
+}
+
+void MainWindow::reportTaskProgress(int taskId, int percent,
+                                    const QString& message)
+{
+    auto it = pluginTasks_.find(taskId);
+    if (it == pluginTasks_.end()) {
+        return;
+    }
+    it->percent = percent < 0 ? -1 : std::min(100, percent);
+    if (!message.isEmpty()) {
+        it->message = message;
+    }
+    if (currentPluginTaskId_ == taskId) {
+        updatePluginTaskUi();
+    }
+}
+
+void MainWindow::finishTask(int taskId, bool success, const QString& message)
+{
+    if (pluginTasks_.remove(taskId) == 0) {
+        return;
+    }
+    if (currentPluginTaskId_ == taskId) {
+        currentPluginTaskId_ = pluginTasks_.isEmpty()
+                                   ? 0
+                                   : pluginTasks_.constBegin().key();
+    }
+    updatePluginTaskUi();
+    if (!message.isEmpty() && statusBar() != nullptr) {
+        // A finished task's line is the plugin's own report ("3/10 passed"),
+        // so it belongs next to the IDE's other transient status messages
+        // rather than in an output channel the user is not looking at.
+        statusBar()->showMessage(success ? message
+                                         : tr("%1: %2").arg(tr("Failed"), message),
+                                 6000);
+    }
+}
+
+bool MainWindow::isTaskCancelled(int taskId) const
+{
+    const auto it = pluginTasks_.constFind(taskId);
+    return it != pluginTasks_.constEnd() && it->cancelled;
+}
+
+void MainWindow::updatePluginTaskUi()
+{
+    if (pluginTaskWidget_ == nullptr) {
+        if (statusBar() == nullptr) {
+            return;
+        }
+        pluginTaskWidget_ = new QWidget(this);
+        pluginTaskWidget_->setObjectName(QStringLiteral("pluginTaskBar"));
+        auto* layout = new QHBoxLayout(pluginTaskWidget_);
+        layout->setContentsMargins(6, 0, 6, 0);
+        layout->setSpacing(6);
+        pluginTaskLabel_ = new QLabel(pluginTaskWidget_);
+        pluginTaskProgress_ = new QProgressBar(pluginTaskWidget_);
+        pluginTaskProgress_->setFixedWidth(120);
+        pluginTaskProgress_->setTextVisible(false);
+        pluginTaskProgress_->setRange(0, 0);
+        pluginTaskCancel_ = new QToolButton(pluginTaskWidget_);
+        pluginTaskCancel_->setText(tr("Cancel"));
+        pluginTaskCancel_->setAutoRaise(true);
+        pluginTaskCancel_->setToolTip(tr("Ask the plugin to stop this task"));
+        connect(pluginTaskCancel_, &QToolButton::clicked, this, [this] {
+            auto it = pluginTasks_.find(currentPluginTaskId_);
+            if (it == pluginTasks_.end() || it->cancelled) {
+                return;
+            }
+            it->cancelled = true;
+            // The callback is the plugin's own code: it may stop a process or
+            // just note the request, and a polling loop sees the flag.
+            if (it->onCancel) {
+                it->onCancel();
+            }
+            updatePluginTaskUi();
+        });
+        layout->addWidget(pluginTaskLabel_);
+        layout->addWidget(pluginTaskProgress_);
+        layout->addWidget(pluginTaskCancel_);
+        statusBar()->addWidget(pluginTaskWidget_);
+    }
+
+    const auto current = pluginTasks_.constFind(currentPluginTaskId_);
+    if (current == pluginTasks_.constEnd()) {
+        pluginTaskWidget_->setVisible(false);
+        return;
+    }
+    pluginTaskWidget_->setVisible(true);
+    QString text = current->title;
+    if (!current->message.isEmpty()) {
+        text += QStringLiteral(" — ") + current->message;
+    }
+    if (current->percent >= 0) {
+        text += QStringLiteral(" %1%").arg(current->percent);
+        pluginTaskProgress_->setRange(0, 100);
+        pluginTaskProgress_->setValue(current->percent);
+    } else {
+        pluginTaskProgress_->setRange(0, 0);  // busy indicator
+    }
+    pluginTaskLabel_->setText(text);
+    pluginTaskCancel_->setEnabled(!current->cancelled);
+    pluginTaskCancel_->setText(current->cancelled ? tr("Cancelling…")
+                                                  : tr("Cancel"));
+}
+
+int MainWindow::subscribe(const QString& pluginName, const QString& event,
+                          std::function<void(const QJsonObject&)> callback)
+{
+    // Only the events the host actually emits: subscribing to a typo would
+    // otherwise look like "the event never happens".
+    static const QStringList knownEvents{
+        QStringLiteral("file.saved"),   QStringLiteral("file.opened"),
+        QStringLiteral("file.closed"),  QStringLiteral("project.opened"),
+        QStringLiteral("build.finished"), QStringLiteral("run.finished"),
+        QStringLiteral("editor.activeChanged")};
+    if (!knownEvents.contains(event) || !callback) {
+        return 0;
+    }
+    const int id = nextPluginSubscriptionId_++;
+    pluginSubscriptions_.insert(id, PluginSubscription{pluginName, event,
+                                                       std::move(callback)});
+    return id;
+}
+
+void MainWindow::unsubscribe(int subscriptionId)
+{
+    pluginSubscriptions_.remove(subscriptionId);
+}
+
+void MainWindow::emitPluginEvent(const QString& event,
+                                 const QJsonObject& payload)
+{
+    if (pluginSubscriptions_.isEmpty()) {
+        return;
+    }
+    // Copy the ids: a callback may unsubscribe itself or another one while it
+    // runs, which would invalidate an iterator over the hash.
+    const QList<int> ids = pluginSubscriptions_.keys();
+    for (int id : ids) {
+        const auto it = pluginSubscriptions_.constFind(id);
+        if (it == pluginSubscriptions_.constEnd() || it->event != event) {
+            continue;
+        }
+        if (it->callback) {
+            it->callback(payload);
+        }
+    }
+}
+
+void MainWindow::showPluginPanel(const QString& pluginName,
+                                 const QString& panelId, const QString& title,
+                                 const QString& html)
+{
+    if (pluginName.isEmpty() || panelId.isEmpty()) {
+        return;
+    }
+    const QString key = pluginName + QLatin1Char('/') + panelId;
+    QWidget* panel = pluginPanels_.value(key);
+    if (panel == nullptr) {
+        if (rightTabs_ == nullptr) {
+            rightTabs_ = new QTabWidget(this);
+            rightTabs_->setObjectName(QStringLiteral("rightTabs"));
+            rightTabs_->setDocumentMode(true);
+            rightTabs_->setMinimumWidth(160);
+            if (mainSplitter_ != nullptr) {
+                mainSplitter_->addWidget(rightTabs_);
+            }
+        }
+        auto* browser = new QTextBrowser(rightTabs_);
+        browser->setObjectName(
+            QStringLiteral("pluginPanel.%1.%2").arg(pluginName, panelId));
+        browser->setOpenExternalLinks(false);
+        panel = browser;
+        pluginPanels_.insert(key, panel);
+        rightTabs_->addTab(panel, title.isEmpty() ? pluginName : title);
+    } else if (!title.isEmpty()) {
+        const int index = rightTabs_->indexOf(panel);
+        if (index >= 0 && rightTabs_->tabText(index) != title) {
+            rightTabs_->setTabText(index, title);
+        }
+    }
+    if (auto* browser = qobject_cast<QTextBrowser*>(panel);
+        browser != nullptr && !html.isEmpty()) {
+        browser->setHtml(html);
+    }
+    rightTabs_->setCurrentWidget(panel);
+}
+
+void MainWindow::closePluginPanel(const QString& pluginName,
+                                  const QString& panelId)
+{
+    const QString key = pluginName + QLatin1Char('/') + panelId;
+    QWidget* panel = pluginPanels_.take(key);
+    if (panel == nullptr || rightTabs_ == nullptr) {
+        return;
+    }
+    const int index = rightTabs_->indexOf(panel);
+    if (index >= 0) {
+        rightTabs_->removeTab(index);
+    }
+    panel->deleteLater();
 }
 
 void MainWindow::downloadFile(const QString& url, const QString& targetPath,
@@ -6062,6 +6314,8 @@ void MainWindow::onSaveFile()
         }
         handle->setModified(false);
         outputPanel_->appendBuildOutput(tr("Saved: %1").arg(path));
+        emitPluginEvent(QStringLiteral("file.saved"),
+                        QJsonObject{{QStringLiteral("path"), path}});
         return;
     }
 
@@ -6171,6 +6425,8 @@ bool MainWindow::saveEditorToDisk(CodeEditor* ed)
     statusFile_->setText(path);
     updateFileTypeCombo(ed);
     outputPanel_->appendBuildOutput(tr("Saved: %1").arg(path));
+    emitPluginEvent(QStringLiteral("file.saved"),
+                    QJsonObject{{QStringLiteral("path"), path}});
     // Re-sync the language server: the buffer may have moved from its
     // virtual (untitled) path to the real location, and the extension may
     // have changed the parse mode. changeDocument() sends didChange and
@@ -6254,6 +6510,8 @@ void MainWindow::onSaveAs()
         }
         outputPanel_->appendBuildOutput(tr("Saved: %1").arg(path));
         updateWindowTitle();
+        emitPluginEvent(QStringLiteral("file.saved"),
+                        QJsonObject{{QStringLiteral("path"), path}});
         return;
     }
 
@@ -6283,6 +6541,17 @@ void MainWindow::onSaveAll()
 
 void MainWindow::onCloseTab(int index)
 {
+    // Read the path before the tab is gone: the widget carries it, and a
+    // plugin watching "file.closed" needs the real file, not a tab index.
+    QString closedPath;
+    if (QWidget* closing = tabWidget_->widget(index); closing != nullptr) {
+        if (auto* closingEditor = qobject_cast<CodeEditor*>(closing);
+            closingEditor != nullptr) {
+            closedPath = closingEditor->filePath();
+        } else if (pluginEditors_.contains(closing)) {
+            closedPath = closing->property("path").toString();
+        }
+    }
     if (qobject_cast<StartupPage*>(tabWidget_->widget(index)) != nullptr
         || tabWidget_->widget(index) == startupTab_) {
         // The start page owns no buffer; its close goes through the shared
@@ -6316,6 +6585,10 @@ void MainWindow::onCloseTab(int index)
         tabWidget_->removeTab(index);
         delete handle;
         pluginWidget->deleteLater();
+        if (!closedPath.isEmpty()) {
+            emitPluginEvent(QStringLiteral("file.closed"),
+                            QJsonObject{{QStringLiteral("path"), closedPath}});
+        }
         return;
     }
     if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(index))) {
@@ -6346,6 +6619,10 @@ void MainWindow::onCloseTab(int index)
         watchEditorFile(ed, false);
     }
     tabWidget_->removeTab(index);
+    if (!closedPath.isEmpty()) {
+        emitPluginEvent(QStringLiteral("file.closed"),
+                        QJsonObject{{QStringLiteral("path"), closedPath}});
+    }
 }
 
 void MainWindow::onFileActivated(const QString& path)
@@ -7321,6 +7598,8 @@ CodeEditor* MainWindow::openFileInTab(const QString& path)
                     updateWindowTitle();
                     outputPanel_->appendBuildOutput(
                         tr("Opened: %1  [%2 editor]").arg(path, provider->id()));
+                    emitPluginEvent(QStringLiteral("file.opened"),
+                                    QJsonObject{{QStringLiteral("path"), path}});
                     return nullptr;
                 }
                 delete handle;
@@ -7417,6 +7696,8 @@ CodeEditor* MainWindow::openFileInTab(const QString& path)
 
     watchEditorFile(editor, true);
 
+    emitPluginEvent(QStringLiteral("file.opened"),
+                    QJsonObject{{QStringLiteral("path"), path}});
     return editor;
 }
 
@@ -8672,6 +8953,11 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
     // The project's own config/ directory (if any) now overlays the
     // executable's settings.
     syncSettingsOverlays();
+
+    emitPluginEvent(QStringLiteral("project.opened"),
+                    QJsonObject{{QStringLiteral("path"), projectRootDirectory()},
+                                {QStringLiteral("descriptor"),
+                                 info.absoluteFilePath()}});
 }
 
 QString MainWindow::projectRootDirectory() const
@@ -10126,6 +10412,11 @@ void MainWindow::onCompileCurrentFile()
             outputPanel_->appendBuildOutput(
                 rc == 0 ? tr("--- Build succeeded (exit 0) ---")
                         : tr("--- Build failed (exit %1) ---").arg(rc));
+            emitPluginEvent(
+                QStringLiteral("build.finished"),
+                QJsonObject{{QStringLiteral("success"), rc == 0},
+                            {QStringLiteral("exitCode"), rc},
+                            {QStringLiteral("executable"), lastBuildExe_}});
             // Failed compiles jump the panel to the parsed problem list.
             if (rc != 0 && !compilerProblems_.isEmpty()) {
                 outputPanel_->showChannel(OutputPanel::ChannelProblemsCompiler);
@@ -10375,6 +10666,12 @@ QProcess* MainWindow::ensureProgramRunner()
                 status == QProcess::NormalExit
                     ? tr("--- Program exited with code %1 ---").arg(code)
                     : tr("--- Program was killed ---"));
+            emitPluginEvent(
+                QStringLiteral("run.finished"),
+                QJsonObject{
+                    {QStringLiteral("exitCode"), code},
+                    {QStringLiteral("crashed"),
+                     status != QProcess::NormalExit}});
             outputPanel_->setProgramInputEnabled(false);
             updateRunActionStates();
         });

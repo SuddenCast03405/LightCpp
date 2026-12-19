@@ -13,6 +13,83 @@
 
 ---
 
+## 0.5 新增接口（本节以 0.5.0 代码为准）
+
+### C++ `IdeServices` 新增
+
+```cpp
+// 插件自己的输出通道（首次使用时出现在输出区下拉列表末尾）
+void appendOutput(const QString& channel, const QString& text);
+void clearOutput(const QString& channel);
+
+// 状态栏后台任务：进度条 + Cancel 按钮；id <= 0 表示宿主没有任务 UI
+int beginTask(const QString& pluginName, const QString& title,
+              std::function<void()> onCancel = {});
+void reportTaskProgress(int taskId, int percent, const QString& message = {});
+void finishTask(int taskId, bool success = true, const QString& message = {});
+bool isTaskCancelled(int taskId) const;
+
+// 宿主事件；订阅未知事件返回 0
+int subscribe(const QString& pluginName, const QString& event,
+              std::function<void(const QJsonObject&)> callback);
+void unsubscribe(int subscriptionId);
+
+// 宿主托管的右侧面板（HTML 内容），panelId 相同即更新同一页
+void showPluginPanel(const QString& pluginName, const QString& panelId,
+                     const QString& title, const QString& html);
+void closePluginPanel(const QString& pluginName, const QString& panelId);
+```
+
+宿主当前发出的事件：`file.saved` / `file.opened` / `file.closed`（`{path}`）、
+`project.opened`（`{path, descriptor}`）、`build.finished`
+（`{success, exitCode, executable}`）、`run.finished`（`{exitCode, crashed}`）、
+`editor.activeChanged`（`{path}`）。所有回调都在 UI 线程执行，不得阻塞。
+
+### Lua 新增
+
+```lua
+ide.output.append(channel, text)
+ide.output.clear(channel)
+
+ide.task.begin(title, callbackOrNil)   --> id（0 表示宿主无任务 UI）
+ide.task.progress(id, percent, message)
+ide.task.finish(id, success, message)
+ide.task.isCancelled(id)               --> boolean
+
+ide.event.on(name, function(payload) end) --> subscriptionId
+ide.event.off(subscriptionId)
+
+ide.net.request(url, function(status, body, error) end)        -- GET
+ide.net.post(url, body, function(status, body, error) end)     -- POST
+ide.process.run(program, {args}, function(exitCode, stdout, stderr, error) end)
+
+ide.ui.showPanel(id, title, html)
+ide.ui.closePanel(id)
+
+require("helper")        -- 仅解析插件自身目录内的 <插件目录>/helper.lua
+require("lib.util")      -- 点号换成目录分隔符：<插件目录>/lib/util.lua
+```
+
+`ide.net.*` 需要 `network` 声明，`ide.process.run` 需要 `process.execute` 声明；
+宿主逐调用检查并拒绝未声明的请求。回调仍受沙箱指令数/时间预算约束，
+插件卸载后尚未返回的异步回调会变成空操作。
+
+### SDK
+
+`cmake --install` 现在同时安装 `LightCpp::Settings` 目标与
+`LightCpp/Plugin`、`LightCpp/Settings` 头文件，独立编译的插件可直接链接配置模型。
+`QPluginLoader` 加载失败时会报出二进制实际的接口 IID 与宿主期望的 IID，
+不再只给一句“不是 LightC++ 插件”。
+
+### 仍然存在的限制
+
+- 这是“清单声明 + 宿主中介”的警告机制，不是安全边界：原生 C++ 插件仍可直接
+  使用 `QFile` / `QProcess` 绕过清单。
+- Lua 沙箱在宿主进程内运行，资源上限只防死循环和内存膨胀；真正的安全隔离
+  需要把不可信插件放进独立 worker 进程，目前尚未实现。
+
+---
+
 ## 0.4 新增接口（本节以 0.4.0 代码为准）
 
 这一节只记录 0.4.0 新增、且已经在宿主接线的能力；下面旧章节的快照数字仍可能过期，

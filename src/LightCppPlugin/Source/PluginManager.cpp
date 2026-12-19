@@ -116,10 +116,28 @@ QStringList PluginManager::loadSharedPlugins(
         QObject* instance = loader->instance();
         auto* plugin = qobject_cast<Plugin*>(instance);
         if (plugin == nullptr) {
-            errors_.append(QStringLiteral(
-                               "%1: not a LightC++ plugin (missing "
-                               "org.lightcpp.Plugin/1.0 interface)")
-                               .arg(file));
+            // Say which interface the binary declares. "Not a LightC++ plugin"
+            // alone hid the real cause when the plugin was built against a
+            // different plugin-interface IID: Qt rejects the cast before any
+            // plugin code runs, and the user had no way to tell that from a
+            // file that is not a plugin at all.
+            const QString actualIid = loader->metaData()
+                                          .value(QStringLiteral("IID"))
+                                          .toString();
+            const QString expected =
+                QString::fromLatin1(qobject_interface_iid<Plugin*>());
+            if (!actualIid.isEmpty() && actualIid != expected) {
+                errors_.append(
+                    QStringLiteral("%1: built against plugin interface %2, "
+                                   "this IDE expects %3 — rebuild the plugin "
+                                   "against the current SDK")
+                        .arg(file, actualIid, expected));
+            } else {
+                errors_.append(QStringLiteral(
+                                   "%1: not a LightC++ plugin (missing %2 "
+                                   "interface)")
+                                   .arg(file, expected));
+            }
             continue;
         }
 

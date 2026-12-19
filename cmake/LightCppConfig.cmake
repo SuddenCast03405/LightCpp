@@ -12,6 +12,7 @@
 #   LightCpp::Project        project model used by the project-backend plugins
 #   LightCpp::Text           encoding helpers used by LightCpp::Project
 #   LightCpp::Core           IDE core utilities
+#   LightCpp::Settings       configuration model (settings documents)
 #   LightCpp::Warnings       strict warning flags
 #   LightCpp::KernelCore     plugin-ecosystem kernel core library
 #   LightCpp::KernelWarnings kernel strict warning flags

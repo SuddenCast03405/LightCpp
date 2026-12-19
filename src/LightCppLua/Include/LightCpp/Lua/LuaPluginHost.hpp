@@ -23,6 +23,13 @@
 //   ide.commands.register(id, label, function)        menu entry
 //   ide.commands.registerShortcut(shortcut, id, label, function)
 //   ide.snippets.register(id, body)  a command inserting `body` at the caret
+//   ide.output.append(channel, text) / ide.output.clear(channel)
+//   ide.task.begin(title, callback) / progress / finish / isCancelled
+//   ide.event.on(name, function) / ide.event.off(id)
+//   ide.net.request(url, function) / ide.net.post(url, body, function)
+//   ide.process.run(program, args, function)
+//   ide.ui.showPanel(id, title, html) / ide.ui.closePanel(id)
+//   require("helper")                only inside the plugin's own directory
 //
 // Script contract: the file defines a `plugin` table (name/version) and
 // optional lifecycle hooks `plugin.onInit()` / `plugin.onShutdown()`; the

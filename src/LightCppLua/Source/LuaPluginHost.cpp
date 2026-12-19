@@ -27,9 +27,14 @@ extern "C" {
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonValue>
 #include <QList>
+#include <QSet>
 #include <QStringList>
+#include <QTimer>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -177,6 +182,101 @@ public:
 };
 
 // ---------------------------------------------------------------------------
+// Callback plumbing shared by tasks, events and the asynchronous ide.net.* /
+// ide.process.* calls. A Lua function handed to the host is kept alive as a
+// LUA_REGISTRYINDEX reference; every later invocation runs inside the same
+// sandbox budgets as a command callback, so a slow callback cannot hang the
+// IDE either.
+// ---------------------------------------------------------------------------
+/// Keep `function` alive and return its registry reference.
+int retainCallback(lua_State* L, const luabridge::LuaRef& function,
+                   const char* expected)
+{
+    if (L == nullptr || !function.isFunction()) {
+        luabridge::raise_lua_error(L, "%s", expected);
+    }
+    function.push();
+    return luaL_ref(L, LUA_REGISTRYINDEX);
+}
+
+void releaseRef(lua_State* L, int ref)
+{
+    if (L != nullptr && ref != LUA_NOREF && ref != LUA_REFNIL) {
+        luaL_unref(L, LUA_REGISTRYINDEX, ref);
+    }
+}
+
+/// Convert one host value into the Lua equivalent (table for objects and
+/// arrays), so an event payload arrives as a normal Lua table.
+void pushJsonValue(lua_State* L, const QJsonValue& value)
+{
+    switch (value.type()) {
+    case QJsonValue::Bool:
+        lua_pushboolean(L, value.toBool());
+        break;
+    case QJsonValue::Double:
+        lua_pushnumber(L, value.toDouble());
+        break;
+    case QJsonValue::String: {
+        const QByteArray utf8 = value.toString().toUtf8();
+        lua_pushlstring(L, utf8.constData(), static_cast<size_t>(utf8.size()));
+        break;
+    }
+    case QJsonValue::Array: {
+        const QJsonArray array = value.toArray();
+        lua_createtable(L, static_cast<int>(array.size()), 0);
+        for (int i = 0; i < array.size(); ++i) {
+            pushJsonValue(L, array.at(i));
+            lua_rawseti(L, -2, i + 1);
+        }
+        break;
+    }
+    case QJsonValue::Object: {
+        const QJsonObject object = value.toObject();
+        lua_createtable(L, 0, static_cast<int>(object.size()));
+        for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
+            const QByteArray key = it.key().toUtf8();
+            pushJsonValue(L, it.value());
+            lua_setfield(L, -2, key.constData());
+        }
+        break;
+    }
+    default:
+        lua_pushnil(L);
+        break;
+    }
+}
+
+/// Call the registry-referenced function with whatever `pushArgs` pushes.
+/// Failures are logged, never propagated into the host's connection.
+void invokeRef(LuaSandbox* sandbox, int ref,
+               const std::function<void(lua_State*)>& pushArgs,
+               ::LightCpp::Plugin::IdeServices* services,
+               const QString& pluginName)
+{
+    if (sandbox == nullptr || ref == LUA_NOREF || ref == LUA_REFNIL) {
+        return;
+    }
+    lua_State* L = sandbox->state();
+    if (L == nullptr) {
+        return;
+    }
+    lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
+    const int functionIndex = lua_gettop(L);
+    int argCount = 0;
+    if (pushArgs) {
+        pushArgs(L);
+        argCount = lua_gettop(L) - functionIndex;
+    }
+    const ExecutionResult result = sandbox->callFunction(functionIndex, argCount);
+    lua_pop(L, 1);  // the pushed function; callFunction consumed its copy
+    if (!result.ok && services != nullptr) {
+        services->log(
+            QStringLiteral("[Lua %1] %2").arg(pluginName, result.error));
+    }
+}
+
+// ---------------------------------------------------------------------------
 // LuaPlugin::Impl — the script's state plus its binding objects. Defined
 // first so the registration helpers below can use a complete type.
 // ---------------------------------------------------------------------------
@@ -195,6 +295,297 @@ public:
     SnippetApi snippets;
     /// What the script changed in the IDE's menus — undone on unload.
     UiTextUndo uiUndo;
+
+    // --- 0.5: callbacks the host owns --------------------------------------
+    /// False once the plugin starts unloading. Every host-side callback
+    /// checks it before touching `services`, `sandbox` or the registry: the
+    /// IDE may still hold a QNetworkReply or a finishTask entry after the
+    /// script is gone, and those must become no-ops, not dangling calls.
+    std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+    QHash<int, int> taskCancelRefs;  // task id -> Lua function
+    QHash<int, int> eventRefs;       // subscription id -> Lua function
+    std::shared_ptr<QSet<int>> asyncRefs = std::make_shared<QSet<int>>();
+    QList<int> taskIds;
+    /// Host panels this script opened, so unloading closes them instead of
+    /// leaving the script's last output on screen for ever.
+    QSet<QString> panelIds;
+
+    /// `ide.task.begin(title, callback)` — the status-bar entry with a
+    /// progress bar and Cancel button.
+    int startTask(const std::string& title, const luabridge::LuaRef& callback)
+    {
+        if (services == nullptr || !*alive || sandbox == nullptr) {
+            return 0;
+        }
+        int ref = LUA_NOREF;
+        if (!callback.isNil()) {
+            ref = retainCallback(sandbox->state(), callback,
+                                 "ide.task.begin expects (title, function)");
+        }
+        auto slot = std::make_shared<int>(0);
+        const QString caption = QString::fromStdString(title);
+        LuaSandbox* sandboxPtr = sandbox.get();
+        ::LightCpp::Plugin::IdeServices* servicesPtr = services;
+        const QString owner = commands.pluginName;
+        auto token = alive;
+        const int id = servicesPtr->beginTask(
+            owner, caption,
+            [token, sandboxPtr, servicesPtr, owner, slot, ref] {
+                if (!*token || *slot == 0) {
+                    return;
+                }
+                invokeRef(sandboxPtr, ref, nullptr, servicesPtr, owner);
+            });
+        *slot = id;
+        if (id <= 0) {
+            releaseRef(sandboxPtr->state(), ref);
+            return 0;
+        }
+        if (ref != LUA_NOREF) {
+            taskCancelRefs.insert(id, ref);
+        }
+        taskIds.append(id);
+        return id;
+    }
+
+    void taskProgress(int id, int percent, const std::string& message)
+    {
+        if (services != nullptr && *alive) {
+            services->reportTaskProgress(id, percent,
+                                         QString::fromStdString(message));
+        }
+    }
+
+    void finishTask(int id, bool success, const std::string& message)
+    {
+        if (!*alive) {
+            return;
+        }
+        if (services != nullptr) {
+            services->finishTask(id, success, QString::fromStdString(message));
+        }
+        if (const int ref = taskCancelRefs.take(id);
+            ref != LUA_NOREF && sandbox != nullptr) {
+            releaseRef(sandbox->state(), ref);
+        }
+        taskIds.removeAll(id);
+    }
+
+    bool taskCancelled(int id) const
+    {
+        return *alive && services != nullptr && services->isTaskCancelled(id);
+    }
+
+    /// `ide.event.on(name, callback)` -> subscription id.
+    int subscribeEvent(const std::string& event,
+                       const luabridge::LuaRef& callback)
+    {
+        if (services == nullptr || !*alive || sandbox == nullptr) {
+            return 0;
+        }
+        const int ref = retainCallback(
+            sandbox->state(), callback,
+            "ide.event.on expects (eventName, function)");
+        LuaSandbox* sandboxPtr = sandbox.get();
+        ::LightCpp::Plugin::IdeServices* servicesPtr = services;
+        const QString owner = commands.pluginName;
+        auto token = alive;
+        const int id = servicesPtr->subscribe(
+            owner, QString::fromStdString(event),
+            [token, sandboxPtr, servicesPtr, owner, ref](
+                const QJsonObject& payload) {
+                if (!*token) {
+                    return;
+                }
+                invokeRef(
+                    sandboxPtr, ref,
+                    [&payload](lua_State* L) {
+                        pushJsonValue(L, QJsonValue(payload));
+                    },
+                    servicesPtr, owner);
+            });
+        if (id <= 0) {
+            releaseRef(sandboxPtr->state(), ref);
+            return 0;
+        }
+        eventRefs.insert(id, ref);
+        return id;
+    }
+
+    void unsubscribeEvent(int id)
+    {
+        if (const int ref = eventRefs.take(id); ref != LUA_NOREF) {
+            if (sandbox != nullptr) {
+                releaseRef(sandbox->state(), ref);
+            }
+            if (services != nullptr) {
+                services->unsubscribe(id);
+            }
+        }
+    }
+
+    /// Shared tail of ide.net.*: keep the callback, ask the host, and answer
+    /// in Lua with (status, body, error).
+    void requestAsync(const QString& method, const QString& url,
+                      const QByteArray& body,
+                      const luabridge::LuaRef& callback)
+    {
+        if (services == nullptr || !*alive || sandbox == nullptr) {
+            return;
+        }
+        const int ref = retainCallback(
+            sandbox->state(), callback,
+            "ide.net.request expects (url, function)");
+        asyncRefs->insert(ref);
+        LuaSandbox* sandboxPtr = sandbox.get();
+        ::LightCpp::Plugin::IdeServices* servicesPtr = services;
+        const QString owner = commands.pluginName;
+        auto token = alive;
+        auto pending = asyncRefs;
+        ::LightCpp::Plugin::HttpRequest request;
+        request.method = method;
+        request.url = url;
+        request.body = body;
+        servicesPtr->httpRequest(
+            owner, request,
+            [token, sandboxPtr, servicesPtr, owner, ref, pending](
+                const ::LightCpp::Plugin::HttpResponse& response) {
+                if (!*token) {
+                    return;
+                }
+                pending->remove(ref);
+                // Always answer on a fresh event-loop turn: the host reports
+                // some failures synchronously (no network permission, a bad
+                // URL), and calling back into Lua while the script is still
+                // inside ide.net.request would nest sandbox calls and drop
+                // the outer call's instruction hook.
+                QTimer::singleShot(
+                    0,
+                    [token, sandboxPtr, servicesPtr, owner, ref, response] {
+                        if (!*token) {
+                            return;
+                        }
+                        invokeRef(
+                            sandboxPtr, ref,
+                            [&response](lua_State* L) {
+                                lua_pushinteger(L, response.status);
+                                lua_pushlstring(
+                                    L, response.body.constData(),
+                                    static_cast<size_t>(response.body.size()));
+                                const QByteArray error = response.error.toUtf8();
+                                lua_pushlstring(L, error.constData(),
+                                                static_cast<size_t>(
+                                                    error.size()));
+                            },
+                            servicesPtr, owner);
+                        releaseRef(sandboxPtr->state(), ref);
+                    });
+            });
+    }
+
+    /// `ide.process.run(program, args, callback)` — the arguments table must
+    /// hold strings; the callback receives (exitCode, stdout, stderr, error).
+    void runProcessAsync(const std::string& program,
+                         const luabridge::LuaRef& arguments,
+                         const luabridge::LuaRef& callback)
+    {
+        if (services == nullptr || !*alive || sandbox == nullptr) {
+            return;
+        }
+        ::LightCpp::Plugin::ProcessRequest request;
+        request.program = QString::fromStdString(program);
+        if (arguments.isTable()) {
+            const luabridge::LuaRef table = arguments;
+            for (int index = 1;; ++index) {
+                const luabridge::LuaRef value = table[index];
+                if (value.isNil()) {
+                    break;
+                }
+                if (!value.isString()) {
+                    if (services != nullptr) {
+                        services->log(QStringLiteral(
+                            "[Lua %1] ide.process.run: every argument must "
+                            "be a string")
+                                          .arg(commands.pluginName));
+                    }
+                    return;
+                }
+                request.arguments.append(
+                    QString::fromStdString(value.unsafe_cast<std::string>()));
+            }
+        } else if (!arguments.isNil()) {
+            services->log(QStringLiteral(
+                "[Lua %1] ide.process.run expects (program, argsTable, "
+                "function)")
+                              .arg(commands.pluginName));
+            return;
+        }
+        const int ref = retainCallback(
+            sandbox->state(), callback,
+            "ide.process.run expects (program, argsTable, function)");
+        asyncRefs->insert(ref);
+        LuaSandbox* sandboxPtr = sandbox.get();
+        ::LightCpp::Plugin::IdeServices* servicesPtr = services;
+        const QString owner = commands.pluginName;
+        auto token = alive;
+        auto pending = asyncRefs;
+        servicesPtr->runProcess(
+            owner, request,
+            [token, sandboxPtr, servicesPtr, owner, ref, pending](
+                const ::LightCpp::Plugin::ProcessResult& result) {
+                if (!*token) {
+                    return;
+                }
+                pending->remove(ref);
+                QTimer::singleShot(
+                    0,
+                    [token, sandboxPtr, servicesPtr, owner, ref, result] {
+                        if (!*token) {
+                            return;
+                        }
+                        invokeRef(
+                            sandboxPtr, ref,
+                            [&result](lua_State* L) {
+                                lua_pushinteger(L, result.exitCode);
+                                lua_pushlstring(
+                                    L, result.standardOutput.constData(),
+                                    static_cast<size_t>(
+                                        result.standardOutput.size()));
+                                lua_pushlstring(
+                                    L, result.standardError.constData(),
+                                    static_cast<size_t>(
+                                        result.standardError.size()));
+                                const QByteArray error = result.error.toUtf8();
+                                lua_pushlstring(L, error.constData(),
+                                                static_cast<size_t>(
+                                                    error.size()));
+                            },
+                            servicesPtr, owner);
+                        releaseRef(sandboxPtr->state(), ref);
+                    });
+            });
+    }
+
+    void showPanel(const std::string& id, const std::string& title,
+                   const std::string& html)
+    {
+        if (services != nullptr && *alive) {
+            panelIds.insert(QString::fromStdString(id));
+            services->showPluginPanel(commands.pluginName,
+                                      QString::fromStdString(id),
+                                      QString::fromStdString(title),
+                                      QString::fromStdString(html));
+        }
+    }
+
+    void closePanel(const std::string& id)
+    {
+        if (services != nullptr && *alive) {
+            panelIds.remove(QString::fromStdString(id));
+            services->closePluginPanel(commands.pluginName,
+                                       QString::fromStdString(id));
+        }
+    }
 
     ExecutionResult callLifecycle(const char* functionName)
     {
@@ -242,17 +633,52 @@ public:
 
     void releaseState()
     {
+        if (!*alive) {
+            return;  // shutdown() then the destructor both land here
+        }
+        *alive = false;
+        // Tell the host that whatever it still shows belongs to a plugin that
+        // is going away: tasks lose their status-bar entry, event
+        // subscriptions stop firing. The host drops the callbacks it holds,
+        // so none of them can reach the state we are about to close.
+        if (services != nullptr) {
+            for (int id : taskIds) {
+                services->finishTask(id, false,
+                                     QStringLiteral("plugin unloaded"));
+            }
+            for (auto it = eventRefs.constBegin(); it != eventRefs.constEnd();
+                 ++it) {
+                services->unsubscribe(it.key());
+            }
+            for (const QString& panel : panelIds) {
+                services->closePluginPanel(commands.pluginName, panel);
+            }
+        }
+        taskIds.clear();
+        panelIds.clear();
         commands.active = false;
         snippets.resetActive();
-        // Unregister the callbacks while the state still lives.
+        // Unregister every callback while the state still lives.
         if (sandbox != nullptr) {
             if (lua_State* L = sandbox->state()) {
                 for (int ref : commands.callbacks) {
                     luaL_unref(L, LUA_REGISTRYINDEX, ref);
                 }
+                for (int ref : taskCancelRefs) {
+                    luaL_unref(L, LUA_REGISTRYINDEX, ref);
+                }
+                for (int ref : eventRefs) {
+                    luaL_unref(L, LUA_REGISTRYINDEX, ref);
+                }
+                for (int ref : *asyncRefs) {
+                    luaL_unref(L, LUA_REGISTRYINDEX, ref);
+                }
             }
         }
         commands.callbacks.clear();
+        taskCancelRefs.clear();
+        eventRefs.clear();
+        asyncRefs->clear();
         sandbox.reset();  // then close the state
     }
 };
@@ -411,6 +837,90 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                                  impl->services->showNotification(
                                      impl->commands.pluginName, notification);
                              })
+                .addFunction("showPanel",
+                             [impl](const std::string& id,
+                                    const std::string& title,
+                                    const std::string& html) {
+                                 impl->showPanel(id, title, html);
+                             })
+                .addFunction("closePanel", [impl](const std::string& id) {
+                    impl->closePanel(id);
+                })
+            .endNamespace()
+            .beginNamespace("output")
+                .addFunction("append",
+                             [impl](const std::string& channel,
+                                    const std::string& text) {
+                                 if (impl->services == nullptr) {
+                                     return;
+                                 }
+                                 impl->services->appendOutput(
+                                     QString::fromStdString(channel),
+                                     QString::fromStdString(text));
+                             })
+                .addFunction("clear", [impl](const std::string& channel) {
+                    if (impl->services != nullptr) {
+                        impl->services->clearOutput(
+                            QString::fromStdString(channel));
+                    }
+                })
+            .endNamespace()
+            .beginNamespace("task")
+                .addFunction("begin",
+                             [impl](const std::string& title,
+                                    const luabridge::LuaRef& callback) {
+                                 return impl->startTask(title, callback);
+                             })
+                .addFunction("progress",
+                             [impl](int id, int percent,
+                                    const std::string& message) {
+                                 impl->taskProgress(id, percent, message);
+                             })
+                .addFunction("finish",
+                             [impl](int id, bool success,
+                                    const std::string& message) {
+                                 impl->finishTask(id, success, message);
+                             })
+                .addFunction("isCancelled", [impl](int id) {
+                    return impl->taskCancelled(id);
+                })
+            .endNamespace()
+            .beginNamespace("event")
+                .addFunction("on",
+                             [impl](const std::string& name,
+                                    const luabridge::LuaRef& callback) {
+                                 return impl->subscribeEvent(name, callback);
+                             })
+                .addFunction("off", [impl](int id) {
+                    impl->unsubscribeEvent(id);
+                })
+            .endNamespace()
+            .beginNamespace("net")
+                .addFunction("request",
+                             [impl](const std::string& url,
+                                    const luabridge::LuaRef& callback) {
+                                 impl->requestAsync(QStringLiteral("GET"),
+                                                    QString::fromStdString(url),
+                                                    {}, callback);
+                             })
+                .addFunction("post",
+                             [impl](const std::string& url,
+                                    const std::string& body,
+                                    const luabridge::LuaRef& callback) {
+                                 impl->requestAsync(
+                                     QStringLiteral("POST"),
+                                     QString::fromStdString(url),
+                                     QByteArray::fromStdString(body), callback);
+                             })
+            .endNamespace()
+            .beginNamespace("process")
+                .addFunction("run",
+                             [impl](const std::string& program,
+                                    const luabridge::LuaRef& arguments,
+                                    const luabridge::LuaRef& callback) {
+                                 impl->runProcessAsync(program, arguments,
+                                                       callback);
+                             })
             .endNamespace()
             .beginNamespace("tools")
                 .addFunction("directory", [impl] {
@@ -485,6 +995,87 @@ QString metaString(lua_State* L, const char* field, const QString& fallback)
     }
     lua_pop(L, 1);
     return value;
+}
+
+/// The plugin-local `require`: a module inside the plugin's own directory,
+/// addressed relative to it. Dots are Lua's path separator, so
+/// require("config.util") loads <plugin dir>/config/util.lua. Absolute paths,
+/// drive letters and ".." never resolve, and canonicalFilePath() also rejects
+/// a symlink that points outside the directory. `package` stays closed: this
+/// is the only module loader a script has.
+int luaRequire(lua_State* L)
+{
+    size_t nameLength = 0;
+    const char* rawName = luaL_checklstring(L, 1, &nameLength);
+    size_t dirLength = 0;
+    const char* rawDir = lua_tolstring(L, lua_upvalueindex(1), &dirLength);
+    const QString dir = QString::fromUtf8(rawDir, qsizetype(dirLength));
+
+    QString relative =
+        QString::fromUtf8(rawName, qsizetype(nameLength)).trimmed();
+    relative.replace(QLatin1Char('.'), QLatin1Char('/'));
+    if (relative.isEmpty() || QDir::isAbsolutePath(relative)
+        || relative.contains(QLatin1String(".."))
+        || relative.contains(QLatin1Char('\\'))
+        || relative.contains(QLatin1Char(':'))) {
+        return luaL_error(L, "require: '%s' is outside the plugin directory",
+                          rawName);
+    }
+    if (!relative.endsWith(QLatin1String(".lua"))) {
+        relative += QLatin1String(".lua");
+    }
+    const QFileInfo directoryInfo(dir);
+    const QString canonicalDir = directoryInfo.canonicalFilePath();
+    const QString path =
+        QFileInfo(QDir(dir).filePath(relative)).canonicalFilePath();
+    if (canonicalDir.isEmpty() || path.isEmpty()
+        || !path.startsWith(canonicalDir + QLatin1Char('/'))) {
+        return luaL_error(L,
+                          "require: cannot find '%s' in the plugin directory",
+                          rawName);
+    }
+    const QByteArray key = path.toUtf8();
+
+    // package.loaded equivalent: a module runs once.
+    lua_getfield(L, LUA_REGISTRYINDEX, "lightcpp.require.modules");
+    if (lua_istable(L, -1)) {
+        lua_getfield(L, -1, key.constData());
+        if (!lua_isnil(L, -1)) {
+            lua_remove(L, -2);  // the cache table
+            return 1;
+        }
+        lua_pop(L, 1);  // the nil result
+    }
+    lua_pop(L, 1);  // the cache table (or the non-table value)
+
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return luaL_error(L, "require: cannot read '%s'", rawName);
+    }
+    const QByteArray code = file.readAll();
+    const QByteArray chunkName = "@" + path.toUtf8();
+    if (luaL_loadbuffer(L, code.constData(), static_cast<size_t>(code.size()),
+                        chunkName.constData())
+        != LUA_OK) {
+        return lua_error(L);  // the compiler's message is on the stack
+    }
+    lua_call(L, 0, 1);  // errors longjmp to the sandbox's protected call
+    if (lua_isnil(L, -1)) {
+        lua_pop(L, 1);
+        lua_pushboolean(L, 1);
+    }
+
+    lua_getfield(L, LUA_REGISTRYINDEX, "lightcpp.require.modules");
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_pushvalue(L, -1);
+        lua_setfield(L, LUA_REGISTRYINDEX, "lightcpp.require.modules");
+    }
+    lua_pushvalue(L, -2);  // the module value
+    lua_setfield(L, -2, key.constData());
+    lua_pop(L, 1);  // the cache table
+    return 1;
 }
 
 }  // namespace
@@ -828,6 +1419,18 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
     });
 
     registerIdeApi(impl->sandbox->state(), impl.get());
+
+    // The sandbox removed the standard `require`; this one is scoped to the
+    // script's own directory, so a plugin can split itself into modules
+    // without gaining any way to load code from elsewhere.
+    {
+        lua_State* L = impl->sandbox->state();
+        const QByteArray pluginDir = info.absolutePath().toUtf8();
+        lua_pushlstring(L, pluginDir.constData(),
+                        static_cast<size_t>(pluginDir.size()));
+        lua_pushcclosure(L, luaRequire, 1);
+        lua_setglobal(L, "require");
+    }
 
     // The "@" prefix makes Lua report error locations inside the file.
     const ExecutionResult run = impl->sandbox->runString(

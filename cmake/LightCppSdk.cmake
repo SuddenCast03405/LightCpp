@@ -12,6 +12,7 @@ set_target_properties(LightCppCore   PROPERTIES EXPORT_NAME Core)
 set_target_properties(LightCppText   PROPERTIES EXPORT_NAME Text)
 set_target_properties(LightCppProject PROPERTIES EXPORT_NAME Project)
 set_target_properties(LightCppPlugin PROPERTIES EXPORT_NAME Plugin)
+set_target_properties(LightCppSettings PROPERTIES EXPORT_NAME Settings)
 set_target_properties(LightCppWarnings PROPERTIES EXPORT_NAME Warnings)
 
 set(_lightcpp_sdk_targets
@@ -19,6 +20,7 @@ set(_lightcpp_sdk_targets
     LightCppText
     LightCppProject
     LightCppPlugin
+    LightCppSettings
     LightCppWarnings)
 
 if(TARGET lightcpp_core)
@@ -38,6 +40,7 @@ foreach(_inc_dir
         src/LightCppText/Include
         src/LightCppProject/Include
         src/LightCppPlugin/Include
+        src/LightCppSettings/Include
         core/include)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_inc_dir}")
         install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${_inc_dir}/"

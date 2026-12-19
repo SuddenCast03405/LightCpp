@@ -7,10 +7,12 @@
 
 #include <gtest/gtest.h>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTextStream>
 
@@ -43,6 +45,36 @@ public:
                                  QStringLiteral("tests")};
     bool editorModified = true;
     bool savesSucceed = true;
+
+    // --- 0.5: output, tasks, events, panels, async calls ------------------
+    struct TaskRecord {
+        QString pluginName;
+        QString title;
+        std::function<void()> onCancel;
+    };
+    QList<TaskRecord> tasks;
+    QHash<int, int> taskPercents;
+    QHash<int, QString> taskMessages;
+    QList<int> finishedTasks;
+    QHash<int, bool> finishedSuccess;
+    QStringList outputChannels;
+    QStringList outputTexts;
+    QStringList clearedOutputs;
+
+    struct Subscription {
+        QString pluginName;
+        QString event;
+        std::function<void(const QJsonObject&)> callback;
+    };
+    QList<Subscription> subscriptions;
+    QStringList unsubscribed;
+    QStringList panelsShown;
+    QStringList panelsClosed;
+
+    std::function<void(const LightCpp::Plugin::HttpResponse&)> pendingHttp;
+    std::function<void(const LightCpp::Plugin::ProcessResult&)> pendingProcess;
+    int nextTaskId = 1;
+    int nextSubscriptionId = 1;
 
     // --- IdeServices -------------------------------------------------------
     void log(const QString& message) override { logs.append(message); }
@@ -136,6 +168,69 @@ public:
     void removePluginCommands(const QString& pluginName) override
     {
         removedCommands.append(pluginName);
+    }
+    void appendOutput(const QString& channel, const QString& text) override
+    {
+        outputChannels.append(channel);
+        outputTexts.append(text);
+    }
+    void clearOutput(const QString& channel) override
+    {
+        clearedOutputs.append(channel);
+    }
+    int beginTask(const QString& pluginName, const QString& title,
+                  std::function<void()> onCancel) override
+    {
+        tasks.append(TaskRecord{pluginName, title, std::move(onCancel)});
+        return nextTaskId++;
+    }
+    void reportTaskProgress(int taskId, int percent,
+                            const QString& message) override
+    {
+        taskPercents.insert(taskId, percent);
+        taskMessages.insert(taskId, message);
+    }
+    void finishTask(int taskId, bool success, const QString& message) override
+    {
+        finishedTasks.append(taskId);
+        finishedSuccess.insert(taskId, success);
+        taskMessages.insert(taskId, message);
+    }
+    int subscribe(const QString& pluginName, const QString& event,
+                  std::function<void(const QJsonObject&)> callback) override
+    {
+        subscriptions.append(Subscription{pluginName, event,
+                                          std::move(callback)});
+        return nextSubscriptionId++;
+    }
+    void unsubscribe(int subscriptionId) override
+    {
+        unsubscribed.append(QString::number(subscriptionId));
+    }
+    void showPluginPanel(const QString& pluginName, const QString& panelId,
+                         const QString& title, const QString& html) override
+    {
+        panelsShown.append(QStringLiteral("%1/%2/%3/%4")
+                               .arg(pluginName, panelId, title, html));
+    }
+    void closePluginPanel(const QString& pluginName,
+                          const QString& panelId) override
+    {
+        panelsClosed.append(QStringLiteral("%1/%2").arg(pluginName, panelId));
+    }
+    void httpRequest(const QString&,
+                     const LightCpp::Plugin::HttpRequest&,
+                     std::function<void(const LightCpp::Plugin::HttpResponse&)>
+                         done) override
+    {
+        pendingHttp = std::move(done);
+    }
+    void runProcess(const QString&,
+                    const LightCpp::Plugin::ProcessRequest&,
+                    std::function<void(const LightCpp::Plugin::ProcessResult&)>
+                        done) override
+    {
+        pendingProcess = std::move(done);
     }
 };
 
@@ -708,5 +803,161 @@ TEST(LuaPluginHost, TheShippedLanguagePackLoadsAndRenamesTheUi)
     // `ide.ui.setWidgetTexts`, which is exactly what the pack feature-detects.
     EXPECT_TRUE(services.logs.join(QLatin1Char('\n'))
                     .contains(QStringLiteral("setWidgetTexts")))
+        << services.logs.join(QLatin1Char('\n')).toStdString();
+}
+
+TEST(LuaPluginHost, OutputTasksAndPanelsReachTheHost)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString script = QStringLiteral(R"(
+plugin = { name = "oj", version = "1.0" }
+local id = ide.task.begin("Judging", function()
+    ide.log("cancel requested")
+end)
+ide.output.append("OJ", "case 1: OK")
+ide.task.progress(id, 40, "case 4/10")
+ide.ui.showPanel("result", "Judge result", "<p>AC</p>")
+ide.ui.closePanel("result")
+)");
+    const QString path = writeScript(dir, "oj.lua", script);
+    ASSERT_FALSE(path.isEmpty());
+
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(
+        path, &services, tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+
+    ASSERT_EQ(services.tasks.size(), 1);
+    EXPECT_EQ(services.tasks.first().title, QStringLiteral("Judging"));
+    EXPECT_EQ(services.outputChannels, QStringList{QStringLiteral("OJ")});
+    EXPECT_EQ(services.outputTexts, QStringList{QStringLiteral("case 1: OK")});
+    EXPECT_EQ(services.taskPercents.value(1), 40);
+    EXPECT_EQ(services.taskMessages.value(1), QStringLiteral("case 4/10"));
+    ASSERT_EQ(services.panelsShown.size(), 1);
+    EXPECT_TRUE(services.panelsShown.first().contains(
+        QStringLiteral("<p>AC</p>")));
+    EXPECT_EQ(services.panelsClosed, QStringList{QStringLiteral("oj/result")});
+
+    // Cancel is the host calling back into Lua inside the sandbox budgets.
+    services.tasks.first().onCancel();
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("cancel requested")))
+        << services.logs.join(QLatin1Char('\n')).toStdString();
+
+    // Unloading finishes whatever the script left running.
+    loaded.plugin->shutdown();
+    EXPECT_EQ(services.finishedTasks, QList<int>{1});
+    EXPECT_FALSE(services.finishedSuccess.value(1));
+}
+
+TEST(LuaPluginHost, EventsDeliverPayloadsToLua)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString script = QStringLiteral(R"(
+plugin = { name = "watcher", version = "1.0" }
+local id = ide.event.on("file.saved", function(payload)
+    ide.log("saved:" .. payload.path)
+end)
+)");
+    const QString path = writeScript(dir, "watcher.lua", script);
+    ASSERT_FALSE(path.isEmpty());
+
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(
+        path, &services, tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_EQ(services.subscriptions.size(), 1);
+    EXPECT_EQ(services.subscriptions.first().event,
+              QStringLiteral("file.saved"));
+
+    services.subscriptions.first().callback(
+        QJsonObject{{QStringLiteral("path"), QStringLiteral("E:/a.cpp")}});
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("saved:E:/a.cpp")))
+        << services.logs.join(QLatin1Char('\n')).toStdString();
+}
+
+TEST(LuaPluginHost, RequireStaysInsideThePluginDirectory)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    ASSERT_FALSE(writeScript(dir, QStringLiteral("helper.lua"), QStringLiteral(
+                                 "return { value = 7 }"))
+                     .isEmpty());
+    const QString path = writeScript(dir, QStringLiteral("main.lua"), QStringLiteral(R"(
+plugin = { name = "modular", version = "1.0" }
+local h = require("helper")
+ide.log("value=" .. h.value)
+)"));
+    ASSERT_FALSE(path.isEmpty());
+
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(
+        path, &services, tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("value=7")))
+        << services.logs.join(QLatin1Char('\n')).toStdString();
+
+    const QString escape = writeScript(
+        dir, QStringLiteral("escape.lua"), QStringLiteral(R"(
+plugin = { name = "escape", version = "1.0" }
+require("../outside")
+)"));
+    auto rejected = LightCpp::Lua::LuaPluginHost::loadPlugin(
+        escape, &services, tightLimits());
+    EXPECT_FALSE(rejected.error.isEmpty());
+    EXPECT_NE(rejected.error.indexOf(QStringLiteral("outside the plugin "
+                                                    "directory")),
+              -1)
+        << rejected.error.toStdString();
+}
+
+TEST(LuaPluginHost, AsyncNetworkAndProcessAnswerInLua)
+{
+    // The async answers are delivered through the event loop, so this test
+    // needs the one QCoreApplication a process may have.
+    int argc = 1;
+    char name[] = "LightCppLuaTests";
+    char* argv[] = {name, nullptr};
+    QCoreApplication application(argc, argv);
+
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString script = QStringLiteral(R"(
+plugin = { name = "async", version = "1.0" }
+ide.net.request("https://example.com/x", function(status, body, error)
+    ide.log("http:" .. status .. ":" .. body .. ":" .. error)
+end)
+ide.process.run("gcc", {"--version"}, function(code, out, err, error)
+    ide.log("proc:" .. code .. ":" .. out .. ":" .. err .. ":" .. error)
+end)
+)");
+    const QString path = writeScript(dir, "async.lua", script);
+    ASSERT_FALSE(path.isEmpty());
+
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(
+        path, &services, tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_TRUE(services.pendingHttp);
+    ASSERT_TRUE(services.pendingProcess);
+
+    LightCpp::Plugin::HttpResponse response;
+    response.status = 200;
+    response.body = "ok";
+    services.pendingHttp(response);
+    // The host answers asynchronously on purpose (see requestAsync), so the
+    // test needs an event loop turn before the Lua callback runs.
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("http:200:ok:")))
+        << services.logs.join(QLatin1Char('\n')).toStdString();
+
+    LightCpp::Plugin::ProcessResult result;
+    result.started = true;
+    result.exitCode = 0;
+    result.standardOutput = "v";
+    services.pendingProcess(result);
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("proc:0:v::")))
         << services.logs.join(QLatin1Char('\n')).toStdString();
 }

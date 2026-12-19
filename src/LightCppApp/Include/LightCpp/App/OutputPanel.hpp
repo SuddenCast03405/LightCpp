@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QPlainTextEdit>
 #include <QString>
@@ -90,6 +91,12 @@ public:
     /// Append a line to the plugins channel (load messages and plugin
     /// command output routed through IdeServices::log).
     void appendPluginOutput(const QString& text);
+    /// Append a line to a plugin-owned channel, creating it at the end of the
+    /// drop-down on first use. Each title keeps its own buffer, so two plugins
+    /// never mix their output.
+    void appendPluginChannel(const QString& title, const QString& text);
+    /// Clear one plugin-owned channel (no-op when it was never created).
+    void clearPluginChannel(const QString& title);
     /// Open (or reuse) the embedded-terminal channel, titled after the
     /// selected terminal (e.g. "Windows Command Prompt") — the Windows
     /// Terminal style drop-down entry for one shell session. The log is
@@ -194,5 +201,8 @@ private:
     QLineEdit* terminalInput_ = nullptr;
     QWidget* terminalInputRow_ = nullptr;
     int terminalChannel_ = -1;  // stack/combo index once opened
+    /// Plugin-created channels, keyed by their title. Appended after the
+    /// fixed channels; the stack index equals the drop-down index.
+    QHash<QString, QPlainTextEdit*> pluginChannels_;
     QTreeWidget* compilerProblems_;
 };

@@ -53,6 +53,7 @@ class QComboBox;
 class QAction;
 class QActionGroup;
 class QProcess;
+class QProgressBar;
 class QPushButton;
 class QPlainTextEdit;
 class QStackedWidget;
@@ -126,6 +127,22 @@ public:
                      const LightCpp::Plugin::HttpRequest& request,
                      std::function<void(const LightCpp::Plugin::HttpResponse&)>
                          done) override;
+    void appendOutput(const QString& channel, const QString& text) override;
+    void clearOutput(const QString& channel) override;
+    int beginTask(const QString& pluginName, const QString& title,
+                  std::function<void()> onCancel = {}) override;
+    void reportTaskProgress(int taskId, int percent,
+                            const QString& message = {}) override;
+    void finishTask(int taskId, bool success = true,
+                    const QString& message = {}) override;
+    [[nodiscard]] bool isTaskCancelled(int taskId) const override;
+    int subscribe(const QString& pluginName, const QString& event,
+                  std::function<void(const QJsonObject&)> callback) override;
+    void unsubscribe(int subscriptionId) override;
+    void showPluginPanel(const QString& pluginName, const QString& panelId,
+                         const QString& title, const QString& html) override;
+    void closePluginPanel(const QString& pluginName,
+                          const QString& panelId) override;
     [[nodiscard]] QJsonObject
     settingsDocument(const QString& type) const override;
     bool updateSettingsDocument(const QString& type, const QString& id,
@@ -837,6 +854,40 @@ private:
     QSplitter* outerSplitter_ = nullptr;
     /// Editors created by an EditorProvider, keyed by their tab widget.
     QHash<QWidget*, LightCpp::Plugin::EditorHandle*> pluginEditors_;
+    /// One background task a plugin started (IdeServices::beginTask), as the
+    /// status bar shows it.
+    struct PluginTask {
+        QString title;
+        QString message;
+        int percent = -1;  // negative: indeterminate
+        bool cancelled = false;
+        std::function<void()> onCancel;
+    };
+    QHash<int, PluginTask> pluginTasks_;
+    int nextPluginTaskId_ = 1;
+    int currentPluginTaskId_ = 0;
+    QWidget* pluginTaskWidget_ = nullptr;
+    QLabel* pluginTaskLabel_ = nullptr;
+    QProgressBar* pluginTaskProgress_ = nullptr;
+    QToolButton* pluginTaskCancel_ = nullptr;
+    /// One host event subscription. The callback lives here, so removing the
+    /// entry is what stops it from firing.
+    struct PluginSubscription {
+        QString pluginName;
+        QString event;
+        std::function<void(const QJsonObject&)> callback;
+    };
+    QHash<int, PluginSubscription> pluginSubscriptions_;
+    int nextPluginSubscriptionId_ = 1;
+    /// Panels created through IdeServices::showPluginPanel, keyed by
+    /// "pluginName/panelId". The host owns the widgets and their tab.
+    QHash<QString, QWidget*> pluginPanels_;
+    QTabWidget* pluginPanelTabs_ = nullptr;
+    /// Rebuild the status-bar task widget from pluginTasks_ (creating it on
+    /// first use).
+    void updatePluginTaskUi();
+    /// Deliver `payload` to every subscription of `event`.
+    void emitPluginEvent(const QString& event, const QJsonObject& payload);
     /// Plugin-contributed panels docked on the right and along the bottom.
     /// Created on demand by the first SidebarPanelProvider for that edge.
     QTabWidget* rightTabs_ = nullptr;

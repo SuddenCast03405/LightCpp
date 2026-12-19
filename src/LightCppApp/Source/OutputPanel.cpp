@@ -23,6 +23,8 @@
 #include <QTreeWidgetItem>
 #include <QVBoxLayout>
 
+#include <utility>
+
 namespace {
 
 /// Item-data roles on the Problems tree rows.
@@ -260,6 +262,33 @@ void OutputPanel::appendPluginOutput(const QString& text)
     pluginLog_->appendPlainText(text);
 }
 
+void OutputPanel::appendPluginChannel(const QString& title, const QString& text)
+{
+    const QString key = title.trimmed();
+    if (key.isEmpty()) {
+        return;
+    }
+    QPlainTextEdit* log = pluginChannels_.value(key);
+    if (log == nullptr) {
+        log = makeLogView(this);
+        log->setPlaceholderText(tr("No output from \"%1\" yet.").arg(key));
+        // Every channel pairs one stack page with one drop-down entry, so the
+        // two indices stay identical (showChannel relies on that).
+        stack_->addWidget(log);
+        channelCombo_->addItem(key);
+        pluginChannels_.insert(key, log);
+    }
+    log->appendPlainText(text);
+}
+
+void OutputPanel::clearPluginChannel(const QString& title)
+{
+    if (QPlainTextEdit* log = pluginChannels_.value(title.trimmed());
+        log != nullptr) {
+        log->clear();
+    }
+}
+
 int OutputPanel::openTerminalChannel(const QString& title, bool resetBuffer)
 {
     if (terminalLog_ == nullptr) {
@@ -391,6 +420,9 @@ void OutputPanel::setOutputFont(const QFont& font)
     if (terminalLog_ != nullptr) {
         terminalLog_->setFont(font);
     }
+    for (QPlainTextEdit* log : std::as_const(pluginChannels_)) {
+        log->setFont(font);
+    }
     problems_->setFont(font);
     compilerProblems_->setFont(font);
 }
@@ -419,6 +451,10 @@ void OutputPanel::clearOutput()
     default:
         if (stack_->currentIndex() == terminalChannel_) {
             terminalLog_->clear();
+        } else if (QWidget* current = stack_->currentWidget();
+                   pluginChannels_.values().contains(
+                       qobject_cast<QPlainTextEdit*>(current))) {
+            qobject_cast<QPlainTextEdit*>(current)->clear();
         } else {
             setProblems({});
         }

@@ -371,6 +371,98 @@ public:
             done(response);
         }
     }
+
+    // --- output channels, tasks, events and panels (added in 0.5) ----------
+    //
+    // Appended like everything above: a plugin built against 0.4 keeps its
+    // vtable offsets and simply never calls these.
+    /// Append `text` to the output channel titled `channel`, creating the
+    /// channel at the end of the drop-down on first use. A plugin that judges
+    /// submissions writes the judge's log here instead of drowning the shared
+    /// Plugins channel.
+    virtual void appendOutput(const QString& channel, const QString& text)
+    {
+        (void)channel;
+        (void)text;
+    }
+    /// Clear the named output channel (no-op when it does not exist).
+    virtual void clearOutput(const QString& channel) { (void)channel; }
+    /// Start a task shown in the status bar with a progress bar and a Cancel
+    /// button. Returns an id (> 0) for reportTaskProgress/finishTask/
+    /// isTaskCancelled, or 0 when the host has no task UI. `onCancel` runs on
+    /// the UI thread when the user presses Cancel; the plugin then decides how
+    /// to stop (a synchronous loop instead polls isTaskCancelled).
+    virtual int beginTask(const QString& pluginName, const QString& title,
+                          std::function<void()> onCancel = {})
+    {
+        (void)pluginName;
+        (void)title;
+        (void)onCancel;
+        return 0;
+    }
+    /// Set a task's progress (clamped to 0–100; negative shows a busy bar) and
+    /// optional one-line message.
+    virtual void reportTaskProgress(int taskId, int percent,
+                                    const QString& message = {})
+    {
+        (void)taskId;
+        (void)percent;
+        (void)message;
+    }
+    /// Finish a task: removes its status-bar entry. `success` colours the
+    /// final message, which stays visible briefly.
+    virtual void finishTask(int taskId, bool success = true,
+                            const QString& message = {})
+    {
+        (void)taskId;
+        (void)success;
+        (void)message;
+    }
+    /// True once the user pressed Cancel on this task.
+    [[nodiscard]] virtual bool isTaskCancelled(int taskId) const
+    {
+        (void)taskId;
+        return false;
+    }
+    /// Subscribe to a host event. Returns an id for unsubscribe(), or 0 when
+    /// the host knows no such event. Events currently emitted:
+    ///   "file.saved"           { path }
+    ///   "file.opened"          { path }
+    ///   "file.closed"          { path }
+    ///   "project.opened"       { path, descriptor }
+    ///   "build.finished"       { success, exitCode, executable }
+    ///   "run.finished"         { exitCode, crashed }
+    ///   "editor.activeChanged" { path }
+    /// The callback runs on the UI thread; it must not block.
+    virtual int subscribe(const QString& pluginName, const QString& event,
+                          std::function<void(const QJsonObject&)> callback)
+    {
+        (void)pluginName;
+        (void)event;
+        (void)callback;
+        return 0;
+    }
+    /// Drop one subscription. Safe to call with 0 or an already-removed id.
+    virtual void unsubscribe(int subscriptionId) { (void)subscriptionId; }
+    /// Show (or raise) a host-owned side panel titled `title` showing `html`.
+    /// Calling it again with the same `panelId` replaces the content; `html`
+    /// empty leaves the current content alone.
+    virtual void showPluginPanel(const QString& pluginName,
+                                 const QString& panelId, const QString& title,
+                                 const QString& html)
+    {
+        (void)pluginName;
+        (void)panelId;
+        (void)title;
+        (void)html;
+    }
+    /// Close a panel previously created by showPluginPanel().
+    virtual void closePluginPanel(const QString& pluginName,
+                                  const QString& panelId)
+    {
+        (void)pluginName;
+        (void)panelId;
+    }
 };
 
 }  // namespace LightCpp::Plugin
