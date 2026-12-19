@@ -118,6 +118,14 @@ public:
                     const LightCpp::Plugin::ProcessRequest& request,
                     std::function<void(const LightCpp::Plugin::ProcessResult&)>
                         done) override;
+    [[nodiscard]] QString activeProjectPath() const override;
+    [[nodiscard]] QStringList workspaceFolders() const override;
+    [[nodiscard]] QString pluginConfigRoot() const override;
+    [[nodiscard]] QStringList listDirectory(const QString& path) const override;
+    void httpRequest(const QString& pluginName,
+                     const LightCpp::Plugin::HttpRequest& request,
+                     std::function<void(const LightCpp::Plugin::HttpResponse&)>
+                         done) override;
     [[nodiscard]] QJsonObject
     settingsDocument(const QString& type) const override;
     bool updateSettingsDocument(const QString& type, const QString& id,

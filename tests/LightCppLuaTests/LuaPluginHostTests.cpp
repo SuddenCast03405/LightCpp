@@ -38,6 +38,9 @@ public:
     QString actionNewText = QStringLiteral("&New");
     /// The fake file store ide.fs.* reads and writes.
     QHash<QString, QString> files;
+    QString projectPath = QStringLiteral("E:/work/demo");
+    QStringList directoryEntries{QStringLiteral("a.txt"),
+                                 QStringLiteral("tests")};
     bool editorModified = true;
     bool savesSucceed = true;
 
@@ -78,6 +81,22 @@ public:
     {
         files.insert(path, QString::fromUtf8(data));
         return true;
+    }
+    [[nodiscard]] QString activeProjectPath() const override
+    {
+        return projectPath;
+    }
+    [[nodiscard]] QStringList workspaceFolders() const override
+    {
+        return {projectPath};
+    }
+    [[nodiscard]] QString pluginConfigRoot() const override
+    {
+        return QStringLiteral("E:/config/lightcpp");
+    }
+    [[nodiscard]] QStringList listDirectory(const QString&) const override
+    {
+        return directoryEntries;
     }
     [[nodiscard]] QStringList actionIds() const override
     {
@@ -237,6 +256,14 @@ function plugin.onInit()
     ide.log("modified=" .. tostring(ide.editor.isModified()))
     ide.log("saved=" .. tostring(ide.editor.save()))
     ide.log("modifiedAfter=" .. tostring(ide.editor.isModified()))
+    ide.log("project=" .. ide.context.projectPath())
+    local entries = ide.fs.list("E:/work/demo")
+    local count = 0
+    for _, name in ipairs(entries) do
+        count = count + 1
+        ide.log("entry=" .. name)
+    end
+    ide.log("entries=" .. count)
 end
 )lua")
               .arg(QDir::fromNativeSeparators(dir.path()), probePath);
@@ -254,6 +281,10 @@ end
     EXPECT_TRUE(services.logs.contains(QStringLiteral("modified=true")));
     EXPECT_TRUE(services.logs.contains(QStringLiteral("saved=true")));
     EXPECT_TRUE(services.logs.contains(QStringLiteral("modifiedAfter=false")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("project=E:/work/demo")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("entry=a.txt")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("entry=tests")));
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("entries=2")));
     EXPECT_FALSE(services.editorModified);
     ASSERT_TRUE(services.files.contains(
         QDir::fromNativeSeparators(dir.filePath(QStringLiteral("answer.txt")))));
@@ -275,6 +306,10 @@ plugin = { name = "no-access" }
 function plugin.onInit()
     ide.log("read=" .. ide.fs.read("%1"))
     ide.log("write=" .. tostring(ide.fs.write("%1", "nope")))
+    local entries = ide.fs.list("%1")
+    local count = 0
+    for _, name in ipairs(entries) do count = count + 1 end
+    ide.log("listed=" .. count)
 end
 )lua")
                           .arg(target);
@@ -296,8 +331,14 @@ end
         services.logs.cbegin(), services.logs.cend(), [](const QString& line) {
             return line.contains(QStringLiteral("write refused"));
         });
+    const bool refusedList = std::any_of(
+        services.logs.cbegin(), services.logs.cend(), [](const QString& line) {
+            return line.contains(QStringLiteral("list refused"));
+        });
     EXPECT_TRUE(refusedRead);
     EXPECT_TRUE(refusedWrite);
+    EXPECT_TRUE(refusedList);
+    EXPECT_TRUE(services.logs.contains(QStringLiteral("listed=0")));
     EXPECT_FALSE(services.files.contains(target));
 }
 

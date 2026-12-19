@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(LightCpp
-    VERSION 0.3.1
+    VERSION 0.4.0
     DESCRIPTION "LightC++ - Lightweight C/C++ IDE"
     LANGUAGES C CXX)
 

@@ -13,6 +13,87 @@
 
 ---
 
+## 0.4 新增接口（本节以 0.4.0 代码为准）
+
+这一节只记录 0.4.0 新增、且已经在宿主接线的能力；下面旧章节的快照数字仍可能过期，
+以 `Plugin.hpp` / `LuaPluginHost.cpp` 为准。
+
+### 权限声明
+
+插件在 C++ `metadata.json` 或 Lua 文件头声明：
+
+```json
+"permissions": ["filesystem.read", "filesystem.write", "process.execute", "network"]
+```
+
+```lua
+-- lightcpp.permissions: filesystem.read, process.execute, network
+```
+
+- `filesystem.read` / `filesystem.write` / `process.execute` 属于外部文件或程序访问：
+  首次加载/启用时逐条警告，用户拒绝则不加载；批准结果按“相对路径#版本”持久化，
+  插件升级后重新询问。
+- `network` 只声明、不触发安装警告；宿主 `httpRequest()` 会检查它。
+- Lua 的 `ide.fs.*` 按声明逐调用拦截；未声明时返回空值或 `false` 并写入插件日志。
+- 这是“声明 + 宿主中介”的警告机制，不是沙箱：原生 C++ 插件仍可直接使用
+  `QFile` / `QProcess`，需要强隔离时应把不可信代码放到独立 worker 进程。
+
+### C++ `IdeServices` 新增
+
+```cpp
+// 编辑器状态
+bool isActiveEditorModified() const;
+bool saveActiveEditor(QString* error);
+
+// 文件读取 / 目录
+bool readFile(const QString& path, QByteArray* data, QString* error);
+QStringList listDirectory(const QString& path) const;
+
+// 项目上下文
+QString activeProjectPath() const;
+QStringList workspaceFolders() const;
+QString pluginConfigRoot() const;   // 与 PluginStorage 的 root 参数一致
+
+// 外部程序（需 process.execute）
+void runProcess(const QString& pluginName, const ProcessRequest& request,
+                std::function<void(const ProcessResult&)> done);
+
+// HTTP（需 network；只允许 http/https）
+void httpRequest(const QString& pluginName, const HttpRequest& request,
+                 std::function<void(const HttpResponse&)> done);
+```
+
+`ProcessRequest` / `ProcessResult` / `HttpRequest` / `HttpResponse` 定义在
+`LightCpp/Plugin/Plugin.hpp`。回调都在 UI 线程执行；超时、重定向和响应体上限由宿主统一处理。
+
+### 编辑器外壳扩展
+
+`LightCpp/Plugin/UiExtensions.hpp` 新增：
+
+- `EditorTopBarProvider`：在编辑器列顶部、标签栏之上（零边距）返回一个控件，
+  可放插件自己的菜单栏、按钮和状态行。
+- `StatusBarProvider`：向 IDE 状态栏左侧或右侧放置插件控件。
+- `MenuBarActionProvider`：向主菜单栏添加纯按钮（非下拉菜单）。
+
+需要真实控件的插件用 `lightcpp_add_widget_plugin()` 构建（已链接 Widgets + Network）。
+
+### Lua 新增
+
+```lua
+ide.editor.isModified()      --> boolean
+ide.editor.save()            --> boolean
+ide.fs.read(path)            --> string（失败为空串）
+ide.fs.write(path, text)     --> boolean
+ide.fs.exists(path)          --> boolean
+ide.fs.list(dir)             --> {names}
+ide.context.projectPath()    --> string|""
+```
+
+`ide.fs.read/write/exists/list` 需要 `filesystem.read` / `filesystem.write` 声明；
+`ide.context.*` 不需要额外权限。
+
+---
+
 ## 0. 快照与时效性（**先读这一段**）
 
 撰写本文档时（**2026-12-07 10:30 UTC+8**），`Plugin.hpp` / `LuaPluginHost.cpp` /

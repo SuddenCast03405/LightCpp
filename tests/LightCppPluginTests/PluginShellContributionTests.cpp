@@ -114,7 +114,8 @@ TEST(PluginShellContributions, ProvidersAndPermissionsReachTheManager)
         QFile file(source);
         ASSERT_TRUE(file.open(QIODevice::WriteOnly | QIODevice::Text));
         file.write("-- lightcpp.id: shell-probe\n"
-                   "-- lightcpp.permissions: filesystem.read, process.execute\n"
+                   "-- lightcpp.permissions: filesystem.read, process.execute, "
+                   "network\n"
                    "plugin = { name = \"shell-probe\" }\n");
     }
 
@@ -147,8 +148,8 @@ TEST(PluginShellContributions, ProvidersAndPermissionsReachTheManager)
                                       QStringLiteral("process.execute")));
     EXPECT_TRUE(manager.hasPermission(QStringLiteral("shell-probe"),
                                       QStringLiteral("filesystem.read")));
-    EXPECT_FALSE(manager.hasPermission(QStringLiteral("ShellProbe"),
-                                       QStringLiteral("network")));
+    EXPECT_TRUE(manager.hasPermission(QStringLiteral("ShellProbe"),
+                                      QStringLiteral("network")));
     EXPECT_FALSE(manager.hasPermission(QStringLiteral("someone-else"),
                                        QStringLiteral("process.execute")));
 

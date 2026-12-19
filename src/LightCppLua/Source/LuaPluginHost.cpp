@@ -14,6 +14,9 @@ extern "C" {
 #pragma warning(disable : 4702)
 #endif
 #include "LuaBridge/LuaBridge.h"
+// Converts the std::vector<std::string> returned by ide.fs.list into a Lua
+// sequence; LuaBridge.h does not pull the container stack in by itself.
+#include "LuaBridge/Vector.h"
 #if defined(_MSC_VER)
 #pragma warning(pop)
 #endif
@@ -69,6 +72,7 @@ public:
     std::string read(const std::string& path) const;
     bool write(const std::string& path, const std::string& text);
     bool exists(const std::string& path) const;
+    std::vector<std::string> list(const std::string& path) const;
 
     ::LightCpp::Plugin::IdeServices* services;
     /// Whether the script's header declared filesystem.read / .write. The
@@ -76,6 +80,16 @@ public:
     /// quietly gaining the access the manifest never asked for.
     bool allowRead = false;
     bool allowWrite = false;
+};
+
+/// `ide.context.*` — read-only facts about the open workspace. No permission
+/// is needed: the values are the same ones the editor already shows.
+class ContextApi {
+public:
+    ContextApi() : services(nullptr) {}
+    std::string projectPath() const;
+
+    ::LightCpp::Plugin::IdeServices* services;
 };
 
 /// The menu / action texts a script rewrote, together with the values they
@@ -175,6 +189,7 @@ public:
     LogApi log;
     EditorApi editor;
     FsApi fs;
+    ContextApi context;
     UiApi ui;
     CommandApi commands;
     SnippetApi snippets;
@@ -353,6 +368,14 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                              })
                 .addFunction("exists", [impl](const std::string& path) {
                     return impl->fs.exists(path);
+                })
+                .addFunction("list", [impl](const std::string& path) {
+                    return impl->fs.list(path);
+                })
+            .endNamespace()
+            .beginNamespace("context")
+                .addFunction("projectPath", [impl] {
+                    return impl->context.projectPath();
                 })
             .endNamespace()
             .beginNamespace("ui")
@@ -566,6 +589,33 @@ bool FsApi::exists(const std::string& path) const
     return allowRead && QFileInfo::exists(QString::fromStdString(path));
 }
 
+std::vector<std::string> FsApi::list(const std::string& path) const
+{
+    std::vector<std::string> names;
+    if (services == nullptr || !allowRead) {
+        if (services != nullptr) {
+            services->log(QStringLiteral(
+                "[Lua] list refused: the plugin did not declare "
+                "filesystem.read"));
+        }
+        return names;
+    }
+    const QStringList entries =
+        services->listDirectory(QString::fromStdString(path));
+    names.reserve(static_cast<size_t>(entries.size()));
+    for (const QString& entry : entries) {
+        names.push_back(entry.toStdString());
+    }
+    return names;
+}
+
+std::string ContextApi::projectPath() const
+{
+    return services != nullptr
+               ? services->activeProjectPath().toStdString()
+               : std::string();
+}
+
 std::string UiApi::actionText(const std::string& id) const
 {
     return services != nullptr
@@ -756,6 +806,7 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
         manifest, QStringLiteral("filesystem.read"));
     impl->fs.allowWrite = ::LightCpp::Plugin::manifestHasPermission(
         manifest, QStringLiteral("filesystem.write"));
+    impl->context.services = services;
     impl->ui.services = services;
     impl->ui.undo = &impl->uiUndo;
     impl->commands.services = services;

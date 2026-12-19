@@ -11,7 +11,9 @@
 
 #include <QByteArray>
 #include <QJsonObject>
+#include <QList>
 #include <QObject>  // for Q_DECLARE_INTERFACE
+#include <QPair>
 #include <QString>
 #include <QStringList>
 #include <functional>
@@ -50,6 +52,30 @@ struct ProcessResult {
     QByteArray standardError;
     qint64 durationMs = 0;
     QString error;
+};
+
+/// One HTTP request a plugin asks the host to perform.
+///
+/// The host owns the QNetworkAccessManager, applies the timeout/redirect
+/// policy and truncates the response body. Only http/https is accepted.
+struct HttpRequest {
+    QString method = QStringLiteral("GET");
+    QString url;
+    QList<QPair<QString, QString>> headers;
+    QByteArray body;
+    int timeoutMs = 10'000;
+    int maxResponseBytes = 8 * 1024 * 1024;
+};
+
+/// What an HttpRequest produced. `status == 0` means no HTTP response was
+/// received at all; `error` then says why. A 4xx/5xx answer still comes back
+/// with its status/body so a judge can read the server's error payload.
+struct HttpResponse {
+    int status = 0;
+    QByteArray body;
+    QList<QPair<QString, QString>> headers;
+    QString error;
+    qint64 durationMs = 0;
 };
 
 class Plugin {
@@ -305,6 +331,44 @@ public:
             result.error = QStringLiteral(
                 "external programs are not supported by this host");
             done(result);
+        }
+    }
+
+    // --- project context and HTTP (added in 0.4) ----------------------------
+    /// Absolute path of the open project's root, or empty when no project is
+    /// open. A plugin that judges a file must resolve relative includes and
+    /// test data against this, not against the editor file's directory.
+    [[nodiscard]] virtual QString activeProjectPath() const { return {}; }
+    /// Every folder the IDE currently considers part of the workspace. This
+    /// host opens at most one, but a plugin must iterate instead of assuming
+    /// a single path.
+    [[nodiscard]] virtual QStringList workspaceFolders() const { return {}; }
+    /// Per-user root for plugin data (the same root PluginStorage expects).
+    /// Plugins create their own subdirectory under it.
+    [[nodiscard]] virtual QString pluginConfigRoot() const { return {}; }
+    /// Entry names directly inside `path`, sorted, without "." / "..".
+    /// Empty when the directory cannot be read.
+    [[nodiscard]] virtual QStringList listDirectory(const QString& path) const
+    {
+        (void)path;
+        return {};
+    }
+    /// Perform `request` for the plugin named `pluginName`. The host checks
+    /// that the plugin declared the `network` permission, applies the timeout
+    /// and response limit, and calls `done` on the UI thread.
+    ///
+    /// The default reports "not supported", so a headless host stays safe.
+    virtual void httpRequest(const QString& pluginName,
+                             const HttpRequest& request,
+                             std::function<void(const HttpResponse&)> done)
+    {
+        (void)pluginName;
+        (void)request;
+        if (done) {
+            HttpResponse response;
+            response.error = QStringLiteral(
+                "HTTP requests are not supported by this host");
+            done(response);
         }
     }
 };

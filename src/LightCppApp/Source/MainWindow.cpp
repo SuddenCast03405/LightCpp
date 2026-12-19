@@ -3127,6 +3127,139 @@ void MainWindow::runProcess(
     process->start();
 }
 
+QString MainWindow::activeProjectPath() const
+{
+    return projectRootDirectory();
+}
+
+QStringList MainWindow::workspaceFolders() const
+{
+    const QString root = projectRootDirectory();
+    if (root.isEmpty()) {
+        return {};
+    }
+    return {QDir::cleanPath(root)};
+}
+
+QString MainWindow::pluginConfigRoot() const
+{
+    // The same root PluginStorage expects; a plugin appends its own id.
+    return LightCpp::Settings::SettingsStore::baseConfigDirectory();
+}
+
+QStringList MainWindow::listDirectory(const QString& path) const
+{
+    const QDir dir(path);
+    if (!dir.exists()) {
+        return {};
+    }
+    return dir.entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden,
+                         QDir::Name | QDir::IgnoreCase);
+}
+
+void MainWindow::httpRequest(
+    const QString& pluginName, const LightCpp::Plugin::HttpRequest& request,
+    std::function<void(const LightCpp::Plugin::HttpResponse&)> done)
+{
+    const auto fail = [done](const QString& message) {
+        LightCpp::Plugin::HttpResponse response;
+        response.error = message;
+        if (done) {
+            done(response);
+        }
+    };
+
+    // Network is a declared capability like process execution: a plugin that
+    // never put it in its manifest does not get the host's HTTP stack.
+    if (pluginManager_ == nullptr
+        || !pluginManager_->hasPermission(pluginName,
+                                          QStringLiteral("network"))) {
+        const QString message =
+            tr("plugin \"%1\" did not declare the network permission")
+                .arg(pluginName);
+        log(tr("Plugin %1: %2").arg(pluginName, message));
+        fail(message);
+        return;
+    }
+
+    const QUrl url(request.url);
+    if (!url.isValid()
+        || (url.scheme().compare(QLatin1String("http"), Qt::CaseInsensitive) != 0
+            && url.scheme().compare(QLatin1String("https"),
+                                    Qt::CaseInsensitive)
+                   != 0)) {
+        fail(tr("only http and https URLs are supported"));
+        return;
+    }
+
+    if (network_ == nullptr) {
+        network_ = new QNetworkAccessManager(this);
+    }
+    QNetworkRequest qrequest(url);
+    qrequest.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                          QNetworkRequest::NoLessSafeRedirectPolicy);
+    qrequest.setTransferTimeout(std::max(1, request.timeoutMs));
+    for (const auto& header : request.headers) {
+        if (!header.first.trimmed().isEmpty()) {
+            qrequest.setRawHeader(header.first.toUtf8(), header.second.toUtf8());
+        }
+    }
+
+    const QString method = request.method.trimmed().toUpper();
+    QNetworkReply* reply = nullptr;
+    if (method.isEmpty() || method == QLatin1String("GET")) {
+        reply = network_->get(qrequest);
+    } else if (method == QLatin1String("POST")) {
+        reply = network_->post(qrequest, request.body);
+    } else if (method == QLatin1String("PUT")) {
+        reply = network_->put(qrequest, request.body);
+    } else if (method == QLatin1String("DELETE")) {
+        reply = network_->deleteResource(qrequest);
+    } else {
+        reply = network_->sendCustomRequest(qrequest, method.toUtf8(),
+                                            request.body);
+    }
+    if (reply == nullptr) {
+        fail(tr("the HTTP request could not be created"));
+        return;
+    }
+
+    auto started = std::make_shared<QElapsedTimer>();
+    started->start();
+    const int limit = request.maxResponseBytes;
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, started, limit, done = std::move(done)] {
+                LightCpp::Plugin::HttpResponse response;
+                response.durationMs = started->elapsed();
+                response.status =
+                    reply->attribute(QNetworkRequest::HttpStatusCodeAttribute)
+                        .toInt();
+                response.body = reply->readAll();
+                if (limit > 0 && response.body.size() > limit) {
+                    response.body.truncate(limit);
+                }
+                const QList<QPair<QByteArray, QByteArray>> rawHeaders =
+                    reply->rawHeaderPairs();
+                for (const auto& header : rawHeaders) {
+                    response.headers.append(
+                        {QString::fromUtf8(header.first),
+                         QString::fromUtf8(header.second)});
+                }
+                // status == 0 means no HTTP answer at all (DNS, refusal,
+                // timeout). A 4xx/5xx keeps its status and body for the
+                // plugin to interpret.
+                if (response.status == 0) {
+                    response.error = reply->errorString();
+                    log(tr("Plugin HTTP request failed: %1")
+                            .arg(response.error));
+                }
+                reply->deleteLater();
+                if (done) {
+                    done(response);
+                }
+            });
+}
+
 void MainWindow::downloadFile(const QString& url, const QString& targetPath,
                               std::function<void(bool, const QString&)> done)
 {
