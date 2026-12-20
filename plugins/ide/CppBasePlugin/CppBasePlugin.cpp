@@ -35,7 +35,7 @@ CppBasePlugin::~CppBasePlugin() = default;
 
 QString CppBasePlugin::name() const
 {
-    return QStringLiteral("C/C++ Base");
+    return tr("C/C++ Base");
 }
 
 QString CppBasePlugin::version() const
@@ -72,19 +72,19 @@ QString CppBasePlugin::languageId() const
 
 QString CppBasePlugin::displayName() const
 {
-    return QStringLiteral("C++");
+    return tr("C++");
 }
 
 QString CppBasePlugin::displayNameForFile(const QString& path) const
 {
     const QString suffix = QFileInfo(path).suffix().toLower();
     if (suffix == QLatin1String("c")) {
-        return QStringLiteral("C");
+        return tr("C");
     }
     if (suffix == QLatin1String("h") || suffix == QLatin1String("hh")
         || suffix == QLatin1String("hpp") || suffix == QLatin1String("hxx")
         || suffix == QLatin1String("h++")) {
-        return QStringLiteral("C/C++ Header");
+        return tr("C/C++ Header");
     }
     return displayName();
 }

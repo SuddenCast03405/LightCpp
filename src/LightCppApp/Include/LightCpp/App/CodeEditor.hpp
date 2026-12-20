@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QSet>
@@ -388,6 +389,16 @@ private:
 
     QList<LightCpp::Core::Fold::FoldRegion> foldRegions_;
     QList<FoldAnchor> folded_;
+    /// Closers that autoIndentOnReturn() put on their own line after a `{|}`
+    /// pair. Each cursor rides every edit (like FoldAnchor) and selects its
+    /// `}`; only these tracked closer lines may be merged when the user types
+    /// `}` on the empty body line. A plain text check is not enough — a
+    /// normal `}` on the next line must stay where it is.
+    struct TrackedAutoPairCloser {
+        QTextCursor cursor;
+        QString indent;
+    };
+    QList<TrackedAutoPairCloser> autoPairClosers_;
     /// The hidden line numbers currently applied to the document. Compared
     /// against the wanted set so a relayout only happens when it must.
     QSet<int> hiddenLines_;

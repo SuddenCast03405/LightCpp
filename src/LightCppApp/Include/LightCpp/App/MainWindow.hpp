@@ -388,12 +388,15 @@ private:
     [[nodiscard]] bool formattingAvailable() const;
     /// Grey the clipboard actions out when no editor tab is current.
     void updateEditActions();
-    /// One entry in the status-bar file-type picker. `extension` includes
-    /// the leading dot; the built-in plain-text entry has none.
+    /// One entry in the status-bar file-type picker. `extension` is the
+    /// canonical extension (leading dot included, e.g. ".cpp"); `aliases`
+    /// holds every extension that belongs to the same language variant,
+    /// canonical first. The built-in plain-text entry has none.
     struct FileTypeInfo {
         QString id;
         QString displayName;
         QString extension;
+        QStringList aliases;
         QString languageId;
         bool plainText = false;
     };
@@ -409,7 +412,18 @@ private:
     [[nodiscard]] const FileTypeInfo*
     fileTypeForIdOrLanguage(const QString& value) const;
     [[nodiscard]] const FileTypeInfo* fileTypeForPath(const QString& path) const;
+    [[nodiscard]] const FileTypeInfo* fileTypeForEditor(CodeEditor* editor) const;
     [[nodiscard]] QString defaultFileTypeId() const;
+    /// Unified open/save dialog filters built from the language catalog.
+    /// A non-empty current type is placed first (the default selection) and
+    /// the plain-text entry maps to the Text filter. Empty keeps All Files
+    /// first, which is the open dialog's historical default.
+    [[nodiscard]] QStringList fileDialogFilters(
+        const QString& currentTypeId = QString()) const;
+    /// Ensure a save path has an extension: an extensionless name gets the
+    /// current type's canonical extension ("main" -> "main.cpp").
+    [[nodiscard]] QString ensureFileExtension(const QString& path,
+                                              const QString& typeId) const;
     /// Point `editor` at `id`: rebuild its highlighter, retarget its virtual
     /// path, and move the language server to the plugin that claims it.
     void applyFileType(CodeEditor* editor, const QString& id);
@@ -1115,6 +1129,8 @@ private:
     bool gitCommitFromPanel_ = false;
     /// Where a clone started from the wizard should be opened on success.
     QString pendingCloneTarget_;
+    /// Where an init started from the wizard should be opened on success.
+    QString pendingInitTarget_;
 
     // --- open project state ---
     ProjectKind projectKind_ = ProjectKind::None;

@@ -29,20 +29,55 @@ bool SimpleLanguage::initialize(LightCpp::Plugin::IdeServices* services)
     return true;
 }
 
+QString SimpleLanguage::displayName() const
+{
+    // Keep the literals visible to lupdate; language names stay unchanged in
+    // most locales, but the entries must exist so the UI never falls back to
+    // an ambiguous dynamic translation.
+    const QString& name = descriptor_.displayName;
+    if (name == QLatin1String("JSON")) {
+        return tr("JSON");
+    }
+    if (name == QLatin1String("YAML")) {
+        return tr("YAML");
+    }
+    if (name == QLatin1String("CSS")) {
+        return tr("CSS");
+    }
+    if (name == QLatin1String("HTML")) {
+        return tr("HTML");
+    }
+    if (name == QLatin1String("JavaScript")) {
+        return tr("JavaScript");
+    }
+    if (name == QLatin1String("TypeScript")) {
+        return tr("TypeScript");
+    }
+    if (name == QLatin1String("Java")) {
+        return tr("Java");
+    }
+    if (name == QLatin1String("Python")) {
+        return tr("Python");
+    }
+    if (name == QLatin1String("Go")) {
+        return tr("Go");
+    }
+    if (name == QLatin1String("Rust")) {
+        return tr("Rust");
+    }
+    if (name == QLatin1String("Zig")) {
+        return tr("Zig");
+    }
+    return name;
+}
+
 QString SimpleLanguage::displayNameForFile(const QString& path) const
 {
-    const QString suffix = QFileInfo(path).suffix().toLower();
-    if (suffix.isEmpty()) {
-        return descriptor_.displayName;
-    }
-    const QString primary =
-        descriptor_.extensions.isEmpty()
-            ? QString()
-            : descriptor_.extensions.first().toLower();
-    if (suffix == primary) {
-        return descriptor_.displayName;
-    }
-    return suffix.toUpper();
+    Q_UNUSED(path);
+    // Every extension of one language shares its display name; returning an
+    // uppercased suffix for secondary extensions made the file-type picker
+    // show the same language under several names.
+    return displayName();
 }
 
 QStringList SimpleLanguage::filePatterns() const

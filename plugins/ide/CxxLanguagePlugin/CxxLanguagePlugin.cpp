@@ -74,7 +74,7 @@ public:
 
     QString primaryLanguage() const override { return QStringLiteral("lang-cpp"); }
 
-    QString displayName() const override { return QStringLiteral("C/C++"); }
+    QString displayName() const override { return tr("C/C++"); }
 
     QString languageIdForFile(const QString& filePath) const override
     {

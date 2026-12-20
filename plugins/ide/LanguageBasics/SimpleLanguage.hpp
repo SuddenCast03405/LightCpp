@@ -75,7 +75,7 @@ public:
 
     // --- SyntaxHighlighterProvider ---------------------------------------
     QString languageId() const override { return descriptor_.languageId; }
-    QString displayName() const override { return descriptor_.displayName; }
+    QString displayName() const override;
     QString displayNameForFile(const QString& path) const override;
     QStringList filePatterns() const override;
     QSyntaxHighlighter*

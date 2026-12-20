@@ -217,27 +217,27 @@ QString ProjectManager::fileTypeLabel(const QString& path)
     const QString fileName = info.fileName();
     if (fileName.compare(QStringLiteral("CMakeLists.txt"),
                          Qt::CaseInsensitive) == 0) {
-        return QStringLiteral("CMake");
+        return QObject::tr("CMake");
     }
     const QString suffix = info.suffix().toLower();
     if (suffix == QStringLiteral("c")) {
-        return QStringLiteral("C Source");
+        return QObject::tr("C Source");
     }
     if (suffix == QStringLiteral("cc") || suffix == QStringLiteral("cpp")
         || suffix == QStringLiteral("cxx") || suffix == QStringLiteral("c++")) {
-        return QStringLiteral("C++ Source");
+        return QObject::tr("C++ Source");
     }
     if (suffix == QStringLiteral("h") || suffix == QStringLiteral("hh")
         || suffix == QStringLiteral("hpp") || suffix == QStringLiteral("hxx")
         || suffix == QStringLiteral("h++")) {
-        return QStringLiteral("C++ Header");
+        return QObject::tr("C++ Header");
     }
     if (suffix == QStringLiteral("inl") || suffix == QStringLiteral("ipp")
         || suffix == QStringLiteral("tpp")) {
-        return QStringLiteral("C++ Inline");
+        return QObject::tr("C++ Inline");
     }
     if (suffix == QStringLiteral("cmake")) {
-        return QStringLiteral("CMake Script");
+        return QObject::tr("CMake Script");
     }
     return {};
 }

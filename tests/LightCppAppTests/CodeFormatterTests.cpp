@@ -263,6 +263,8 @@ int main(int argc, char** argv)
     // plugin, which keeps the other tests independent of Qt's deployment.
     const bool needsWidgets =
         filter.isEmpty() || filter == QLatin1String("*")
+        || filter.startsWith(QLatin1String("CodeEditorTests."))
+        || filter.startsWith(QLatin1String("GitInitWizardTests."))
         || filter.startsWith(QLatin1String("DebugViewTest."))
         || filter.startsWith(QLatin1String("DebugLogWindowTest."))
         || filter.startsWith(QLatin1String("TestExplorerTest."))

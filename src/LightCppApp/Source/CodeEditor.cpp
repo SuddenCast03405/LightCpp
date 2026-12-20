@@ -337,6 +337,7 @@ void CodeEditor::paintEvent(QPaintEvent* event)
 
 void CodeEditor::loadUtf8(const QByteArray& utf8)
 {
+    autoPairClosers_.clear();
     setPlainText(QString::fromUtf8(utf8));
     document()->setModified(false);
 }
@@ -1102,6 +1103,7 @@ bool CodeEditor::autoIndentOnReturn()
     const bool expandsPair =
         opensBlock && characterAfter(cursor) == QLatin1Char('}');
 
+    int trackedCloserPos = -1;
     cursor.beginEditBlock();
     if (expandsPair) {
         cursor.setPosition(cursor.position() + 1, QTextCursor::KeepAnchor);
@@ -1111,6 +1113,7 @@ bool CodeEditor::autoIndentOnReturn()
                           + QLatin1Char('\t'));
         cursor.insertText(QString(QLatin1Char('\n')) + indent
                           + QLatin1Char('}'));
+        trackedCloserPos = cursor.position() - 1;
         // Park the caret at the end of the middle (body) line: back over
         // the closer, its newline, and the middle line's indentation.
         cursor.setPosition(cursor.position() - indent.size() - 2);
@@ -1120,6 +1123,16 @@ bool CodeEditor::autoIndentOnReturn()
     }
     cursor.endEditBlock();
     setTextCursor(cursor);
+    if (trackedCloserPos >= 0) {
+        // Remember exactly which `}` came from the pair expansion. Dedent
+        // only ever consumes one of these, never a `}` the user typed in
+        // ordinary code on the next line.
+        QTextCursor closerCursor(document());
+        closerCursor.setPosition(trackedCloserPos);
+        closerCursor.setPosition(trackedCloserPos + 1,
+                                 QTextCursor::KeepAnchor);
+        autoPairClosers_.append({closerCursor, indent});
+    }
     return true;
 }
 
@@ -1159,32 +1172,47 @@ bool CodeEditor::autoDedentOnCloseBrace(QChar typed)
 
     QTextDocument* doc = document();
     const int pos = cursor.position();
-    // When the auto-inserted closer sits on the next line (`{|}` + Enter
-    // put it there), this keystroke means "close the block I just wrote",
-    // not "insert another `}`": drop the empty indented line under the
-    // caret and step onto the closer that is already there.
-    int p = pos;
-    // Block separators are U+2029 inside a QTextDocument — '\n' only
-    // exists in toPlainText().
-    const QChar paragraphSeparator = QChar(QChar::ParagraphSeparator);
-    if (doc->characterAt(p) == paragraphSeparator) {
-        ++p;
-        while (p < doc->characterCount() - 1
-               && (doc->characterAt(p) == QLatin1Char(' ')
-                   || doc->characterAt(p) == QLatin1Char('\t'))) {
-            ++p;
+
+    // `{|}` + Enter put a closer on its own line below this one. If this
+    // keystroke closes exactly that block, consume the tracked closer and
+    // keep the opener line's indentation. Only the tracked closer qualifies:
+    // an ordinary next-line `}` (for example a sibling block's closer or
+    // `} else {`) must stay untouched and a new `}` is inserted here.
+    bool consumedTrackedCloser = false;
+    for (auto it = autoPairClosers_.begin(); it != autoPairClosers_.end();) {
+        QTextCursor& closerCursor = it->cursor;
+        const bool valid = closerCursor.document() == doc
+                           && closerCursor.hasSelection()
+                           && closerCursor.selectedText()
+                                  == QStringLiteral("}");
+        if (!valid) {
+            it = autoPairClosers_.erase(it);
+            continue;
         }
-        if (doc->characterAt(p) == QLatin1Char('}')) {
-            const int blockStart = cursor.block().position();
-            cursor.beginEditBlock();
-            cursor.setPosition(blockStart);
-            cursor.setPosition(p, QTextCursor::KeepAnchor);
-            cursor.removeSelectedText();  // the `}` rides up to this line
-            cursor.setPosition(blockStart + 1);
-            cursor.endEditBlock();
-            setTextCursor(cursor);
-            return true;
+        const int closerPos = closerCursor.selectionStart();
+        if (!consumedTrackedCloser && !cursor.hasSelection()
+            && closerPos > pos
+            && doc->findBlock(closerPos) == cursor.block().next()) {
+            const QTextBlock closerBlock = doc->findBlock(closerPos);
+            QString leading = closerBlock.text().left(
+                closerPos - closerBlock.position());
+            leading.remove(QLatin1Char(' '));
+            leading.remove(QLatin1Char('\t'));
+            if (leading.isEmpty()) {
+                const QString parentIndent = it->indent;
+                const int blockStart = cursor.block().position();
+                cursor.beginEditBlock();
+                cursor.setPosition(blockStart);
+                cursor.setPosition(closerPos + 1, QTextCursor::KeepAnchor);
+                cursor.insertText(parentIndent + QStringLiteral("}"));
+                cursor.endEditBlock();
+                setTextCursor(cursor);
+                it = autoPairClosers_.erase(it);
+                consumedTrackedCloser = true;
+                return true;
+            }
         }
+        ++it;
     }
 
     // The closer belongs after the line's *full* leading indentation, so

@@ -21,6 +21,7 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/FindBar.hpp
     Include/LightCpp/App/FindScan.hpp
     Include/LightCpp/App/GitClient.hpp
+    Include/LightCpp/App/GitInitWizard.hpp
     Include/LightCpp/App/GitCommandPolicy.hpp
     Include/LightCpp/App/KitToolchainOptions.hpp
     Include/LightCpp/App/LspResponse.hpp
@@ -67,6 +68,7 @@ set(LIGHTCPP_APP_SOURCES
     Source/FindScan.cpp
     Source/GitClient.cpp
     Source/GitCommandPolicy.cpp
+    Source/GitInitWizard.cpp
     Source/KitToolchainOptions.cpp
     Source/LegacyLanguageService.cpp
     Source/LspResponse.cpp
@@ -265,6 +267,61 @@ target_link_libraries(lightcpp PRIVATE
     LightCppWarnings
 )
 
+# Translations: compile the .ts at build time with lrelease when Qt's
+# Linguist tools are installed, so editing the .ts and rebuilding updates
+# dist/translations even when the executable itself does not relink. Without
+# lrelease, fall back to the checked-in .qm.
+set(LIGHTCPP_TRANSLATION_TS
+    ${CMAKE_CURRENT_SOURCE_DIR}/translations/lightcpp_zh_CN.ts)
+set(LIGHTCPP_TRANSLATION_QM_SOURCE
+    ${CMAKE_CURRENT_SOURCE_DIR}/translations/lightcpp_zh_CN.qm)
+set(LIGHTCPP_TRANSLATION_QM_BUILT
+    ${CMAKE_CURRENT_BINARY_DIR}/translations/lightcpp_zh_CN.qm)
+find_program(LIGHTCPP_LRELEASE_EXECUTABLE
+    NAMES lrelease lrelease6 lrelease-qt6
+    HINTS "${QT6_INSTALL_PREFIX}/bin" "${CMAKE_PREFIX_PATH}/bin")
+if(LIGHTCPP_LRELEASE_EXECUTABLE)
+    add_custom_command(
+        OUTPUT ${LIGHTCPP_TRANSLATION_QM_BUILT}
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+                ${CMAKE_CURRENT_BINARY_DIR}/translations
+        COMMAND ${LIGHTCPP_LRELEASE_EXECUTABLE} -silent
+                ${LIGHTCPP_TRANSLATION_TS}
+                -qm ${LIGHTCPP_TRANSLATION_QM_BUILT}
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+                ${CMAKE_BINARY_DIR}/dist/translations
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${LIGHTCPP_TRANSLATION_QM_BUILT}
+                ${CMAKE_BINARY_DIR}/dist/translations/
+        DEPENDS ${LIGHTCPP_TRANSLATION_TS}
+        COMMENT "Compiling lightcpp_zh_CN.ts"
+        VERBATIM)
+    add_custom_target(lightcpp_translations ALL
+        DEPENDS ${LIGHTCPP_TRANSLATION_QM_BUILT})
+    add_dependencies(lightcpp lightcpp_translations)
+    set(LIGHTCPP_TRANSLATION_QM ${LIGHTCPP_TRANSLATION_QM_BUILT})
+else()
+    message(STATUS "lrelease not found: staging the prebuilt lightcpp_zh_CN.qm")
+    set(LIGHTCPP_TRANSLATION_QM ${LIGHTCPP_TRANSLATION_QM_SOURCE})
+endif()
+
+find_program(LIGHTCPP_LUPDATE_EXECUTABLE
+    NAMES lupdate lupdate6 lupdate-qt6
+    HINTS "${QT6_INSTALL_PREFIX}/bin" "${CMAKE_PREFIX_PATH}/bin")
+if(LIGHTCPP_LUPDATE_EXECUTABLE)
+    add_custom_target(lightcpp_update_translations
+        COMMAND ${LIGHTCPP_LUPDATE_EXECUTABLE} -locations relative
+                ${CMAKE_CURRENT_SOURCE_DIR}/Source
+                ${CMAKE_CURRENT_SOURCE_DIR}/Include
+                ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin
+                ${CMAKE_SOURCE_DIR}/plugins/ide/CxxLanguagePlugin
+                ${CMAKE_SOURCE_DIR}/plugins/ide/LanguageBasics
+                -ts ${LIGHTCPP_TRANSLATION_TS}
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        COMMENT "Updating translations/lightcpp_zh_CN.ts"
+        VERBATIM)
+endif()
+
 # Staging: copy the exe to dist/ for easy running.
 set(LIGHTCPP_DIST_DIR ${CMAKE_BINARY_DIR}/dist)
 add_custom_command(TARGET lightcpp POST_BUILD
@@ -272,7 +329,7 @@ add_custom_command(TARGET lightcpp POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:lightcpp> ${LIGHTCPP_DIST_DIR}/
     COMMAND ${CMAKE_COMMAND} -E make_directory ${LIGHTCPP_DIST_DIR}/translations
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            ${CMAKE_CURRENT_SOURCE_DIR}/translations/lightcpp_zh_CN.qm
+            ${LIGHTCPP_TRANSLATION_QM}
             ${LIGHTCPP_DIST_DIR}/translations/
 )
 

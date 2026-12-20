@@ -17,6 +17,7 @@
 #include "LightCpp/App/WindowTitle.hpp"
 #include "LightCpp/App/FindBar.hpp"
 #include "LightCpp/App/GitClient.hpp"
+#include "LightCpp/App/GitInitWizard.hpp"
 #include "LightCpp/App/OutputPanel.hpp"
 #include "LightCpp/App/LspLocationsDialog.hpp"
 #include "LightCpp/App/ProjectSearchDialog.hpp"
@@ -340,10 +341,10 @@ MainWindow::MainWindow(QWidget* parent)
     // keeps the page width and puts the full label in the tooltip.
     sideTabs_ = new IconRail(this);
     sideTabs_->setObjectName(QStringLiteral("sideTabs"));
-    sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("folder")),
-                       tr("Project"), projectManager_);
     sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("inode-directory")),
                        tr("Explorer"), fileExplorer_);
+    sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("folder")),
+                       tr("Project"), projectManager_);
     sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("vcs-normal")),
                        tr("Git"), createGitPanel());
     sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("debug-run")),
@@ -7094,26 +7095,46 @@ void MainWindow::rebuildFileTypeCatalog()
     plain.plainText = true;
     fileTypes_.append(plain);
 
-    const auto hasExtension = [this](const QString& extension) {
-        for (const FileTypeInfo& type : fileTypes_) {
-            if (type.extension.compare(extension, Qt::CaseInsensitive) == 0) {
-                return true;
-            }
-        }
-        return false;
-    };
-    const auto addType = [this](const QString& extension,
-                                const QString& languageId,
-                                const QString& displayName) {
-        FileTypeInfo type;
-        type.id = extension.mid(1);
-        type.extension = extension;
-        type.languageId = languageId;
-        type.displayName = displayName.isEmpty() ? type.id.toUpper() : displayName;
-        fileTypes_.append(type);
-    };
-
     if (pluginManager_ != nullptr) {
+        // One entry per language variant, not per extension. C++ alone has
+        // seven extensions and headers five; listing each extension made the
+        // picker show repeated "C++" / "C/C++ Header" rows. Extensions that
+        // name the same (language, display name) are aliases of one type;
+        // the canonical extension is chosen below.
+        QSet<QString> seenExtensions;
+        QHash<QString, int> groupIndex;
+        const auto addExtension = [&](const QString& extension,
+                                      const QString& languageId,
+                                      const QString& displayName) {
+            const QString ext = extension.toLower();
+            if (ext.isEmpty() || seenExtensions.contains(ext)) {
+                return;
+            }
+            seenExtensions.insert(ext);
+            const QString lang = languageId.trimmed();
+            QString label = displayName.trimmed();
+            if (label.isEmpty()) {
+                label = ext.mid(1).toUpper();
+            }
+            const QString key = lang.toLower() + QChar(0x1f) + label.toLower();
+            const auto it = groupIndex.constFind(key);
+            if (it == groupIndex.constEnd()) {
+                FileTypeInfo type;
+                type.id = ext.mid(1);
+                type.extension = ext;
+                type.aliases = {ext};
+                type.languageId = lang.isEmpty() ? ext.mid(1) : lang;
+                type.displayName = label;
+                groupIndex.insert(key, fileTypes_.size());
+                fileTypes_.append(type);
+            } else {
+                FileTypeInfo& type = fileTypes_[it.value()];
+                if (!type.aliases.contains(ext)) {
+                    type.aliases.append(ext);
+                }
+            }
+        };
+
         for (const LightCpp::Plugin::SyntaxHighlighterProvider* provider :
              pluginManager_->highlighterProviders()) {
             if (provider == nullptr) {
@@ -7121,12 +7142,12 @@ void MainWindow::rebuildFileTypeCatalog()
             }
             for (const QString& pattern : provider->filePatterns()) {
                 const QString extension = simpleExtension(pattern);
-                if (extension.isEmpty() || hasExtension(extension)) {
+                if (extension.isEmpty()) {
                     continue;
                 }
-                addType(extension, provider->languageId(),
-                        provider->displayNameForFile(QStringLiteral("x")
-                                                     + extension));
+                addExtension(extension, provider->languageId(),
+                             provider->displayNameForFile(QStringLiteral("x")
+                                                          + extension));
             }
         }
         // A plugin may provide only a language server (no highlighter); its
@@ -7138,13 +7159,35 @@ void MainWindow::rebuildFileTypeCatalog()
             }
             for (const QString& pattern : provider->filePatterns()) {
                 const QString extension = simpleExtension(pattern);
-                if (extension.isEmpty() || hasExtension(extension)) {
+                if (extension.isEmpty()) {
                     continue;
                 }
-                addType(extension, provider->languageId(),
-                        extension.mid(1).toUpper());
+                addExtension(extension, provider->languageId(),
+                             extension.mid(1).toUpper());
             }
         }
+    }
+
+    // Pick a stable canonical extension per type and make it the first alias.
+    // C++ maps to .cpp, C to .c, a header to .h; any other type keeps the
+    // first extension its plugin listed.
+    static const QStringList preferredExtensions = {
+        QStringLiteral(".cpp"), QStringLiteral(".c"),
+        QStringLiteral(".h"), QStringLiteral(".hpp")};
+    for (int i = 1; i < fileTypes_.size(); ++i) {
+        FileTypeInfo& type = fileTypes_[i];
+        type.aliases.removeDuplicates();
+        QString canonical = type.extension;
+        for (const QString& preferred : preferredExtensions) {
+            if (type.aliases.contains(preferred)) {
+                canonical = preferred;
+                break;
+            }
+        }
+        type.extension = canonical;
+        type.id = canonical.mid(1);
+        type.aliases.removeAll(canonical);
+        type.aliases.prepend(canonical);
     }
 
     std::sort(fileTypes_.begin() + 1, fileTypes_.end(),
@@ -7189,7 +7232,7 @@ const MainWindow::FileTypeInfo* MainWindow::fileTypeForId(
     const QString& id) const
 {
     for (const FileTypeInfo& type : fileTypes_) {
-        if (type.id == id) {
+        if (type.id.compare(id, Qt::CaseInsensitive) == 0) {
             return &type;
         }
     }
@@ -7199,8 +7242,23 @@ const MainWindow::FileTypeInfo* MainWindow::fileTypeForId(
 const MainWindow::FileTypeInfo* MainWindow::fileTypeForIdOrLanguage(
     const QString& value) const
 {
+    if (value.isEmpty()) {
+        return nullptr;
+    }
     if (const FileTypeInfo* byId = fileTypeForId(value)) {
         return byId;
+    }
+    // Old settings and picker ids used an extension ("cc", "hpp", ...).
+    // Resolve them to the canonical type so saved defaults keep working.
+    const QString ext = value.startsWith(QLatin1Char('.'))
+                            ? value.toLower()
+                            : QLatin1Char('.') + value.toLower();
+    for (const FileTypeInfo& type : fileTypes_) {
+        for (const QString& alias : type.aliases) {
+            if (alias.compare(ext, Qt::CaseInsensitive) == 0) {
+                return &type;
+            }
+        }
     }
     for (const FileTypeInfo& type : fileTypes_) {
         if (type.languageId.compare(value, Qt::CaseInsensitive) == 0) {
@@ -7217,12 +7275,93 @@ const MainWindow::FileTypeInfo* MainWindow::fileTypeForPath(
     if (!suffix.isEmpty()) {
         const QString extension = QLatin1Char('.') + suffix;
         for (const FileTypeInfo& type : fileTypes_) {
-            if (type.extension.compare(extension, Qt::CaseInsensitive) == 0) {
+            if (type.extension.compare(extension, Qt::CaseInsensitive) == 0
+                || type.aliases.contains(extension, Qt::CaseInsensitive)) {
                 return &type;
             }
         }
     }
     return fileTypeForId(QStringLiteral("plaintext"));
+}
+
+const MainWindow::FileTypeInfo* MainWindow::fileTypeForEditor(
+    CodeEditor* editor) const
+{
+    if (editor == nullptr) {
+        return nullptr;
+    }
+    const QString id = editor->property("fileTypeId").toString();
+    if (const FileTypeInfo* type = fileTypeForIdOrLanguage(id)) {
+        return type;
+    }
+    return fileTypeForPath(editor->languagePath());
+}
+
+QStringList MainWindow::fileDialogFilters(const QString& currentTypeId) const
+{
+    const FileTypeInfo* current = fileTypeForIdOrLanguage(currentTypeId);
+    QStringList filters;
+    const auto addTypeFilter = [this, &filters](const FileTypeInfo& type) {
+        if (type.plainText) {
+            return;
+        }
+        QStringList patterns;
+        for (const QString& extension : type.aliases.isEmpty()
+                                                ? QStringList{type.extension}
+                                                : type.aliases) {
+            if (!extension.isEmpty()) {
+                patterns.append(QLatin1Char('*') + extension);
+            }
+        }
+        if (!patterns.isEmpty()) {
+            filters.append(tr("%1 (%2)").arg(type.displayName,
+                                               patterns.join(QLatin1Char(' '))));
+        }
+    };
+
+    if (current == nullptr) {
+        filters.append(tr("All Files (*)"));
+    } else if (current->plainText) {
+        filters.append(tr("Text (*.txt)"));
+    } else {
+        addTypeFilter(*current);
+    }
+    for (const FileTypeInfo& type : fileTypes_) {
+        if (&type == current) {
+            continue;
+        }
+        addTypeFilter(type);
+    }
+    filters.append(tr("CMake (*.cmake CMakeLists.txt)"));
+    if (current == nullptr || !current->plainText) {
+        filters.append(tr("Text (*.txt)"));
+    }
+    if (current != nullptr) {
+        filters.append(tr("All Files (*)"));
+    }
+    filters.removeDuplicates();
+    return filters;
+}
+
+QString MainWindow::ensureFileExtension(const QString& path,
+                                        const QString& typeId) const
+{
+    if (path.isEmpty()) {
+        return path;
+    }
+    const FileTypeInfo* type = fileTypeForIdOrLanguage(typeId);
+    if (type == nullptr || type->plainText || type->extension.isEmpty()) {
+        return path;
+    }
+    const QFileInfo info(path);
+    if (!info.suffix().isEmpty()) {
+        return path;
+    }
+    QString base = path;
+    while (base.endsWith(QLatin1Char('.'))) {
+        base.chop(1);
+    }
+    return base + type->extension;
 }
 
 QString MainWindow::defaultFileTypeId() const
@@ -7305,6 +7444,9 @@ void MainWindow::updateFileTypeCombo(CodeEditor* editor)
         const FileTypeInfo* type = fileTypeForPath(editor->languagePath());
         id = type != nullptr ? type->id : QStringLiteral("plaintext");
         editor->setProperty("fileTypeId", id);
+    } else if (const FileTypeInfo* type = fileTypeForIdOrLanguage(id)) {
+        id = type->id;
+        editor->setProperty("fileTypeId", id);
     }
     int index = fileTypeCombo_->findData(id);
     if (index < 0) {
@@ -7349,13 +7491,7 @@ void MainWindow::refreshLanguageServerForActiveEditor()
 
 void MainWindow::onOpenFile()
 {
-    QString filter = tr("All Files (*)");
-    const QString sources = sourceFileFilter();
-    if (!sources.isEmpty()) {
-        filter += QStringLiteral(";;") + sources;
-    }
-    filter += QStringLiteral(";;") + tr("CMake (*.cmake CMakeLists.txt)");
-    filter += QStringLiteral(";;") + tr("Text (*.txt)");
+    const QString filter = fileDialogFilters().join(QStringLiteral(";;"));
     const QStringList paths = chooseOpenFiles(tr("Open Files"), filter);
     for (const auto& path : paths) {
         openFileInTab(path);
@@ -7432,8 +7568,12 @@ void MainWindow::onSaveFile()
         LightCpp::Plugin::EditorHandle* handle = pluginEditors_.value(current);
         QString path = current->property("path").toString();
         if (path.isEmpty()) {
-            path = chooseSaveFile(tr("Save File"), QString(),
-                                  tr("All Files (*)"));
+            const QString filter = fileDialogFilters(
+                current->property("fileTypeId").toString())
+                                       .join(QStringLiteral(";;"));
+            path = chooseSaveFile(tr("Save File"),
+                                  tabWidget_->tabText(tabWidget_->indexOf(current)),
+                                  filter);
             if (path.isEmpty()) return;
             current->setProperty("path", path);
         }
@@ -7454,15 +7594,23 @@ void MainWindow::onSaveFile()
 
     QString path = ed->filePath();
     if (path.isEmpty()) {
-        QString filter = tr("All Files (*)");
-        const QString sources = sourceFileFilter();
-        if (!sources.isEmpty()) {
-            filter += QStringLiteral(";;") + sources;
+        const FileTypeInfo* type = fileTypeForEditor(ed);
+        const QString typeId = type != nullptr ? type->id
+                                               : QStringLiteral("plaintext");
+        QString suggested = tabTitleFor(ed);
+        if (type != nullptr && !type->plainText) {
+            suggested += type->extension;
         }
-        filter += QStringLiteral(";;") + tr("Text (*.txt)");
-        path = chooseSaveFile(tr("Save File"), QString(), filter);
+        const QString filter = fileDialogFilters(typeId)
+                                   .join(QStringLiteral(";;"));
+        path = chooseSaveFile(tr("Save File"), suggested, filter);
         if (path.isEmpty()) return;
+        path = ensureFileExtension(path, typeId);
+        // Keep the old virtual lint key so saveEditorToDisk() can close the
+        // old document on the language server and re-key diagnostics.
+        const QString oldLint = ed->lintPath();
         ed->setFilePath(path);
+        ed->setLintPath(oldLint);
         ed->setProperty("fileTypeId", QVariant());
     }
 
@@ -7622,8 +7770,11 @@ void MainWindow::onSaveAs()
         current != nullptr && pluginEditors_.contains(current)) {
         LightCpp::Plugin::EditorHandle* handle = pluginEditors_.value(current);
         const QString suggested = current->property("path").toString();
+        const QString filter = fileDialogFilters(
+            current->property("fileTypeId").toString())
+                                   .join(QStringLiteral(";;"));
         const QString path = chooseSaveFile(tr("Save As"), suggested,
-                                            tr("All Files (*)"));
+                                            filter);
         if (path.isEmpty()) {
             return;
         }
@@ -7649,13 +7800,37 @@ void MainWindow::onSaveAs()
     if (ed == nullptr) {
         return;
     }
-    const QString suggested = ed->filePath();
-    const QString path = chooseSaveFile(tr("Save As"), suggested,
-                                        tr("All Files (*)"));
+    const FileTypeInfo* type = fileTypeForEditor(ed);
+    const QString typeId = type != nullptr ? type->id
+                                           : QStringLiteral("plaintext");
+    QString suggested = ed->filePath();
+    if (type != nullptr && !type->plainText && !type->extension.isEmpty()) {
+        if (suggested.isEmpty()) {
+            suggested = tabTitleFor(ed) + type->extension;
+        } else {
+            // Keep a file's own name while its extension already belongs to
+            // this type (.cc stays .cc for C++). If the user switched the
+            // type in the status bar (a .c file shown as C++), suggest the
+            // canonical extension instead of silently saving the old one.
+            const FileTypeInfo* pathType = fileTypeForPath(suggested);
+            if (pathType == nullptr || pathType->id != type->id) {
+                const QFileInfo info(suggested);
+                suggested = QDir(info.absolutePath())
+                                .filePath(info.completeBaseName()
+                                          + type->extension);
+            }
+        }
+    }
+    const QString filter = fileDialogFilters(typeId)
+                               .join(QStringLiteral(";;"));
+    QString path = chooseSaveFile(tr("Save As"), suggested, filter);
     if (path.isEmpty()) {
         return;
     }
+    path = ensureFileExtension(path, typeId);
+    const QString oldLint = ed->lintPath();
     ed->setFilePath(path);
+    ed->setLintPath(oldLint);
     ed->setProperty("fileTypeId", QVariant());
     onSaveFile();
     updateWindowTitle();
@@ -10795,121 +10970,9 @@ void MainWindow::onGitChangesItemActivated(QTreeWidgetItem* item, int column)
 
 void MainWindow::onGitCreateRepository()
 {
-    const QString dir = gitWorkingDirectory();
-    if (dir.isEmpty() || git_ == nullptr) {
-        onOpenFolder();
-        return;
-    }
-
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Create Git Repository"));
-    dialog.setMinimumWidth(420);
-    auto* layout = new QVBoxLayout(&dialog);
-    layout->setSpacing(10);
-
-    auto* intro =
-        new QLabel(tr("Set up version control for %1.")
-                       .arg(QDir::toNativeSeparators(dir)),
-                   &dialog);
-    intro->setWordWrap(true);
-    layout->addWidget(intro);
-
-    auto* initRadio = new QRadioButton(
-        tr("Create a new local repository in this folder"), &dialog);
-    initRadio->setChecked(true);
-    auto* cloneRadio =
-        new QRadioButton(tr("Clone a remote repository"), &dialog);
-    layout->addWidget(initRadio);
-    layout->addWidget(cloneRadio);
-
-    auto* form = new QFormLayout;
-    auto* urlEdit = new QLineEdit(&dialog);
-    urlEdit->setPlaceholderText(
-        QStringLiteral("https://github.com/user/repository.git"));
-    auto* targetEdit = new QLineEdit(&dialog);
-    auto* browseButton = new QToolButton(&dialog);
-    browseButton->setText(QStringLiteral("..."));
-    browseButton->setToolTip(tr("Choose a folder"));
-    auto* targetRow = new QWidget(&dialog);
-    auto* targetLayout = new QHBoxLayout(targetRow);
-    targetLayout->setContentsMargins(0, 0, 0, 0);
-    targetLayout->setSpacing(4);
-    targetLayout->addWidget(targetEdit, 1);
-    targetLayout->addWidget(browseButton);
-    form->addRow(tr("Remote URL:"), urlEdit);
-    form->addRow(tr("Clone into:"), targetRow);
-    layout->addLayout(form);
-
-    auto* buttons = new QDialogButtonBox(
-        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    layout->addWidget(buttons);
-
-    const auto updateCloneFields = [&] {
-        const bool clone = cloneRadio->isChecked();
-        urlEdit->setEnabled(clone);
-        targetEdit->setEnabled(clone);
-        browseButton->setEnabled(clone);
-    };
-    connect(initRadio, &QRadioButton::toggled, &dialog,
-            [&](bool) { updateCloneFields(); });
-    connect(cloneRadio, &QRadioButton::toggled, &dialog,
-            [&](bool) { updateCloneFields(); });
-    connect(browseButton, &QToolButton::clicked, &dialog, [&] {
-        const QString chosen = QFileDialog::getExistingDirectory(
-            &dialog, tr("Clone Into"), targetEdit->text());
-        if (!chosen.isEmpty()) {
-            targetEdit->setText(chosen);
-        }
-    });
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
-        if (cloneRadio->isChecked()) {
-            const QString url = urlEdit->text().trimmed();
-            if (url.isEmpty()) {
-                QMessageBox::warning(&dialog, tr("Clone Repository"),
-                                     tr("Enter a repository URL."));
-                return;
-            }
-            QString target = targetEdit->text().trimmed();
-            if (target.isEmpty()) {
-                QString name = url;
-                while (name.endsWith(QLatin1Char('/'))) {
-                    name.chop(1);
-                }
-                name = name.section(QLatin1Char('/'), -1);
-                if (name.endsWith(QStringLiteral(".git"))) {
-                    name.chop(4);
-                }
-                if (name.isEmpty()) {
-                    name = QStringLiteral("repository");
-                }
-                target = QDir(dir).filePath(name);
-            } else if (QDir::isRelativePath(target)) {
-                target = QDir(dir).filePath(target);
-            }
-            if (QFileInfo::exists(target) && !QDir(target).isEmpty()) {
-                QMessageBox::warning(
-                    &dialog, tr("Clone Repository"),
-                    tr("The target folder is not empty:\n%1")
-                        .arg(QDir::toNativeSeparators(target)));
-                return;
-            }
-            pendingCloneTarget_ = target;
-            git_->setWorkingDirectory(dir);
-            git_->run({QStringLiteral("clone"), url, target},
-                      QStringLiteral("git clone"));
-        } else {
-            git_->setWorkingDirectory(dir);
-            git_->run({QStringLiteral("init")}, QStringLiteral("git init"));
-        }
-        if (gitCreateRepositoryButton_ != nullptr) {
-            gitCreateRepositoryButton_->setEnabled(false);
-        }
-        dialog.accept();
-    });
-
-    updateCloneFields();
-    dialog.exec();
+    // The Git panel's "Create Repository..." button and the menu's
+    // "Initialise Repository" both open the same guided flow.
+    onGitInit();
 }
 
 bool MainWindow::ensureSavedBeforeCommit()
@@ -11078,6 +11141,14 @@ void MainWindow::onGitCommandFinished(const QString& title, const QString& text,
         }
     }
 
+    if (!pendingInitTarget_.isEmpty() && title == QStringLiteral("git init")) {
+        const QString target = pendingInitTarget_;
+        pendingInitTarget_.clear();
+        if (exitCode == 0) {
+            openFolder(target);
+        }
+    }
+
     if (title == QStringLiteral("git commit") && gitCommitFromPanel_) {
         if (exitCode == 0 && gitCommitMessage_ != nullptr) {
             gitCommitMessage_->clear();
@@ -11149,22 +11220,91 @@ void MainWindow::showGitDiff(bool staged)
 
 void MainWindow::onGitInit()
 {
-    if (inRepository_) {
+    if (inRepository_ || git_ == nullptr) {
         return;
     }
-    const QString dir = gitWorkingDirectory();
-    if (dir.isEmpty()) {
-        // Nothing to initialise: no project, no folder, no file. Say so
-        // instead of running git in whatever directory the IDE was launched
-        // from — that is how a repository ended up in the IDE's own install
-        // folder while the window reported the init as successful.
-        outputPanel_->showChannel(OutputPanel::ChannelGit);
-        outputPanel_->appendGitOutput(
-            tr("--- Nothing to initialise: open a folder or a project first ---"));
+    using LightCpp::App::GitInitResult;
+    using LightCpp::App::GitInitWizard;
+    // Guided flow: folder, local init vs clone, options, summary. The old
+    // direct `git init` had no confirmation and, with no folder open, only
+    // printed a line to the Git channel.
+    GitInitWizard wizard(gitWorkingDirectory(), this);
+    if (wizard.exec() != QDialog::Accepted) {
         return;
     }
-    git_->setWorkingDirectory(dir);
-    git_->run({QStringLiteral("init")}, QStringLiteral("git init"));
+    const GitInitResult result = wizard.result();
+    if (result.directory.isEmpty()) {
+        return;
+    }
+
+    if (result.mode == GitInitResult::Mode::CloneRemote) {
+        if (result.remoteUrl.isEmpty()) {
+            return;
+        }
+        const QFileInfo targetInfo(result.directory);
+        const QString parent = targetInfo.absolutePath();
+        QStringList args{QStringLiteral("clone")};
+        if (!result.branch.isEmpty()) {
+            args << QStringLiteral("-b") << result.branch;
+        }
+        args << result.remoteUrl << result.directory;
+        pendingCloneTarget_ = result.directory;
+        git_->setWorkingDirectory(QDir(parent).exists() ? parent
+                                                        : QDir::homePath());
+        git_->run(args, QStringLiteral("git clone"));
+        if (gitCreateRepositoryButton_ != nullptr) {
+            gitCreateRepositoryButton_->setEnabled(false);
+        }
+        return;
+    }
+
+    if (!QFileInfo(result.directory).isDir()) {
+        QMessageBox::warning(this, tr("Initialise Git Repository"),
+                             tr("The folder does not exist:\n%1")
+                                 .arg(QDir::toNativeSeparators(result.directory)));
+        return;
+    }
+    // Starter files are written before the queued git commands run.
+    if (result.createReadme) {
+        const QString path =
+            QDir(result.directory).filePath(QStringLiteral("README.md"));
+        if (!QFileInfo::exists(path)) {
+            QFile file(path);
+            if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+                file.write("# "
+                           + QFileInfo(result.directory).fileName().toUtf8()
+                           + "\n");
+            }
+        }
+    }
+    if (result.createGitignore) {
+        const QString path =
+            QDir(result.directory).filePath(QStringLiteral(".gitignore"));
+        if (!QFileInfo::exists(path)) {
+            QFile file(path);
+            if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+                file.write("build/\n*.o\n*.obj\n");
+            }
+        }
+    }
+
+    pendingInitTarget_ = result.directory;
+    git_->setWorkingDirectory(result.directory);
+    QStringList initArgs{QStringLiteral("init")};
+    if (!result.branch.isEmpty()) {
+        initArgs << QStringLiteral("-b") << result.branch;
+    }
+    git_->run(initArgs, QStringLiteral("git init"));
+    if (result.initialCommit) {
+        git_->run({QStringLiteral("add"), QStringLiteral("-A")},
+                  QStringLiteral("git add -A"));
+        git_->run({QStringLiteral("commit"), QStringLiteral("--allow-empty"),
+                   QStringLiteral("-m"), QStringLiteral("Initial commit")},
+                  QStringLiteral("git commit"));
+    }
+    if (gitCreateRepositoryButton_ != nullptr) {
+        gitCreateRepositoryButton_->setEnabled(false);
+    }
 }
 
 void MainWindow::onLintTimerTimeout()

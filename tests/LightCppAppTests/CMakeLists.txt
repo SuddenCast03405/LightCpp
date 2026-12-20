@@ -30,7 +30,9 @@
 # the link fails on CodeFormatter::staticMetaObject and its two signals.
 add_executable(LightCppAppTests
     AboutInfoTests.cpp
+    CodeEditorTests.cpp
     CodeFormatterTests.cpp
+    GitInitWizardTests.cpp
     FileExplorerTests.cpp
     FileOperationsTests.cpp
     ThemeTests.cpp
@@ -62,6 +64,12 @@ add_executable(LightCppAppTests
     ToolchainPathsTests.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/AboutInfo.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CodeFormatter.cpp
+    # CodeEditor's bracket input logic is widget code: compile the real class
+    # so the pairing/dedent regressions run against it.
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CodeEditor.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CodeEditor.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CompletionPopup.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CompletionPopup.hpp
     # The formatter's command line now comes from clang-core; the suite uses
     # the real implementation as its stand-in rather than duplicating flags.
     ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangFormatFormatter.cpp
@@ -86,6 +94,8 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/FindScan.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitClient.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitCommandPolicy.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitInitWizard.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/GitInitWizard.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/KitToolchainOptions.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/LspResponse.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/MsvcNames.cpp
@@ -178,6 +188,7 @@ target_link_libraries(LightCppAppTests PRIVATE
     LightCppSettings
     # DocumentFormatter lives in the plugin framework.
     LightCppPlugin
+    LightCppCore
     GTest::gtest
     LightCppWarnings
 )

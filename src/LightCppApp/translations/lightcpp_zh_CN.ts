@@ -1,3842 +1,7252 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
 <TS version="2.1" language="zh_CN">
-<context>
-    <name>I18n</name>
-    <message>
-        <location filename="../Source/Translation.cpp" line="54" />
-        <source>Follow system language</source>
-        <translation>跟随系统语言</translation>
-    </message>
-</context>
-<context>
-    <name>MainWindow</name>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="165" />
-        <source>No C/C++ formatter is available. Install the Clang Core plugin and make sure clang-format is on PATH.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="325" />
-        <location filename="../Source/MainWindow.cpp" line="7895" />
-        <source>Project</source>
-        <translation>项目</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="327" />
-        <source>Explorer</source>
-        <translation>资源管理器</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="329" />
-        <source>Git</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="331" />
-        <source>Debug</source>
-        <translation>调试</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="333" />
-        <source>Tests</source>
-        <translation>测试</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="335" />
-        <source>Outline</source>
-        <translation>大纲</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="337" />
-        <source>Plugins</source>
-        <translation>插件</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="421" />
-        <source>language server started</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="476" />
-        <source>%1: %2 error(s), %3 warning(s)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="525" />
-        <source>No definition found at that position.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="545" />
-        <source>Nothing found at that position.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="557" />
-        <source>Go to Declaration</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="558" />
-        <source>Go to Implementation</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="559" />
-        <source>Find References</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="603" />
-        <source>Rename: the server cannot rename this symbol here</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="611" />
-        <source>Renamed: %1 edit(s) applied</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="612" />
-        <source>Rename: no matching open document to edit</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="615" />
-        <source>Rename skipped %1 file(s) that are not open in a tab</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="643" />
-        <source>Quick fix: the server only offered command-based fixes, which are not supported</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="664" />
-        <source>Quick fix: %1 edit(s) applied</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="665" />
-        <source>Quick fix: nothing to apply</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="668" />
-        <source>Quick fix skipped %1 file(s) that are not open</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="681" />
-        <source>language server error: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="789" />
-        <source>--- locals / arguments ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="791" />
-        <source>(none in this frame)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="809" />
-        <source>--- call stack ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="841" />
-        <source>--- registers ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="853" />
-        <source>--- threads ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="868" />
-        <source>%1  =&gt;  %2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="871" />
-        <location filename="../Source/MainWindow.cpp" line="876" />
-        <source>(no value)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="883" />
-        <source>--- memory at %1 ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="892" />
-        <source>--- disassembly of %1 ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="901" />
-        <source>(%1: %2)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="903" />
-        <source>%1: %2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="935" />
-        <source>This debugger's plugin cannot read memory.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="944" />
-        <source>This debugger's plugin cannot disassemble.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="972" />
-        <source>(no inspection dialect)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1015" />
-        <source>(listing test cases…)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1022" />
-        <source>(running every case…)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1023" />
-        <source>(running %1)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1034" />
-        <source>(the run did not finish)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1081" />
-        <source>The failure points at %1, which does not exist.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1115" />
-        <source>(no program is running — input was discarded)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1131" />
-        <source>(no terminal session is running — input was discarded)
+    <context>
+        <name>AnalysisPanel</name>
+        <message>
+            <location filename="../Source/AnalysisPanel.cpp" line="+45" />
+            <source>%1 is not installed; skipped.</source>
+            <translation>%1 未安装，已跳过。</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>Cppcheck</source>
+            <translation>Cppcheck</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>clang-tidy</source>
+            <translation>clang-tidy</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>scan-build</source>
+            <translation>scan-build</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Clang Static Analyzer, driven through the build (needs a build command)</source>
+            <translation>Clang 静态分析器，通过构建系统驱动（需要构建命令）</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>PVS-Studio</source>
+            <translation>PVS-Studio</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Analyse a build log produced by pvs-studio-analyzer</source>
+            <translation>分析 pvs-studio-analyzer 生成的构建日志</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Coverity</source>
+            <translation>Coverity</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>cov-build + cov-analyze + cov-format-errors --csv-output</source>
+            <translation>cov-build + cov-analyze + cov-format-errors --csv-output</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Complexity (local)</source>
+            <translation>复杂度（本地）</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Analyse</source>
+            <translation>分析</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Stop</source>
+            <translation>停止</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>All findings</source>
+            <translation>所有发现</translation>
+        </message>
+        <message>
+            <location line="+27" />
+            <source>clang-tidy checks:</source>
+            <translation>clang-tidy 检查项：</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>Write .clang-tidy...</source>
+            <translation>写入 .clang-tidy...</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Write the selected rule set into the project so every tool and editor agrees with this panel</source>
+            <translation>将所选规则集写入项目，使所有工具和编辑器与本面板保持一致</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Open a project first: the file belongs at its root.</source>
+            <translation>请先打开项目：该文件应位于项目根目录。</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>Overwrite .clang-tidy?</source>
+            <translation>覆盖 .clang-tidy？</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>%1 already exists. Replace it with the %2 rule set?</source>
+            <translation>%1 已存在。要替换为 %2 规则集吗？</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Cannot write %1</source>
+            <translation>无法写入 %1</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Wrote %1</source>
+            <translation>已写入 %1</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Build command:</source>
+            <translation>构建命令：</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>cmake --build build   (used by scan-build)</source>
+            <translation>cmake --build build   （供 scan-build 使用）</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Message</source>
+            <translation>消息</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Category</source>
+            <translation>类别</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Tool</source>
+            <translation>工具</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Location</source>
+            <translation>位置</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <source>No analysis yet.</source>
+            <translation>尚未分析。</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <source>%1 source file(s) in %2</source>
+            <translation>在 %2 中有 %1 个源文件</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>(no project)</source>
+            <translation>（无项目）</translation>
+        </message>
+        <message>
+            <location line="+75" />
+            <source>cppcheck not found on PATH; skipped.</source>
+            <translation>PATH 中未找到 cppcheck，已跳过。</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>$ cppcheck %1</source>
+            <translation>$ cppcheck %1</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>clang-tidy not found; skipped.</source>
+            <translation>未找到 clang-tidy，已跳过。</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>$ clang-tidy %1</source>
+            <translation>$ clang-tidy %1</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>scan-build not found; skipped.</source>
+            <translation>未找到 scan-build，已跳过。</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>scan-build needs a build command; skipped.</source>
+            <translation>scan-build 需要构建命令，已跳过。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>$ scan-build %1</source>
+            <translation>$ scan-build %1</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>PVS-Studio not found; skipped.</source>
+            <translation>未找到 PVS-Studio，已跳过。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>PVS-Studio: %1 does not exist. Create it with `pvs-studio-analyzer trace -- &lt;build command&gt;` first.</source>
+            <translation>PVS-Studio：%1 不存在。请先使用 `pvs-studio-analyzer trace -- &lt;构建命令&gt;` 创建它。</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>$ pvs-studio-analyzer %1</source>
+            <translation>$ pvs-studio-analyzer %1</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Coverity not found; skipped.</source>
+            <translation>未找到 Coverity，已跳过。</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Coverity needs a build command; skipped.</source>
+            <translation>Coverity 需要构建命令，已跳过。</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>$ %1</source>
+            <translation>$ %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>CommandPalette</name>
+        <message>
+            <location filename="../Source/CommandPalette.cpp" line="+63" />
+            <source>Command Palette</source>
+            <translation>命令面板</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Type a command…</source>
+            <translation>输入命令…</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Enter runs the selection · Esc closes</source>
+            <translation>回车运行所选命令 · Esc 关闭</translation>
+        </message>
+    </context>
+    <context>
+        <name>DebugViewsPanel</name>
+        <message>
+            <location filename="../Source/DebugViewsPanel.cpp" line="+102" />
+            <source>Locals</source>
+            <translation>局部变量</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Watch</source>
+            <translation>监视</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Stack</source>
+            <translation>调用栈</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Threads</source>
+            <translation>线程</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Registers</source>
+            <translation>寄存器</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Memory</source>
+            <translation>内存</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Code</source>
+            <translation>代码</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Breakpoints</source>
+            <translation>断点</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>No session.</source>
+            <translation>无会话。</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <location line="+112" />
+            <source>Name</source>
+            <translation>名称</translation>
+        </message>
+        <message>
+            <location line="-112" />
+            <location line="+40" />
+            <location line="+90" />
+            <source>Value</source>
+            <translation>值</translation>
+        </message>
+        <message>
+            <location line="-130" />
+            <location line="+40" />
+            <source>Type</source>
+            <translation>类型</translation>
+        </message>
+        <message>
+            <location line="-33" />
+            <source>Evaluate expression…</source>
+            <translation>计算表达式…</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Evaluate</source>
+            <translation>计算</translation>
+        </message>
+        <message>
+            <location line="+32" />
+            <source>Expression</source>
+            <translation>表达式</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>Watch expression (e.g. *ptr, vec)</source>
+            <translation>监视表达式（例如 *ptr, vec）</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Add</source>
+            <translation>添加</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Remove</source>
+            <translation>移除</translation>
+        </message>
+        <message>
+            <location line="+38" />
+            <location line="+86" />
+            <location line="+305" />
+            <source>Function</source>
+            <translation>函数</translation>
+        </message>
+        <message>
+            <location line="-391" />
+            <location line="+409" />
+            <source>Location</source>
+            <translation>位置</translation>
+        </message>
+        <message>
+            <location line="-409" />
+            <location line="+39" />
+            <source>#</source>
+            <translation>#</translation>
+        </message>
+        <message>
+            <location line="-18" />
+            <source>Id</source>
+            <translation>ID</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <location line="+105" />
+            <source>State</source>
+            <translation>状态</translation>
+        </message>
+        <message>
+            <location line="-105" />
+            <source>Where</source>
+            <translation>所在位置</translation>
+        </message>
+        <message>
+            <location line="+18" />
+            <source>Register</source>
+            <translation>寄存器</translation>
+        </message>
+        <message>
+            <location line="+16" />
+            <source>Address or expression, e.g. $rsp</source>
+            <translation>地址或表达式，例如 $rsp</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source> bytes</source>
+            <translation> 字节</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Read</source>
+            <translation>读取</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>At stack pointer</source>
+            <translation>位于栈指针</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <location line="+17" />
+            <location line="+306" />
+            <source>Address</source>
+            <translation>地址</translation>
+        </message>
+        <message>
+            <location line="-323" />
+            <source>Bytes</source>
+            <translation>字节</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>ASCII</source>
+            <translation>ASCII</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>Instruction</source>
+            <translation>指令</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>At program counter</source>
+            <translation>位于程序计数器</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>At current function</source>
+            <translation>位于当前函数</translation>
+        </message>
+        <message>
+            <location line="+35" />
+            <location line="+365" />
+            <source>Breakpoint</source>
+            <translation>断点</translation>
+        </message>
+        <message>
+            <location line="-357" />
+            <source>New…</source>
+            <translation>新建…</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Edit…</source>
+            <translation>编辑…</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Delete</source>
+            <translation>删除</translation>
+        </message>
+        <message>
+            <location line="+21" />
+            <source>Session running.</source>
+            <translation>会话运行中。</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Paused.</source>
+            <translation>已暂停。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Paused at %1:%2</source>
+            <translation>暂停于 %1:%2</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Session ended.</source>
+            <translation>会话已结束。</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>armed #%1</source>
+            <translation>已布防 #%1</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>pending</source>
+            <translation>待处理</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>disabled</source>
+            <translation>已禁用</translation>
+        </message>
+        <message>
+            <location line="+29" />
+            <source>No frames (the target is not stopped).</source>
+            <translation>无栈帧（目标未停止）。</translation>
+        </message>
+        <message>
+            <location line="+32" />
+            <source>(no locals in this frame)</source>
+            <translation>（此栈帧无局部变量）</translation>
+        </message>
+        <message>
+            <location line="+142" />
+            <location line="+48" />
+            <location line="+21" />
+            <source>New breakpoint</source>
+            <translation>新建断点</translation>
+        </message>
+        <message>
+            <location line="-65" />
+            <source>Line (file:line)</source>
+            <translation>行（文件:行）</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Memory (watch)</source>
+            <translation>内存（监视）</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>file.cpp:12 / main / 0x401000 / &amp;counter</source>
+            <translation>file.cpp:12 / main / 0x401000 / &amp;counter</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>i &gt; 3 (empty = always)</source>
+            <translation>i &gt; 3（留空 = 总是）</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Temporary (delete after first hit)</source>
+            <translation>临时（首次命中后删除）</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Logpoint (print and continue)</source>
+            <translation>日志点（打印并继续）</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Log message, e.g. i = {i}</source>
+            <translation>日志消息，例如 i = {i}</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Kind</source>
+            <translation>种类</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <location line="+82" />
+            <source>Condition</source>
+            <translation>条件</translation>
+        </message>
+        <message>
+            <location line="-81" />
+            <location line="+82" />
+            <source>Ignore count</source>
+            <translation>忽略计数</translation>
+        </message>
+        <message>
+            <location line="-79" />
+            <source>Log message</source>
+            <translation>日志消息</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Watch size</source>
+            <translation>监视大小</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <source>A line breakpoint needs file:line.</source>
+            <translation>行断点需要 文件:行。</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <source>A location is required.</source>
+            <translation>需要提供位置。</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Breakpoint added: %1</source>
+            <translation>已添加断点：%1</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>Edit breakpoint</source>
+            <translation>编辑断点</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Enabled</source>
+            <translation>已启用</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Temporary</source>
+            <translation>临时</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Logpoint</source>
+            <translation>日志点</translation>
+        </message>
+    </context>
+    <context>
+        <name>FileExplorer</name>
+        <message>
+            <location filename="../Source/FileExplorer.cpp" line="+23" />
+            <source>EXPLORER</source>
+            <translation>资源管理器</translation>
+        </message>
+        <message>
+            <location line="+150" />
+            <location line="+7" />
+            <source>New File</source>
+            <translation>新建文件</translation>
+        </message>
+        <message>
+            <location line="-7" />
+            <source>File name:</source>
+            <translation>文件名：</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Could not create the file "%1": %2</source>
+            <translation>无法创建文件“%1”：%2</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <location line="+7" />
+            <source>New Folder</source>
+            <translation>新建文件夹</translation>
+        </message>
+        <message>
+            <location line="-7" />
+            <source>Folder name:</source>
+            <translation>文件夹名：</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Could not create the folder "%1": %2</source>
+            <translation>无法创建文件夹“%1”：%2</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <location line="+7" />
+            <source>Rename</source>
+            <translation>重命名</translation>
+        </message>
+        <message>
+            <location line="-7" />
+            <source>New name:</source>
+            <translation>新名称：</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Could not rename "%1": %2</source>
+            <translation>无法重命名“%1”：%2</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>Move the folder "%1" and everything in it to the trash?</source>
+            <translation>要将文件夹“%1”及其中的所有内容移到回收站吗？</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Move the file "%1" to the trash?</source>
+            <translation>要将文件“%1”移到回收站吗？</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <location line="+7" />
+            <location line="+50" />
+            <source>Delete</source>
+            <translation>删除</translation>
+        </message>
+        <message>
+            <location line="-49" />
+            <source>Could not delete "%1": %2</source>
+            <translation>无法删除“%1”：%2</translation>
+        </message>
+        <message>
+            <location line="+27" />
+            <location line="+6" />
+            <location line="+6" />
+            <source>New File...</source>
+            <translation>新建文件...</translation>
+        </message>
+        <message>
+            <location line="-10" />
+            <location line="+6" />
+            <location line="+6" />
+            <source>New Folder...</source>
+            <translation>新建文件夹...</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Rename...</source>
+            <translation>重命名...</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Format This Folder</source>
+            <translation>格式化此文件夹</translation>
+        </message>
+    </context>
+    <context>
+        <name>FindBar</name>
+        <message>
+            <location filename="../Source/FindBar.cpp" line="+40" />
+            <source>Find</source>
+            <translation>查找</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>.*</source>
+            <translation>.*</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Treat the pattern as a regular expression</source>
+            <translation>将模式视为正则表达式</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Aa</source>
+            <translation>Aa</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Match case</source>
+            <translation>区分大小写</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>W</source>
+            <translation>W</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Whole words only</source>
+            <translation>仅整词匹配</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Previous</source>
+            <translation>上一个</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Next</source>
+            <translation>下一个</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Replace with</source>
+            <translation>替换为</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Replace</source>
+            <translation>替换</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Replace All</source>
+            <translation>全部替换</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Close</source>
+            <translation>关闭</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Close (Esc)</source>
+            <translation>关闭 (Esc)</translation>
+        </message>
+        <message>
+            <location line="+145" />
+            <location line="+99" />
+            <location line="+113" />
+            <source>bad regex</source>
+            <translation>正则表达式无效</translation>
+        </message>
+        <message>
+            <location line="-168" />
+            <location line="+98" />
+            <location line="+100" />
+            <source>not found</source>
+            <translation>未找到</translation>
+        </message>
+        <message>
+            <location line="-74" />
+            <source>%1 replaced</source>
+            <translation>已替换 %1 处</translation>
+        </message>
+        <message>
+            <location line="+79" />
+            <source>%1+</source>
+            <translation>%1+</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>%1 matches</source>
+            <translation>%1 处匹配</translation>
+        </message>
+    </context>
+    <context>
+        <name>GitBranchDialog</name>
+        <message>
+            <location filename="../Source/GitBranchDialog.cpp" line="+56" />
+            <source>Git Branches</source>
+            <translation>Git 分支</translation>
+        </message>
+        <message>
+            <location line="+39" />
+            <source>Abort</source>
+            <translation>中止</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Continue</source>
+            <translation>继续</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Refresh</source>
+            <translation>刷新</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>Branches</source>
+            <translation>分支</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Tags</source>
+            <translation>标签</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Remotes</source>
+            <translation>远程</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <location line="+345" />
+            <source>Stash</source>
+            <translation>贮藏</translation>
+        </message>
+        <message>
+            <location line="-341" />
+            <source>Close</source>
+            <translation>关闭</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <location line="+102" />
+            <source>Branch</source>
+            <translation>分支</translation>
+        </message>
+        <message>
+            <location line="-102" />
+            <source>Upstream</source>
+            <translation>上游</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Ahead</source>
+            <translation>领先</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Behind</source>
+            <translation>落后</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <location line="+38" />
+            <source>Subject</source>
+            <translation>主题</translation>
+        </message>
+        <message>
+            <location line="-34" />
+            <source>Checkout</source>
+            <translation>检出</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>New branch name</source>
+            <translation>新分支名称</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <location line="+37" />
+            <source>Create</source>
+            <translation>创建</translation>
+        </message>
+        <message>
+            <location line="-36" />
+            <source>Force delete</source>
+            <translation>强制删除</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <location line="+36" />
+            <source>Delete</source>
+            <translation>删除</translation>
+        </message>
+        <message>
+            <location line="-35" />
+            <source>Merge into current</source>
+            <translation>合并到当前分支</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Rebase current onto</source>
+            <translation>将当前分支变基到</translation>
+        </message>
+        <message>
+            <location line="+27" />
+            <source>Tag</source>
+            <translation>标签</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Commit</source>
+            <translation>提交</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>New tag name</source>
+            <translation>新标签名称</translation>
+        </message>
+        <message>
+            <location line="+19" />
+            <source>Remote</source>
+            <translation>远程</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <location line="+9" />
+            <source>Fetch</source>
+            <translation>获取</translation>
+        </message>
+        <message>
+            <location line="-9" />
+            <location line="+11" />
+            <source>Push</source>
+            <translation>推送</translation>
+        </message>
+        <message>
+            <location line="-6" />
+            <source>name</source>
+            <translation>名称</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>url</source>
+            <translation>URL</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Add</source>
+            <translation>添加</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Pull</source>
+            <translation>拉取</translation>
+        </message>
+        <message>
+            <location line="+30" />
+            <source>#</source>
+            <translation>#</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Message</source>
+            <translation>消息</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Stash current changes</source>
+            <translation>贮藏当前更改</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Pop</source>
+            <translation>弹出</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Drop</source>
+            <translation>丢弃</translation>
+        </message>
+        <message>
+            <location line="+109" />
+            <source>No operation in progress.</source>
+            <translation>没有正在进行的操作。</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>%1 in progress.</source>
+            <translation>正在执行 %1。</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>No conflicts.</source>
+            <translation>无冲突。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>%1 conflicted file(s): %2</source>
+            <translation>有 %1 个冲突文件：%2</translation>
+        </message>
+        <message>
+            <location line="+36" />
+            <source>Delete branch</source>
+            <translation>删除分支</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Delete branch "%1"?</source>
+            <translation>删除分支“%1”？</translation>
+        </message>
+        <message>
+            <location line="+36" />
+            <source>Create tag</source>
+            <translation>创建标签</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Annotation (empty = lightweight tag):</source>
+            <translation>注释（留空 = 轻量标签）：</translation>
+        </message>
+        <message>
+            <location line="+23" />
+            <source>Message:</source>
+            <translation>消息：</translation>
+        </message>
+    </context>
+    <context>
+        <name>GitInitWizard</name>
+        <message>
+            <location filename="../Source/GitInitWizard.cpp" line="+28" />
+            <location line="+35" />
+            <source>Repository Folder</source>
+            <translation>仓库文件夹</translation>
+        </message>
+        <message>
+            <location line="-34" />
+            <source>Choose the folder where the repository will live. For a clone, this is the folder to clone into.</source>
+            <translation>选择仓库所在的文件夹。对于克隆，这是要克隆到的目标文件夹。</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Folder path — use Browse or Open Project to pick one</source>
+            <translation>文件夹路径——使用“浏览”或“打开项目”选择</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Browse...</source>
+            <translation>浏览...</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Open Project...</source>
+            <translation>打开项目...</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>No folder is open. Pick a folder, or choose a project file to use its folder.</source>
+            <translation>未打开文件夹。请选择一个文件夹，或选择一个项目文件以使用其所在文件夹。</translation>
+        </message>
+        <message>
+            <location line="+22" />
+            <source>Open Project</source>
+            <translation>打开项目</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Project Files (CMakeLists.txt *.cmake);;All Files (*)</source>
+            <translation>项目文件 (CMakeLists.txt *.cmake);;所有文件 (*)</translation>
+        </message>
+        <message>
+            <location line="+37" />
+            <source>Repository Type</source>
+            <translation>仓库类型</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Create a new local repository, or clone an existing remote repository.</source>
+            <translation>创建新的本地仓库，或克隆已有的远程仓库。</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Create a new local repository</source>
+            <translation>创建新的本地仓库</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Clone a remote repository</source>
+            <translation>克隆远程仓库</translation>
+        </message>
+        <message>
+            <location line="+21" />
+            <source>Options</source>
+            <translation>选项</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Configure the remote, the initial branch and the optional first commit.</source>
+            <translation>配置远程地址、初始分支和可选的首次提交。</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Remote URL:</source>
+            <translation>远程 URL：</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Initial branch:</source>
+            <translation>初始分支：</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Create an initial commit</source>
+            <translation>创建初始提交</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Add README.md</source>
+            <translation>添加 README.md</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Add .gitignore</source>
+            <translation>添加 .gitignore</translation>
+        </message>
+        <message>
+            <location line="+59" />
+            <source>Summary</source>
+            <translation>摘要</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Review the settings, then click Finish.</source>
+            <translation>检查设置，然后单击“完成”。</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>Action: clone a remote repository</source>
+            <translation>操作：克隆远程仓库</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Remote URL: %1</source>
+            <translation>远程 URL：%1</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <location line="+8" />
+            <source>Folder: %1</source>
+            <translation>文件夹：%1</translation>
+        </message>
+        <message>
+            <location line="-6" />
+            <source>Branch: %1</source>
+            <translation>分支：%1</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>(remote default)</source>
+            <translation>（远程默认）</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Action: create a local repository</source>
+            <translation>操作：创建本地仓库</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Initial branch: %1</source>
+            <translation>初始分支：%1</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>(git default)</source>
+            <translation>（git 默认）</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Files: %1</source>
+            <translation>文件：%1</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>(none)</source>
+            <translation>（无）</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Initial commit: %1</source>
+            <translation>初始提交：%1</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>yes</source>
+            <translation>是</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>no</source>
+            <translation>否</translation>
+        </message>
+    </context>
+    <context>
+        <name>I18n</name>
+        <message>
+            <location filename="../Source/Translation.cpp" line="+54" />
+            <source>Follow system language</source>
+            <translation>跟随系统语言</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App</name>
+        <message>
+            <location filename="../Source/AboutInfo.cpp" line="+64" />
+            <source>基于 Qt 6 Widgets 的轻量级 IDE，插件生态内核。</source>
+            <translation>基于 Qt 6 Widgets 的轻量级 IDE，插件生态内核。</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>版本</source>
+            <translation>版本</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Qt 版本</source>
+            <translation>Qt 版本</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Qt ABI</source>
+            <translation>Qt ABI</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>IDE 构建编译器</source>
+            <translation>IDE 构建编译器</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>无法确定编译本 IDE 的编译器。</source>
+            <translation>无法确定编译本 IDE 的编译器。</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>编译器（未提供详情）</source>
+            <translation>编译器（未提供详情）</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>编译器</source>
+            <translation>编译器</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>编译器 ABI</source>
+            <translation>编译器 ABI</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <location line="+2" />
+            <source>未知</source>
+            <translation>未知</translation>
+        </message>
+        <message>
+            <location line="-1" />
+            <source>编译器版本</source>
+            <translation>编译器版本</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>目标平台</source>
+            <translation>目标平台</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>路径</source>
+            <translation>路径</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>编译器 -v 输出</source>
+            <translation>编译器 -v 输出</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::AttachDialog</name>
+        <message>
+            <location filename="../Source/AttachDialog.cpp" line="+20" />
+            <source>Attach to Process or Core</source>
+            <translation>附加到进程或核心转储</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>Running process</source>
+            <translation>运行中的进程</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Core file / dump</source>
+            <translation>核心文件 / 转储</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Remote target</source>
+            <translation>远程目标</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Attach to:</source>
+            <translation>附加到：</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <location line="+109" />
+            <source>Process ID:</source>
+            <translation>进程 ID：</translation>
+        </message>
+        <message>
+            <location line="-88" />
+            <source>Executable:</source>
+            <translation>可执行文件：</translation>
+        </message>
+        <message>
+            <location line="+29" />
+            <source>Select a core file</source>
+            <translation>选择核心文件</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Core files (*.core core.* *.dmp *.mdmp);;All files (*)</source>
+            <translation>核心文件 (*.core core.* *.dmp *.mdmp);;所有文件 (*)</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>Select the executable to read symbols from</source>
+            <translation>选择用于读取符号的可执行文件</translation>
+        </message>
+        <message>
+            <location line="+42" />
+            <source>e.g. 1234</source>
+            <translation>例如 1234</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>optional — symbols for a nicer backtrace</source>
+            <translation>可选 — 用于获得更清晰的回溯</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>The program keeps running and is stopped where it is. Its executable is read for symbol names.</source>
+            <translation>程序继续运行并在当前位置停止。将读取其可执行文件以获取符号名。</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Core file:</source>
+            <translation>核心文件：</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>path to the core / .dmp file</source>
+            <translation>核心 / .dmp 文件路径</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>required — the binary that produced the core</source>
+            <translation>必需 — 生成该核心转储的二进制文件</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>A post-mortem image: the program is not running, it died. Frames resolve against the executable.</source>
+            <translation>事后转储映像：程序已不在运行，已经终止。栈帧根据可执行文件解析。</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Connection:</source>
+            <translation>连接：</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>host:port (gdbserver) or a device path</source>
+            <translation>host:port（gdbserver）或设备路径</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>required — the binary running on the target</source>
+            <translation>必需 — 目标上运行的二进制文件</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Connects to a debug stub such as gdbserver already listening on the target.</source>
+            <translation>连接到已在目标上监听的调试存根（如 gdbserver）。</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::BatchFormatter</name>
+        <message>
+            <location filename="../Source/BatchFormatter.cpp" line="+77" />
+            <source>No formatter plugin is loaded.</source>
+            <translation>未加载格式化插件。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>The formatter executable was not found.</source>
+            <translation>未找到格式化程序可执行文件。</translation>
+        </message>
+        <message>
+            <location line="+69" />
+            <source>%1: could not start the formatter (%2)</source>
+            <translation>%1：无法启动格式化程序（%2）</translation>
+        </message>
+        <message>
+            <location line="+33" />
+            <source>%1: timed out</source>
+            <translation>%1：超时</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <location line="+11" />
+            <source>%1: %2</source>
+            <translation>%1：%2</translation>
+        </message>
+        <message>
+            <location line="-1" />
+            <source>%1: the formatter exited with code %2</source>
+            <translation>%1：格式化程序以代码 %2 退出</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::ClassPage</name>
+        <message>
+            <location filename="../Source/ProjectWizard.cpp" line="+558" />
+            <source>类信息</source>
+            <translation>类信息</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>指定要为哪个类生成骨架源代码文件。</source>
+            <translation>指定要为哪个类生成骨架源代码文件。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>类名：</source>
+            <translation>类名：</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>基类：</source>
+            <translation>基类：</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>头文件：</source>
+            <translation>头文件：</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>源文件：</source>
+            <translation>源文件：</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>生成窗体</source>
+            <translation>生成窗体</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>窗体文件：</source>
+            <translation>窗体文件：</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::CodeFormatter</name>
+        <message>
+            <location filename="../Source/CodeFormatter.cpp" line="+83" />
+            <source>No formatter plugin is loaded.</source>
+            <translation>未加载格式化插件。</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>The formatter executable was not found.</source>
+            <translation>未找到格式化程序可执行文件。</translation>
+        </message>
+        <message>
+            <location line="+31" />
+            <source>The formatter did not finish within %1 seconds.</source>
+            <translation>格式化程序未在 %1 秒内完成。</translation>
+        </message>
+        <message>
+            <location line="+15" />
+            <source>The formatter could not be started (%1).</source>
+            <translation>无法启动格式化程序（%1）。</translation>
+        </message>
+        <message>
+            <location line="+26" />
+            <source>The formatter exited with code %1.</source>
+            <translation>格式化程序以代码 %1 退出。</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>The formatter failed: %1</source>
+            <translation>格式化失败：%1</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::DebugInspector</name>
+        <message>
+            <location filename="../Source/DebugInspector.cpp" line="+24" />
+            <source>the debugger did not answer within 5 s</source>
+            <translation>调试器在 5 秒内未响应</translation>
+        </message>
+        <message>
+            <location line="+27" />
+            <location line="+80" />
+            <location line="+4" />
+            <location line="+19" />
+            <location line="+121" />
+            <source>inspect</source>
+            <translation>检查</translation>
+        </message>
+        <message>
+            <location line="-224" />
+            <source>the debug session ended</source>
+            <translation>调试会话已结束</translation>
+        </message>
+        <message>
+            <location line="+80" />
+            <source>no debug session is running</source>
+            <translation>没有正在运行的调试会话</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>the debugger plugin does not provide an inspection dialect</source>
+            <translation>调试器插件未提供检查方言</translation>
+        </message>
+        <message>
+            <location line="+19" />
+            <source>this debugger cannot answer that request</source>
+            <translation>此调试器无法响应该请求</translation>
+        </message>
+        <message>
+            <location line="+121" />
+            <source>the debugger answered a newer request first</source>
+            <translation>调试器先响应了更新的请求</translation>
+        </message>
+        <message>
+            <location line="+152" />
+            <source>reading %1 value(s)...</source>
+            <translation>正在读取 %1 个值...</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>the debugger refused the value expansion</source>
+            <translation>调试器拒绝了值展开</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::DebugLogWindow</name>
+        <message>
+            <location filename="../Source/DebugLogWindow.cpp" line="+40" />
+            <source>Debug Console</source>
+            <translation>调试控制台</translation>
+        </message>
+        <message>
+            <location line="+15" />
+            <source>filter lines (substring, case-insensitive)</source>
+            <translation>筛选行（子串，不区分大小写）</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>hide library loads</source>
+            <translation>隐藏库加载</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>follow</source>
+            <translation>跟随</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Scroll to the newest line as it arrives</source>
+            <translation>在新行到达时滚动到最新行</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Clear</source>
+            <translation>清除</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Discard the transcript</source>
+            <translation>丢弃记录</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Save...</source>
+            <translation>保存...</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Write the visible lines to a file</source>
+            <translation>将可见行写入文件</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::DebugView</name>
+        <message>
+            <location filename="../Source/DebugView.cpp" line="+59" />
+            <source>Continue</source>
+            <translation>继续</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Resume the stopped program</source>
+            <translation>恢复已停止的程序</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Pause</source>
+            <translation>暂停</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Stop the running program where it is</source>
+            <translation>在当前位置停止正在运行的程序</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Attach...</source>
+            <translation>附加...</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Console</source>
+            <translation>控制台</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Open the debugger's raw output</source>
+            <translation>打开调试器的原始输出</translation>
+        </message>
+        <message>
+            <location line="+39" />
+            <source>Name</source>
+            <translation>名称</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <location line="+27" />
+            <location line="+73" />
+            <source>Value</source>
+            <translation>值</translation>
+        </message>
+        <message>
+            <location line="-100" />
+            <source>Type</source>
+            <translation>类型</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>Variables</source>
+            <translation>变量</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>Expression</source>
+            <translation>表达式</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>expression to watch</source>
+            <translation>要监视的表达式</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Watch this expression</source>
+            <translation>监视此表达式</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Watch</source>
+            <translation>监视</translation>
+        </message>
+        <message>
+            <location line="+26" />
+            <source>Function</source>
+            <translation>函数</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Location</source>
+            <translation>位置</translation>
+        </message>
+        <message>
+            <location line="+16" />
+            <source>Call Stack</source>
+            <translation>调用栈</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Register</source>
+            <translation>寄存器</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Registers</source>
+            <translation>寄存器</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>address or expression (empty = wherever the program stopped)</source>
+            <translation>地址或表达式（留空 = 程序停止的位置）</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Read</source>
+            <translation>读取</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>Memory</source>
+            <translation>内存</translation>
+        </message>
+        <message>
+            <location line="+18" />
+            <source>function or address (empty = the current frame)</source>
+            <translation>函数或地址（留空 = 当前栈帧）</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Show</source>
+            <translation>显示</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>Disassembly</source>
+            <translation>反汇编</translation>
+        </message>
+        <message>
+            <location line="+78" />
+            <source>(unknown)</source>
+            <translation>（未知）</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>(no source)</source>
+            <translation>（无源码）</translation>
+        </message>
+        <message>
+            <location line="+40" />
+            <source>Threads: %1</source>
+            <translation>线程：%1</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>at the current instruction</source>
+            <translation>位于当前指令</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>at %1</source>
+            <translation>位于 %1</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>current frame</source>
+            <translation>当前栈帧</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>%1</source>
+            <translation>%1</translation>
+        </message>
+        <message>
+            <location line="+31" />
+            <source>(not read yet)</source>
+            <translation>（尚未读取）</translation>
+        </message>
+        <message>
+            <location line="+35" />
+            <source>(no session)</source>
+            <translation>（无会话）</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>No debug session is running.</source>
+            <translation>没有正在运行的调试会话。</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::DebuggerController</name>
+        <message>
+            <location filename="../Source/DebuggerController.cpp" line="+159" />
+            <source>this debugger cannot attach that way</source>
+            <translation>此调试器不支持该附加方式</translation>
+        </message>
+        <message>
+            <location line="+22" />
+            <source>debugger not usable: %1</source>
+            <translation>调试器不可用：%1</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>debug target not found: %1</source>
+            <translation>未找到调试目标：%1</translation>
+        </message>
+        <message>
+            <location line="+41" />
+            <source>failed to start debugger: %1</source>
+            <translation>启动调试器失败：%1</translation>
+        </message>
+        <message>
+            <location line="+30" />
+            <source>--- %1 debugging %2 ---</source>
+            <translation>--- %1 正在调试 %2 ---</translation>
+        </message>
+        <message>
+            <location line="+99" />
+            <source>--- debug session ended ---</source>
+            <translation>--- 调试会话已结束 ---</translation>
+        </message>
+        <message>
+            <location line="+39" />
+            <source>debugger did not start</source>
+            <translation>调试器未启动</translation>
+        </message>
+        <message>
+            <location line="+152" />
+            <source>interrupt requested</source>
+            <translation>已请求中断</translation>
+        </message>
+        <message>
+            <location line="+290" />
+            <location line="+125" />
+            <location line="+41" />
+            <source>target exited</source>
+            <translation>目标已退出</translation>
+        </message>
+        <message>
+            <location line="-110" />
+            <source>debugger breakpoint command failed: %1</source>
+            <translation>调试器断点命令失败：%1</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>debugger command failed: %1</source>
+            <translation>调试器命令失败：%1</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::GitInitWizard</name>
+        <message>
+            <location filename="../Source/GitInitWizard.cpp" line="+17" />
+            <location line="+61" />
+            <source>Initialise Git Repository</source>
+            <translation>初始化 Git 仓库</translation>
+        </message>
+        <message>
+            <location line="-38" />
+            <source>Clone Options</source>
+            <translation>克隆选项</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <location line="+6" />
+            <source>Repository Options</source>
+            <translation>仓库选项</translation>
+        </message>
+        <message>
+            <location line="+32" />
+            <source>Choose an existing folder for the new repository.</source>
+            <translation>请为新仓库选择一个已存在的文件夹。</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <location line="+7" />
+            <location line="+6" />
+            <source>Clone Repository</source>
+            <translation>克隆仓库</translation>
+        </message>
+        <message>
+            <location line="-12" />
+            <source>The target is not a folder:
+%1</source>
+            <translation>目标不是文件夹：
+%1</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>The target folder is not empty:
+%1</source>
+            <translation>目标文件夹不为空：
+%1</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Enter a repository URL.</source>
+            <translation>请输入仓库 URL。</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>Git Branch</source>
+            <translation>Git 分支</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Enter a branch name without spaces; it must not start with '-'.</source>
+            <translation>请输入不含空格的分支名；且不能以“-”开头。</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::KitPage</name>
+        <message>
+            <location filename="../Source/ProjectWizard.cpp" line="+124" />
+            <source>选择构建套件</source>
+            <translation>选择构建套件</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>下列套件可用于项目。选择要使用的套件和构建配置。</source>
+            <translation>下列套件可用于项目。选择要使用的套件和构建配置。</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>隐藏不适用的套件</source>
+            <translation>隐藏不适用的套件</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>全选套件</source>
+            <translation>全选套件</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>按名称筛选套件…</source>
+            <translation>按名称筛选套件…</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>套件 / 配置</source>
+            <translation>套件 / 配置</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>构建目录 / 详情</source>
+            <translation>构建目录 / 详情</translation>
+        </message>
+        <message>
+            <location line="+83" />
+            <source>没有可用的构建套件。请在设置中配置工具链和套件。</source>
+            <translation>没有可用的构建套件。请在设置中配置工具链和套件。</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::LanguageServerClient</name>
+        <message>
+            <location filename="../Source/LanguageServerClient.cpp" line="+233" />
+            <source>no language server is configured for this file</source>
+            <translation>未为此文件配置语言服务器</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>language server not found: %1</source>
+            <translation>未找到语言服务器：%1</translation>
+        </message>
+        <message>
+            <location line="+49" />
+            <source>failed to start language server: %1</source>
+            <translation>启动语言服务器失败：%1</translation>
+        </message>
+        <message>
+            <location line="+45" />
+            <source>language server exited during start-up (exit code %1)</source>
+            <translation>语言服务器在启动期间退出（退出码 %1）</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>language server exited (exit code %1)</source>
+            <translation>语言服务器已退出（退出码 %1）</translation>
+        </message>
+        <message>
+            <location line="+738" />
+            <source>language server rejected initialize: %1</source>
+            <translation>语言服务器拒绝初始化：%1</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::LibClangCompleter</name>
+        <message>
+            <location filename="../Source/LibClangCompleter.cpp" line="+141" />
+            <source>libclang: cannot load %1: %2</source>
+            <translation>libclang：无法加载 %1：%2</translation>
+        </message>
+        <message>
+            <location line="+49" />
+            <source>libclang: %1 is missing export %2</source>
+            <translation>libclang：%1 缺少导出 %2</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>libclang: could not create the completion index</source>
+            <translation>libclang：无法创建补全索引</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>libclang loaded: %1</source>
+            <translation>已加载 libclang：%1</translation>
+        </message>
+        <message>
+            <location line="+30" />
+            <location line="+92" />
+            <source>libclang is not loaded</source>
+            <translation>libclang 未加载</translation>
+        </message>
+        <message>
+            <location line="+31" />
+            <source>libclang: parse failed with error %1</source>
+            <translation>libclang：解析失败，错误 %1</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>libclang: completion failed</source>
+            <translation>libclang：补全失败</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::ManagementPage</name>
+        <message>
+            <location filename="../Source/ProjectWizard.cpp" line="+83" />
+            <source>项目管理</source>
+            <translation>项目管理</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>选择版本控制并检查将要创建的文件。</source>
+            <translation>选择版本控制并检查将要创建的文件。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <location line="+8" />
+            <source>&lt;无&gt;</source>
+            <translation>&lt;无&gt;</translation>
+        </message>
+        <message>
+            <location line="-4" />
+            <source>作为子项目添加到项目中:</source>
+            <translation>作为子项目添加到项目中:</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Git</source>
+            <translation>Git</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>添加到版本控制系统(&amp;V):</source>
+            <translation>添加到版本控制系统(&amp;V):</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>要添加的文件</source>
+            <translation>要添加的文件</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::PluginSettingsPage</name>
+        <message>
+            <location filename="../Source/PluginSettingsPage.cpp" line="+35" />
+            <source>Toolchains</source>
+            <translation>工具链</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Executables this language's plugins use. Empty means the IDE resolves the tool from the active kit and PATH.</source>
+            <translation>该语言插件使用的可执行文件。留空表示由 IDE 从当前套件和 PATH 解析。</translation>
+        </message>
+        <message>
+            <location line="+160" />
+            <location line="+7" />
+            <source>Choose a folder</source>
+            <translation>选择文件夹</translation>
+        </message>
+        <message>
+            <location line="-6" />
+            <location line="+8" />
+            <source>Choose a file</source>
+            <translation>选择文件</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Download...</source>
+            <translation>下载...</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Download this tool. The IDE asks before opening the link and saves it under the executable's tools/ folder by default.</source>
+            <translation>下载该工具。IDE 会先询问，默认保存到可执行文件目录下的 tools/。</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::ProjectPage</name>
+        <message>
+            <location filename="../Source/ProjectWizard.cpp" line="-536" />
+            <source>配置新项目</source>
+            <translation>配置新项目</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>指定项目名称、位置和解决方案名称。</source>
+            <translation>指定项目名称、位置和解决方案名称。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>项目名称(&amp;J)</source>
+            <translation>项目名称(&amp;J)</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>...</source>
+            <translation>...</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>位置(&amp;L)</source>
+            <translation>位置(&amp;L)</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>解决方案名称(&amp;M)</source>
+            <translation>解决方案名称(&amp;M)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>将解决方案和项目放在同一目录中(&amp;D)</source>
+            <translation>将解决方案和项目放在同一目录中(&amp;D)</translation>
+        </message>
+        <message>
+            <location line="+30" />
+            <source>选择项目位置</source>
+            <translation>选择项目位置</translation>
+        </message>
+        <message>
+            <location line="+50" />
+            <source>名称无效</source>
+            <translation>名称无效</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>项目名称和解决方案名称不能为空，也不能包含路径分隔符。</source>
+            <translation>项目名称和解决方案名称不能为空，也不能包含路径分隔符。</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>目录不为空</source>
+            <translation>目录不为空</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>目录 %1 已存在且不为空。是否继续并在其中创建项目？</source>
+            <translation>目录 %1 已存在且不为空。是否继续并在其中创建项目？</translation>
+        </message>
+        <message>
+            <location line="+38" />
+            <source>项目将在 %1 中创建。</source>
+            <translation>项目将在 %1 中创建。</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::ProjectWizard</name>
+        <message>
+            <location line="+463" />
+            <source>新建项目</source>
+            <translation>新建项目</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>下一步(&amp;N)</source>
+            <translation>下一步(&amp;N)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>上一步(&amp;B)</source>
+            <translation>上一步(&amp;B)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>完成(&amp;F)</source>
+            <translation>完成(&amp;F)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>取消</source>
+            <translation>取消</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::SettingsDialog</name>
+        <message>
+            <location filename="../Source/SettingsDialog.cpp" line="+128" />
+            <source>(unnamed kit)</source>
+            <translation>(未命名套件)</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>(unnamed toolchain)</source>
+            <translation>(未命名工具链)</translation>
+        </message>
+        <message>
+            <location line="+109" />
+            <location line="+1134" />
+            <location line="+1496" />
+            <location line="+10" />
+            <location line="+10" />
+            <source>Settings</source>
+            <translation>设置</translation>
+        </message>
+        <message>
+            <location line="-2643" />
+            <source>Edit:</source>
+            <translation>编辑：</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <location line="+2702" />
+            <source>Global settings</source>
+            <translation>全局设置</translation>
+        </message>
+        <message>
+            <location line="-2699" />
+            <source>The global layer lives in config/ next to the executable; the project layer overlays it from &lt;project&gt;/config.</source>
+            <translation>全局层位于可执行文件旁的 config/；项目层从 &lt;project&gt;/config 覆盖它。</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <location line="+600" />
+            <source>General</source>
+            <translation>常规</translation>
+        </message>
+        <message>
+            <location line="-599" />
+            <source>Kits</source>
+            <translation>套件</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Appearance</source>
+            <translation>外观</translation>
+        </message>
+        <message>
+            <location line="+134" />
+            <source>Defaults</source>
+            <translation>默认值</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>The kit selected on start-up. Kits are defined on the Kits page.</source>
+            <translation>启动时选择的套件。套件在“套件”页面定义。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Default kit</source>
+            <translation>默认套件</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>The build configuration (Debug/Release/...) selected on start-up.</source>
+            <translation>启动时选择的构建配置（Debug/Release/...）。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Default build configuration</source>
+            <translation>默认构建配置</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <location line="+81" />
+            <source>Browse...</source>
+            <translation>浏览...</translation>
+        </message>
+        <message>
+            <location line="-78" />
+            <location line="+81" />
+            <source>Select a tool</source>
+            <translation>选择工具</translation>
+        </message>
+        <message>
+            <location line="-80" />
+            <location line="+81" />
+            <source>All files (*)</source>
+            <translation>所有文件 (*)</translation>
+        </message>
+        <message>
+            <location line="-70" />
+            <location line="+234" />
+            <source>Git path</source>
+            <translation>Git 路径</translation>
+        </message>
+        <message>
+            <location line="-233" />
+            <source>Shared git, used when the active kit does not define its own.</source>
+            <translation>共享 git，当活动套件未定义自己的 git 时使用。</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>Toolchains are stored in toolchains.json of the edited layer. Kits reference them by id.</source>
+            <translation>工具链存储在编辑层的 toolchains.json 中。套件通过 id 引用它们。</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Find Compilers...</source>
+            <translation>查找编译器...</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Pick a folder; it is searched recursively and a new toolchain is created for every directory that contains a compiler.</source>
+            <translation>选择文件夹；将递归搜索，并为每个包含编译器的目录创建一个新工具链。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <location line="+77" />
+            <location line="+150" />
+            <location line="+280" />
+            <source>Add</source>
+            <translation>添加</translation>
+        </message>
+        <message>
+            <location line="-503" />
+            <location line="+81" />
+            <location line="+147" />
+            <location line="+295" />
+            <source>Remove</source>
+            <translation>移除</translation>
+        </message>
+        <message>
+            <location line="-519" />
+            <source>Check</source>
+            <translation>检查</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Verify that every named tool exists on disk and report what is missing.</source>
+            <translation>验证每个指定的工具是否存在于磁盘上，并报告缺失项。</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <location line="+106" />
+            <source>Toolchain</source>
+            <translation>工具链</translation>
+        </message>
+        <message>
+            <location line="-101" />
+            <location line="+74" />
+            <source>Id</source>
+            <translation>标识</translation>
+        </message>
+        <message>
+            <location line="-72" />
+            <location line="+74" />
+            <location line="+144" />
+            <location line="+240" />
+            <source>Name</source>
+            <translation>名称</translation>
+        </message>
+        <message>
+            <location line="-451" />
+            <source>Absolute path to the executable; empty = unset.</source>
+            <translation>可执行文件的绝对路径；留空表示未设置。</translation>
+        </message>
+        <message>
+            <location line="+40" />
+            <source>Kits are stored in kits.json of the edited layer.</source>
+            <translation>套件存储在编辑层的 kits.json 中。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Duplicate</source>
+            <translation>复制</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>Kit</source>
+            <translation>套件</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>Enabled</source>
+            <translation>启用</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Default</source>
+            <translation>默认</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Fallback default when defaults.defaultKitId does not name an enabled kit; the first kit marked Default wins.</source>
+            <translation>当 defaults.defaultKitId 未指定已启用套件时的回退默认值；第一个标记为“默认”的套件生效。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Inherit toolchain</source>
+            <translation>继承工具链</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Fill this kit's tools from the toolchain selected below. Fields the kit names itself still win.</source>
+            <translation>从下方选择的工具链填充此套件的工具。套件自己指定的字段仍然优先。</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>The toolchain this kit inherits, as defined on the Toolchains page.</source>
+            <translation>此套件继承的工具链，在“工具链”页面上定义。</translation>
+        </message>
+        <message>
+            <location line="+22" />
+            <source>else (own compilers)</source>
+            <translation>否则（使用自己的编译器）</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Which compiler driver family this kit builds with. While inheriting, the matching compilers (gcc/g++, clang/clang++ or cl) are taken from the toolchain; "else" inherits none and the kit names its own.</source>
+            <translation>此套件使用的编译器驱动家族。继承时，匹配的编译器（gcc/g++、clang/clang++ 或 cl）取自工具链；“否则”不继承任何内容，由套件自己指定。</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Compiler family</source>
+            <translation>编译器家族</translation>
+        </message>
+        <message>
+            <location line="+15" />
+            <source>C compiler</source>
+            <translation>C 编译器</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>C++ compiler</source>
+            <translation>C++ 编译器</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Debugger</source>
+            <translation>调试器</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Clangd</source>
+            <translation>Clangd</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Clang-Format</source>
+            <translation>Clang-Format</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Build tools</source>
+            <translation>构建工具</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <location line="+94" />
+            <source>CMake</source>
+            <translation>CMake</translation>
+        </message>
+        <message>
+            <location line="-92" />
+            <location line="+93" />
+            <source>Ninja</source>
+            <translation>Ninja</translation>
+        </message>
+        <message>
+            <location line="-91" />
+            <location line="+92" />
+            <source>GNU Make</source>
+            <translation>GNU Make</translation>
+        </message>
+        <message>
+            <location line="-90" />
+            <location line="+91" />
+            <source>MSBuild</source>
+            <translation>MSBuild</translation>
+        </message>
+        <message>
+            <location line="-86" />
+            <source>Leave empty to use the compiler's default.</source>
+            <translation>留空以使用编译器的默认值。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <location line="+66" />
+            <source>C++ standard</source>
+            <translation>C++ 标准</translation>
+        </message>
+        <message>
+            <location line="-64" />
+            <source>Kit-global compile flags, one per line.</source>
+            <translation>套件全局编译选项，每行一个。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <location line="+58" />
+            <source>Compile flags</source>
+            <translation>编译选项</translation>
+        </message>
+        <message>
+            <location line="-56" />
+            <source>Kit-global link flags, one per line.</source>
+            <translation>套件全局链接选项，每行一个。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <location line="+57" />
+            <source>Link flags</source>
+            <translation>链接选项</translation>
+        </message>
+        <message>
+            <location line="-54" />
+            <source>Kit-specific git; empty uses the shared default.</source>
+            <translation>套件专用 git；留空使用共享默认值。</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Extra git arguments, one per line.</source>
+            <translation>额外的 git 参数，每行一个。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Git arguments</source>
+            <translation>Git 参数</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Clang-Format style</source>
+            <translation>Clang-Format 风格</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Clangd fallback style</source>
+            <translation>Clangd 回退风格</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Build configurations</source>
+            <translation>构建配置</translation>
+        </message>
+        <message>
+            <location line="+29" />
+            <source>Inherit kit flags</source>
+            <translation>继承套件选项</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>When unchecked, this configuration replaces the kit's flags instead of extending them.</source>
+            <translation>取消勾选后，此配置将替换套件的选项而不是扩展它们。</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>One flag per line.</source>
+            <translation>每行一个选项。</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Build tool arguments (used when the project defines none)</source>
+            <translation>构建工具参数（当项目未定义时使用）</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>One argument per line.</source>
+            <translation>每行一个参数。</translation>
+        </message>
+        <message>
+            <location line="+40" />
+            <source>Fonts</source>
+            <translation>字体</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <location line="+11" />
+            <source>(built-in default)</source>
+            <translation>(内置默认)</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>Toolbar</source>
+            <translation>工具栏</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Editor</source>
+            <translation>编辑器</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Output</source>
+            <translation>输出</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Files</source>
+            <translation>文件</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>New-file encoding</source>
+            <translation>新建文件编码</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Detection order, one name per line (modelled; the detector's actual order is fixed).
+Known names: UTF-8, GB18030, GBK, Big5, Shift-JIS, EUC-KR, UTF-16LE, UTF-16BE, Windows-1252, ISO-8859-1</source>
+            <translation>检测顺序，每行一个名称（仅建模；检测器的实际顺序固定）。
+已知名称：UTF-8、GB18030、GBK、Big5、Shift-JIS、EUC-KR、UTF-16LE、UTF-16BE、Windows-1252、ISO-8859-1</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Detection priority</source>
+            <translation>检测优先级</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Line ending</source>
+            <translation>换行符</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <location line="+289" />
+            <source>Plain Text</source>
+            <translation>纯文本</translation>
+        </message>
+        <message>
+            <location line="-287" />
+            <source>The type a new Untitled file starts as. Only plain text is built into the IDE; every other entry is contributed by a loaded language plugin and brings its highlighting and language server.</source>
+            <translation>新未命名文件的起始类型。IDE 内置仅支持纯文本；其他条目由已加载的语言插件提供，并自带高亮和语言服务器。</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>New-file type</source>
+            <translation>新建文件类型</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>What to do with a line longer than the editor is wide.
+scroll — keep one line per row and scroll it sideways
+wrap   — break it at the edge of the editing area</source>
+            <translation>当一行比编辑器宽时的处理方式。
+scroll——每行保持为一行并横向滚动
+wrap   ——在编辑区域边缘换行</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Line longer than the editor</source>
+            <translation>超长行的处理</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Show whitespace characters</source>
+            <translation>显示空白字符</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Draw spaces as middle dots and tabs as arrows in the editor.</source>
+            <translation>在编辑器中将空格绘制为中点，将制表符绘制为箭头。</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Show indent guides</source>
+            <translation>显示缩进参考线</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Draw a muted vertical line at every indent stop of a line's leading whitespace.</source>
+            <translation>在该行前导空白的每个缩进位置绘制一条淡色竖线。</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>Interface language. The IDE uses Qt's translation system; a restart is needed for open windows to pick up the change.</source>
+            <translation>界面语言。IDE 使用 Qt 的翻译系统；已打开的窗口需要重启才能应用更改。</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Language</source>
+            <translation>语言</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Check that the compilers exist at start-up</source>
+            <translation>启动时检查编译器是否存在</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>When enabled, start-up verifies the default kit's compilers and offers to open the settings when one is missing.</source>
+            <translation>启用后，启动时会验证默认套件的编译器，并在缺失时提供打开设置的选项。</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Show the start-up page at launch</source>
+            <translation>启动时显示起始页</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>The start page replaces the auto-opened Untitled tab at launch: it lists recently opened files and projects and the four ways to begin. When off, an empty Untitled editor opens.</source>
+            <translation>起始页会替换启动时自动打开的未命名标签页：它列出最近打开的文件和项目以及四种开始方式。关闭时打开一个空的未命名编辑器。</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Reopen the previous session's files at launch</source>
+            <translation>启动时重新打开上次会话的文件</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>When enabled, the files open at exit are recorded and reopened the next time LightC++ starts, taking the place of the start page. Unsaved (untitled) buffers are not restored.</source>
+            <translation>启用后，退出时打开的文件会被记录并在下次 LightC++ 启动时重新打开，取代起始页。未保存（未命名）的缓冲区不会恢复。</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Check toolchains and kits at start-up</source>
+            <translation>启动时检查工具链和套件</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>When enabled, the start-up page verifies every toolchain and enabled kit when it opens (compiler files exist, kit toolchain references resolve) and shows the progress inline.</source>
+            <translation>启用后，起始页在打开时验证每个工具链和已启用的套件（编译器文件存在、套件工具链引用可解析），并内联显示进度。</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Auto-save modified files</source>
+            <translation>自动保存已修改的文件</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Periodically write every modified buffer that already has a file name back to disk. Untitled buffers are not touched.</source>
+            <translation>定期将每个已有文件名的已修改缓冲区写回磁盘。未命名缓冲区不受影响。</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>
+The save period in seconds.</source>
+            <translation>
+保存间隔（秒）。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Auto-save period</source>
+            <translation>自动保存间隔</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Program Output</source>
+            <translation>程序输出</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Console Pauser</source>
+            <translation>控制台暂停器</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>How the built program runs.
+Program Output: its output is captured in the IDE's Program Output channel, with an input field for stdin.
 </source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1142" />
-        <source>(no debug session is running — input was discarded)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1202" />
-        <source>--- git status (abandoned) ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1209" />
-        <source>--- git status (failed to start) ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1243" />
-        <location filename="../Source/MainWindow.cpp" line="1247" />
-        <location filename="../Source/MainWindow.cpp" line="10919" />
-        <location filename="../Source/MainWindow.cpp" line="11461" />
-        <location filename="../Source/MainWindow.cpp" line="11526" />
-        <source>Settings: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1328" />
-        <source>Compiler not found</source>
-        <translation>未找到编译器</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1330" />
-        <source>The default kit's compiler(s) cannot be found:
+            <translation>已构建程序的运行方式。
+程序输出：其输出捕获到 IDE 的“程序输出”通道，并提供 stdin 输入框。
+</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Console Pauser: it runs in its own console window via ConsolePauser.exe (copied next to the program when missing).
+</source>
+            <translation>控制台暂停器：通过 ConsolePauser.exe 在独立控制台窗口中运行（缺失时会复制到程序旁）。
+</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>The other entries come from the editable terminal list below; an embedded terminal captures the output in the Program Output channel, while an external terminal is launched as a separate process.</source>
+            <translation>其他条目来自下方可编辑的终端列表；嵌入式终端在“程序输出”通道捕获输出，而外部终端作为独立进程启动。</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Program output</source>
+            <translation>程序输出</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Command + program path</source>
+            <translation>命令 + 程序路径</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Embedded</source>
+            <translation>嵌入式</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Terminals the program can run in. The command starts the shell or terminal emulator. Embedded terminals run in the Program Output channel: the program's path is typed in as the first line of input and the input field stays live for stdin. Non-embedded terminals are launched as separate processes.</source>
+            <translation>程序可运行的终端。命令用于启动 shell 或终端模拟器。嵌入式终端在“程序输出”通道运行：程序路径作为第一行输入键入，输入框保持可用于 stdin。非嵌入式终端作为独立进程启动。</translation>
+        </message>
+        <message>
+            <location line="+23" />
+            <source>New terminal</source>
+            <translation>新建终端</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>Delete the selected terminal</source>
+            <translation>删除所选终端</translation>
+        </message>
+        <message>
+            <location line="+22" />
+            <source>Terminals</source>
+            <translation>终端</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Large-file limits</source>
+            <translation>大文件限制</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>no limit</source>
+            <translation>无限制</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Disable syntax highlighting above</source>
+            <translation>超过此大小时禁用语法高亮</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Files larger than this get no syntax highlighting. 0 = no limit.</source>
+            <translation>大于此大小的文件不进行语法高亮。0 = 无限制。</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Disable clangd indexing above</source>
+            <translation>超过此大小时禁用 clangd 索引</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Files larger than this are not pushed to clangd's index. 0 = no limit.</source>
+            <translation>大于此大小的文件不会推送到 clangd 索引。0 = 无限制。</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Disable clangd parsing above</source>
+            <translation>超过此大小时禁用 clangd 解析</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Files larger than this are not parsed by clangd. 0 = no limit.</source>
+            <translation>大于此大小的文件不会由 clangd 解析。0 = 无限制。</translation>
+        </message>
+        <message>
+            <location line="+52" />
+            <location line="+1853" />
+            <source>Project settings</source>
+            <translation>项目设置</translation>
+        </message>
+        <message>
+            <location line="-1738" />
+            <source>Toolchain registry</source>
+            <translation>工具链注册表</translation>
+        </message>
+        <message>
+            <location line="+16" />
+            <source>Toolchains</source>
+            <translation>工具链</translation>
+        </message>
+        <message>
+            <location line="+47" />
+            <location line="+330" />
+            <source>%1: %2</source>
+            <translation>%1：%2</translation>
+        </message>
+        <message>
+            <location line="-294" />
+            <source>Config warnings: %1</source>
+            <translation>配置警告：%1</translation>
+        </message>
+        <message>
+            <location line="+51" />
+            <location line="+1552" />
+            <source>Unsaved changes</source>
+            <translation>未保存的更改</translation>
+        </message>
+        <message>
+            <location line="-1551" />
+            <source>Save changes in %1 before switching?</source>
+            <translation>切换前保存 %1 中的更改？</translation>
+        </message>
+        <message>
+            <location line="+189" />
+            <source>New Toolchain</source>
+            <translation>新建工具链</translation>
+        </message>
+        <message>
+            <location line="+19" />
+            <source>Remove toolchain</source>
+            <translation>移除工具链</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Remove toolchain "%1"?</source>
+            <translation>移除工具链“%1”？</translation>
+        </message>
+        <message>
+            <location line="+40" />
+            <location line="+5" />
+            <source>Check toolchain</source>
+            <translation>检查工具链</translation>
+        </message>
+        <message>
+            <location line="-4" />
+            <source>Every tool named by "%1" exists on disk.</source>
+            <translation>“%1”指定的每个工具在磁盘上都存在。</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Missing tools in "%1":
+%2</source>
+            <translation>“%1”中缺少工具：
+%2</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Find compilers in a folder</source>
+            <translation>在文件夹中查找编译器</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>Scan options</source>
+            <translation>扫描选项</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Recursion depth:</source>
+            <translation>递归深度：</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Excluded folder names (comma separated):</source>
+            <translation>排除的文件夹名称（逗号分隔）：</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>The scan never enters folders with these names, at any depth.</source>
+            <translation>扫描不会进入这些名称的文件夹，任意深度均如此。</translation>
+        </message>
+        <message>
+            <location line="+40" />
+            <source>Searching for compilers in %1…</source>
+            <translation>正在 %1 中搜索编译器…</translation>
+        </message>
+        <message>
+            <location line="+37" />
+            <source>No compilers found (depth %1).</source>
+            <translation>未找到编译器（深度 %1）。</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Identify tools</source>
+            <translation>识别工具</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>No compilers were found under
+%1 (depth %2)</source>
+            <translation>在 %1 下未找到编译器（深度 %2）</translation>
+        </message>
+        <message>
+            <location line="+32" />
+            <source>All %1 toolchain(s) found are already in the list.</source>
+            <translation>找到的全部 %1 个工具链都已在列表中。</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>Created %1 toolchain(s) under %2 (%3 already known)</source>
+            <translation>在 %2 下创建了 %1 个工具链（%3 个已存在）</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Created %1 toolchain(s) under %2</source>
+            <translation>在 %2 下创建了 %1 个工具链</translation>
+        </message>
+        <message>
+            <location line="+203" />
+            <location line="+38" />
+            <source>(unnamed)</source>
+            <translation>（未命名）</translation>
+        </message>
+        <message>
+            <location line="+50" />
+            <source>Remove kit</source>
+            <translation>移除套件</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Remove kit "%1"?</source>
+            <translation>移除套件“%1”？</translation>
+        </message>
+        <message>
+            <location line="+466" />
+            <source>Terminal %1</source>
+            <translation>终端 %1</translation>
+        </message>
+        <message>
+            <location line="+56" />
+            <source>Kit #%1 has an empty id.</source>
+            <translation>套件 #%1 的 id 为空。</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Duplicate kit id "%1".</source>
+            <translation>套件 id “%1”重复。</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>Toolchain #%1 has an empty id.</source>
+            <translation>工具链 #%1 的 id 为空。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Duplicate toolchain id "%1".</source>
+            <translation>工具链 id “%1”重复。</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>Toolchain "%1" has a relative path for %2. Use an absolute path or a command found on PATH.</source>
+            <translation>工具链“%1”的 %2 路径是相对路径。请使用绝对路径或 PATH 中的命令。</translation>
+        </message>
+        <message>
+            <location line="+28" />
+            <source>Kit "%1" inherits a toolchain but names none.</source>
+            <translation>套件“%1”继承工具链但未指定。</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Kit "%1" inherits from toolchain "%2", which does not exist.</source>
+            <translation>套件“%1”继承自工具链“%2”，但该工具链不存在。</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <source>The %1 layer has no directory.</source>
+            <translation>%1 层没有目录。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Cannot create directory %1.</source>
+            <translation>无法创建目录 %1。</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>Cannot write %1.</source>
+            <translation>无法写入 %1。</translation>
+        </message>
+        <message>
+            <location line="+65" />
+            <source>Saved to %1</source>
+            <translation>已保存到 %1</translation>
+        </message>
+        <message>
+            <location line="+145" />
+            <source>There are unsaved settings changes.</source>
+            <translation>设置有未保存的更改。</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Save</source>
+            <translation>保存</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Don't Save</source>
+            <translation>不保存</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::TemplatePage</name>
+        <message>
+            <location filename="../Source/ProjectWizard.cpp" line="-863" />
+            <source>选择模板</source>
+            <translation>选择模板</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>选择要创建的项目类型。列表由已加载的语言插件提供。</source>
+            <translation>选择要创建的项目类型。列表由已加载的语言插件提供。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>搜索模板 (Alt+S)</source>
+            <translation>搜索模板 (Alt+S)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>全部清除(C)</source>
+            <translation>全部清除(C)</translation>
+        </message>
+        <message>
+            <location line="+96" />
+            <source>所有语言</source>
+            <translation>所有语言</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>所有平台</source>
+            <translation>所有平台</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>所有项目类型</source>
+            <translation>所有项目类型</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::TestController</name>
+        <message>
+            <location filename="../Source/TestController.cpp" line="+38" />
+            <source>(timed out after %1 s — killing the test process)</source>
+            <translation>（%1 秒后超时 — 正在终止测试进程）</translation>
+        </message>
+        <message>
+            <location line="+46" />
+            <source>No test framework adapter is loaded, so the tests cannot be listed.</source>
+            <translation>未加载测试框架适配器，因此无法列出测试。</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <location line="+34" />
+            <source>No test executable is configured.</source>
+            <translation>未配置测试可执行文件。</translation>
+        </message>
+        <message>
+            <location line="-25" />
+            <source>%1 cannot list its cases; Run All still runs the whole binary.</source>
+            <translation>%1 无法列出其测试用例；“全部运行”仍会运行整个二进制文件。</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <source>No test framework adapter is loaded, so the tests cannot be run.</source>
+            <translation>未加载测试框架适配器，因此无法运行测试。</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>%1 does not know how to run a test binary.</source>
+            <translation>%1 不知道如何运行测试二进制文件。</translation>
+        </message>
+        <message>
+            <location line="+23" />
+            <source>(stopped by the user)</source>
+            <translation>（已被用户停止）</translation>
+        </message>
+        <message>
+            <location line="+58" />
+            <source>(could not start the test process: %1)</source>
+            <translation>（无法启动测试进程：%1）</translation>
+        </message>
+        <message>
+            <location line="+16" />
+            <source>(output truncated at %1 MB)</source>
+            <translation>（输出已截断于 %1 MB）</translation>
+        </message>
+        <message>
+            <location line="+57" />
+            <source>%1 could not list the cases (exit code %2).</source>
+            <translation>%1 无法列出用例（退出码 %2）。</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>(no results)</source>
+            <translation>（无结果）</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>timed out</source>
+            <translation>超时</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>the adapter recognised no output</source>
+            <translation>适配器未识别到输出</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::App::TestExplorer</name>
+        <message>
+            <location filename="../Source/TestExplorer.cpp" line="+88" />
+            <source>Which adapter reads this binary's output</source>
+            <translation>使用哪个适配器读取此二进制文件的输出</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Test binary, or build directory for CTest</source>
+            <translation>测试二进制文件，或 CTest 的构建目录</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>...</source>
+            <translation>...</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Select the test executable</source>
+            <translation>选择测试可执行文件</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source> s</source>
+            <translation> 秒</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Kill a discovery or run that takes longer</source>
+            <translation>终止耗时过长的发现或运行</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>Refresh</source>
+            <translation>刷新</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Ask the binary for its list of cases</source>
+            <translation>向二进制文件请求其用例列表</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Run All</source>
+            <translation>全部运行</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Run Selected</source>
+            <translation>运行所选</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>Rerun</source>
+            <translation>重新运行</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Repeat the last run, including its filter</source>
+            <translation>重复上次运行，包括其筛选条件</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Stop</source>
+            <translation>停止</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>Filter cases</source>
+            <translation>筛选用例</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Test</source>
+            <translation>测试</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Status</source>
+            <translation>状态</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Time</source>
+            <translation>时间</translation>
+        </message>
+        <message>
+            <location line="+34" />
+            <location line="+322" />
+            <source>No tests discovered yet.</source>
+            <translation>尚未发现测试。</translation>
+        </message>
+        <message>
+            <location line="-196" />
+            <source>not run</source>
+            <translation>未运行</translation>
+        </message>
+        <message>
+            <location line="+145" />
+            <source>Coverage %1% (%2/%3 lines)</source>
+            <translation>覆盖率 %1%（%2/%3 行）</translation>
+        </message>
+        <message>
+            <location line="+52" />
+            <source>%1 case(s) — not run</source>
+            <translation>%1 个用例 — 未运行</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>%1 passed</source>
+            <translation>%1 个通过</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>, %1 failed</source>
+            <translation>，%1 个失败</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>, %1 skipped</source>
+            <translation>，%1 个跳过</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source> — %1</source>
+            <translation> — %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::Plugin::CppBase::CppBasePlugin</name>
+        <message>
+            <location filename="../../../plugins/ide/CppBasePlugin/CppBasePlugin.cpp" line="+38" />
+            <source>C/C++ Base</source>
+            <translation>C/C++ 基础支持</translation>
+        </message>
+        <message>
+            <location line="+37" />
+            <source>C++</source>
+            <translation>C++</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>C</source>
+            <translation>C</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>C/C++ Header</source>
+            <translation>C/C++ 头文件</translation>
+        </message>
+        <message>
+            <location line="+30" />
+            <source>C++ (CMake console app)</source>
+            <translation>C++（CMake 控制台应用）</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>A CMakeLists.txt and src/main.cpp that build with the active kit's compiler.</source>
+            <translation>包含 CMakeLists.txt 和 src/main.cpp，可使用活动套件的编译器构建。</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::Plugins::Basics::SimpleLanguage</name>
+        <message>
+            <location filename="../../../plugins/ide/LanguageBasics/SimpleLanguage.cpp" line="+39" />
+            <source>JSON</source>
+            <translation>JSON</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>YAML</source>
+            <translation>YAML</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>CSS</source>
+            <translation>CSS</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>HTML</source>
+            <translation>HTML</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>JavaScript</source>
+            <translation>JavaScript</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>TypeScript</source>
+            <translation>TypeScript</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Java</source>
+            <translation>Java</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Python</source>
+            <translation>Python</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Go</source>
+            <translation>Go</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Rust</source>
+            <translation>Rust</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Zig</source>
+            <translation>Zig</translation>
+        </message>
+    </context>
+    <context>
+        <name>LightCpp::Plugins::Cxx::CxxLanguagePlugin</name>
+        <message>
+            <location filename="../../../plugins/ide/CxxLanguagePlugin/CxxLanguagePlugin.cpp" line="+56" />
+            <source>C/C++ language support ready (%1 extensions).</source>
+            <translation>C/C++ 语言支持就绪（%1 个扩展名）。</translation>
+        </message>
+        <message>
+            <location line="+21" />
+            <source>C/C++</source>
+            <translation>C/C++</translation>
+        </message>
+    </context>
+    <context>
+        <name>LspLocationsDialog</name>
+        <message>
+            <location filename="../Source/LspLocationsDialog.cpp" line="+48" />
+            <source>Location</source>
+            <translation>位置</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Line</source>
+            <translation>行</translation>
+        </message>
+        <message>
+            <location line="+43" />
+            <source>No results.</source>
+            <translation>无结果。</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>%1 results (showing the first %2).</source>
+            <translation>%1 个结果（显示前 %2 个）。</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>%1 results.</source>
+            <translation>%1 个结果。</translation>
+        </message>
+    </context>
+    <context>
+        <name>MainWindow</name>
+        <message>
+            <location filename="../Source/MainWindow.cpp" line="+182" />
+            <source>No C/C++ formatter is available. Install the Clang Core plugin and make sure clang-format is on PATH.</source>
+            <translation>没有可用的 C/C++ 格式化程序。请安装 Clang Core 插件并确保 clang-format 位于 PATH 中。</translation>
+        </message>
+        <message>
+            <location line="+163" />
+            <source>Explorer</source>
+            <translation>资源管理器</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <location line="+9879" />
+            <source>Project</source>
+            <translation>项目</translation>
+        </message>
+        <message>
+            <location line="-9877" />
+            <source>Git</source>
+            <translation>Git</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Debug</source>
+            <translation>调试</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Tests</source>
+            <translation>测试</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Outline</source>
+            <translation>大纲</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Plugins</source>
+            <translation>插件</translation>
+        </message>
+        <message>
+            <location line="+95" />
+            <source>language server started</source>
+            <translation>语言服务器已启动</translation>
+        </message>
+        <message>
+            <location line="+55" />
+            <source>%1: %2 error(s), %3 warning(s)</source>
+            <translation>%1：%2 个错误，%3 个警告</translation>
+        </message>
+        <message>
+            <location line="+49" />
+            <source>No definition found at that position.</source>
+            <translation>在该位置未找到定义。</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <source>Nothing found at that position.</source>
+            <translation>在该位置未找到任何内容。</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>Go to Declaration</source>
+            <translation>转到声明</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Go to Implementation</source>
+            <translation>转到实现</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Find References</source>
+            <translation>查找引用</translation>
+        </message>
+        <message>
+            <location line="+44" />
+            <source>Rename: the server cannot rename this symbol here</source>
+            <translation>重命名：服务器无法在此处重命名该符号</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Renamed: %1 edit(s) applied</source>
+            <translation>已重命名：应用了 %1 处编辑</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Rename: no matching open document to edit</source>
+            <translation>重命名：没有匹配的已打开文档可编辑</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Rename skipped %1 file(s) that are not open in a tab</source>
+            <translation>重命名跳过了 %1 个未在标签页中打开的文件</translation>
+        </message>
+        <message>
+            <location line="+28" />
+            <source>Quick fix: the server only offered command-based fixes, which are not supported</source>
+            <translation>快速修复：服务器仅提供了基于命令的修复，当前不支持</translation>
+        </message>
+        <message>
+            <location line="+21" />
+            <source>Quick fix: %1 edit(s) applied</source>
+            <translation>快速修复：应用了 %1 处编辑</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Quick fix: nothing to apply</source>
+            <translation>快速修复：没有可应用的内容</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Quick fix skipped %1 file(s) that are not open</source>
+            <translation>快速修复跳过了 %1 个未打开的文件</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>language server error: %1</source>
+            <translation>语言服务器错误：%1</translation>
+        </message>
+        <message>
+            <location line="+108" />
+            <source>--- locals / arguments ---</source>
+            <translation>--- 局部变量 / 参数 ---</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>(none in this frame)</source>
+            <translation>（此帧中无）</translation>
+        </message>
+        <message>
+            <location line="+18" />
+            <source>--- call stack ---</source>
+            <translation>--- 调用栈 ---</translation>
+        </message>
+        <message>
+            <location line="+32" />
+            <source>--- registers ---</source>
+            <translation>--- 寄存器 ---</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>--- threads ---</source>
+            <translation>--- 线程 ---</translation>
+        </message>
+        <message>
+            <location line="+15" />
+            <source>%1  =&gt;  %2</source>
+            <translation>%1  =&gt;  %2</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <location line="+5" />
+            <source>(no value)</source>
+            <translation>（无值）</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>--- memory at %1 ---</source>
+            <translation>--- %1 处的内存 ---</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>--- disassembly of %1 ---</source>
+            <translation>--- %1 的反汇编 ---</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>(%1: %2)</source>
+            <translation>（%1：%2）</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <location line="+2431" />
+            <source>%1: %2</source>
+            <translation>%1：%2</translation>
+        </message>
+        <message>
+            <location line="-2399" />
+            <source>This debugger's plugin cannot read memory.</source>
+            <translation>此调试器插件无法读取内存。</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>This debugger's plugin cannot disassemble.</source>
+            <translation>此调试器插件无法反汇编。</translation>
+        </message>
+        <message>
+            <location line="+28" />
+            <source>(no inspection dialect)</source>
+            <translation>（无检查方言）</translation>
+        </message>
+        <message>
+            <location line="+43" />
+            <source>(listing test cases…)</source>
+            <translation>（正在列出测试用例…）</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>(running every case…)</source>
+            <translation>（正在运行所有用例…）</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>(running %1)</source>
+            <translation>（正在运行 %1）</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>(the run did not finish)</source>
+            <translation>（运行未完成）</translation>
+        </message>
+        <message>
+            <location line="+47" />
+            <source>The failure points at %1, which does not exist.</source>
+            <translation>失败点指向 %1，但该文件不存在。</translation>
+        </message>
+        <message>
+            <location line="+50" />
+            <source>(no program is running — input was discarded)</source>
+            <translation>（没有正在运行的程序——输入已丢弃）</translation>
+        </message>
+        <message>
+            <location line="+16" />
+            <source>(no terminal session is running — input was discarded)
+</source>
+            <translation>（没有正在运行的终端会话——输入已丢弃）
+</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>(no debug session is running — input was discarded)</source>
+            <translation>（没有正在运行的调试会话——输入已丢弃）</translation>
+        </message>
+        <message>
+            <location line="+72" />
+            <source>--- git status (abandoned) ---</source>
+            <translation>--- git 状态（已放弃） ---</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>--- git status (failed to start) ---</source>
+            <translation>--- git 状态（启动失败） ---</translation>
+        </message>
+        <message>
+            <location line="+34" />
+            <location line="+4" />
+            <location line="+12005" />
+            <location line="+542" />
+            <location line="+147" />
+            <source>Settings: %1</source>
+            <translation>设置：%1</translation>
+        </message>
+        <message>
+            <location line="-12613" />
+            <source>Compiler not found</source>
+            <translation>未找到编译器</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>The default kit's compiler(s) cannot be found:
 %1
 
 Locate an installed toolchain in the settings, or download one.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1334" />
-        <source>Open toolchain settings</source>
-        <translation>打开工具链设置</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1339" />
-        <source>Download LLVM...</source>
-        <translation>下载 LLVM...</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1343" />
-        <source>Open the LLVM download page in your browser?</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1446" />
-        <location filename="../Source/MainWindow.cpp" line="1454" />
-        <source>Start Page</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1633" />
-        <source>Toolchain %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1653" />
-        <location filename="../Source/MainWindow.cpp" line="1673" />
-        <location filename="../Source/MainWindow.cpp" line="3449" />
-        <source>no compiler configured</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1666" />
-        <source>Kit %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1670" />
-        <source>toolchain '%1' not found</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1856" />
-        <source>Plugin disabled (unloaded): %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1859" />
-        <source>Plugin disabled — takes effect after a restart: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1895" />
-        <source>Plugin enabled (loaded): %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1898" />
-        <source>Plugin %1 failed to load: %2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1918" />
-        <source>Plugin enabled — takes effect after a restart: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1943" />
-        <source>Plugin file is locked — it will be deleted on the next start: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1949" />
-        <source>Plugin uninstalled: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1954" />
-        <source>Plugin unloaded: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1988" />
-        <source>No plugins directory next to the executable — using the build tree one: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1994" />
-        <source>Plugin directory does not exist: %1 — shared-library and Lua plugins are unavailable.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="1999" />
-        <source>Plugin directory: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2019" />
-        <source>Deleted on start-up as requested earlier: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2024" />
-        <source>Still cannot delete (will retry next start): %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2046" />
-        <location filename="../Source/MainWindow.cpp" line="2054" />
-        <source>Plugin error: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2058" />
-        <source>Plugin loaded: %1 %2 (%3)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2063" />
-        <source>No plugins found.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2099" />
-        <source>No folder is open.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2103" />
-        <source>Open a folder to see its Git repository here.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2109" />
-        <location filename="../Source/MainWindow.cpp" line="7606" />
-        <source>Open Folder</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2131" />
-        <source>Initialise a repository here, or clone one from a remote.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2139" />
-        <source>Create Repository...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2164" />
-        <source>No branch</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2171" />
-        <source>Sync Changes</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2174" />
-        <source>Pull</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2179" />
-        <source>Push</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2183" />
-        <source>Fetch</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2194" />
-        <source>More Git Actions</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2197" />
-        <location filename="../Source/MainWindow.cpp" line="2245" />
-        <source>Stage All Changes</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2199" />
-        <location filename="../Source/MainWindow.cpp" line="2253" />
-        <source>Unstage All Changes</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2202" />
-        <location filename="../Source/MainWindow.cpp" line="2261" />
-        <source>Refresh</source>
-        <translation>刷新</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2216" />
-        <source>Message (Ctrl+Enter to commit)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2230" />
-        <location filename="../Source/MainWindow.cpp" line="8879" />
-        <source>Commit</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2239" />
-        <location filename="../Source/MainWindow.cpp" line="8508" />
-        <source>Changes</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2313" />
-        <source>A plugin change takes effect after a restart.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2316" />
-        <source>Restart IDE</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2319" />
-        <source>Close this window and start LightC++ again</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2430" />
-        <source>Disabled</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2432" />
-        <source>Not loaded</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2447" />
-        <source>Enable</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2451" />
-        <source>Disable</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2459" />
-        <source>Uninstall</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2638" />
-        <source>Plugin: no action named %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2672" />
-        <location filename="../Source/MainWindow.cpp" line="3175" />
-        <source>Plugin: no menu named %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2680" />
-        <source>&amp;Plugins</source>
-        <translation>插件(&amp;P)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2802" />
-        <source>Downloaded %1 to %2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2806" />
-        <source>Download failed: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2907" />
-        <location filename="../Source/MainWindow.cpp" line="2912" />
-        <source>Dismiss</source>
-        <translation>忽略</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2942" />
-        <source>Plugin: no command named %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2953" />
-        <location filename="../Source/MainWindow.cpp" line="3007" />
-        <location filename="../Source/MainWindow.cpp" line="3028" />
-        <source>Open this link in your browser?
+            <translation>找不到默认套件的编译器：
+%1
+
+请在设置中定位已安装的工具链，或下载一个。</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Open toolchain settings</source>
+            <translation>打开工具链设置</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Download LLVM...</source>
+            <translation>下载 LLVM...</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Open the LLVM download page in your browser?</source>
+            <translation>是否在浏览器中打开 LLVM 下载页面？</translation>
+        </message>
+        <message>
+            <location line="+110" />
+            <location line="+8" />
+            <source>Start Page</source>
+            <translation>起始页</translation>
+        </message>
+        <message>
+            <location line="+179" />
+            <source>Toolchain %1</source>
+            <translation>工具链 %1</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <location line="+20" />
+            <location line="+3762" />
+            <source>no compiler configured</source>
+            <translation>未配置编译器</translation>
+        </message>
+        <message>
+            <location line="-3769" />
+            <source>Kit %1</source>
+            <translation>套件 %1</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>toolchain '%1' not found</source>
+            <translation>未找到工具链“%1”</translation>
+        </message>
+        <message>
+            <location line="+204" />
+            <source>&lt;p&gt;&lt;b&gt;%1&lt;/b&gt; &lt;code&gt;%2&lt;/code&gt;&lt;br/&gt;%3&lt;/p&gt;</source>
+            <translation>&lt;p&gt;&lt;b&gt;%1&lt;/b&gt; &lt;code&gt;%2&lt;/code&gt;&lt;br/&gt;%3&lt;/p&gt;</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>Plugin Requests External Access</source>
+            <translation>插件请求外部访问权限</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>&lt;p&gt;&lt;b&gt;%1&lt;/b&gt; %2 asks for permissions that let it reach outside the IDE:&lt;/p&gt;%3&lt;p&gt;Only allow this if you trust where the plugin came from. You can change the decision later by removing the plugin.&lt;/p&gt;</source>
+            <translation>&lt;p&gt;&lt;b&gt;%1&lt;/b&gt; 请求获得访问 IDE 外部资源的权限：&lt;/p&gt;%3&lt;p&gt;仅当您信任该插件的来源时才允许。之后可以通过移除插件来更改此决定。&lt;/p&gt;</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Allow</source>
+            <translation>允许</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Do Not Load</source>
+            <translation>不加载</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Plugin blocked (external access not allowed): %1</source>
+            <translation>已阻止插件（不允许外部访问）：%1</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Plugin access allowed: %1 (%2)</source>
+            <translation>已允许插件访问：%1（%2）</translation>
+        </message>
+        <message>
+            <location line="+30" />
+            <source>Plugin disabled (unloaded): %1</source>
+            <translation>插件已禁用（已卸载）：%1</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Plugin disabled — takes effect after a restart: %1</source>
+            <translation>插件已禁用——重启后生效：%1</translation>
+        </message>
+        <message>
+            <location line="+45" />
+            <source>Plugin enabled (loaded): %1</source>
+            <translation>插件已启用（已加载）：%1</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Plugin %1 failed to load: %2</source>
+            <translation>插件 %1 加载失败：%2</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <source>Plugin enabled — takes effect after a restart: %1</source>
+            <translation>插件已启用——重启后生效：%1</translation>
+        </message>
+        <message>
+            <location line="+26" />
+            <source>Plugin file is locked — it will be deleted on the next start: %1</source>
+            <translation>插件文件被锁定——将在下次启动时删除：%1</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Plugin uninstalled: %1</source>
+            <translation>插件已卸载：%1</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Plugin unloaded: %1</source>
+            <translation>插件已卸载：%1</translation>
+        </message>
+        <message>
+            <location line="+34" />
+            <source>No plugins directory next to the executable — using the build tree one: %1</source>
+            <translation>可执行文件旁没有插件目录——改用构建树目录：%1</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Plugin directory does not exist: %1 — shared-library and Lua plugins are unavailable.</source>
+            <translation>插件目录不存在：%1——共享库和 Lua 插件不可用。</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Plugin directory: %1</source>
+            <translation>插件目录：%1</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <source>Deleted on start-up as requested earlier: %1</source>
+            <translation>已按先前请求在启动时删除：%1</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Still cannot delete (will retry next start): %1</source>
+            <translation>仍无法删除（将在下次启动时重试）：%1</translation>
+        </message>
+        <message>
+            <location line="+30" />
+            <location line="+8" />
+            <source>Plugin error: %1</source>
+            <translation>插件错误：%1</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Plugin loaded: %1 %2 (%3)</source>
+            <translation>插件已加载：%1 %2（%3）</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>No plugins found.</source>
+            <translation>未找到插件。</translation>
+        </message>
+        <message>
+            <location line="+36" />
+            <source>No folder is open.</source>
+            <translation>未打开文件夹。</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Open a folder to see its Git repository here.</source>
+            <translation>打开文件夹以在此查看其 Git 仓库。</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <location line="+7658" />
+            <source>Open Folder</source>
+            <translation>打开文件夹</translation>
+        </message>
+        <message>
+            <location line="-7636" />
+            <source>Initialise a repository here, or clone one from a remote.</source>
+            <translation>在此初始化仓库，或从远程克隆一个。</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Create Repository...</source>
+            <translation>创建仓库...</translation>
+        </message>
+        <message>
+            <location line="+25" />
+            <source>No branch</source>
+            <translation>无分支</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Sync Changes</source>
+            <translation>同步更改</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Pull</source>
+            <translation>拉取</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Push</source>
+            <translation>推送</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Fetch</source>
+            <translation>获取</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>More Git Actions</source>
+            <translation>更多 Git 操作</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <location line="+48" />
+            <source>Stage All Changes</source>
+            <translation>暂存所有更改</translation>
+        </message>
+        <message>
+            <location line="-46" />
+            <location line="+54" />
+            <source>Unstage All Changes</source>
+            <translation>取消暂存所有更改</translation>
+        </message>
+        <message>
+            <location line="-51" />
+            <location line="+59" />
+            <source>Refresh</source>
+            <translation>刷新</translation>
+        </message>
+        <message>
+            <location line="-45" />
+            <source>Message (Ctrl+Enter to commit)</source>
+            <translation>提交信息（Ctrl+Enter 提交）</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <location line="+8791" />
+            <source>Commit</source>
+            <translation>提交</translation>
+        </message>
+        <message>
+            <location line="-8782" />
+            <location line="+8435" />
+            <source>Changes</source>
+            <translation>更改</translation>
+        </message>
+        <message>
+            <location line="-8361" />
+            <source>A plugin change takes effect after a restart.</source>
+            <translation>插件更改将在重启后生效。</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Restart IDE</source>
+            <translation>重启 IDE</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Close this window and start LightC++ again</source>
+            <translation>关闭此窗口并重新启动 LightC++</translation>
+        </message>
+        <message>
+            <location line="+111" />
+            <source>Disabled</source>
+            <translation>已禁用</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Not loaded</source>
+            <translation>未加载</translation>
+        </message>
+        <message>
+            <location line="+25" />
+            <source>Enable</source>
+            <translation>启用</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Disable</source>
+            <translation>禁用</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Uninstall</source>
+            <translation>卸载</translation>
+        </message>
+        <message>
+            <location line="+173" />
+            <source>the active buffer has no file path yet</source>
+            <translation>当前缓冲区还没有文件路径</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <source>there is no active editor</source>
+            <translation>没有活动的编辑器</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>the active buffer has no file path yet; save it with Save As first</source>
+            <translation>当前缓冲区还没有文件路径；请先使用“另存为”保存</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>the file could not be written</source>
+            <translation>无法写入文件</translation>
+        </message>
+        <message>
+            <location line="+33" />
+            <source>Plugin: no action named %1</source>
+            <translation>插件：没有名为 %1 的操作</translation>
+        </message>
+        <message>
+            <location line="+34" />
+            <location line="+2196" />
+            <source>Plugin: no menu named %1</source>
+            <translation>插件：没有名为 %1 的菜单</translation>
+        </message>
+        <message>
+            <location line="-2188" />
+            <source>&amp;Plugins</source>
+            <translation>插件(&amp;P)</translation>
+        </message>
+        <message>
+            <location line="+106" />
+            <source>no destination buffer was supplied</source>
+            <translation>未提供目标缓冲区</translation>
+        </message>
+        <message>
+            <location line="+28" />
+            <source>no program was named</source>
+            <translation>未指定程序</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>plugin "%1" did not declare the process.execute permission</source>
+            <translation>插件“%1”未声明 process.execute 权限</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <location line="+145" />
+            <source>Plugin %1: %2</source>
+            <translation>插件 %1：%2</translation>
+        </message>
+        <message>
+            <location line="-2" />
+            <source>plugin "%1" did not declare the network permission</source>
+            <translation>插件“%1”未声明网络权限</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>only http and https URLs are supported</source>
+            <translation>仅支持 http 和 https URL</translation>
+        </message>
+        <message>
+            <location line="+32" />
+            <source>the HTTP request could not be created</source>
+            <translation>无法创建 HTTP 请求</translation>
+        </message>
+        <message>
+            <location line="+30" />
+            <source>Plugin HTTP request failed: %1</source>
+            <translation>插件 HTTP 请求失败：%1</translation>
+        </message>
+        <message>
+            <location line="+76" />
+            <source>Failed</source>
+            <translation>失败</translation>
+        </message>
+        <message>
+            <location line="+28" />
+            <location line="+42" />
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <location line="-40" />
+            <source>Ask the plugin to stop this task</source>
+            <translation>要求插件停止此任务</translation>
+        </message>
+        <message>
+            <location line="+39" />
+            <source>Cancelling…</source>
+            <translation>正在取消…</translation>
+        </message>
+        <message>
+            <location line="+1118" />
+            <source>Downloaded %1 to %2</source>
+            <translation>已将 %1 下载到 %2</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Download failed: %1</source>
+            <translation>下载失败：%1</translation>
+        </message>
+        <message>
+            <location line="+166" />
+            <location line="+5" />
+            <source>Dismiss</source>
+            <translation>忽略</translation>
+        </message>
+        <message>
+            <location line="+36" />
+            <source>Plugin: no command named %1</source>
+            <translation>插件：没有名为 %1 的命令</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <location line="+54" />
+            <location line="+21" />
+            <source>Open this link in your browser?
 
 %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2955" />
-        <location filename="../Source/MainWindow.cpp" line="3006" />
-        <location filename="../Source/MainWindow.cpp" line="3027" />
-        <source>Open external link</source>
-        <translation>打开外部链接</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2967" />
-        <source>Download tool</source>
-        <translation>下载工具</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2969" />
-        <source>Download %1?</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2978" />
-        <source>Run this program?
+            <translation>是否在浏览器中打开此链接？
+
+%1</translation>
+        </message>
+        <message>
+            <location line="-73" />
+            <location line="+51" />
+            <location line="+21" />
+            <source>Open external link</source>
+            <translation>打开外部链接</translation>
+        </message>
+        <message>
+            <location line="-60" />
+            <source>Download tool</source>
+            <translation>下载工具</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Download %1?</source>
+            <translation>下载 %1？</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Run this program?
 
 %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2980" />
-        <location filename="../Source/MainWindow.cpp" line="2987" />
-        <source>Run external program</source>
-        <translation>运行外部程序</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="2988" />
-        <source>Could not start %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3050" />
-        <source>Save downloaded tool</source>
-        <translation>保存下载的工具</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3051" />
-        <location filename="../Source/MainWindow.cpp" line="7688" />
-        <source>All files (*)</source>
-        <translation>所有文件 (*)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3054" />
-        <source>Cancelled</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3141" />
-        <source>cannot write %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3226" />
-        <source>LightC++ IDE</source>
-        <translation>LightC++ IDE</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3227" />
-        <source>%1 - LightC++ IDE</source>
-        <translation>%1 - LightC++ IDE</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3410" />
-        <location filename="../Source/MainWindow.cpp" line="3475" />
-        <location filename="../Source/MainWindow.cpp" line="3480" />
-        <location filename="../Source/MainWindow.cpp" line="3500" />
-        <location filename="../Source/MainWindow.cpp" line="3508" />
-        <location filename="../Source/MainWindow.cpp" line="3521" />
-        <source>Create Project</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3411" />
-        <source>No loaded plugin can create a project. Enable a language plugin (C++, Rust, Go, Zig, …) in the Plugins panel.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3476" />
-        <source>A name and a location are required.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3481" />
-        <source>Cannot create %1.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3501" />
-        <source>The project was created, but the class files could not be generated:
+            <translation>运行此程序？
+
+%1</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <location line="+7" />
+            <source>Run external program</source>
+            <translation>运行外部程序</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Could not start %1</source>
+            <translation>无法启动 %1</translation>
+        </message>
+        <message>
+            <location line="+62" />
+            <source>Save downloaded tool</source>
+            <translation>保存下载的工具</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <location line="+5147" />
+            <source>All files (*)</source>
+            <translation>所有文件 (*)</translation>
+        </message>
+        <message>
+            <location line="-5144" />
+            <source>Cancelled</source>
+            <translation>已取消</translation>
+        </message>
+        <message>
+            <location line="+87" />
+            <source>cannot write %1</source>
+            <translation>无法写入 %1</translation>
+        </message>
+        <message>
+            <location line="+96" />
+            <source>Plugin: refused to write setting %1</source>
+            <translation>插件：拒绝写入设置 %1</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <location line="+19" />
+            <source>Plugin: cannot write preferences for setting %1</source>
+            <translation>插件：无法写入设置 %1 的首选项</translation>
+        </message>
+        <message>
+            <location line="-6" />
+            <source>Plugin: refused to clear setting %1</source>
+            <translation>插件：拒绝清除设置 %1</translation>
+        </message>
+        <message>
+            <location line="+108" />
+            <source>LightC++ IDE</source>
+            <translation>LightC++ IDE</translation>
+        </message>
+        <message>
+            <location line="+275" />
+            <location line="+65" />
+            <location line="+5" />
+            <location line="+20" />
+            <location line="+8" />
+            <location line="+13" />
+            <source>Create Project</source>
+            <translation>创建项目</translation>
+        </message>
+        <message>
+            <location line="-110" />
+            <source>No loaded plugin can create a project. Enable a language plugin (C++, Rust, Go, Zig, …) in the Plugins panel.</source>
+            <translation>没有已加载的插件可以创建项目。请在插件面板中启用语言插件（C++、Rust、Go、Zig 等）。</translation>
+        </message>
+        <message>
+            <location line="+65" />
+            <source>A name and a location are required.</source>
+            <translation>需要名称和位置。</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <location filename="../Source/ProjectScaffolding.cpp" line="+52" />
+            <source>Cannot create %1.</source>
+            <translation>无法创建 %1。</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <source>The project was created, but the class files could not be generated:
 %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3509" />
-        <source>The plugin could not create the project.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3522" />
-        <source>The project was created, but Git could not be initialized:
+            <translation>项目已创建，但无法生成类文件：
+%1</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>The plugin could not create the project.</source>
+            <translation>插件无法创建项目。</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>The project was created, but Git could not be initialized:
 %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3639" />
-        <location filename="../Source/MainWindow.cpp" line="5629" />
-        <location filename="../Source/MainWindow.cpp" line="5655" />
-        <source>Unsaved Changes</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3640" />
-        <location filename="../Source/MainWindow.cpp" line="5630" />
-        <location filename="../Source/MainWindow.cpp" line="5656" />
-        <source>File "%1" has unsaved changes. Save?</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3678" />
-        <source>--- Closing: %1 of %2 running process(es) would not stop; they may still be running ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3748" />
-        <source>&amp;New</source>
-        <translation>新建(&amp;N)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3752" />
-        <source>Open &amp;Folder...</source>
-        <translation>打开文件夹(&amp;F)...</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3755" />
-        <source>Show a folder in the Explorer; open it as a project if it holds one</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3758" />
-        <source>&amp;Open...</source>
-        <translation>打开(&amp;O)...</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3762" />
-        <source>&amp;Save</source>
-        <translation>保存(&amp;S)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3766" />
-        <source>Save &amp;As...</source>
-        <translation>另存为(&amp;A)...</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3770" />
-        <source>Save A&amp;ll</source>
-        <translation>全部保存(&amp;L)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3774" />
-        <source>E&amp;xit</source>
-        <translation>退出(&amp;X)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3780" />
-        <source>&amp;Explorer Panel</source>
-        <translation>资源管理器面板(&amp;E)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3789" />
-        <source>&amp;Output Panel</source>
-        <translation>输出面板(&amp;O)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3796" />
-        <source>&amp;Syntax Check</source>
-        <translation>语法检查(&amp;S)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3798" />
-        <source>Run the language server in the background and underline errors and warnings as you type</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3804" />
-        <source>Compil&amp;e Current File</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3806" />
-        <source>Compile the active file with the selected toolchain (gcc / g++ / clang / clang++ / cl.exe)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3813" />
-        <source>Compile &amp;&amp; &amp;Run</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3815" />
-        <source>Compile the active file, then run the program it produces</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3821" />
-        <source>&amp;Run</source>
-        <translation>运行(&amp;R)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3823" />
-        <source>Run the program from the last build (without rebuilding)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3829" />
-        <source>&amp;Stop Program</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3831" />
-        <source>Kill the program started by Run</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3837" />
-        <source>Toggle &amp;Breakpoint</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3840" />
-        <source>Set or clear a breakpoint on the current line (F9)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3844" />
-        <source>Start &amp;Debugging</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3847" />
-        <source>Run the last build under the kit's debugger (GDB, LLDB or cdb)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3851" />
-        <source>Stop &amp;Debugging</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3853" />
-        <source>End the debug session</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3858" />
-        <source>&amp;Continue</source>
-        <translation>继续(&amp;C)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3860" />
-        <source>Resume execution (while debugging, F5 continues as well)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3868" />
-        <source>Debug &amp;Console</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3870" />
-        <source>Open the debugger's raw output in its own window</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3874" />
-        <source>&amp;Attach to Process or Core...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3876" />
-        <source>Debug something that is already running, a core file, or a remote stub</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3881" />
-        <source>&amp;Pause</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3884" />
-        <source>Interrupt the running program and stop at its current line</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3900" />
-        <source>(This debugger's plugin cannot pause a running target.)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3906" />
-        <source>Step &amp;Over</source>
-        <translation>单步跳过(&amp;O)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3915" />
-        <source>Step &amp;Into</source>
-        <translation>单步进入(&amp;I)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3924" />
-        <source>Step O&amp;ut</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3937" />
-        <source>&amp;Refresh Test List</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3939" />
-        <source>Ask the test binary for its list of cases</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3943" />
-        <source>Run &amp;All Tests</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3944" />
-        <source>Run every case of the configured binary</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3948" />
-        <source>Run &amp;Selected Test</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3949" />
-        <source>Run the case selected in the tree</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3963" />
-        <source>Re&amp;run Last</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3965" />
-        <source>Repeat the last run, filter and all</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3969" />
-        <source>S&amp;top Tests</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3970" />
-        <source>Kill the running test process</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3975" />
-        <source>Load &amp;Coverage Report...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3977" />
-        <source>Read a gcov .gcov file or an lcov .info report</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3987" />
-        <source>&amp;Settings...</source>
-        <translation>设置(&amp;S)...</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3990" />
-        <source>Edit toolchains, kits, defaults and preferences (config/*.json)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3994" />
-        <source>&amp;Reload Settings</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="3997" />
-        <source>Re-read every config/*.json and re-apply kits, fonts and limits</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4001" />
-        <source>Open &amp;Config Folder</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4003" />
-        <source>Open the base configuration directory next to the executable</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4010" />
-        <source>&amp;About LightC++...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4016" />
-        <source>&amp;Fold</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4019" />
-        <source>Collapse the innermost block on the current line</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4026" />
-        <source>&amp;Unfold</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4029" />
-        <source>Expand the collapsed block around the cursor</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4036" />
-        <source>Fold &amp;All</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4037" />
-        <source>Collapse every foldable block in the file</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4044" />
-        <source>Unfold A&amp;ll</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4045" />
-        <source>Expand every collapsed block in the file</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4053" />
-        <source>&amp;Find...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4055" />
-        <source>Search in the current file (regular expressions supported)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4062" />
-        <source>Find &amp;Next</source>
-        <translation>查找下一个(&amp;N)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4068" />
-        <source>Find &amp;Previous</source>
-        <translation>查找上一个(&amp;P)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4074" />
-        <source>&amp;Replace...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4076" />
-        <source>Search and replace in the current file</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4090" />
-        <source>&amp;Undo</source>
-        <translation>撤销(&amp;U)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4092" />
-        <source>Undo the last editing change</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4099" />
-        <source>&amp;Redo</source>
-        <translation>重做(&amp;R)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4102" />
-        <source>Redo the last undone change</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4109" />
-        <source>Cu&amp;t</source>
-        <translation>剪切(&amp;T)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4111" />
-        <source>Cut the selection to the clipboard</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4118" />
-        <source>&amp;Copy</source>
-        <translation>复制(&amp;C)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4120" />
-        <source>Copy the selection to the clipboard</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4127" />
-        <source>&amp;Paste</source>
-        <translation>粘贴(&amp;P)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4129" />
-        <source>Paste the clipboard at the cursor</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4143" />
-        <source>Search in &amp;Project...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4146" />
-        <source>Search every text file under the Explorer root (background thread; double-click a hit to open it at that line)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4152" />
-        <source>Switch &amp;Header/Source</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4155" />
-        <source>Open the header or source that pairs with the active file (same basename, .cpp/.cc/.cxx/.c &lt;-&gt; .h/.hh/.hpp/.hxx, next to the file first)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4162" />
-        <source>Go to &amp;Declaration</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4165" />
-        <source>Jump to the declaration of the symbol at the cursor (language server)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4169" />
-        <source>Go to &amp;Implementation</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4173" />
-        <source>Jump to the implementation of the symbol at the cursor (language server)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4177" />
-        <source>Find &amp;References</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4180" />
-        <source>List every usage of the symbol at the cursor (language server)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4184" />
-        <source>Go to &amp;Symbol in File</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4187" />
-        <source>Filter the symbols of the current document (language server)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4191" />
-        <source>Rename S&amp;ymbol...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4195" />
-        <source>Rename the symbol at the cursor across the project (language server)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4199" />
-        <source>&amp;Quick Fix...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4202" />
-        <source>Show code actions for the diagnostics on the caret line (language server)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4207" />
-        <source>&amp;Toggle Bookmark</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4210" />
-        <source>Mark or unmark the current line (blue square in the gutter)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4217" />
-        <source>&amp;Next Bookmark</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4219" />
-        <source>Jump to the next bookmark (wraps)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4226" />
-        <source>&amp;Previous Bookmark</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4229" />
-        <source>Jump to the previous bookmark (wraps)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4243" />
-        <source>&amp;Format Document</source>
-        <translation>格式化文档(&amp;F)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4247" />
-        <source>Reindent and rebrace the whole file with the C/C++ formatter.
+            <translation>项目已创建，但无法初始化 Git：
+%1</translation>
+        </message>
+        <message>
+            <location line="+117" />
+            <location line="+2181" />
+            <location line="+30" />
+            <location line="+3102" />
+            <source>Unsaved Changes</source>
+            <translation>未保存的更改</translation>
+        </message>
+        <message>
+            <location line="-5312" />
+            <location line="+2181" />
+            <location line="+30" />
+            <source>File "%1" has unsaved changes. Save?</source>
+            <translation>文件“%1”有未保存的更改。是否保存？</translation>
+        </message>
+        <message>
+            <location line="-2173" />
+            <source>--- Closing: %1 of %2 running process(es) would not stop; they may still be running ---</source>
+            <translation>--- 正在关闭：%1 / %2 个运行中的进程无法停止；它们可能仍在运行 ---</translation>
+        </message>
+        <message>
+            <location line="+70" />
+            <source>&amp;New</source>
+            <translation>新建(&amp;N)</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Open &amp;Folder...</source>
+            <translation>打开文件夹(&amp;F)...</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Show a folder in the Explorer; open it as a project if it holds one</source>
+            <translation>在资源管理器中显示文件夹；如果其中包含项目则将其作为项目打开</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>&amp;Open...</source>
+            <translation>打开(&amp;O)...</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>&amp;Save</source>
+            <translation>保存(&amp;S)</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Save &amp;As...</source>
+            <translation>另存为(&amp;A)...</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Save A&amp;ll</source>
+            <translation>全部保存(&amp;L)</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>E&amp;xit</source>
+            <translation>退出(&amp;X)</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>&amp;Explorer Panel</source>
+            <translation>资源管理器面板(&amp;E)</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>&amp;Output Panel</source>
+            <translation>输出面板(&amp;O)</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>&amp;Syntax Check</source>
+            <translation>语法检查(&amp;S)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Run the language server in the background and underline errors and warnings as you type</source>
+            <translation>在后台运行语言服务器，并在输入时给错误和警告加下划线</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Compil&amp;e Current File</source>
+            <translation>编译当前文件(&amp;E)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Compile the active file with the selected toolchain (gcc / g++ / clang / clang++ / cl.exe)</source>
+            <translation>使用所选工具链（gcc / g++ / clang / clang++ / cl.exe）编译当前文件</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Compile &amp;&amp; &amp;Run</source>
+            <translation>编译并运行(&amp;R)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Compile the active file, then run the program it produces</source>
+            <translation>编译当前文件，然后运行生成的程序</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>&amp;Run</source>
+            <translation>运行(&amp;R)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Run the program from the last build (without rebuilding)</source>
+            <translation>运行上次构建的程序（不重新构建）</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>&amp;Stop Program</source>
+            <translation>停止程序(&amp;S)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Kill the program started by Run</source>
+            <translation>终止由“运行”启动的程序</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Toggle &amp;Breakpoint</source>
+            <translation>切换断点(&amp;B)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Set or clear a breakpoint on the current line (F9)</source>
+            <translation>在当前行设置或清除断点（F9）</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Start &amp;Debugging</source>
+            <translation>开始调试(&amp;D)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Run the last build under the kit's debugger (GDB, LLDB or cdb)</source>
+            <translation>在套件的调试器（GDB、LLDB 或 cdb）下运行上次构建的程序</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Stop &amp;Debugging</source>
+            <translation>停止调试(&amp;D)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>End the debug session</source>
+            <translation>结束调试会话</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>&amp;Continue</source>
+            <translation>继续(&amp;C)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Resume execution (while debugging, F5 continues as well)</source>
+            <translation>恢复执行（调试时 F5 也可继续）</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Debug &amp;Console</source>
+            <translation>调试控制台(&amp;C)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Open the debugger's raw output in its own window</source>
+            <translation>在独立窗口中打开调试器的原始输出</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>&amp;Attach to Process or Core...</source>
+            <translation>附加到进程或核心转储(&amp;A)...</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Debug something that is already running, a core file, or a remote stub</source>
+            <translation>调试已在运行的程序、核心转储或远程存根</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>&amp;Pause</source>
+            <translation>暂停(&amp;P)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Interrupt the running program and stop at its current line</source>
+            <translation>中断正在运行的程序并停在当前行</translation>
+        </message>
+        <message>
+            <location line="+16" />
+            <source>(This debugger's plugin cannot pause a running target.)</source>
+            <translation>（此调试器插件无法暂停正在运行的目标。）</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Step &amp;Over</source>
+            <translation>单步跳过(&amp;O)</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Step &amp;Into</source>
+            <translation>单步进入(&amp;I)</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Step O&amp;ut</source>
+            <translation>单步跳出(&amp;U)</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>&amp;Refresh Test List</source>
+            <translation>刷新测试列表(&amp;R)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Ask the test binary for its list of cases</source>
+            <translation>向测试二进制文件请求其用例列表</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Run &amp;All Tests</source>
+            <translation>运行所有测试(&amp;A)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Run every case of the configured binary</source>
+            <translation>运行已配置二进制文件的所有用例</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Run &amp;Selected Test</source>
+            <translation>运行所选测试(&amp;S)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Run the case selected in the tree</source>
+            <translation>运行树中选中的用例</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>Re&amp;run Last</source>
+            <translation>重新运行上次测试(&amp;R)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Repeat the last run, filter and all</source>
+            <translation>重复上次运行，包括过滤器等</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>S&amp;top Tests</source>
+            <translation>停止测试(&amp;T)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Kill the running test process</source>
+            <translation>终止正在运行的测试进程</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Load &amp;Coverage Report...</source>
+            <translation>加载覆盖率报告(&amp;C)...</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Read a gcov .gcov file or an lcov .info report</source>
+            <translation>读取 gcov .gcov 文件或 lcov .info 报告</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>&amp;Settings...</source>
+            <translation>设置(&amp;S)...</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Edit toolchains, kits, defaults and preferences (config/*.json)</source>
+            <translation>编辑工具链、套件、默认项和首选项（config/*.json）</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>&amp;Reload Settings</source>
+            <translation>重新加载设置(&amp;R)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Re-read every config/*.json and re-apply kits, fonts and limits</source>
+            <translation>重新读取所有 config/*.json 并重新应用套件、字体和限制</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Open &amp;Config Folder</source>
+            <translation>打开配置文件夹(&amp;C)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Open the base configuration directory next to the executable</source>
+            <translation>打开可执行文件旁的基础配置目录</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>&amp;About LightC++...</source>
+            <translation>关于 LightC++(&amp;A)...</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>&amp;Fold</source>
+            <translation>折叠(&amp;F)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Collapse the innermost block on the current line</source>
+            <translation>折叠当前行最内层的块</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>&amp;Unfold</source>
+            <translation>展开(&amp;U)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Expand the collapsed block around the cursor</source>
+            <translation>展开光标处折叠的块</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Fold &amp;All</source>
+            <translation>全部折叠(&amp;A)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Collapse every foldable block in the file</source>
+            <translation>折叠文件中的所有可折叠块</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Unfold A&amp;ll</source>
+            <translation>全部展开(&amp;L)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Expand every collapsed block in the file</source>
+            <translation>展开文件中的所有折叠块</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>&amp;Find...</source>
+            <translation>查找(&amp;F)...</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Search in the current file (regular expressions supported)</source>
+            <translation>在当前文件中搜索（支持正则表达式）</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Find &amp;Next</source>
+            <translation>查找下一个(&amp;N)</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Find &amp;Previous</source>
+            <translation>查找上一个(&amp;P)</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>&amp;Replace...</source>
+            <translation>替换(&amp;R)...</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Search and replace in the current file</source>
+            <translation>在当前文件中搜索并替换</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>&amp;Undo</source>
+            <translation>撤销(&amp;U)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Undo the last editing change</source>
+            <translation>撤销上一步编辑</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>&amp;Redo</source>
+            <translation>重做(&amp;R)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Redo the last undone change</source>
+            <translation>重做上一步撤销的编辑</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Cu&amp;t</source>
+            <translation>剪切(&amp;T)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Cut the selection to the clipboard</source>
+            <translation>剪切所选内容到剪贴板</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>&amp;Copy</source>
+            <translation>复制(&amp;C)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Copy the selection to the clipboard</source>
+            <translation>复制所选内容到剪贴板</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>&amp;Paste</source>
+            <translation>粘贴(&amp;P)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Paste the clipboard at the cursor</source>
+            <translation>将剪贴板内容粘贴到光标处</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>Search in &amp;Project...</source>
+            <translation>在项目中搜索(&amp;P)...</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Search every text file under the Explorer root (background thread; double-click a hit to open it at that line)</source>
+            <translation>搜索资源管理器根目录下的所有文本文件（后台线程；双击结果可打开该行）</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Switch &amp;Header/Source</source>
+            <translation>切换头文件/源文件(&amp;H)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Open the header or source that pairs with the active file (same basename, .cpp/.cc/.cxx/.c &lt;-&gt; .h/.hh/.hpp/.hxx, next to the file first)</source>
+            <translation>打开与当前文件配对的头文件或源文件（同名，.cpp/.cc/.cxx/.c &lt;-&gt; .h/.hh/.hpp/.hxx，优先同目录）</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Go to &amp;Declaration</source>
+            <translation>转到声明(&amp;D)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Jump to the declaration of the symbol at the cursor (language server)</source>
+            <translation>跳转到光标处符号的声明（语言服务器）</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Go to &amp;Implementation</source>
+            <translation>转到实现(&amp;I)</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Jump to the implementation of the symbol at the cursor (language server)</source>
+            <translation>跳转到光标处符号的实现（语言服务器）</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Find &amp;References</source>
+            <translation>查找引用(&amp;R)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>List every usage of the symbol at the cursor (language server)</source>
+            <translation>列出光标处符号的所有使用（语言服务器）</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Go to &amp;Symbol in File</source>
+            <translation>转到文件中的符号(&amp;S)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Filter the symbols of the current document (language server)</source>
+            <translation>过滤当前文档的符号（语言服务器）</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Rename S&amp;ymbol...</source>
+            <translation>重命名符号(&amp;Y)...</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Rename the symbol at the cursor across the project (language server)</source>
+            <translation>在项目中重命名光标处的符号（语言服务器）</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>&amp;Quick Fix...</source>
+            <translation>快速修复(&amp;Q)...</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Show code actions for the diagnostics on the caret line (language server)</source>
+            <translation>显示光标所在行诊断的代码操作（语言服务器）</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>&amp;Toggle Bookmark</source>
+            <translation>切换书签(&amp;T)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Mark or unmark the current line (blue square in the gutter)</source>
+            <translation>标记或取消标记当前行（边栏中的蓝色方块）</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>&amp;Next Bookmark</source>
+            <translation>下一个书签(&amp;N)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Jump to the next bookmark (wraps)</source>
+            <translation>跳转到下一个书签（循环）</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>&amp;Previous Bookmark</source>
+            <translation>上一个书签(&amp;P)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Jump to the previous bookmark (wraps)</source>
+            <translation>跳转到上一个书签（循环）</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>&amp;Format Document</source>
+            <translation>格式化文档(&amp;F)</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Reindent and rebrace the whole file with the C/C++ formatter.
 A .clang-format in the project wins.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4252" />
-        <source>Format Fol&amp;der...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4254" />
-        <source>Reindent every C/C++ file under a folder with the C/C++ formatter. A .clang-format in the tree wins. At/above %1 files you are asked to confirm first.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4261" />
-        <source>Format Pro&amp;ject Files</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4263" />
-        <source>Reindent every C/C++ file in the open project with clang-format.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4268" />
-        <source>Open Pro&amp;ject...</source>
-        <translation>打开项目(&amp;J)...</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4274" />
-        <source>Open a CMakeLists.txt, or a project a plugin supports</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4277" />
-        <source>New Pro&amp;ject...</source>
-        <translation>新建项目(&amp;J)...</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4280" />
-        <source>Create a project from a template a language plugin provides</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4283" />
-        <source>&amp;Configure Project</source>
-        <translation>配置项目(&amp;C)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4285" />
-        <source>Create the build tree for the selected configuration with CMake</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4290" />
-        <source>&amp;Build Project</source>
-        <translation>构建项目(&amp;B)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4293" />
-        <source>Configure if needed, then build the whole project</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4297" />
-        <source>Build and &amp;Run Project</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4300" />
-        <source>Build the project and start it as soon as the build succeeds</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4305" />
-        <source>Run Pro&amp;ject</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4311" />
-        <source>Run the executable the last project build produced</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4314" />
-        <source>&amp;Close Project</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4315" />
-        <source>Forget the open project and its build tree</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4319" />
-        <source>&amp;Refresh Status</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4320" />
-        <source>Re-read the working tree and show every change</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4323" />
-        <source>Stage &amp;All Changes</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4324" />
-        <source>git add -A — stage every change, including deletions</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4327" />
-        <source>&amp;Unstage All Changes</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4328" />
-        <source>git reset — take everything back out of the index</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4331" />
-        <source>&amp;Commit...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4332" />
-        <source>Commit what is staged, with a message you type</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4335" />
-        <source>Show &amp;Log</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4336" />
-        <source>git log --oneline for the current repository</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4339" />
-        <source>Diff &amp;Working Tree</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4340" />
-        <source>Show the unstaged changes of the active file</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4343" />
-        <source>Diff &amp;Staged</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4344" />
-        <source>Show the staged changes of the active file</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4347" />
-        <source>&amp;Initialise Repository</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4348" />
-        <source>git init in the directory git would run in</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4448" />
-        <source>&amp;File</source>
-        <translation>文件(&amp;F)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4465" />
-        <source>&amp;Edit</source>
-        <translation>编辑(&amp;E)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4498" />
-        <source>&amp;Folding</source>
-        <translation>折叠(&amp;F)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4508" />
-        <source>&amp;Project</source>
-        <translation>项目(&amp;P)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4519" />
-        <source>&amp;Tools</source>
-        <translation>工具(&amp;T)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4530" />
-        <source>&amp;Debug</source>
-        <translation>调试(&amp;D)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4556" />
-        <source>Te&amp;sts</source>
-        <translation>测试(&amp;S)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4567" />
-        <source>&amp;View</source>
-        <translation>视图(&amp;V)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4572" />
-        <source>&amp;Git</source>
-        <translation>Git(&amp;G)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4586" />
-        <source>&amp;Help</source>
-        <translation>帮助(&amp;H)</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4593" />
-        <source>Main</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4626" />
-        <source>Kit:</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4631" />
-        <source>The build environment used to compile and to resolve includes.
+            <translation>使用 C/C++ 格式化程序重新缩进并调整整个文件的花括号。
+项目中的 .clang-format 优先。</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Format Fol&amp;der...</source>
+            <translation>格式化文件夹(&amp;D)...</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Reindent every C/C++ file under a folder with the C/C++ formatter. A .clang-format in the tree wins. At/above %1 files you are asked to confirm first.</source>
+            <translation>使用 C/C++ 格式化程序重新缩进文件夹下的每个 C/C++ 文件。树中的 .clang-format 优先。达到或超过 %1 个文件时会先要求确认。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Format Pro&amp;ject Files</source>
+            <translation>格式化项目文件(&amp;J)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Reindent every C/C++ file in the open project with clang-format.</source>
+            <translation>使用 clang-format 重新缩进打开项目中的每个 C/C++ 文件。</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Open Pro&amp;ject...</source>
+            <translation>打开项目(&amp;J)...</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Open a CMakeLists.txt, or a project a plugin supports</source>
+            <translation>打开 CMakeLists.txt，或插件支持的项目</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>New Pro&amp;ject...</source>
+            <translation>新建项目(&amp;J)...</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Create a project from a template a language plugin provides</source>
+            <translation>从语言插件提供的模板创建项目</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>&amp;Configure Project</source>
+            <translation>配置项目(&amp;C)</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Create the build tree for the selected configuration with CMake</source>
+            <translation>使用 CMake 为所选配置创建构建树</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>&amp;Build Project</source>
+            <translation>构建项目(&amp;B)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Configure if needed, then build the whole project</source>
+            <translation>如有需要则配置，然后构建整个项目</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Build and &amp;Run Project</source>
+            <translation>构建并运行项目(&amp;R)</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Build the project and start it as soon as the build succeeds</source>
+            <translation>构建项目，并在构建成功后立即启动</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Run Pro&amp;ject</source>
+            <translation>运行项目(&amp;J)</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Run the executable the last project build produced</source>
+            <translation>运行上次项目构建生成的可执行文件</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>&amp;Close Project</source>
+            <translation>关闭项目(&amp;C)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Forget the open project and its build tree</source>
+            <translation>忘记已打开的项目及其构建树</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>&amp;Refresh Status</source>
+            <translation>刷新状态(&amp;R)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Re-read the working tree and show every change</source>
+            <translation>重新读取工作树并显示所有更改</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Stage &amp;All Changes</source>
+            <translation>暂存所有更改(&amp;A)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>git add -A — stage every change, including deletions</source>
+            <translation>git add -A——暂存所有更改，包括删除</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>&amp;Unstage All Changes</source>
+            <translation>取消暂存所有更改(&amp;U)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>git reset — take everything back out of the index</source>
+            <translation>git reset——将所有内容移出暂存区</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>&amp;Commit...</source>
+            <translation>提交(&amp;C)...</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Commit what is staged, with a message you type</source>
+            <translation>提交已暂存的内容并输入提交信息</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Show &amp;Log</source>
+            <translation>显示日志(&amp;L)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>git log --oneline for the current repository</source>
+            <translation>当前仓库的 git log --oneline</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Diff &amp;Working Tree</source>
+            <translation>工作树差异(&amp;W)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Show the unstaged changes of the active file</source>
+            <translation>显示当前文件的未暂存更改</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Diff &amp;Staged</source>
+            <translation>已暂存差异(&amp;S)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Show the staged changes of the active file</source>
+            <translation>显示当前文件的已暂存更改</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>&amp;Initialise Repository</source>
+            <translation>初始化仓库(&amp;I)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>git init in the directory git would run in</source>
+            <translation>在 git 将运行的目录中执行 git init</translation>
+        </message>
+        <message>
+            <location line="+100" />
+            <source>&amp;File</source>
+            <translation>文件(&amp;F)</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>&amp;Edit</source>
+            <translation>编辑(&amp;E)</translation>
+        </message>
+        <message>
+            <location line="+33" />
+            <source>&amp;Folding</source>
+            <translation>折叠(&amp;F)</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>&amp;Project</source>
+            <translation>项目(&amp;P)</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>&amp;Tools</source>
+            <translation>工具(&amp;T)</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>&amp;Debug</source>
+            <translation>调试(&amp;D)</translation>
+        </message>
+        <message>
+            <location line="+26" />
+            <source>Te&amp;sts</source>
+            <translation>测试(&amp;S)</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>&amp;View</source>
+            <translation>视图(&amp;V)</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>&amp;Git</source>
+            <translation>Git(&amp;G)</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>&amp;Help</source>
+            <translation>帮助(&amp;H)</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Main</source>
+            <translation>主分支</translation>
+        </message>
+        <message>
+            <location line="+33" />
+            <source>Kit:</source>
+            <translation>套件：</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>The build environment used to compile and to resolve includes.
 Defined in config/kits.json next to the executable.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4642" />
-        <source>Kit: %1 (%2)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4692" />
-        <source>Configuration:</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4700" />
-        <source>Flags used when compiling, taken from the kit's build configurations.
+            <translation>用于编译和解析头文件路径的构建环境。
+定义在可执行文件旁的 config/kits.json 中。</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>Kit: %1 (%2)</source>
+            <translation>套件：%1（%2）</translation>
+        </message>
+        <message>
+            <location line="+50" />
+            <source>Configuration:</source>
+            <translation>配置：</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Flags used when compiling, taken from the kit's build configurations.
 Debug adds debug info and leaves optimisation off;
 Release optimises and defines NDEBUG.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4706" />
-        <source>Build configuration: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4894" />
-        <source>Looking for the MSVC toolchain…</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4912" />
-        <source>Build output for the previous selection dropped — build again before running.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4920" />
-        <source>Ln 1, Col 1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4921" />
-        <source>Untitled</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4927" />
-        <source>Git branch and working tree state</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4952" />
-        <source>Line endings of the active file. LF saves with \n, CRLF with \r\n, CR with \r; the choice applies when the file is saved.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4963" />
-        <location filename="../Source/MainWindow.cpp" line="5041" />
-        <location filename="../Source/MainWindow.cpp" line="5132" />
-        <source>Plain Text</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4965" />
-        <source>File type of the active buffer. Choosing a plugin-provided type switches syntax highlighting and the language server; new Untitled files use the default from Settings.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="4988" />
-        <source>Untitled-%1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5016" />
-        <source>Source Files (%1)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5301" />
-        <location filename="../Source/MainWindow.cpp" line="5385" />
-        <location filename="../Source/MainWindow.cpp" line="5404" />
-        <location filename="../Source/MainWindow.cpp" line="5571" />
-        <location filename="../Source/MainWindow.cpp" line="5597" />
-        <source>All Files (*)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5306" />
-        <source>CMake (*.cmake CMakeLists.txt)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5307" />
-        <location filename="../Source/MainWindow.cpp" line="5409" />
-        <source>Text (*.txt)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5308" />
-        <source>Open Files</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5365" />
-        <source>Encoding Error</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5366" />
-        <source>Cannot save %1 in %2: %3.
+            <translation>编译时使用的参数，取自套件的构建配置。
+Debug 添加调试信息并关闭优化；
+Release 启用优化并定义 NDEBUG。</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Build configuration: %1</source>
+            <translation>构建配置：%1</translation>
+        </message>
+        <message>
+            <location line="+188" />
+            <source>Looking for the MSVC toolchain…</source>
+            <translation>正在查找 MSVC 工具链…</translation>
+        </message>
+        <message>
+            <location line="+18" />
+            <source>Build output for the previous selection dropped — build again before running.</source>
+            <translation>已丢弃上一次选择的构建输出——运行前请重新构建。</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Ln 1, Col 1</source>
+            <translation>行 1，列 1</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Untitled</source>
+            <translation>未命名</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Git branch and working tree state</source>
+            <translation>Git 分支和工作树状态</translation>
+        </message>
+        <message>
+            <location line="+25" />
+            <source>Line endings of the active file. LF saves with \n, CRLF with \r\n, CR with \r; the choice applies when the file is saved.</source>
+            <translation>当前文件的行尾格式。LF 保存为 \n，CRLF 为 \r\n，CR 为 \r；该选择在保存文件时生效。</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <location line="+78" />
+            <location line="+133" />
+            <source>Plain Text</source>
+            <translation>纯文本</translation>
+        </message>
+        <message>
+            <location line="-209" />
+            <source>File type of the active buffer. Choosing a plugin-provided type switches syntax highlighting and the language server; new Untitled files use the default from Settings.</source>
+            <translation>当前缓冲区的文件类型。选择插件提供的类型会切换语法高亮和语言服务器；新的未命名文件使用设置中的默认类型。</translation>
+        </message>
+        <message>
+            <location line="+23" />
+            <source>Untitled-%1</source>
+            <translation>未命名-%1</translation>
+        </message>
+        <message>
+            <location line="+28" />
+            <source>Source Files (%1)</source>
+            <translation>源文件 (%1)</translation>
+        </message>
+        <message>
+            <location line="+249" />
+            <source>%1 (%2)</source>
+            <translation>%1 (%2)</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <location line="+17" />
+            <source>All Files (*)</source>
+            <translation>所有文件 (*)</translation>
+        </message>
+        <message>
+            <location line="-15" />
+            <location line="+12" />
+            <source>Text (*.txt)</source>
+            <translation>文本 (*.txt)</translation>
+        </message>
+        <message>
+            <location line="-2" />
+            <source>CMake (*.cmake CMakeLists.txt)</source>
+            <translation>CMake (*.cmake CMakeLists.txt)</translation>
+        </message>
+        <message>
+            <location line="+160" />
+            <source>Open Files</source>
+            <translation>打开文件</translation>
+        </message>
+        <message>
+            <location line="+57" />
+            <source>Encoding Error</source>
+            <translation>编码错误</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Cannot save %1 in %2: %3.
 The text contains characters the encoding cannot represent; switch the encoding (e.g. to UTF-8) or remove those characters.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5384" />
-        <location filename="../Source/MainWindow.cpp" line="5410" />
-        <source>Save File</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5391" />
-        <location filename="../Source/MainWindow.cpp" line="5421" />
-        <location filename="../Source/MainWindow.cpp" line="5577" />
-        <location filename="../Source/MainWindow.cpp" line="5641" />
-        <source>Save Error</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5395" />
-        <location filename="../Source/MainWindow.cpp" line="5504" />
-        <location filename="../Source/MainWindow.cpp" line="5586" />
-        <source>Saved: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5422" />
-        <source>Cannot write to %1.
+            <translation>无法以 %2 保存 %1：%3。
+文本包含该编码无法表示的字符；请切换编码（例如 UTF-8）或删除这些字符。</translation>
+        </message>
+        <message>
+            <location line="+21" />
+            <location line="+32" />
+            <source>Save File</source>
+            <translation>保存文件</translation>
+        </message>
+        <message>
+            <location line="-24" />
+            <location line="+40" />
+            <location line="+161" />
+            <location line="+101" />
+            <source>Save Error</source>
+            <translation>保存错误</translation>
+        </message>
+        <message>
+            <location line="-298" />
+            <location line="+119" />
+            <location line="+87" />
+            <source>Saved: %1</source>
+            <translation>已保存：%1</translation>
+        </message>
+        <message>
+            <location line="-169" />
+            <source>Cannot write to %1.
 
 The file is unchanged; see the Build output for the reason.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5445" />
-        <source>Save with a Guessed Encoding</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5446" />
-        <source>&lt;p&gt;&lt;b&gt;%1&lt;/b&gt; was opened as &lt;b&gt;%2&lt;/b&gt;, and that encoding was guessed — the file is not valid UTF-8.&lt;/p&gt;&lt;p&gt;Saving writes the whole buffer back as %2. If the text looks wrong, cancel and pick the right encoding in the status bar first.&lt;/p&gt;&lt;p&gt;Save anyway?&lt;/p&gt;</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5456" />
-        <source>Not saved: %1 is open as %2, which was guessed. Pick the encoding in the status bar, then save again.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5477" />
-        <source>Cannot save %1: %2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5559" />
-        <source>Auto-saved: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5570" />
-        <location filename="../Source/MainWindow.cpp" line="5596" />
-        <source>Save As</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5704" />
-        <source>Ln %1, Col %2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5732" />
-        <source>About LightC++</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5778" />
-        <source>Choose the Folder to Search In</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5833" />
-        <source>Switch Header/Source: %1 is neither a C/C++ header nor a source file.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="5850" />
-        <source>Switch Header/Source: no %1 next to %2.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6134" />
-        <source>Go to Symbol in File</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6140" />
-        <source>Filter symbols (Enter jumps, Esc closes)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6151" />
-        <source>Reading symbols for %1 — press Ctrl+Shift+O again in a moment.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6154" />
-        <source>No symbol outline for this kind of file.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6307" />
-        <source>Edit not applied — file is not open in a tab: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6312" />
-        <source>%1 edit(s) were dropped because the document changed since the server computed them</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6336" />
-        <source>Rename Symbol</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6336" />
-        <source>New name for "%1":</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6356" />
-        <source>Rename was not requested: the language server is not ready.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6358" />
-        <source>Rename needs a running language server — see the language server output.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6391" />
-        <source>Quick fixes were not requested: the language server is not ready.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6394" />
-        <source>Quick fixes need a running language server — see the language server output.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6404" />
-        <source>the active file</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6578" />
-        <source>Opened: %1  [%2 editor]</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6604" />
-        <source>Error opening %1: %2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6616" />
-        <source>syntax highlighting</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6626" />
-        <source>Read-only: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6647" />
-        <source>Opened: %1  [%2, %3 bytes%4]</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6666" />
-        <source>parsing</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6699" />
-        <source>Reload with a Different Encoding</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6700" />
-        <source>&lt;p&gt;&lt;b&gt;%1&lt;/b&gt; has unsaved changes.&lt;/p&gt;&lt;p&gt;Re-reading the file as %2 replaces the buffer and clears the undo history, so those changes will be lost.&lt;/p&gt;&lt;p&gt;Reload and discard them?&lt;/p&gt;</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6717" />
-        <location filename="../Source/MainWindow.cpp" line="6813" />
-        <source>Reload failed for %1: %2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6738" />
-        <source>Reloaded: %1  [%2]</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6839" />
-        <source>Reloaded (changed on disk): %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6875" />
-        <source>File deleted on disk: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6882" />
-        <source>File changed on disk with unsaved changes in the editor: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6933" />
-        <source>Encoding guessed from the file's bytes — not verified by a BOM. The next save writes the buffer back in this encoding.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6975" />
-        <source>Starting language server: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="6979" />
-        <source>Language server stopped</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7205" />
-        <source>Cannot jump to %1: the file could not be opened.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7214" />
-        <source>No active file to format.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7248" />
-        <location filename="../Source/MainWindow.cpp" line="7314" />
-        <source>Formatting %1...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7275" />
-        <location filename="../Source/MainWindow.cpp" line="7335" />
-        <source>%1 was already formatted</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7284" />
-        <source>Formatting produced no applicable edit</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7287" />
-        <location filename="../Source/MainWindow.cpp" line="7333" />
-        <source>Formatted %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7346" />
-        <source>Formatting failed: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7347" />
-        <source>Formatting failed — see the Build Log</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7356" />
-        <source>Format Folder</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7372" />
-        <source>Format folder: %1 is not a directory.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7386" />
-        <source>Format folder: no C/C++ files under %1.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7407" />
-        <source>About to reformat %1 files under
+            <translation>无法写入 %1。
+
+文件未更改；原因请参见构建输出。</translation>
+        </message>
+        <message>
+            <location line="+23" />
+            <source>Save with a Guessed Encoding</source>
+            <translation>保存时使用猜测的编码</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>&lt;p&gt;&lt;b&gt;%1&lt;/b&gt; was opened as &lt;b&gt;%2&lt;/b&gt;, and that encoding was guessed — the file is not valid UTF-8.&lt;/p&gt;&lt;p&gt;Saving writes the whole buffer back as %2. If the text looks wrong, cancel and pick the right encoding in the status bar first.&lt;/p&gt;&lt;p&gt;Save anyway?&lt;/p&gt;</source>
+            <translation>&lt;p&gt;&lt;b&gt;%1&lt;/b&gt; 以 &lt;b&gt;%2&lt;/b&gt; 打开，但该编码是猜测的——文件不是有效的 UTF-8。&lt;/p&gt;&lt;p&gt;保存会将整个缓冲区写回为 %2。如果文本看起来不对，请取消并先在状态栏选择正确的编码。&lt;/p&gt;&lt;p&gt;仍然保存？&lt;/p&gt;</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>Not saved: %1 is open as %2, which was guessed. Pick the encoding in the status bar, then save again.</source>
+            <translation>未保存：%1 以猜测的 %2 打开。请先在状态栏选择编码，然后再次保存。</translation>
+        </message>
+        <message>
+            <location line="+21" />
+            <source>Cannot save %1: %2</source>
+            <translation>无法保存 %1：%2</translation>
+        </message>
+        <message>
+            <location line="+84" />
+            <source>Auto-saved: %1</source>
+            <translation>已自动保存：%1</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <location line="+50" />
+            <source>Save As</source>
+            <translation>另存为</translation>
+        </message>
+        <message>
+            <location line="+205" />
+            <source>Ln %1, Col %2</source>
+            <translation>行 %1，列 %2</translation>
+        </message>
+        <message>
+            <location line="+28" />
+            <source>About LightC++</source>
+            <translation>关于 LightC++</translation>
+        </message>
+        <message>
+            <location line="+46" />
+            <source>Choose the Folder to Search In</source>
+            <translation>选择要搜索的文件夹</translation>
+        </message>
+        <message>
+            <location line="+55" />
+            <source>Switch Header/Source: %1 is neither a C/C++ header nor a source file.</source>
+            <translation>切换头文件/源文件：%1 既不是 C/C++ 头文件也不是源文件。</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>Switch Header/Source: no %1 next to %2.</source>
+            <translation>切换头文件/源文件：%2 旁没有 %1。</translation>
+        </message>
+        <message>
+            <location line="+284" />
+            <source>Go to Symbol in File</source>
+            <translation>转到文件中的符号</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Filter symbols (Enter jumps, Esc closes)</source>
+            <translation>过滤符号（回车跳转，Esc 关闭）</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>Reading symbols for %1 — press Ctrl+Shift+O again in a moment.</source>
+            <translation>正在读取 %1 的符号——请稍后再次按 Ctrl+Shift+O。</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>No symbol outline for this kind of file.</source>
+            <translation>此类文件没有符号大纲。</translation>
+        </message>
+        <message>
+            <location line="+153" />
+            <source>Edit not applied — file is not open in a tab: %1</source>
+            <translation>未应用编辑——文件未在标签页中打开：%1</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>%1 edit(s) were dropped because the document changed since the server computed them</source>
+            <translation>由于文档在服务器计算后已更改，丢弃了 %1 处编辑</translation>
+        </message>
+        <message>
+            <location line="+24" />
+            <source>Rename Symbol</source>
+            <translation>重命名符号</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>New name for "%1":</source>
+            <translation>“%1”的新名称：</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <source>Rename was not requested: the language server is not ready.</source>
+            <translation>未请求重命名：语言服务器尚未就绪。</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Rename needs a running language server — see the language server output.</source>
+            <translation>重命名需要正在运行的语言服务器——请查看语言服务器输出。</translation>
+        </message>
+        <message>
+            <location line="+33" />
+            <source>Quick fixes were not requested: the language server is not ready.</source>
+            <translation>未请求快速修复：语言服务器尚未就绪。</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Quick fixes need a running language server — see the language server output.</source>
+            <translation>快速修复需要正在运行的语言服务器——请查看语言服务器输出。</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>the active file</source>
+            <translation>当前文件</translation>
+        </message>
+        <message>
+            <location line="+174" />
+            <source>Opened: %1  [%2 editor]</source>
+            <translation>已打开：%1  [%2 编辑器]</translation>
+        </message>
+        <message>
+            <location line="+28" />
+            <source>Error opening %1: %2</source>
+            <translation>打开 %1 出错：%2</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>syntax highlighting</source>
+            <translation>语法高亮</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>Read-only: %1</source>
+            <translation>只读：%1</translation>
+        </message>
+        <message>
+            <location line="+21" />
+            <source>Opened: %1  [%2, %3 bytes%4]</source>
+            <translation>已打开：%1  [%2，%3 字节%4]</translation>
+        </message>
+        <message>
+            <location line="+19" />
+            <source>parsing</source>
+            <translation>解析</translation>
+        </message>
+        <message>
+            <location line="+35" />
+            <source>Reload with a Different Encoding</source>
+            <translation>用其他编码重新加载</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>&lt;p&gt;&lt;b&gt;%1&lt;/b&gt; has unsaved changes.&lt;/p&gt;&lt;p&gt;Re-reading the file as %2 replaces the buffer and clears the undo history, so those changes will be lost.&lt;/p&gt;&lt;p&gt;Reload and discard them?&lt;/p&gt;</source>
+            <translation>&lt;p&gt;&lt;b&gt;%1&lt;/b&gt; 有未保存的更改。&lt;/p&gt;&lt;p&gt;以 %2 重新读取文件将替换缓冲区并清除撤销历史，这些更改会丢失。&lt;/p&gt;&lt;p&gt;重新加载并丢弃它们？&lt;/p&gt;</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <location line="+96" />
+            <source>Reload failed for %1: %2</source>
+            <translation>%1 重新加载失败：%2</translation>
+        </message>
+        <message>
+            <location line="-75" />
+            <source>Reloaded: %1  [%2]</source>
+            <translation>已重新加载：%1  [%2]</translation>
+        </message>
+        <message>
+            <location line="+101" />
+            <source>Reloaded (changed on disk): %1</source>
+            <translation>已重新加载（磁盘上已更改）：%1</translation>
+        </message>
+        <message>
+            <location line="+36" />
+            <source>File deleted on disk: %1</source>
+            <translation>磁盘上的文件已删除：%1</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>File changed on disk with unsaved changes in the editor: %1</source>
+            <translation>磁盘上的文件已更改，而编辑器中有未保存的更改：%1</translation>
+        </message>
+        <message>
+            <location line="+51" />
+            <source>Encoding guessed from the file's bytes — not verified by a BOM. The next save writes the buffer back in this encoding.</source>
+            <translation>编码由文件字节猜测——未经 BOM 验证。下次保存将以此编码写回缓冲区。</translation>
+        </message>
+        <message>
+            <location line="+42" />
+            <source>Starting language server: %1</source>
+            <translation>正在启动语言服务器：%1</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Language server stopped</source>
+            <translation>语言服务器已停止</translation>
+        </message>
+        <message>
+            <location line="+226" />
+            <source>Cannot jump to %1: the file could not be opened.</source>
+            <translation>无法跳转到 %1：无法打开该文件。</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>No active file to format.</source>
+            <translation>没有可用于格式化的当前文件。</translation>
+        </message>
+        <message>
+            <location line="+34" />
+            <location line="+66" />
+            <source>Formatting %1...</source>
+            <translation>正在格式化 %1...</translation>
+        </message>
+        <message>
+            <location line="-39" />
+            <location line="+60" />
+            <source>%1 was already formatted</source>
+            <translation>%1 已经格式化</translation>
+        </message>
+        <message>
+            <location line="-51" />
+            <source>Formatting produced no applicable edit</source>
+            <translation>格式化未产生可应用的编辑</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <location line="+46" />
+            <source>Formatted %1</source>
+            <translation>已格式化 %1</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>Formatting failed: %1</source>
+            <translation>格式化失败：%1</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Formatting failed — see the Build Log</source>
+            <translation>格式化失败——请参见构建日志</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Format Folder</source>
+            <translation>格式化文件夹</translation>
+        </message>
+        <message>
+            <location line="+16" />
+            <source>Format folder: %1 is not a directory.</source>
+            <translation>格式化文件夹：%1 不是目录。</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>Format folder: no C/C++ files under %1.</source>
+            <translation>格式化文件夹：%1 下没有 C/C++ 文件。</translation>
+        </message>
+        <message>
+            <location line="+21" />
+            <source>About to reformat %1 files under
 %2
 
 This rewrites the files in place. Continue?</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7412" />
-        <source>
+            <translation>即将重新格式化以下目录中的 %1 个文件：
+%2
+
+这将就地重写文件。是否继续？</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>
 
 %1 open file(s) with unsaved changes will be skipped.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7417" />
-        <source>Format Many Files</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7421" />
-        <source>Batch format cancelled (%1 files).</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7441" />
-        <source>Skipping %1 open file(s) with unsaved changes.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7444" />
-        <source>--- Formatting %1 files under %2 ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7448" />
-        <source>Formatting %1/%2...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7462" />
-        <source>Formatting %1/%2: %3</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7477" />
-        <source>--- Batch format finished: %1 formatted, %2 failed ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7487" />
-        <source>Batch format finished: %1 file(s)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7490" />
-        <source>Batch format finished with %1 failure(s) — see the Build Log</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7569" />
-        <source>Reload after format failed for %1: %2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7617" />
-        <source>Cannot open folder: %1 is not a directory.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7627" />
-        <source>Opened folder: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7641" />
-        <source>Project closed: %1 was left behind.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7644" />
-        <source>No project descriptor here — showing the folder on its own.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7683" />
-        <source>Projects (%1)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7692" />
-        <location filename="../Source/MainWindow.cpp" line="7698" />
-        <source>Open Project</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7715" />
-        <source>Project closed.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7741" />
-        <source>The Explorer still shows %1.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7749" />
-        <location filename="../Source/MainWindow.cpp" line="7788" />
-        <location filename="../Source/MainWindow.cpp" line="7806" />
-        <location filename="../Source/MainWindow.cpp" line="7988" />
-        <source>No project is open.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7761" />
-        <source>The plugin that opened this project is no longer loaded — cannot configure.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7768" />
-        <source>%1 is configured by its own descriptor — nothing to do.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7825" />
-        <source>Nothing to run yet — build the project first (%1).</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7857" />
-        <source>Cannot open project: %1 does not exist.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7873" />
-        <source>Unrecognised project file: %1
+            <translation>
+
+有未保存更改的 %1 个已打开文件将被跳过。</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Format Many Files</source>
+            <translation>格式化多个文件</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Batch format cancelled (%1 files).</source>
+            <translation>批量格式化已取消（%1 个文件）。</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <source>Skipping %1 open file(s) with unsaved changes.</source>
+            <translation>跳过 %1 个有未保存更改的已打开文件。</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>--- Formatting %1 files under %2 ---</source>
+            <translation>--- 正在格式化 %2 下的 %1 个文件 ---</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Formatting %1/%2...</source>
+            <translation>正在格式化 %1/%2...</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>Formatting %1/%2: %3</source>
+            <translation>正在格式化 %1/%2：%3</translation>
+        </message>
+        <message>
+            <location line="+15" />
+            <source>--- Batch format finished: %1 formatted, %2 failed ---</source>
+            <translation>--- 批量格式化完成：已格式化 %1 个，失败 %2 个 ---</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>Batch format finished: %1 file(s)</source>
+            <translation>批量格式化完成：%1 个文件</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Batch format finished with %1 failure(s) — see the Build Log</source>
+            <translation>批量格式化完成，但有 %1 个失败——请参见构建日志</translation>
+        </message>
+        <message>
+            <location line="+79" />
+            <source>Reload after format failed for %1: %2</source>
+            <translation>%1 格式化后重新加载失败：%2</translation>
+        </message>
+        <message>
+            <location line="+48" />
+            <source>Cannot open folder: %1 is not a directory.</source>
+            <translation>无法打开文件夹：%1 不是目录。</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>Opened folder: %1</source>
+            <translation>已打开文件夹：%1</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>Project closed: %1 was left behind.</source>
+            <translation>项目已关闭：已离开 %1。</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>No project descriptor here — showing the folder on its own.</source>
+            <translation>此处没有项目描述文件——仅显示文件夹。</translation>
+        </message>
+        <message>
+            <location line="+39" />
+            <source>Projects (%1)</source>
+            <translation>项目 (%1)</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <location line="+6" />
+            <source>Open Project</source>
+            <translation>打开项目</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>Project closed.</source>
+            <translation>项目已关闭。</translation>
+        </message>
+        <message>
+            <location line="+26" />
+            <source>The Explorer still shows %1.</source>
+            <translation>资源管理器仍显示 %1。</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <location line="+39" />
+            <location line="+18" />
+            <location line="+187" />
+            <source>No project is open.</source>
+            <translation>未打开项目。</translation>
+        </message>
+        <message>
+            <location line="-232" />
+            <source>The plugin that opened this project is no longer loaded — cannot configure.</source>
+            <translation>打开此项目的插件已不再加载——无法配置。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>%1 is configured by its own descriptor — nothing to do.</source>
+            <translation>%1 由其自身描述文件配置——无需操作。</translation>
+        </message>
+        <message>
+            <location line="+57" />
+            <source>Nothing to run yet — build the project first (%1).</source>
+            <translation>尚无可运行内容——请先构建项目（%1）。</translation>
+        </message>
+        <message>
+            <location line="+32" />
+            <source>Cannot open project: %1 does not exist.</source>
+            <translation>无法打开项目：%1 不存在。</translation>
+        </message>
+        <message>
+            <location line="+16" />
+            <source>Unrecognised project file: %1
 Open a CMakeLists.txt, or install a plugin that handles this format.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7883" />
-        <location filename="../Source/MainWindow.cpp" line="11035" />
-        <source>Cannot read %1: %2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7898" />
-        <source>%1 project opened: %2 [%3, %4 unit(s)]</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7904" />
-        <source>Output: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7969" />
-        <source>The plugin that opened %1 is no longer loaded — cannot build.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7981" />
-        <source>No build steps for %1 — the required build tools are missing. See the Plugins channel for details.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="7996" />
-        <source>A project build is already running.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8057" />
-        <source>Cannot start %1. Is the toolchain installed and on PATH?</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8079" />
-        <location filename="../Source/MainWindow.cpp" line="8805" />
-        <location filename="../Source/MainWindow.cpp" line="8825" />
-        <source>--- %1 ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8103" />
-        <location filename="../Source/MainWindow.cpp" line="9126" />
-        <source>No MSVC toolchain available: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8140" />
-        <source>--- Project build succeeded ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8157" />
-        <source>Run Project will start: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8161" />
-        <source>--- Project build failed (exit %1) ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8303" />
-        <location filename="../Source/MainWindow.cpp" line="8390" />
-        <source>This folder is not a Git repository.
+            <translation>无法识别的项目文件：%1
+请打开 CMakeLists.txt，或安装处理此格式的插件。</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <location line="+3213" />
+            <source>Cannot read %1: %2</source>
+            <translation>无法读取 %1：%2</translation>
+        </message>
+        <message>
+            <location line="-3198" />
+            <source>%1 project opened: %2 [%3, %4 unit(s)]</source>
+            <translation>已打开 %1 项目：%2 [%3，%4 个单元]</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Output: %1</source>
+            <translation>输出：%1</translation>
+        </message>
+        <message>
+            <location line="+70" />
+            <source>The plugin that opened %1 is no longer loaded — cannot build.</source>
+            <translation>打开 %1 的插件已不再加载——无法构建。</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>No build steps for %1 — the required build tools are missing. See the Plugins channel for details.</source>
+            <translation>%1 没有构建步骤——缺少所需的构建工具。详情请参见“插件”通道。</translation>
+        </message>
+        <message>
+            <location line="+15" />
+            <source>A project build is already running.</source>
+            <translation>项目构建已在运行。</translation>
+        </message>
+        <message>
+            <location line="+61" />
+            <source>Cannot start %1. Is the toolchain installed and on PATH?</source>
+            <translation>无法启动 %1。工具链是否已安装并在 PATH 中？</translation>
+        </message>
+        <message>
+            <location line="+22" />
+            <location line="+691" />
+            <location line="+20" />
+            <source>--- %1 ---</source>
+            <translation>--- %1 ---</translation>
+        </message>
+        <message>
+            <location line="-687" />
+            <location line="+1068" />
+            <source>No MSVC toolchain available: %1</source>
+            <translation>没有可用的 MSVC 工具链：%1</translation>
+        </message>
+        <message>
+            <location line="-1031" />
+            <source>--- Project build succeeded ---</source>
+            <translation>--- 项目构建成功 ---</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>Run Project will start: %1</source>
+            <translation>运行项目将启动：%1</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>--- Project build failed (exit %1) ---</source>
+            <translation>--- 项目构建失败（退出码 %1） ---</translation>
+        </message>
+        <message>
+            <location line="+142" />
+            <location line="+87" />
+            <source>This folder is not a Git repository.
 %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8312" />
-        <source>--- %1 is not inside a git repository ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8315" />
-        <source>Git &gt; Initialise Repository creates one here.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8403" />
-        <source>Loading...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8420" />
-        <source>(no branch)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8423" />
-        <source>HEAD</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8426" />
-        <source>Message (Ctrl+Enter to commit on '%1')</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8469" />
-        <source>%1 (was %2)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8482" />
-        <location filename="../Source/MainWindow.cpp" line="8603" />
-        <source>Unstage</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8482" />
-        <location filename="../Source/MainWindow.cpp" line="8603" />
-        <source>Stage</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8500" />
-        <source>Staged Changes</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8517" />
-        <source>No changes</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8533" />
-        <source>git add %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8537" />
-        <source>git restore --staged %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8549" />
-        <source>Delete the untracked file "%1"? This cannot be undone.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8551" />
-        <source>Discard all changes in "%1"? This cannot be undone.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8553" />
-        <location filename="../Source/MainWindow.cpp" line="8604" />
-        <source>Discard Changes</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8563" />
-        <source>Could not delete %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8569" />
-        <source>git checkout -- %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8582" />
-        <location filename="../Source/MainWindow.cpp" line="8906" />
-        <source>git diff --staged</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8582" />
-        <location filename="../Source/MainWindow.cpp" line="8906" />
-        <source>git diff</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8599" />
-        <source>Open File</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8601" />
-        <source>Open Staged Changes</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8601" />
-        <source>Open Changes</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8644" />
-        <source>Create Git Repository</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8650" />
-        <source>Set up version control for %1.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8657" />
-        <source>Create a new local repository in this folder</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8660" />
-        <source>Clone a remote repository</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8671" />
-        <source>Choose a folder</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8678" />
-        <source>Remote URL:</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8679" />
-        <source>Clone into:</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8698" />
-        <source>Clone Into</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8708" />
-        <location filename="../Source/MainWindow.cpp" line="8731" />
-        <source>Clone Repository</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8709" />
-        <source>Enter a repository URL.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8732" />
-        <source>The target folder is not empty:
+            <translation>此文件夹不是 Git 仓库。
+%1</translation>
+        </message>
+        <message>
+            <location line="-78" />
+            <source>--- %1 is not inside a git repository ---</source>
+            <translation>--- %1 不在 git 仓库中 ---</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Git &gt; Initialise Repository creates one here.</source>
+            <translation>Git &gt; 初始化仓库 可在此创建仓库。</translation>
+        </message>
+        <message>
+            <location line="+88" />
+            <source>Loading...</source>
+            <translation>正在加载...</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>(no branch)</source>
+            <translation>（无分支）</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>HEAD</source>
+            <translation>HEAD</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Message (Ctrl+Enter to commit on '%1')</source>
+            <translation>提交信息（Ctrl+Enter 在“%1”上提交）</translation>
+        </message>
+        <message>
+            <location line="+43" />
+            <source>%1 (was %2)</source>
+            <translation>%1（原为 %2）</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <location line="+121" />
+            <source>Unstage</source>
+            <translation>取消暂存</translation>
+        </message>
+        <message>
+            <location line="-121" />
+            <location line="+121" />
+            <source>Stage</source>
+            <translation>暂存</translation>
+        </message>
+        <message>
+            <location line="-103" />
+            <source>Staged Changes</source>
+            <translation>已暂存的更改</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>No changes</source>
+            <translation>没有更改</translation>
+        </message>
+        <message>
+            <location line="+16" />
+            <source>git add %1</source>
+            <translation>git add %1</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>git restore --staged %1</source>
+            <translation>git restore --staged %1</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>Delete the untracked file "%1"? This cannot be undone.</source>
+            <translation>删除未跟踪的文件“%1”？此操作无法撤销。</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Discard all changes in "%1"? This cannot be undone.</source>
+            <translation>丢弃“%1”中的所有更改？此操作无法撤销。</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <location line="+51" />
+            <source>Discard Changes</source>
+            <translation>丢弃更改</translation>
+        </message>
+        <message>
+            <location line="-41" />
+            <source>Could not delete %1</source>
+            <translation>无法删除 %1</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>git checkout -- %1</source>
+            <translation>git checkout -- %1</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <location line="+300" />
+            <source>git diff --staged</source>
+            <translation>git diff --staged</translation>
+        </message>
+        <message>
+            <location line="-300" />
+            <location line="+300" />
+            <source>git diff</source>
+            <translation>git diff</translation>
+        </message>
+        <message>
+            <location line="-283" />
+            <source>Open File</source>
+            <translation>打开文件</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Open Staged Changes</source>
+            <translation>打开已暂存的更改</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Open Changes</source>
+            <translation>打开更改</translation>
+        </message>
+        <message>
+            <location line="+69" />
+            <source>&lt;p&gt;These buffers have changes that are not on disk:&lt;/p&gt;&lt;p&gt;%1&lt;/p&gt;&lt;p&gt;A commit only records what Git can read from disk, so unsaved edits would be left out.&lt;/p&gt;</source>
+            <translation>&lt;p&gt;这些缓冲区有未写入磁盘的更改：&lt;/p&gt;&lt;p&gt;%1&lt;/p&gt;&lt;p&gt;提交只记录 Git 能从磁盘读取的内容，因此未保存的编辑会被遗漏。&lt;/p&gt;</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Save All and Commit</source>
+            <translation>全部保存并提交</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Commit Without Saving</source>
+            <translation>不保存并提交</translation>
+        </message>
+        <message>
+            <location line="+75" />
+            <source>Stage all changes and commit</source>
+            <translation>暂存所有更改并提交</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Commit staged changes</source>
+            <translation>提交已暂存的更改</translation>
+        </message>
+        <message>
+            <location line="+16" />
+            <source>no branch</source>
+            <translation>无分支</translation>
+        </message>
+        <message>
+            <location line="+21" />
+            <source>--- %1 (exit %2) ---</source>
+            <translation>--- %1（退出码 %2） ---</translation>
+        </message>
+        <message>
+            <location line="+64" />
+            <source>Commit message:</source>
+            <translation>提交信息：</translation>
+        </message>
+        <message>
+            <location line="+71" />
+            <source>Initialise Git Repository</source>
+            <translation>初始化 Git 仓库</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>The folder does not exist:
 %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8788" />
-        <source>Stage all changes and commit</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8789" />
-        <source>Commit staged changes</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8805" />
-        <source>no branch</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8826" />
-        <source>--- %1 (exit %2) ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8879" />
-        <source>Commit message:</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="8922" />
-        <source>--- Nothing to initialise: open a folder or a project first ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9062" />
-        <source>No active file to compile.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9080" />
-        <source>Cannot write temp file %1: %2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9101" />
-        <source>Build aborted: %1 could not be saved.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9258" />
-        <source>Note: clang has no -fexec-charset support for %1; string literals stay UTF-8 (console output of non-ASCII text may be garbled).</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9302" />
-        <source>--- Build succeeded (exit 0) ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9303" />
-        <source>--- Build failed (exit %1) ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9317" />
-        <source>Build failed — nothing was run.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9328" />
-        <source>a compiler on PATH (gcc, g++, clang or clang++)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9331" />
-        <source>Compiler failed to start. Check that %1 exists.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9340" />
-        <source>A build is already running.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9371" />
-        <source>--- Compiling: %1 %2 ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9397" />
-        <source>No active file to run.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9411" />
-        <source>Nothing to run yet: %1 has not been compiled.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9413" />
-        <source>Not Compiled</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9414" />
-        <source>"%1" has not been compiled yet.
+            <translation>文件夹不存在：
+%1</translation>
+        </message>
+        <message>
+            <location line="+180" />
+            <source>No active file to compile.</source>
+            <translation>没有可编译的当前文件。</translation>
+        </message>
+        <message>
+            <location line="+18" />
+            <source>Cannot write temp file %1: %2</source>
+            <translation>无法写入临时文件 %1：%2</translation>
+        </message>
+        <message>
+            <location line="+21" />
+            <source>Build aborted: %1 could not be saved.</source>
+            <translation>构建已中止：无法保存 %1。</translation>
+        </message>
+        <message>
+            <location line="+157" />
+            <source>Note: clang has no -fexec-charset support for %1; string literals stay UTF-8 (console output of non-ASCII text may be garbled).</source>
+            <translation>注意：clang 不支持 %1 的 -fexec-charset；字符串字面量保持 UTF-8（非 ASCII 文本的控制台输出可能乱码）。</translation>
+        </message>
+        <message>
+            <location line="+44" />
+            <source>--- Build succeeded (exit 0) ---</source>
+            <translation>--- 构建成功（退出码 0） ---</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>--- Build failed (exit %1) ---</source>
+            <translation>--- 构建失败（退出码 %1） ---</translation>
+        </message>
+        <message>
+            <location line="+19" />
+            <source>Build failed — nothing was run.</source>
+            <translation>构建失败——未运行任何内容。</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>a compiler on PATH (gcc, g++, clang or clang++)</source>
+            <translation>PATH 中的编译器（gcc、g++、clang 或 clang++）</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Compiler failed to start. Check that %1 exists.</source>
+            <translation>编译器启动失败。请检查 %1 是否存在。</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>A build is already running.</source>
+            <translation>构建已在运行。</translation>
+        </message>
+        <message>
+            <location line="+31" />
+            <source>--- Compiling: %1 %2 ---</source>
+            <translation>--- 正在编译：%1 %2 ---</translation>
+        </message>
+        <message>
+            <location line="+26" />
+            <source>No active file to run.</source>
+            <translation>没有可运行的当前文件。</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>Nothing to run yet: %1 has not been compiled.</source>
+            <translation>尚无可运行内容：%1 尚未编译。</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Not Compiled</source>
+            <translation>未编译</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>"%1" has not been compiled yet.
 
 Compile and run it now?</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9421" />
-        <source>Hint: Tools &gt; Compile &amp; Run (F5) builds it first.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9435" />
-        <source>Source Changed</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9436" />
-        <source>"%1" was built before the source was last changed.
+            <translation>“%1”尚未编译。
+
+现在编译并运行？</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Hint: Tools &gt; Compile &amp; Run (F5) builds it first.</source>
+            <translation>提示：工具 &gt; 编译并运行（F5）会先构建。</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>Source Changed</source>
+            <translation>源文件已更改</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>"%1" was built before the source was last changed.
 
 Rebuild it now?</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9445" />
-        <source>Running the existing %1 without rebuilding.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9455" />
-        <source>Run output encoding changed — rebuilding with %1 string literals for the console.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9475" />
-        <source>--- Stopping program ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9485" />
-        <source>Still running after the stop request: %1 — it may keep the executable locked.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9500" />
-        <source>--- Stopping terminal ---
+            <translation>“%1”构建后源文件已更改。
+
+现在重新构建？</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Running the existing %1 without rebuilding.</source>
+            <translation>正在运行现有的 %1，不重新构建。</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>Run output encoding changed — rebuilding with %1 string literals for the console.</source>
+            <translation>运行输出编码已更改——正在使用 %1 字符串字面量重新构建以适配控制台。</translation>
+        </message>
+        <message>
+            <location line="+20" />
+            <source>--- Stopping program ---</source>
+            <translation>--- 正在停止程序 ---</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>Still running after the stop request: %1 — it may keep the executable locked.</source>
+            <translation>停止请求后仍在运行：%1——它可能继续锁定可执行文件。</translation>
+        </message>
+        <message>
+            <location line="+15" />
+            <source>--- Stopping terminal ---
 </source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9536" />
-        <source>Failed to start the program. It probably needs the MSYS2 runtime DLLs next to it (or on PATH).</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9551" />
-        <source>--- Program exited with code %1 ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9552" />
-        <source>--- Program was killed ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9589" />
-        <source>Failed to start the terminal.
+            <translation>--- 正在停止终端 ---</translation>
+        </message>
+        <message>
+            <location line="+36" />
+            <source>Failed to start the program. It probably needs the MSYS2 runtime DLLs next to it (or on PATH).</source>
+            <translation>启动程序失败。它可能需要位于其旁边（或 PATH 中）的 MSYS2 运行时 DLL。</translation>
+        </message>
+        <message>
+            <location line="+15" />
+            <source>--- Program exited with code %1 ---</source>
+            <translation>--- 程序退出，代码 %1 ---</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>--- Program was killed ---</source>
+            <translation>--- 程序已被终止 ---</translation>
+        </message>
+        <message>
+            <location line="+43" />
+            <source>Failed to start the terminal.
 </source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9606" />
-        <source>--- Terminal exited with code %1 ---
+            <translation>启动终端失败。</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>--- Terminal exited with code %1 ---
 </source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9607" />
-        <source>--- Terminal was killed ---
+            <translation>--- 终端退出，代码 %1 ---</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>--- Terminal was killed ---
 </source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9620" />
-        <source>Cannot run: %1 does not exist.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9638" />
-        <source>A program is already running.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9659" />
-        <source>--- Running: %1 ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9738" />
-        <source>Could not stop: %1. It is still running and may keep the executable locked, so the next build can fail to link it.
+            <translation>--- 终端已被终止 ---</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>Cannot run: %1 does not exist.</source>
+            <translation>无法运行：%1 不存在。</translation>
+        </message>
+        <message>
+            <location line="+18" />
+            <source>A program is already running.</source>
+            <translation>已有程序正在运行。</translation>
+        </message>
+        <message>
+            <location line="+21" />
+            <source>--- Running: %1 ---</source>
+            <translation>--- 正在运行：%1 ---</translation>
+        </message>
+        <message>
+            <location line="+79" />
+            <source>Could not stop: %1. It is still running and may keep the executable locked, so the next build can fail to link it.
 </source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9779" />
-        <source>Console Pauser is only available on Windows. Select Program Output or a terminal instead.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9785" />
-        <source>Console Pauser is selected, but ConsolePauser.exe was not found next to the program or next to the IDE.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9813" />
-        <location filename="../Source/MainWindow.cpp" line="9993" />
-        <source>Failed to start %1.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9817" />
-        <source>--- Running in an external console (Console Pauser): %1 ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9865" />
-        <source>Terminal "%1" has no command configured.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9903" />
-        <source>A program is already running in the terminal.
+            <translation>无法停止：%1。它仍在运行并可能锁定可执行文件，导致下次构建链接失败。</translation>
+        </message>
+        <message>
+            <location line="+41" />
+            <source>Console Pauser is only available on Windows. Select Program Output or a terminal instead.</source>
+            <translation>控制台暂停器仅在 Windows 上可用。请改用“程序输出”或终端。</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Console Pauser is selected, but ConsolePauser.exe was not found next to the program or next to the IDE.</source>
+            <translation>已选择控制台暂停器，但在程序或 IDE 旁未找到 ConsolePauser.exe。</translation>
+        </message>
+        <message>
+            <location line="+28" />
+            <location line="+180" />
+            <source>Failed to start %1.</source>
+            <translation>无法启动 %1。</translation>
+        </message>
+        <message>
+            <location line="-176" />
+            <source>--- Running in an external console (Console Pauser): %1 ---</source>
+            <translation>--- 正在外部控制台（控制台暂停器）中运行：%1 ---</translation>
+        </message>
+        <message>
+            <location line="+48" />
+            <source>Terminal "%1" has no command configured.</source>
+            <translation>终端“%1”未配置命令。</translation>
+        </message>
+        <message>
+            <location line="+38" />
+            <source>A program is already running in the terminal.
 </source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9937" />
-        <source>--- Running in %1: %2 ---
+            <translation>终端中已有程序正在运行。</translation>
+        </message>
+        <message>
+            <location line="+34" />
+            <source>--- Running in %1: %2 ---
 </source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="9997" />
-        <source>--- Running in %1 (external console): %2 ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10092" />
-        <source>Nothing to debug yet — compile first (F7).</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10099" />
-        <location filename="../Source/MainWindow.cpp" line="10193" />
-        <source>No debugger found. Set one in the active kit or install GDB/LLDB (or the Windows SDK cdb debugger for MSVC kits).</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10122" />
-        <source>This debugger's plugin has no inspection dialect: variables, stack and registers are unavailable.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10153" />
-        <source>Save Debug Console</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10154" />
-        <source>Log files (*.log *.txt);;All files (*)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10161" />
-        <source>Cannot write %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10170" />
-        <source>Debug console saved to %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10176" />
-        <source>--- Debug console opened; earlier session lines are in the Debug output channel ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10203" />
-        <source>%1 is not a debugger any loaded plugin knows.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10240" />
-        <source>Cannot attach: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10241" />
-        <source>no plan from the plugin</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10265" />
-        <source>--- attaching with %1 ---</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10310" />
-        <source>Target paused.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10311" />
-        <source>Target paused at %1:%2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10416" />
-        <source>MSVC toolchain: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10417" />
-        <source>No MSVC toolchain: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10466" />
-        <source>Restarting the language server with its own headers</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10467" />
-        <source>Restarting the language server for %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10494" />
-        <source>libclang unavailable; completion request went to the language server</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10605" />
-        <source>Completion unavailable: the language server is not running</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10657" />
-        <source>Waiting for the language server to finish starting</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10802" />
-        <source>No C/C++ language server found</source>
-        <translation>未找到 C/C++ 语言服务器</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10804" />
-        <source>clangd could not be located. Pick an installed clangd in the C/C++ toolchain settings, or download it.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10807" />
-        <source>Locate clangd...</source>
-        <translation>选择 clangd...</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10812" />
-        <source>Download clangd...</source>
-        <translation>下载 clangd...</translation>
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10817" />
-        <source>Open the clangd releases page in your browser?</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10914" />
-        <source>Settings: wrote starter config %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10994" />
-        <source>(no test framework adapter is loaded — install gtest, catch2, boost-test or ctest from the Plugins panel)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="10999" />
-        <source>(%1 test framework adapter(s) available)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="11027" />
-        <source>Open a coverage report</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="11028" />
-        <source>Coverage reports (*.info *.gcov *.txt);;All files (*)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="11049" />
-        <source>(no loaded plugin recognises the coverage format of %1)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="11057" />
-        <source>(%1 produced no line coverage — was it built with --coverage?)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="11063" />
-        <source>(%1: %2% of %3 lines covered in %4 file(s), format %5)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="11332" />
-        <source>no loadable libclang shared library was found in the toolchain, next to clangd or next to the executable; completion stays on clangd</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="11368" />
-        <source>No %1 language server is available — completion and syntax checking stay off until it is installed</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="11371" />
-        <source>Language server: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="11378" />
-        <source>Completion backend: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="11457" />
-        <source>Settings reloaded from %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="11523" />
-        <source>Settings overlay: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/MainWindow.cpp" line="11558" />
-        <source>Large file: %1 — %2 disabled by settings.</source>
-        <translation type="unfinished" />
-    </message>
-</context>
-<context>
-    <name>PluginManager</name>
-    <message>
-        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="955" />
-        <source>%1 Toolchains</source>
-        <translation>%1 工具链</translation>
-    </message>
-    <message>
-        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="958" />
-        <source>Languages</source>
-        <translation>语言</translation>
-    </message>
-    <message>
-        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="964" />
-        <source>Toolchains</source>
-        <translation>工具链</translation>
-    </message>
-    <message>
-        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="965" />
-        <source>Executables this language's plugin uses. Empty means the plugin resolves the tool itself.</source>
-        <translation>该语言插件使用的可执行文件。留空表示由插件自行解析。</translation>
-    </message>
-    <message>
-        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="981" />
-        <source>Compiler</source>
-        <translation>编译器</translation>
-    </message>
-    <message>
-        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="984" />
-        <source>Interpreter</source>
-        <translation>解释器</translation>
-    </message>
-    <message>
-        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="990" />
-        <source>Language server</source>
-        <translation>语言服务器</translation>
-    </message>
-    <message>
-        <location filename="../../LightCppPlugin/Source/PluginManager.cpp" line="998" />
-        <source>Formatter</source>
-        <translation>格式化器</translation>
-    </message>
-</context>
-<context>
-    <name>PluginSettingsPage</name>
-    <message>
-        <location filename="../Source/PluginSettingsPage.cpp" line="35" />
-        <source>Toolchains</source>
-        <translation>工具链</translation>
-    </message>
-    <message>
-        <location filename="../Source/PluginSettingsPage.cpp" line="37" />
-        <source>Executables this language's plugins use. Empty means the IDE resolves the tool from the active kit and PATH.</source>
-        <translation>该语言插件使用的可执行文件。留空表示由 IDE 从当前套件和 PATH 解析。</translation>
-    </message>
-    <message>
-        <location filename="../Source/PluginSettingsPage.cpp" line="197" />
-        <location filename="../Source/PluginSettingsPage.cpp" line="204" />
-        <source>Choose a folder</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/PluginSettingsPage.cpp" line="198" />
-        <location filename="../Source/PluginSettingsPage.cpp" line="206" />
-        <source>Choose a file</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/PluginSettingsPage.cpp" line="212" />
-        <source>Download...</source>
-        <translation>下载...</translation>
-    </message>
-    <message>
-        <location filename="../Source/PluginSettingsPage.cpp" line="214" />
-        <source>Download this tool. The IDE asks before opening the link and saves it under the executable's tools/ folder by default.</source>
-        <translation>下载该工具。IDE 会先询问，默认保存到可执行文件目录下的 tools/。</translation>
-    </message>
-</context>
-<context>
-    <name>ProjectManager</name>
-    <message>
-        <location filename="../Source/ProjectManager.cpp" line="187" />
-        <source>PROJECT</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/ProjectManager.cpp" line="199" />
-        <source>No project is open.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/ProjectManager.cpp" line="202" />
-        <source>Open Project...</source>
-        <translation type="unfinished" />
-    </message>
-</context>
-<context>
-    <name>QObject</name>
-    <message>
-        <location filename="../Source/Theme.cpp" line="553" />
-        <source>Token</source>
-        <translation>令牌</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="553" />
-        <source>Colour</source>
-        <translation>颜色</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="777" />
-        <source>Choose %1</source>
-        <translation>选择%1</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="568" />
-        <source>Double-click a row to choose a colour.</source>
-        <translation>双击一行以选择颜色。</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="88" />
-        <source>Default (system)</source>
-        <translation>默认（跟随系统）</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="523" />
-        <source>Themes are named token sets: pick one and it is applied at once. Every edit is saved to theme.json.</source>
-        <translation>主题是命名的令牌集合：选择一个即可整体应用；每处修改都会保存到 theme.json。</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="532" />
-        <source>Theme:</source>
-        <translation>主题：</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="539" />
-        <location filename="../Source/Theme.cpp" line="688" />
-        <source>New theme</source>
-        <translation>新建主题</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="540" />
-        <source>Duplicate</source>
-        <translation>复制</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="541" />
-        <source>Rename...</source>
-        <translation>重命名...</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="542" />
-        <source>Delete</source>
-        <translation>删除</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="543" />
-        <source>Reset to defaults</source>
-        <translation>恢复默认值</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="572" />
-        <source>Action icons</source>
-        <translation>操作图标</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="576" />
-        <source>Action</source>
-        <translation>操作</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="576" />
-        <source>Text</source>
-        <translation>文本</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="576" />
-        <source>Icon</source>
-        <translation>图标</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="640" />
-        <source>(default)</source>
-        <translation>（默认）</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="603" />
-        <source>Choose icon...</source>
-        <translation>选择图标...</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="604" />
-        <source>Clear icon</source>
-        <translation>清除图标</translation>
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="709" />
-        <source>%1 (copy)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="727" />
-        <source>Rename theme</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="728" />
-        <source>Theme name:</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="803" />
-        <source>Choose an icon</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/Theme.cpp" line="804" />
-        <source>Images (*.svg *.png *.ico *.xpm);;All files (*)</source>
-        <translation type="unfinished" />
-    </message>
-</context>
-<context>
-    <name>SettingsDialog</name>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="89" />
-        <source>gcc</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="90" />
-        <source>g++</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="91" />
-        <source>clang</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="92" />
-        <source>clang++</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="93" />
-        <source>cl (MSVC)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="94" />
-        <source>gdb</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="95" />
-        <source>lldb</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="96" />
-        <location filename="../Source/SettingsDialog.cpp" line="646" />
-        <source>Clangd</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="97" />
-        <location filename="../Source/SettingsDialog.cpp" line="648" />
-        <source>Clang-Format</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="98" />
-        <location filename="../Source/SettingsDialog.cpp" line="654" />
-        <location filename="../Source/SettingsDialog.cpp" line="748" />
-        <source>CMake</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="99" />
-        <location filename="../Source/SettingsDialog.cpp" line="656" />
-        <location filename="../Source/SettingsDialog.cpp" line="749" />
-        <source>Ninja</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="100" />
-        <location filename="../Source/SettingsDialog.cpp" line="658" />
-        <location filename="../Source/SettingsDialog.cpp" line="750" />
-        <source>GNU Make</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="101" />
-        <location filename="../Source/SettingsDialog.cpp" line="660" />
-        <location filename="../Source/SettingsDialog.cpp" line="751" />
-        <source>MSBuild</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="128" />
-        <source>(unnamed kit)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="140" />
-        <source>(unnamed toolchain)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="222" />
-        <location filename="../Source/SettingsDialog.cpp" line="792" />
-        <location filename="../Source/SettingsDialog.cpp" line="803" />
-        <source>(built-in default)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="249" />
-        <location filename="../Source/SettingsDialog.cpp" line="1383" />
-        <location filename="../Source/SettingsDialog.cpp" line="2879" />
-        <location filename="../Source/SettingsDialog.cpp" line="2889" />
-        <location filename="../Source/SettingsDialog.cpp" line="2899" />
-        <source>Settings</source>
-        <translation>设置</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="256" />
-        <source>Edit:</source>
-        <translation>编辑：</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="259" />
-        <location filename="../Source/SettingsDialog.cpp" line="2961" />
-        <source>Global settings</source>
-        <translation>全局设置</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="262" />
-        <source>The global layer lives in config/ next to the executable; the project layer overlays it from &lt;project&gt;/config.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="272" />
-        <location filename="../Source/SettingsDialog.cpp" line="872" />
-        <source>General</source>
-        <translation>常规</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="273" />
-        <source>Kits</source>
-        <translation>套件</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="274" />
-        <source>Appearance</source>
-        <translation>外观</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="408" />
-        <source>Defaults</source>
-        <translation>默认值</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="413" />
-        <source>The kit selected on start-up. Kits are defined on the Kits page.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="414" />
-        <source>Default kit</source>
-        <translation>默认套件</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="418" />
-        <source>The build configuration (Debug/Release/...) selected on start-up.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="419" />
-        <source>Default build configuration</source>
-        <translation>默认构建配置</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="427" />
-        <location filename="../Source/SettingsDialog.cpp" line="508" />
-        <source>Browse...</source>
-        <translation>浏览...</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="430" />
-        <location filename="../Source/SettingsDialog.cpp" line="511" />
-        <source>Select a tool</source>
-        <translation>选择工具</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="431" />
-        <location filename="../Source/SettingsDialog.cpp" line="512" />
-        <source>All files (*)</source>
-        <translation>所有文件 (*)</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="442" />
-        <location filename="../Source/SettingsDialog.cpp" line="676" />
-        <source>Git path</source>
-        <translation>Git 路径</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="443" />
-        <source>Shared git, used when the active kit does not define its own.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="460" />
-        <source>Toolchains are stored in toolchains.json of the edited layer. Kits reference them by id.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="463" />
-        <source>Find Compilers...</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="466" />
-        <source>Pick a folder; it is searched recursively and a new toolchain is created for every directory that contains a compiler.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="473" />
-        <location filename="../Source/SettingsDialog.cpp" line="550" />
-        <location filename="../Source/SettingsDialog.cpp" line="700" />
-        <location filename="../Source/SettingsDialog.cpp" line="980" />
-        <source>Add</source>
-        <translation>添加</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="477" />
-        <location filename="../Source/SettingsDialog.cpp" line="558" />
-        <location filename="../Source/SettingsDialog.cpp" line="705" />
-        <location filename="../Source/SettingsDialog.cpp" line="1000" />
-        <source>Remove</source>
-        <translation>移除</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="481" />
-        <source>Check</source>
-        <translation>检查</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="484" />
-        <source>Verify that every named tool exists on disk and report what is missing.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="493" />
-        <location filename="../Source/SettingsDialog.cpp" line="599" />
-        <source>Toolchain</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="498" />
-        <location filename="../Source/SettingsDialog.cpp" line="572" />
-        <source>Id</source>
-        <translation>标识</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="500" />
-        <location filename="../Source/SettingsDialog.cpp" line="574" />
-        <location filename="../Source/SettingsDialog.cpp" line="718" />
-        <location filename="../Source/SettingsDialog.cpp" line="958" />
-        <source>Name</source>
-        <translation>名称</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="507" />
-        <source>Absolute path to the executable; empty = unset.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="547" />
-        <source>Kits are stored in kits.json of the edited layer.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="554" />
-        <source>Duplicate</source>
-        <translation>复制</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="566" />
-        <source>Kit</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="577" />
-        <source>Enabled</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="579" />
-        <source>Default</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="581" />
-        <source>Fallback default when defaults.defaultKitId does not name an enabled kit; the first kit marked Default wins.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="588" />
-        <source>Inherit toolchain</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="590" />
-        <source>Fill this kit's tools from the toolchain selected below. Fields the kit names itself still win.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="594" />
-        <source>The toolchain this kit inherits, as defined on the Toolchains page.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="616" />
-        <source>else (own compilers)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="621" />
-        <source>Which compiler driver family this kit builds with. While inheriting, the matching compilers (gcc/g++, clang/clang++ or cl) are taken from the toolchain; "else" inherits none and the kit names its own.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="625" />
-        <source>Compiler family</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="640" />
-        <source>C compiler</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="642" />
-        <source>C++ compiler</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="644" />
-        <source>Debugger</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="650" />
-        <source>Build tools</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="665" />
-        <source>Leave empty to use the compiler's default.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="666" />
-        <location filename="../Source/SettingsDialog.cpp" line="732" />
-        <source>C++ standard</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="668" />
-        <source>Kit-global compile flags, one per line.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="669" />
-        <location filename="../Source/SettingsDialog.cpp" line="727" />
-        <source>Compile flags</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="671" />
-        <source>Kit-global link flags, one per line.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="672" />
-        <location filename="../Source/SettingsDialog.cpp" line="729" />
-        <source>Link flags</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="675" />
-        <source>Kit-specific git; empty uses the shared default.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="678" />
-        <source>Extra git arguments, one per line.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="679" />
-        <source>Git arguments</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="683" />
-        <source>Clang-Format style</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="686" />
-        <source>Clangd fallback style</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="691" />
-        <source>Build configurations</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="720" />
-        <source>Inherit kit flags</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="722" />
-        <source>When unchecked, this configuration replaces the kit's flags instead of extending them.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="726" />
-        <source>One flag per line.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="735" />
-        <source>Build tool arguments (used when the project defines none)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="743" />
-        <source>One argument per line.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="783" />
-        <source>Fonts</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="815" />
-        <source>Toolbar</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="817" />
-        <source>Editor</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="819" />
-        <source>Output</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="824" />
-        <source>Files</source>
-        <translation>文件</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="830" />
-        <source>New-file encoding</source>
-        <translation>新建文件编码</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="833" />
-        <source>Detection order, one name per line (modelled; the detector's actual order is fixed).
-Known names: UTF-8, GB18030, GBK, Big5, Shift-JIS, EUC-KR, UTF-16LE, UTF-16BE, Windows-1252, ISO-8859-1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="836" />
-        <source>Detection priority</source>
-        <translation>检测优先级</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="840" />
-        <source>Line ending</source>
-        <translation>换行符</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="842" />
-        <location filename="../Source/SettingsDialog.cpp" line="1131" />
-        <source>Plain Text</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="844" />
-        <source>The type a new Untitled file starts as. Only plain text is built into the IDE; every other entry is contributed by a loaded language plugin and brings its highlighting and language server.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="847" />
-        <source>New-file type</source>
-        <translation>新建文件类型</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="852" />
-        <source>What to do with a line longer than the editor is wide.
-scroll — keep one line per row and scroll it sideways
-wrap   — break it at the edge of the editing area</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="855" />
-        <source>Line longer than the editor</source>
-        <translation>超长行的处理</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="858" />
-        <source>Show whitespace characters</source>
-        <translation>显示空白字符</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="860" />
-        <source>Draw spaces as middle dots and tabs as arrows in the editor.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="864" />
-        <source>Show indent guides</source>
-        <translation>显示缩进参考线</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="866" />
-        <source>Draw a muted vertical line at every indent stop of a line's leading whitespace.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="880" />
-        <source>Interface language. The IDE uses Qt's translation system; a restart is needed for open windows to pick up the change.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="882" />
-        <source>Language</source>
-        <translation>语言</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="885" />
-        <source>Check that the compilers exist at start-up</source>
-        <translation>启动时检查编译器是否存在</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="887" />
-        <source>When enabled, start-up verifies the default kit's compilers and offers to open the settings when one is missing.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="892" />
-        <source>Show the start-up page at launch</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="894" />
-        <source>The start page replaces the auto-opened Untitled tab at launch: it lists recently opened files and projects and the four ways to begin. When off, an empty Untitled editor opens.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="900" />
-        <source>Reopen the previous session's files at launch</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="902" />
-        <source>When enabled, the files open at exit are recorded and reopened the next time LightC++ starts, taking the place of the start page. Unsaved (untitled) buffers are not restored.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="908" />
-        <source>Check toolchains and kits at start-up</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="910" />
-        <source>When enabled, the start-up page verifies every toolchain and enabled kit when it opens (compiler files exist, kit toolchain references resolve) and shows the progress inline.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="916" />
-        <source>Auto-save modified files</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="918" />
-        <source>Periodically write every modified buffer that already has a file name back to disk. Untitled buffers are not touched.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="928" />
-        <source>
-The save period in seconds.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="929" />
-        <source>Auto-save period</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="931" />
-        <source>Program Output</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="933" />
-        <source>Console Pauser</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="936" />
-        <source>How the built program runs.
-Program Output: its output is captured in the IDE's Program Output channel, with an input field for stdin.
-</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="941" />
-        <source>Console Pauser: it runs in its own console window via ConsolePauser.exe (copied next to the program when missing).
-</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="945" />
-        <source>The other entries come from the editable terminal list below; an embedded terminal captures the output in the Program Output channel, while an external terminal is launched as a separate process.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="950" />
-        <source>Program output</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="958" />
-        <source>Command + program path</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="958" />
-        <source>Embedded</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="966" />
-        <source>Terminals the program can run in. The command starts the shell or terminal emulator. Embedded terminals run in the Program Output channel: the program's path is typed in as the first line of input and the input field stays live for stdin. Non-embedded terminals are launched as separate processes.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="989" />
-        <source>New terminal</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1002" />
-        <source>Delete the selected terminal</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1024" />
-        <source>Terminals</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1032" />
-        <source>Large-file limits</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1040" />
-        <source>no limit</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1047" />
-        <source>Disable syntax highlighting above</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1048" />
-        <source>Files larger than this get no syntax highlighting. 0 = no limit.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1050" />
-        <source>Disable clangd indexing above</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1051" />
-        <source>Files larger than this are not pushed to clangd's index. 0 = no limit.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1053" />
-        <source>Disable clangd parsing above</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1054" />
-        <source>Files larger than this are not parsed by clangd. 0 = no limit.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1106" />
-        <location filename="../Source/SettingsDialog.cpp" line="2959" />
-        <source>Project settings</source>
-        <translation>项目设置</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1221" />
-        <source>Toolchain registry</source>
-        <translation>工具链注册表</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1237" />
-        <source>Toolchains</source>
-        <translation>工具链</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1284" />
-        <location filename="../Source/SettingsDialog.cpp" line="1614" />
-        <source>%1: %2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1320" />
-        <source>Config warnings: %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1371" />
-        <location filename="../Source/SettingsDialog.cpp" line="2923" />
-        <source>Unsaved changes</source>
-        <translation>未保存的更改</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1372" />
-        <source>Save changes in %1 before switching?</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1561" />
-        <source>New Toolchain</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1580" />
-        <source>Remove toolchain</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1581" />
-        <source>Remove toolchain "%1"?</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1621" />
-        <location filename="../Source/SettingsDialog.cpp" line="1626" />
-        <source>Check toolchain</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1622" />
-        <source>Every tool named by "%1" exists on disk.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1627" />
-        <source>Missing tools in "%1":
-%2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1635" />
-        <source>Find compilers in a folder</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1646" />
-        <source>Scan options</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1647" />
-        <source>Recursion depth:</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1655" />
-        <source>Excluded folder names (comma separated):</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1663" />
-        <source>The scan never enters folders with these names, at any depth.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1703" />
-        <source>Searching for compilers in %1…</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1740" />
-        <source>No compilers found (depth %1).</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1742" />
-        <source>Identify tools</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1743" />
-        <source>No compilers were found under
-%1 (depth %2)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1775" />
-        <source>All %1 toolchain(s) found are already in the list.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1786" />
-        <source>Created %1 toolchain(s) under %2 (%3 already known)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1791" />
-        <source>Created %1 toolchain(s) under %2</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="1994" />
-        <location filename="../Source/SettingsDialog.cpp" line="2032" />
-        <source>(unnamed)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2082" />
-        <source>Remove kit</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2083" />
-        <source>Remove kit "%1"?</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2549" />
-        <source>Terminal %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2605" />
-        <source>Kit #%1 has an empty id.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2611" />
-        <source>Duplicate kit id "%1".</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2623" />
-        <source>Toolchain #%1 has an empty id.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2630" />
-        <source>Duplicate toolchain id "%1".</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2640" />
-        <source>Toolchain "%1" has a relative path for %2. Use an absolute path or a command found on PATH.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2668" />
-        <source>Kit "%1" inherits a toolchain but names none.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2676" />
-        <source>Kit "%1" inherits from toolchain "%2", which does not exist.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2696" />
-        <source>The %1 layer has no directory.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2703" />
-        <source>Cannot create directory %1.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2714" />
-        <source>Cannot write %1.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2779" />
-        <source>Saved to %1</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2924" />
-        <source>There are unsaved settings changes.</source>
-        <translation>设置有未保存的更改。</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2926" />
-        <source>Save</source>
-        <translation>保存</translation>
-    </message>
-    <message>
-        <location filename="../Source/SettingsDialog.cpp" line="2927" />
-        <source>Don't Save</source>
-        <translation>不保存</translation>
-    </message>
-</context>
+            <translation>--- 正在 %1 中运行：%2 ---</translation>
+        </message>
+        <message>
+            <location line="+60" />
+            <source>--- Running in %1 (external console): %2 ---</source>
+            <translation>--- 正在 %1（外部控制台）中运行：%2 ---</translation>
+        </message>
+        <message>
+            <location line="+95" />
+            <source>Nothing to debug yet — compile first (F7).</source>
+            <translation>尚无可调试内容——请先编译（F7）。</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <location line="+94" />
+            <source>No debugger found. Set one in the active kit or install GDB/LLDB (or the Windows SDK cdb debugger for MSVC kits).</source>
+            <translation>未找到调试器。请在当前套件中设置一个，或安装 GDB/LLDB（MSVC 套件可使用 Windows SDK 的 cdb 调试器）。</translation>
+        </message>
+        <message>
+            <location line="-71" />
+            <source>This debugger's plugin has no inspection dialect: variables, stack and registers are unavailable.</source>
+            <translation>此调试器插件没有检查方言：变量、调用栈和寄存器不可用。</translation>
+        </message>
+        <message>
+            <location line="+31" />
+            <source>Save Debug Console</source>
+            <translation>保存调试控制台</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Log files (*.log *.txt);;All files (*)</source>
+            <translation>日志文件 (*.log *.txt);;所有文件 (*)</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Cannot write %1</source>
+            <translation>无法写入 %1</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Debug console saved to %1</source>
+            <translation>调试控制台已保存到 %1</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>--- Debug console opened; earlier session lines are in the Debug output channel ---</source>
+            <translation>--- 已打开调试控制台；先前的会话行位于“调试”输出通道 ---</translation>
+        </message>
+        <message>
+            <location line="+27" />
+            <source>%1 is not a debugger any loaded plugin knows.</source>
+            <translation>%1 不是任何已加载插件认识的调试器。</translation>
+        </message>
+        <message>
+            <location line="+37" />
+            <source>Cannot attach: %1</source>
+            <translation>无法附加：%1</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>no plan from the plugin</source>
+            <translation>插件未提供计划</translation>
+        </message>
+        <message>
+            <location line="+24" />
+            <source>--- attaching with %1 ---</source>
+            <translation>--- 正在使用 %1 附加 ---</translation>
+        </message>
+        <message>
+            <location line="+45" />
+            <source>Target paused.</source>
+            <translation>目标已暂停。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Target paused at %1:%2</source>
+            <translation>目标已在 %1:%2 暂停</translation>
+        </message>
+        <message>
+            <location line="+105" />
+            <source>MSVC toolchain: %1</source>
+            <translation>MSVC 工具链：%1</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>No MSVC toolchain: %1</source>
+            <translation>没有 MSVC 工具链：%1</translation>
+        </message>
+        <message>
+            <location line="+49" />
+            <source>Restarting the language server with its own headers</source>
+            <translation>正在使用其自带头文件重启语言服务器</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Restarting the language server for %1</source>
+            <translation>正在为 %1 重启语言服务器</translation>
+        </message>
+        <message>
+            <location line="+27" />
+            <source>libclang unavailable; completion request went to the language server</source>
+            <translation>libclang 不可用；补全请求已转交语言服务器</translation>
+        </message>
+        <message>
+            <location line="+111" />
+            <source>Completion unavailable: the language server is not running</source>
+            <translation>补全不可用：语言服务器未运行</translation>
+        </message>
+        <message>
+            <location line="+52" />
+            <source>Waiting for the language server to finish starting</source>
+            <translation>正在等待语言服务器完成启动</translation>
+        </message>
+        <message>
+            <location line="+145" />
+            <source>No C/C++ language server found</source>
+            <translation>未找到 C/C++ 语言服务器</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>clangd could not be located. Pick an installed clangd in the C/C++ toolchain settings, or download it.</source>
+            <translation>找不到 clangd。请在 C/C++ 工具链设置中选择已安装的 clangd，或下载它。</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Locate clangd...</source>
+            <translation>选择 clangd...</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Download clangd...</source>
+            <translation>下载 clangd...</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>Open the clangd releases page in your browser?</source>
+            <translation>是否在浏览器中打开 clangd 发布页面？</translation>
+        </message>
+        <message>
+            <location line="+97" />
+            <source>Settings: wrote starter config %1</source>
+            <translation>设置：已写入初始配置 %1</translation>
+        </message>
+        <message>
+            <location line="+80" />
+            <source>(no test framework adapter is loaded — install gtest, catch2, boost-test or ctest from the Plugins panel)</source>
+            <translation>（未加载测试框架适配器——请从插件面板安装 gtest、catch2、boost-test 或 ctest）</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>(%1 test framework adapter(s) available)</source>
+            <translation>（有 %1 个测试框架适配器可用）</translation>
+        </message>
+        <message>
+            <location line="+28" />
+            <source>Open a coverage report</source>
+            <translation>打开覆盖率报告</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Coverage reports (*.info *.gcov *.txt);;All files (*)</source>
+            <translation>覆盖率报告 (*.info *.gcov *.txt);;所有文件 (*)</translation>
+        </message>
+        <message>
+            <location line="+21" />
+            <source>(no loaded plugin recognises the coverage format of %1)</source>
+            <translation>（没有已加载插件识别 %1 的覆盖率格式）</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>(%1 produced no line coverage — was it built with --coverage?)</source>
+            <translation>（%1 未产生行覆盖率——是否使用 --coverage 构建？）</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>(%1: %2% of %3 lines covered in %4 file(s), format %5)</source>
+            <translation>（%1：%4 个文件中 %3 行的 %2% 已覆盖，格式 %5）</translation>
+        </message>
+        <message>
+            <location line="+269" />
+            <source>no loadable libclang shared library was found in the toolchain, next to clangd or next to the executable; completion stays on clangd</source>
+            <translation>未在工具链、clangd 旁或可执行文件旁找到可加载的 libclang 共享库；补全继续使用 clangd</translation>
+        </message>
+        <message>
+            <location line="+36" />
+            <source>No %1 language server is available — completion and syntax checking stay off until it is installed</source>
+            <translation>没有可用的 %1 语言服务器——安装前补全和语法检查保持关闭</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Language server: %1</source>
+            <translation>语言服务器：%1</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Completion backend: %1</source>
+            <translation>补全后端：%1</translation>
+        </message>
+        <message>
+            <location line="+79" />
+            <source>Settings reloaded from %1</source>
+            <translation>已从 %1 重新加载设置</translation>
+        </message>
+        <message>
+            <location line="+148" />
+            <source>Settings overlay: %1</source>
+            <translation>设置覆盖层：%1</translation>
+        </message>
+        <message>
+            <location line="+35" />
+            <source>Large file: %1 — %2 disabled by settings.</source>
+            <translation>大文件：%1——已按设置禁用 %2。</translation>
+        </message>
+        <message>
+            <location filename="../Source/ProjectScaffolding.cpp" line="+9" />
+            <source>Cannot write %1.</source>
+            <translation>无法写入 %1。</translation>
+        </message>
+        <message>
+            <location line="+27" />
+            <source>Template file path "%1" escapes the project directory.</source>
+            <translation>模板文件路径“%1”超出了项目目录。</translation>
+        </message>
+        <message>
+            <location line="+19" />
+            <source>Template descriptor path "%1" escapes the project directory.</source>
+            <translation>模板描述文件路径“%1”超出了项目目录。</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>The template did not create %1.</source>
+            <translation>模板未创建 %1。</translation>
+        </message>
+        <message>
+            <location line="+21" />
+            <source>The class name is not a valid C++ identifier.</source>
+            <translation>类名不是有效的 C++ 标识符。</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>The selected base class is not supported.</source>
+            <translation>不支持所选基类。</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>A generated class file path escapes the project directory.</source>
+            <translation>生成的类文件路径超出了项目目录。</translation>
+        </message>
+        <message>
+            <location line="+108" />
+            <source>Git was not found.</source>
+            <translation>未找到 Git。</translation>
+        </message>
+    </context>
+    <context>
+        <name>MarkdownPreviewDialog</name>
+        <message>
+            <location filename="../Source/MarkdownPreviewDialog.cpp" line="+16" />
+            <source>Preview: %1</source>
+            <translation>预览：%1</translation>
+        </message>
+    </context>
+    <context>
+        <name>OutputPanel</name>
+        <message numerus="yes">
+            <location filename="../Source/OutputPanel.cpp" line="+70" />
+            <source>%n error(s)</source>
+            <translation>
+                <numerusform>%n 个错误</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <location line="+3" />
+            <source>%n warning(s)</source>
+            <translation>
+                <numerusform>%n 个警告</numerusform>
+            </translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>OUTPUT</source>
+            <translation>输出</translation>
+        </message>
+        <message>
+            <location line="+24" />
+            <source>Clangd Output</source>
+            <translation>Clangd 输出</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Build Log</source>
+            <translation>构建日志</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Program Output</source>
+            <translation>程序输出</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Git</source>
+            <translation>Git</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <location line="+357" />
+            <source>Problems (LSP Server)</source>
+            <translation>问题（LSP 服务器）</translation>
+        </message>
+        <message>
+            <location line="-356" />
+            <location line="+362" />
+            <source>Problems (Compiler)</source>
+            <translation>问题（编译器）</translation>
+        </message>
+        <message>
+            <location line="-361" />
+            <source>Debugger</source>
+            <translation>调试器</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Plugins</source>
+            <translation>插件</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>ccls Output</source>
+            <translation>ccls 输出</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>libclang Output</source>
+            <translation>libclang 输出</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Choose what the output area shows</source>
+            <translation>选择输出区域显示的内容</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Clear</source>
+            <translation>清除</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Clear the channel on screen</source>
+            <translation>清除屏幕上的频道</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>No language server output yet.</source>
+            <translation>尚无语言服务器输出。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>No ccls output yet.</source>
+            <translation>尚无 ccls 输出。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>No libclang output yet.</source>
+            <translation>尚无 libclang 输出。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>No build output yet.</source>
+            <translation>尚无构建输出。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>No program output yet.</source>
+            <translation>尚无程序输出。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>No git output yet.</source>
+            <translation>尚无 Git 输出。</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>No debug session yet. Build the program, then Debug &gt; Start Debugging.</source>
+            <translation>尚无调试会话。请先构建程序，然后选择 调试 &gt; 开始调试。</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>Type program input here, press Enter to send (enabled while a program runs)</source>
+            <translation>在此输入程序输入，按回车发送（程序运行时可用）</translation>
+        </message>
+        <message>
+            <location line="+11" />
+            <source>Type a debugger command here, press Enter to send (enabled while a session runs)</source>
+            <translation>在此输入调试器命令，按回车发送（会话运行时可用）</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>No plugin output yet.</source>
+            <translation>尚无插件输出。</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Problem</source>
+            <translation>问题</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Location</source>
+            <translation>位置</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>File</source>
+            <translation>文件</translation>
+        </message>
+        <message>
+            <location line="+92" />
+            <source>No output from "%1" yet.</source>
+            <translation>尚无“%1”的输出。</translation>
+        </message>
+        <message>
+            <location line="+24" />
+            <source>No terminal session yet.</source>
+            <translation>尚无终端会话。</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Type a shell command here, press Enter to send (enabled while the terminal runs)</source>
+            <translation>在此输入 shell 命令，按回车发送（终端运行时可用）</translation>
+        </message>
+        <message>
+            <location line="+225" />
+            <source>No problems detected.</source>
+            <translation>未检测到问题。</translation>
+        </message>
+        <message>
+            <location line="+18" />
+            <source>Build</source>
+            <translation>构建</translation>
+        </message>
+        <message>
+            <location line="+18" />
+            <source>Ln %1, Col %2</source>
+            <translation>行 %1，列 %2</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>%1 at %2:%3:%4</source>
+            <translation>%1 于 %2:%3:%4</translation>
+        </message>
+        <message>
+            <location line="+49" />
+            <source>Send</source>
+            <translation>发送</translation>
+        </message>
+    </context>
+    <context>
+        <name>ProjectManager</name>
+        <message>
+            <location filename="../Source/ProjectManager.cpp" line="+251" />
+            <source>PROJECT</source>
+            <translation>项目</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>No project is open.</source>
+            <translation>未打开项目。</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Open Project...</source>
+            <translation>打开项目...</translation>
+        </message>
+        <message>
+            <location line="+23" />
+            <source>Name</source>
+            <translation>名称</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Type</source>
+            <translation>类型</translation>
+        </message>
+        <message>
+            <location line="+33" />
+            <source>New File...</source>
+            <translation>新建文件...</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>New Folder...</source>
+            <translation>新建文件夹...</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Rename...</source>
+            <translation>重命名...</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <location line="+307" />
+            <location line="+7" />
+            <source>Delete</source>
+            <translation>删除</translation>
+        </message>
+        <message>
+            <location line="-70" />
+            <location line="+7" />
+            <source>New File</source>
+            <translation>新建文件</translation>
+        </message>
+        <message>
+            <location line="-7" />
+            <source>File name:</source>
+            <translation>文件名：</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Could not create the file "%1": %2</source>
+            <translation>无法创建文件“%1”：%2</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <location line="+7" />
+            <source>New Folder</source>
+            <translation>新建文件夹</translation>
+        </message>
+        <message>
+            <location line="-7" />
+            <source>Folder name:</source>
+            <translation>文件夹名称：</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Could not create the folder "%1": %2</source>
+            <translation>无法创建文件夹“%1”：%2</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <location line="+7" />
+            <source>Rename</source>
+            <translation>重命名</translation>
+        </message>
+        <message>
+            <location line="-7" />
+            <source>New name:</source>
+            <translation>新名称：</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Could not rename "%1": %2</source>
+            <translation>无法重命名“%1”：%2</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>Move the folder "%1" and everything in it to the trash?</source>
+            <translation>将文件夹“%1”及其所有内容移到回收站？</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Move the file "%1" to the trash?</source>
+            <translation>将文件“%1”移到回收站？</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>Could not delete "%1": %2</source>
+            <translation>无法删除“%1”：%2</translation>
+        </message>
+    </context>
+    <context>
+        <name>ProjectSearchDialog</name>
+        <message>
+            <location filename="../Source/ProjectSearchDialog.cpp" line="+178" />
+            <source>Search in Project — %1</source>
+            <translation>在项目中搜索 — %1</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Search text (regular expressions when enabled)</source>
+            <translation>搜索文本（启用时使用正则表达式）</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>&amp;Case sensitive</source>
+            <translation>区分大小写(&amp;C)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>&amp;Whole word</source>
+            <translation>整词匹配(&amp;W)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Re&amp;gex</source>
+            <translation>正则表达式(&amp;G)</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>&amp;Search</source>
+            <translation>搜索(&amp;S)</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Line</source>
+            <translation>行</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Match</source>
+            <translation>匹配</translation>
+        </message>
+        <message>
+            <location line="+73" />
+            <source>Type something to search for.</source>
+            <translation>请输入要搜索的内容。</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>Invalid regular expression: %1</source>
+            <translation>无效的正则表达式：%1</translation>
+        </message>
+        <message>
+            <location line="+50" />
+            <source>Search stopped.</source>
+            <translation>搜索已停止。</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>No matches. %1 files scanned.</source>
+            <translation>无匹配。已扫描 %1 个文件。</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>%1 matches in %2 files.</source>
+            <translation>在 %2 个文件中有 %1 处匹配。</translation>
+        </message>
+        <message>
+            <location line="+22" />
+            <source>Searching… %1 matches so far.</source>
+            <translation>正在搜索… 目前 %1 处匹配。</translation>
+        </message>
+    </context>
+    <context>
+        <name>QObject</name>
+        <message>
+            <location filename="../Source/ProjectManager.cpp" line="-432" />
+            <source>Folder</source>
+            <translation>文件夹</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>CMake</source>
+            <translation>CMake</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>C Source</source>
+            <translation>C 源文件</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>C++ Source</source>
+            <translation>C++ 源文件</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>C++ Header</source>
+            <translation>C++ 头文件</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>C++ Inline</source>
+            <translation>C++ 内联文件</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>CMake Script</source>
+            <translation>CMake 脚本</translation>
+        </message>
+        <message>
+            <location filename="../Source/Theme.cpp" line="+133" />
+            <source>Default (system)</source>
+            <translation>默认（跟随系统）</translation>
+        </message>
+        <message>
+            <location line="+450" />
+            <source>Themes are named token sets: pick one and it is applied at once. Every edit is saved to theme.json.</source>
+            <translation>主题是命名的令牌集合：选择一个即可整体应用；每处修改都会保存到 theme.json。</translation>
+        </message>
+        <message>
+            <location line="+9" />
+            <source>Theme:</source>
+            <translation>主题：</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <location line="+149" />
+            <source>New theme</source>
+            <translation>新建主题</translation>
+        </message>
+        <message>
+            <location line="-148" />
+            <source>Duplicate</source>
+            <translation>复制</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Rename...</source>
+            <translation>重命名...</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Delete</source>
+            <translation>删除</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Reset to defaults</source>
+            <translation>恢复默认值</translation>
+        </message>
+        <message>
+            <location line="+10" />
+            <source>Token</source>
+            <translation>令牌</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Colour</source>
+            <translation>颜色</translation>
+        </message>
+        <message>
+            <location line="+15" />
+            <source>Double-click a row to choose a colour.</source>
+            <translation>双击一行以选择颜色。</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Action icons</source>
+            <translation>操作图标</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Action</source>
+            <translation>操作</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Text</source>
+            <translation>文本</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Icon</source>
+            <translation>图标</translation>
+        </message>
+        <message>
+            <location line="+27" />
+            <source>Choose icon...</source>
+            <translation>选择图标...</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Clear icon</source>
+            <translation>清除图标</translation>
+        </message>
+        <message>
+            <location line="+36" />
+            <source>(default)</source>
+            <translation>（默认）</translation>
+        </message>
+        <message>
+            <location line="+69" />
+            <source>%1 (copy)</source>
+            <translation>%1（副本）</translation>
+        </message>
+        <message>
+            <location line="+18" />
+            <source>Rename theme</source>
+            <translation>重命名主题</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Theme name:</source>
+            <translation>主题名称：</translation>
+        </message>
+        <message>
+            <location line="+49" />
+            <source>Choose %1</source>
+            <translation>选择%1</translation>
+        </message>
+        <message>
+            <location line="+26" />
+            <source>Choose an icon</source>
+            <translation>选择图标</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Images (*.svg *.png *.ico *.xpm);;All files (*)</source>
+            <translation>图像 (*.svg *.png *.ico *.xpm);;所有文件 (*)</translation>
+        </message>
+    </context>
+    <context>
+        <name>SettingsDialog</name>
+        <message>
+            <location filename="../Source/SettingsDialog.cpp" line="-2838" />
+            <source>gcc</source>
+            <translation>gcc</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>g++</source>
+            <translation>g++</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>clang</source>
+            <translation>clang</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>clang++</source>
+            <translation>clang++</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>cl (MSVC)</source>
+            <translation>cl (MSVC)</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>gdb</source>
+            <translation>gdb</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>lldb</source>
+            <translation>lldb</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Clangd</source>
+            <translation>Clangd</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Clang-Format</source>
+            <translation>Clang-Format</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>CMake</source>
+            <translation>CMake</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Ninja</source>
+            <translation>Ninja</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>GNU Make</source>
+            <translation>GNU Make</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>MSBuild</source>
+            <translation>MSBuild</translation>
+        </message>
+        <message>
+            <location line="+121" />
+            <source>(built-in default)</source>
+            <translation>(内置默认)</translation>
+        </message>
+    </context>
+    <context>
+        <name>StartupPage</name>
+        <message>
+            <location filename="../Source/StartupPage.cpp" line="+30" />
+            <source>A lightweight C/C++ IDE</source>
+            <translation>轻量级 C/C++ IDE</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>New File</source>
+            <translation>新建文件</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Open File...</source>
+            <translation>打开文件...</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Open Project...</source>
+            <translation>打开项目...</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Open Folder...</source>
+            <translation>打开文件夹...</translation>
+        </message>
+        <message>
+            <location line="+17" />
+            <source>Recent</source>
+            <translation>最近</translation>
+        </message>
+        <message>
+            <location line="+25" />
+            <source>No recent files yet</source>
+            <translation>尚无最近文件</translation>
+        </message>
+        <message>
+            <location line="+18" />
+            <source>Toolchains &amp; Kits</source>
+            <translation>工具链和套件</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source>Not checked.</source>
+            <translation>未检查。</translation>
+        </message>
+        <message>
+            <location line="+18" />
+            <source>Nothing to check — no toolchains or kits are configured.</source>
+            <translation>无可检查项 — 未配置工具链或套件。</translation>
+        </message>
+        <message>
+            <location line="+16" />
+            <source>Checking toolchains and kits... %1/%2</source>
+            <translation>正在检查工具链和套件... %1/%2</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>All toolchains and kits are ready.</source>
+            <translation>所有工具链和套件已就绪。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>%1 of %2 have a problem — see the red rows.</source>
+            <translation>%2 个中有 %1 个存在问题 — 请查看红色行。</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>OK</source>
+            <translation>确定</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>missing: %1</source>
+            <translation>缺少：%1</translation>
+        </message>
+    </context>
+    <context>
+        <name>TerminalWidget</name>
+        <message>
+            <location filename="../Source/TerminalWidget.cpp" line="+261" />
+            <source>Process finished</source>
+            <translation>进程已结束</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Process finished with exit code %1</source>
+            <translation>进程已结束，退出码 %1</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Process failed to start</source>
+            <translation>进程启动失败</translation>
+        </message>
+        <message>
+            <location line="+420" />
+            <source>Copied %1 characters</source>
+            <translation>已复制 %1 个字符</translation>
+        </message>
+        <message>
+            <location line="+47" />
+            <source>Copy</source>
+            <translation>复制</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Paste</source>
+            <translation>粘贴</translation>
+        </message>
+        <message>
+            <location line="+3" />
+            <source>Select All</source>
+            <translation>全选</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Clear Screen</source>
+            <translation>清屏</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Clear Scrollback</source>
+            <translation>清除回滚缓冲</translation>
+        </message>
+    </context>
+    <context>
+        <name>TestExplorerPanel</name>
+        <message>
+            <location filename="../Source/TestExplorerPanel.cpp" line="+39" />
+            <source>Path to CMakeLists.txt</source>
+            <translation>CMakeLists.txt 路径</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Build directory</source>
+            <translation>构建目录</translation>
+        </message>
+        <message>
+            <location line="+8" />
+            <source>Project</source>
+            <translation>项目</translation>
+        </message>
+        <message>
+            <location line="+2" />
+            <source>Build</source>
+            <translation>构建</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>Discover</source>
+            <translation>发现</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Run All</source>
+            <translation>全部运行</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Run Selected</source>
+            <translation>运行所选</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Rerun Failed</source>
+            <translation>重新运行失败项</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Stop</source>
+            <translation>停止</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>Coverage…</source>
+            <translation>覆盖率…</translation>
+        </message>
+        <message>
+            <location line="+4" />
+            <source> min</source>
+            <translation> 分钟</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Timeout</source>
+            <translation>超时</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>Test</source>
+            <translation>测试</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Outcome</source>
+            <translation>结果</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Time</source>
+            <translation>时间</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>Message</source>
+            <translation>消息</translation>
+        </message>
+        <message>
+            <location line="+25" />
+            <source>No project loaded.</source>
+            <translation>未加载项目。</translation>
+        </message>
+        <message>
+            <location line="+30" />
+            <source>No test framework recognised in this project.</source>
+            <translation>此项目中未识别到测试框架。</translation>
+        </message>
+        <message>
+            <location line="+1" />
+            <source>%1 detected. %2 executable(s).</source>
+            <translation>检测到 %1。%2 个可执行文件。</translation>
+        </message>
+        <message>
+            <location line="+29" />
+            <location line="+26" />
+            <location line="+13" />
+            <source>$ %1</source>
+            <translation>$ %1</translation>
+        </message>
+        <message>
+            <location line="-22" />
+            <source>No test executable found. Build the project first.</source>
+            <translation>未找到测试可执行文件。请先构建项目。</translation>
+        </message>
+        <message>
+            <location line="+18" />
+            <source>A run is already in progress.</source>
+            <translation>已有运行正在进行中。</translation>
+        </message>
+        <message>
+            <location line="+5" />
+            <source>%1: %2</source>
+            <translation>%1：%2</translation>
+        </message>
+        <message>
+            <location line="+12" />
+            <source>--- %1 timed out after %2 min ---</source>
+            <translation>--- %1 在 %2 分钟后超时 ---</translation>
+        </message>
+        <message>
+            <location line="+31" />
+            <source>Run all tests</source>
+            <translation>运行所有测试</translation>
+        </message>
+        <message>
+            <location line="+23" />
+            <source>Select a test first.</source>
+            <translation>请先选择一个测试。</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>Run %1</source>
+            <translation>运行 %1</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>No failed test to rerun.</source>
+            <translation>没有可重新运行的失败测试。</translation>
+        </message>
+        <message>
+            <location line="+26" />
+            <source>Rerun failed</source>
+            <translation>重新运行失败项</translation>
+        </message>
+        <message>
+            <location line="+7" />
+            <source>--- killed ---</source>
+            <translation>--- 已终止 ---</translation>
+        </message>
+        <message>
+            <location line="+21" />
+            <source>%1 test(s) discovered.</source>
+            <translation>已发现 %1 个测试。</translation>
+        </message>
+        <message>
+            <location line="+41" />
+            <source>all passed</source>
+            <translation>全部通过</translation>
+        </message>
+        <message>
+            <location line="+0" />
+            <source>not green</source>
+            <translation>未全部通过</translation>
+        </message>
+        <message>
+            <location line="+48" />
+            <source>Set the build directory first.</source>
+            <translation>请先设置构建目录。</translation>
+        </message>
+        <message>
+            <location line="+13" />
+            <source>No coverage.info in %1. Run: lcov --capture --directory &lt;build&gt; --output-file coverage.info</source>
+            <translation>%1 中没有 coverage.info。请运行：lcov --capture --directory &lt;build&gt; --output-file coverage.info</translation>
+        </message>
+        <message>
+            <location line="+14" />
+            <source>No coverage data.</source>
+            <translation>无覆盖率数据。</translation>
+        </message>
+        <message>
+            <location line="+6" />
+            <source>%1 — %2% (%3/%4)</source>
+            <translation>%1 — %2%（%3/%4）</translation>
+        </message>
+    </context>
 </TS>
