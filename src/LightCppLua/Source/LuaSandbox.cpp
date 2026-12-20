@@ -181,6 +181,17 @@ void LuaSandbox::setPrintSink(std::function<void(const QString&)> sink)
     printSink_ = std::move(sink);
 }
 
+void LuaSandbox::setEventPump(std::function<void()> pump)
+{
+    eventPump_ = std::move(pump);
+}
+
+void LuaSandbox::setLimits(const SandboxLimits& limits)
+{
+    limits_ = limits;
+    budget_.ceiling = limits.memoryCeilingBytes;
+}
+
 int LuaSandbox::stackDepth() const
 {
     return L_ != nullptr ? lua_gettop(L_) : 0;
@@ -227,18 +238,31 @@ void LuaSandbox::hook(lua_State* L, lua_Debug* /*ar*/)
     if (owner == nullptr) {
         return;
     }
+    const qint64 now = nowMs();
     if (owner->hookTicksLeft_ <= 0
-        || nowMs() - owner->callStartMs_ > owner->limits_.timeBudgetMs) {
+        || now - owner->callStartMs_ > owner->limits_.timeBudgetMs) {
         owner->raiseLimit(L);
     }
     --owner->hookTicksLeft_;
+    // Keep the IDE responsive during a long script call: pump the event
+    // loop every ~25 ms. User input is excluded and re-entrant Lua calls
+    // are refused below, so the running call stays intact.
+    if (owner->eventPump_ != nullptr && !owner->pumping_
+        && owner->callDepth_ == 1 && now - owner->lastPumpMs_ >= 25) {
+        owner->lastPumpMs_ = now;
+        owner->pumping_ = true;
+        owner->eventPump_();
+        owner->pumping_ = false;
+    }
 }
 
 void LuaSandbox::beginCall()
 {
+    ++callDepth_;
     hookTicksLeft_ = limits_.instructionBudget
                      / (limits_.hookInterval > 0 ? limits_.hookInterval : 1);
     callStartMs_ = nowMs();
+    lastPumpMs_ = callStartMs_;
     limitHit_ = false;
     if (L_ != nullptr) {
         lua_sethook(L_, &LuaSandbox::hook, LUA_MASKCOUNT,
@@ -248,6 +272,9 @@ void LuaSandbox::beginCall()
 
 ExecutionResult LuaSandbox::endCall(int status)
 {
+    if (callDepth_ > 0) {
+        --callDepth_;
+    }
     if (L_ != nullptr) {
         lua_sethook(L_, nullptr, 0, 0);
     }
@@ -302,6 +329,10 @@ ExecutionResult LuaSandbox::runString(const QString& code,
         return {false, QStringLiteral("out of memory creating the Lua state"),
                 true, false};
     }
+    if (callDepth_ > 0) {
+        return {false, QStringLiteral("re-entrant Lua call rejected"),
+                false, false};
+    }
     const QByteArray utf8 = code.toUtf8();
     const QByteArray chunk = chunkName.toUtf8();
 
@@ -324,6 +355,10 @@ ExecutionResult LuaSandbox::callGlobal(const QString& name)
         return {false, QStringLiteral("out of memory creating the Lua state"),
                 true, false};
     }
+    if (callDepth_ > 0) {
+        return {false, QStringLiteral("re-entrant Lua call rejected"),
+                false, false};
+    }
     const QByteArray utf8 = name.toUtf8();
     lua_getglobal(L_, utf8.constData());
     if (!lua_isfunction(L_, -1)) {
@@ -341,6 +376,10 @@ ExecutionResult LuaSandbox::callFunction(int funcIndex, int nargs)
     if (L_ == nullptr) {
         return {false, QStringLiteral("out of memory creating the Lua state"),
                 true, false};
+    }
+    if (callDepth_ > 0) {
+        return {false, QStringLiteral("re-entrant Lua call rejected"),
+                false, false};
     }
     beginCall();
     lua_pushvalue(L_, funcIndex);          // copy the function to the top

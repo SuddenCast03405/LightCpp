@@ -148,6 +148,39 @@ public:
     bool updateSettingsDocument(const QString& type, const QString& id,
                                 const QJsonObject& patch,
                                 QString* error) override;
+    [[nodiscard]] QStringList settingKeys() const override;
+    [[nodiscard]] QString settingValue(const QString& key) const override;
+    [[nodiscard]] bool settingIsSet(const QString& key) const override;
+    bool setSettingValue(const QString& key, const QString& jsonValue) override;
+    bool clearSettingValue(const QString& key) override;
+    QString showPluginWidgetPanel(const QString& pluginName,
+                                  const QString& panelId,
+                                  const QString& title,
+                                  const QJsonObject& spec,
+                                  PluginUiEventCallback onEvent) override;
+    QString registerPluginSidebarPanel(
+        const QString& pluginName, const QString& id, const QString& title,
+        const QString& area, const QJsonObject& spec,
+        PluginUiEventCallback onEvent) override;
+    QString registerPluginSettingsPage(const QString& pluginName,
+                                       const QString& id,
+                                       const QString& title,
+                                       const QJsonObject& spec,
+                                       PluginUiEventCallback onEvent) override;
+    QString registerPluginStatusBarWidget(
+        const QString& pluginName, const QString& id, const QString& area,
+        const QJsonObject& spec, PluginUiEventCallback onEvent) override;
+    QString registerPluginEditorTopBar(const QString& pluginName,
+                                       const QString& id,
+                                       const QJsonObject& spec,
+                                       PluginUiEventCallback onEvent) override;
+    QString registerPluginMenuBar(
+        const QString& pluginName, const QString& id, const QString& title,
+        const QString& beforeMenuId, const QJsonObject& spec,
+        std::function<void(const QString&)> onAction) override;
+    void registerPluginSettingsSchema(const QString& pluginName,
+                                      const QJsonObject& schema) override;
+    void removePluginUi(const QString& pluginName) override;
     void setWindowTitleSuffix(const QString& suffix) override;
     void setMenuVisible(const QString& id, bool visible) override;
     void showNotification(const QString& pluginName,
@@ -883,6 +916,22 @@ private:
     /// "pluginName/panelId". The host owns the widgets and their tab.
     QHash<QString, QWidget*> pluginPanels_;
     QTabWidget* pluginPanelTabs_ = nullptr;
+    /// Declarative UI extension records from Lua plugins (panels, sidebar
+    /// pages, settings pages, status widgets, editor bars and menus).
+    struct PluginWidgetRecord {
+        QString pluginName;
+        QString kind;
+        QString title;
+        QWidget* widget = nullptr;
+        QJsonObject spec;
+        PluginUiEventCallback onEvent;
+    };
+    QHash<QString, PluginWidgetRecord> pluginWidgets_;
+    /// Declarative settings schemas announced by Lua plugins.
+    QHash<QString, QJsonObject> pluginSettingsSchemasJson_;
+    /// Build the QWidget tree for a declarative widget spec.
+    QWidget* buildPluginWidget(const QJsonObject& spec,
+                               const PluginUiEventCallback& onEvent);
     /// Rebuild the status-bar task widget from pluginTasks_ (creating it on
     /// first use).
     void updatePluginTaskUi();

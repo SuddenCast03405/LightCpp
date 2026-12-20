@@ -10,7 +10,11 @@
 #pragma once
 
 #include <QByteArray>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonParseError>
+#include <QJsonValue>
 #include <QList>
 #include <QObject>  // for Q_DECLARE_INTERFACE
 #include <QPair>
@@ -39,6 +43,11 @@ struct ProcessRequest {
     QByteArray standardInput;
     int timeoutMs = 10'000;
     int outputLimitBytes = 4 * 1024 * 1024;
+    /// Extra environment variables merged over the inherited environment.
+    QList<QPair<QString, QString>> environment;
+    /// When true the inherited environment is dropped before `environment`
+    /// is applied. Off by default so tools that need PATH keep working.
+    bool clearEnvironment = false;
 };
 
 /// What a ProcessRequest produced. `started == false` means the program could
@@ -99,6 +108,166 @@ public:
     /// are still alive. After this the plugin must not call services again.
     virtual void shutdown() = 0;
 };
+
+namespace detail {
+
+inline QStringList splitSettingPath(const QString& key)
+{
+    if (key.isEmpty() || key.startsWith(QLatin1Char('.'))
+        || key.endsWith(QLatin1Char('.'))) {
+        return {};
+    }
+    const QStringList parts = key.split(QLatin1Char('.'));
+    for (const QString& part : parts) {
+        if (part.isEmpty()) {
+            return {};
+        }
+    }
+    return parts;
+}
+
+inline QString compactPluginJson(const QJsonValue& value)
+{
+    if (value.isUndefined()) {
+        return {};
+    }
+    const QByteArray array = QJsonDocument(QJsonArray{value})
+                                 .toJson(QJsonDocument::Compact);
+    // Drop the wrapping '[' and ']'.
+    if (array.size() < 2) {
+        return {};
+    }
+    return QString::fromUtf8(array.mid(1, array.size() - 2));
+}
+
+inline bool parsePluginJsonValue(const QString& text, QJsonValue* out)
+{
+    if (out == nullptr) {
+        return false;
+    }
+    const QByteArray wrapped = "[" + text.toUtf8() + "]";
+    QJsonParseError error{};
+    const QJsonDocument document =
+        QJsonDocument::fromJson(wrapped, &error);
+    if (error.error != QJsonParseError::NoError || !document.isArray()) {
+        return false;
+    }
+    const QJsonArray array = document.array();
+    if (array.size() != 1) {
+        return false;
+    }
+    *out = array.at(0);
+    return true;
+}
+
+inline QJsonValue valueAtSettingPath(const QJsonObject& root,
+                                     const QString& key)
+{
+    const QStringList path = splitSettingPath(key);
+    if (path.isEmpty()) {
+        return QJsonValue(QJsonValue::Undefined);
+    }
+    QJsonValue current = root;
+    for (const QString& part : path) {
+        if (!current.isObject()) {
+            return QJsonValue(QJsonValue::Undefined);
+        }
+        const QJsonObject object = current.toObject();
+        if (!object.contains(part)) {
+            return QJsonValue(QJsonValue::Undefined);
+        }
+        current = object.value(part);
+    }
+    return current;
+}
+
+inline bool setAtSettingPath(QJsonObject& root, const QString& key,
+                             const QJsonValue& value)
+{
+    const QStringList path = splitSettingPath(key);
+    if (path.isEmpty()) {
+        return false;
+    }
+    // Rebuild from the leaf upwards: QJsonObject's non-const operator[]
+    // returns a proxy, so a pointer cannot be carried down the path.
+    std::function<QJsonValue(const QJsonValue&, int)> rewrite =
+        [&](const QJsonValue& current, int index) -> QJsonValue {
+        if (index == path.size()) {
+            return value;
+        }
+        QJsonObject object = current.isObject() ? current.toObject()
+                                                : QJsonObject();
+        object.insert(path.at(index), rewrite(object.value(path.at(index)),
+                                             index + 1));
+        return object;
+    };
+    const QJsonValue rewritten = rewrite(root, 0);
+    root = rewritten.toObject();
+    return true;
+}
+
+inline void removeAtSettingPath(QJsonObject& root, const QString& key)
+{
+    const QStringList path = splitSettingPath(key);
+    if (path.isEmpty()) {
+        return;
+    }
+    std::function<void(QJsonObject&, int)> remove =
+        [&](QJsonObject& object, int index) {
+        if (index >= path.size()) {
+            return;
+        }
+        if (index == path.size() - 1) {
+            object.remove(path.at(index));
+            return;
+        }
+        const QString part = path.at(index);
+        if (!object.value(part).isObject()) {
+            return;
+        }
+        QJsonObject child = object.value(part).toObject();
+        remove(child, index + 1);
+        object.insert(part, child);
+    };
+    remove(root, 0);
+}
+
+inline bool isWritableSettingPath(const QString& key)
+{
+    const QStringList path = splitSettingPath(key);
+    if (path.isEmpty()) {
+        return false;
+    }
+    if (path.first() == QLatin1String("type")
+        || path.first() == QLatin1String("id")) {
+        return false;
+    }
+    return path.first() != QLatin1String("plugins");
+}
+
+inline void collectSettingKeys(const QJsonObject& object, const QString& prefix,
+                               QStringList& out)
+{
+    for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
+        if (prefix.isEmpty()
+            && (it.key() == QLatin1String("type")
+                || it.key() == QLatin1String("id"))) {
+            continue;
+        }
+        const QString key = prefix.isEmpty()
+                                ? it.key()
+                                : prefix + QLatin1Char('.') + it.key();
+        // Arrays and objects are leaves: merging replaces them whole, so
+        // there is nothing addressable below them.
+        if (it.value().isObject() || it.value().isArray()) {
+            out.append(key);
+        } else {
+            out.append(key);
+        }
+    }
+}
+
+}  // namespace detail
 
 /// The IDE's face towards plugins. Implemented by MainWindow; every method
 /// here is a whitelisted capability — plugins can do exactly this and
@@ -194,6 +363,151 @@ public:
         if (done) {
             done(false, QStringLiteral("downloads are not supported by this host"));
         }
+    }
+
+    // --- settings by dot path (preferences) ---------------------------------
+    //
+    // The preference document addressed by dot path ("files.longLineMode").
+    // Values cross this boundary as compact JSON text so one mechanism covers
+    // strings, numbers, booleans, null, arrays and objects.
+    [[nodiscard]] virtual QStringList settingKeys() const
+    {
+        QStringList keys;
+        const QJsonObject document = settingsDocument(QStringLiteral("preferences"));
+        detail::collectSettingKeys(document, QString(), keys);
+        keys.removeDuplicates();
+        keys.sort();
+        return keys;
+    }
+    [[nodiscard]] virtual QString settingValue(const QString& key) const
+    {
+        const QJsonValue value = detail::valueAtSettingPath(
+            settingsDocument(QStringLiteral("preferences")), key);
+        return value.isUndefined() ? QString() : detail::compactPluginJson(value);
+    }
+    [[nodiscard]] virtual bool settingIsSet(const QString& key) const
+    {
+        return !detail::valueAtSettingPath(
+                    settingsDocument(QStringLiteral("preferences")), key)
+                    .isUndefined();
+    }
+    virtual bool setSettingValue(const QString& key, const QString& jsonValue)
+    {
+        QJsonValue value;
+        if (!detail::parsePluginJsonValue(jsonValue, &value)
+            || !detail::isWritableSettingPath(key)) {
+            return false;
+        }
+        QJsonObject document = settingsDocument(QStringLiteral("preferences"));
+        if (!detail::setAtSettingPath(document, key, value)) {
+            return false;
+        }
+        QString error;
+        return updateSettingsDocument(QStringLiteral("preferences"),
+                                      QString(), document, &error);
+    }
+    virtual bool clearSettingValue(const QString& key)
+    {
+        if (!detail::isWritableSettingPath(key)) {
+            return false;
+        }
+        QJsonObject document = settingsDocument(QStringLiteral("preferences"));
+        detail::removeAtSettingPath(document, key);
+        QString error;
+        return updateSettingsDocument(QStringLiteral("preferences"),
+                                      QString(), document, &error);
+    }
+
+    // --- declarative plugin UI extension points -----------------------------
+    //
+    // A Lua script cannot build QWidget objects itself, so the host renders a
+    // small declarative widget tree (see LuaPluginHost.hpp) and calls back
+    // with (event, payload). The defaults are no-ops so test stubs stay
+    // unaffected.
+    using PluginUiEventCallback =
+        std::function<void(const QString&, const QJsonObject&)>;
+    virtual QString showPluginWidgetPanel(const QString& pluginName,
+                                          const QString& panelId,
+                                          const QString& title,
+                                          const QJsonObject& spec,
+                                          PluginUiEventCallback onEvent)
+    {
+        (void)pluginName;
+        (void)panelId;
+        (void)title;
+        (void)spec;
+        (void)onEvent;
+        return {};
+    }
+    virtual QString registerPluginSidebarPanel(
+        const QString& pluginName, const QString& id, const QString& title,
+        const QString& area, const QJsonObject& spec,
+        PluginUiEventCallback onEvent)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)title;
+        (void)area;
+        (void)spec;
+        (void)onEvent;
+        return {};
+    }
+    virtual QString registerPluginSettingsPage(
+        const QString& pluginName, const QString& id, const QString& title,
+        const QJsonObject& spec, PluginUiEventCallback onEvent)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)title;
+        (void)spec;
+        (void)onEvent;
+        return {};
+    }
+    virtual QString registerPluginStatusBarWidget(
+        const QString& pluginName, const QString& id, const QString& area,
+        const QJsonObject& spec, PluginUiEventCallback onEvent)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)area;
+        (void)spec;
+        (void)onEvent;
+        return {};
+    }
+    virtual QString registerPluginEditorTopBar(
+        const QString& pluginName, const QString& id, const QJsonObject& spec,
+        PluginUiEventCallback onEvent)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)spec;
+        (void)onEvent;
+        return {};
+    }
+    virtual QString registerPluginMenuBar(
+        const QString& pluginName, const QString& id, const QString& title,
+        const QString& beforeMenuId, const QJsonObject& spec,
+        std::function<void(const QString&)> onAction)
+    {
+        (void)pluginName;
+        (void)id;
+        (void)title;
+        (void)beforeMenuId;
+        (void)spec;
+        (void)onAction;
+        return {};
+    }
+    virtual void registerPluginSettingsSchema(const QString& pluginName,
+                                              const QJsonObject& schema)
+    {
+        (void)pluginName;
+        (void)schema;
+    }
+    /// Remove every menu, panel, tab, widget and settings page the plugin
+    /// contributed through the extension points above (hot reload support).
+    virtual void removePluginUi(const QString& pluginName)
+    {
+        (void)pluginName;
     }
 
     // --- settings ------------------------------------------------------------

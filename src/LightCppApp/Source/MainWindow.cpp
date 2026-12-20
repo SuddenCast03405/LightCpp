@@ -58,9 +58,11 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QCloseEvent>
+#include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDoubleSpinBox>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -76,6 +78,7 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QFrame>
+#include <QGroupBox>
 #include <QEvent>
 #include <QLibrary>
 #include <QFileSystemWatcher>
@@ -101,6 +104,12 @@
 #include <QPair>
 #include <QPlainTextEdit>
 #include <QProcess>
+#include <QLayout>
+#include <QScrollArea>
+#include <QSpinBox>
+#include <QTableWidget>
+#include <QTableWidgetItem>
+#include <QTreeWidgetItem>
 #include <QProcessEnvironment>
 #include <QProgressBar>
 #include <QRadioButton>
@@ -3071,6 +3080,17 @@ void MainWindow::runProcess(
     if (!request.workingDirectory.isEmpty()) {
         process->setWorkingDirectory(request.workingDirectory);
     }
+    if (request.clearEnvironment || !request.environment.isEmpty()) {
+        QProcessEnvironment environment =
+            request.clearEnvironment ? QProcessEnvironment()
+                                     : QProcessEnvironment::systemEnvironment();
+        for (const auto& entry : request.environment) {
+            if (!entry.first.isEmpty()) {
+                environment.insert(entry.first, entry.second);
+            }
+        }
+        process->setProcessEnvironment(environment);
+    }
 
     auto state = std::make_shared<LightCpp::Plugin::ProcessResult>();
     state->started = false;
@@ -3510,6 +3530,1001 @@ void MainWindow::closePluginPanel(const QString& pluginName,
         rightTabs_->removeTab(index);
     }
     panel->deleteLater();
+}
+
+namespace {
+
+using PluginEventFn =
+    std::function<void(const QString&, const QJsonObject&)>;
+
+QString pluginCellText(const QJsonValue& value)
+{
+    if (value.isString()) {
+        return value.toString();
+    }
+    if (value.isBool()) {
+        return value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+    }
+    if (value.isDouble()) {
+        return QString::number(value.toDouble());
+    }
+    if (value.isObject()) {
+        const QJsonObject object = value.toObject();
+        return object.value(QStringLiteral("text")).toString();
+    }
+    if (value.isNull() || value.isUndefined()) {
+        return {};
+    }
+    return value.toVariant().toString();
+}
+
+QJsonArray pluginNodeChildren(const QJsonObject& node)
+{
+    if (node.value(QStringLiteral("widgets")).isArray()) {
+        return node.value(QStringLiteral("widgets")).toArray();
+    }
+    if (node.value(QStringLiteral("children")).isArray()) {
+        return node.value(QStringLiteral("children")).toArray();
+    }
+    return {};
+}
+
+QWidget* createPluginNode(const QJsonObject& node, QWidget* parent,
+                          const PluginEventFn& dispatch,
+                          const QString& pluginName);
+
+void addPluginChildren(QLayout* layout, QWidget* parent,
+                       const QJsonArray& children, const PluginEventFn& dispatch,
+                       const QString& pluginName)
+{
+    auto* box = qobject_cast<QBoxLayout*>(layout);
+    auto* form = qobject_cast<QFormLayout*>(layout);
+    for (const QJsonValue& value : children) {
+        if (!value.isObject()) {
+            continue;
+        }
+        const QJsonObject child = value.toObject();
+        const QString childType =
+            child.value(QStringLiteral("type")).toString().toLower();
+        if (childType == QLatin1String("spacer")
+            || childType == QLatin1String("stretch")) {
+            if (box != nullptr) {
+                box->addStretch(child.value(QStringLiteral("factor"))
+                                    .toInt(1));
+            }
+            continue;
+        }
+        QWidget* widget = createPluginNode(child, parent, dispatch, pluginName);
+        if (widget == nullptr) {
+            continue;
+        }
+        if (form != nullptr) {
+            const QString label = child.value(QStringLiteral("label")).toString();
+            if (label.isEmpty()) {
+                form->addRow(widget);
+            } else {
+                form->addRow(label, widget);
+            }
+        } else if (box != nullptr) {
+            box->addWidget(widget, child.value(QStringLiteral("stretch"))
+                                       .toInt(0));
+        }
+    }
+}
+
+QWidget* createPluginNode(const QJsonObject& node, QWidget* parent,
+                          const PluginEventFn& dispatch,
+                          const QString& pluginName)
+{
+    const QString type =
+        node.value(QStringLiteral("type")).toString().toLower();
+    const QString id = node.value(QStringLiteral("id")).toString();
+    const auto configure = [&](QWidget* widget) {
+        if (widget == nullptr) {
+            return;
+        }
+        if (!id.isEmpty()) {
+            widget->setObjectName(id);
+        }
+        if (node.contains(QStringLiteral("enabled"))) {
+            widget->setEnabled(
+                node.value(QStringLiteral("enabled")).toBool(true));
+        }
+        if (node.contains(QStringLiteral("visible"))) {
+            widget->setVisible(
+                node.value(QStringLiteral("visible")).toBool(true));
+        }
+        if (node.contains(QStringLiteral("tooltip"))) {
+            widget->setToolTip(
+                node.value(QStringLiteral("tooltip")).toString());
+        }
+        if (node.contains(QStringLiteral("minimumWidth"))) {
+            widget->setMinimumWidth(
+                node.value(QStringLiteral("minimumWidth")).toInt());
+        }
+        if (!pluginName.isEmpty()) {
+            widget->setProperty("pluginName", pluginName);
+        }
+    };
+    const QJsonObject safeNode = node;
+    const auto actionOf = [safeNode](const QString& fallback) {
+        const QString action =
+            safeNode.value(QStringLiteral("action")).toString();
+        return action.isEmpty() ? fallback : action;
+    };
+    const auto basePayload = [id](const QString& specific) {
+        QJsonObject payload;
+        payload.insert(QStringLiteral("id"), id);
+        payload.insert(QStringLiteral("type"), specific);
+        return payload;
+    };
+
+    if (type == QLatin1String("row") || type == QLatin1String("hbox")
+        || type == QLatin1String("horizontal")) {
+        auto* container = new QWidget(parent);
+        auto* layout = new QHBoxLayout(container);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(4);
+        addPluginChildren(layout, container, pluginNodeChildren(node), dispatch,
+                          pluginName);
+        configure(container);
+        return container;
+    }
+    if (type == QLatin1String("column") || type == QLatin1String("vbox")
+        || type == QLatin1String("vertical")) {
+        auto* container = new QWidget(parent);
+        auto* layout = new QVBoxLayout(container);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(4);
+        addPluginChildren(layout, container, pluginNodeChildren(node), dispatch,
+                          pluginName);
+        configure(container);
+        return container;
+    }
+    if (type == QLatin1String("form")) {
+        auto* container = new QWidget(parent);
+        auto* layout = new QFormLayout(container);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(4);
+        addPluginChildren(layout, container, pluginNodeChildren(node), dispatch,
+                          pluginName);
+        configure(container);
+        return container;
+    }
+    if (type == QLatin1String("group")) {
+        auto* group = new QGroupBox(
+            node.value(QStringLiteral("title")).toString(), parent);
+        auto* layout = new QVBoxLayout(group);
+        layout->setContentsMargins(6, 6, 6, 6);
+        layout->setSpacing(4);
+        addPluginChildren(layout, group, pluginNodeChildren(node), dispatch,
+                          pluginName);
+        configure(group);
+        return group;
+    }
+    if (type == QLatin1String("button")) {
+        auto* button = new QPushButton(
+            node.value(QStringLiteral("text")).toString(), parent);
+        configure(button);
+        QObject::connect(button, &QPushButton::clicked, button,
+                [dispatch, id, actionOf, basePayload] {
+                    if (!dispatch) {
+                        return;
+                    }
+                    QJsonObject payload = basePayload(QStringLiteral("button"));
+                    payload.insert(QStringLiteral("value"), true);
+                    dispatch(actionOf(QStringLiteral("click")), payload);
+                });
+        return button;
+    }
+    if (type == QLatin1String("input") || type == QLatin1String("lineedit")
+        || type == QLatin1String("textinput")) {
+        auto* edit = new QLineEdit(parent);
+        edit->setText(node.value(QStringLiteral("text")).toString());
+        if (edit->text().isEmpty()) {
+            edit->setText(node.value(QStringLiteral("value")).toVariant()
+                              .toString());
+        }
+        edit->setPlaceholderText(
+            node.value(QStringLiteral("placeholder")).toString());
+        if (node.value(QStringLiteral("password")).toBool(false)) {
+            edit->setEchoMode(QLineEdit::Password);
+        }
+        configure(edit);
+        QObject::connect(edit, &QLineEdit::textChanged, edit,
+                [dispatch, id, actionOf, basePayload](const QString& text) {
+                    if (!dispatch) {
+                        return;
+                    }
+                    QJsonObject payload = basePayload(QStringLiteral("input"));
+                    payload.insert(QStringLiteral("value"), text);
+                    dispatch(actionOf(QStringLiteral("change")), payload);
+                });
+        return edit;
+    }
+    if (type == QLatin1String("textarea")
+        || type == QLatin1String("textedit")
+        || type == QLatin1String("multiline")) {
+        auto* edit = new QPlainTextEdit(parent);
+        edit->setPlainText(node.value(QStringLiteral("text")).toString());
+        edit->setReadOnly(node.value(QStringLiteral("readOnly")).toBool(false));
+        configure(edit);
+        QObject::connect(edit, &QPlainTextEdit::textChanged, edit,
+                [edit, dispatch, id, actionOf, basePayload] {
+                    if (!dispatch) {
+                        return;
+                    }
+                    QJsonObject payload =
+                        basePayload(QStringLiteral("textarea"));
+                    payload.insert(QStringLiteral("value"),
+                                   edit->toPlainText());
+                    dispatch(actionOf(QStringLiteral("change")), payload);
+                });
+        return edit;
+    }
+    if (type == QLatin1String("checkbox")) {
+        auto* check =
+            new QCheckBox(node.value(QStringLiteral("text")).toString(), parent);
+        check->setChecked(node.value(QStringLiteral("checked")).toBool(false));
+        configure(check);
+        QObject::connect(check, &QCheckBox::toggled, check,
+                [dispatch, id, actionOf, basePayload](bool checked) {
+                    if (!dispatch) {
+                        return;
+                    }
+                    QJsonObject payload =
+                        basePayload(QStringLiteral("checkbox"));
+                    payload.insert(QStringLiteral("value"), checked);
+                    dispatch(actionOf(QStringLiteral("change")), payload);
+                });
+        return check;
+    }
+    if (type == QLatin1String("combo") || type == QLatin1String("select")
+        || type == QLatin1String("combobox")) {
+        auto* combo = new QComboBox(parent);
+        const QJsonArray items = node.value(QStringLiteral("items")).toArray();
+        for (const QJsonValue& itemValue : items) {
+            if (itemValue.isObject()) {
+                const QJsonObject item = itemValue.toObject();
+                combo->addItem(
+                    item.value(QStringLiteral("text")).toString(),
+                    item.value(QStringLiteral("value")).toVariant());
+            } else {
+                combo->addItem(itemValue.toString());
+            }
+        }
+        if (node.contains(QStringLiteral("selectedIndex"))) {
+            combo->setCurrentIndex(
+                node.value(QStringLiteral("selectedIndex")).toInt());
+        } else if (node.contains(QStringLiteral("value"))) {
+            const QJsonValue wanted = node.value(QStringLiteral("value"));
+            int index = combo->findData(wanted.toVariant());
+            if (index < 0) {
+                index = combo->findText(wanted.toString());
+            }
+            if (index >= 0) {
+                combo->setCurrentIndex(index);
+            }
+        }
+        configure(combo);
+        QObject::connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+                combo, [combo, dispatch, id, actionOf, basePayload](int index) {
+                    if (!dispatch) {
+                        return;
+                    }
+                    QJsonObject payload =
+                        basePayload(QStringLiteral("combo"));
+                    payload.insert(QStringLiteral("index"), index);
+                    payload.insert(
+                        QStringLiteral("value"),
+                        combo->currentData().isValid()
+                            ? combo->currentData().toString()
+                            : combo->currentText());
+                    payload.insert(QStringLiteral("text"),
+                                   combo->currentText());
+                    dispatch(actionOf(QStringLiteral("change")), payload);
+                });
+        return combo;
+    }
+    if (type == QLatin1String("spin") || type == QLatin1String("number")
+        || type == QLatin1String("integer")) {
+        auto* spin = new QSpinBox(parent);
+        spin->setRange(node.value(QStringLiteral("min")).toInt(0),
+                       node.value(QStringLiteral("max")).toInt(999999));
+        spin->setValue(node.value(QStringLiteral("value")).toInt());
+        spin->setSingleStep(
+            std::max(1, node.value(QStringLiteral("step")).toInt(1)));
+        configure(spin);
+        QObject::connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), spin,
+                [dispatch, id, actionOf, basePayload](int value) {
+                    if (!dispatch) {
+                        return;
+                    }
+                    QJsonObject payload =
+                        basePayload(QStringLiteral("spin"));
+                    payload.insert(QStringLiteral("value"), value);
+                    dispatch(actionOf(QStringLiteral("change")), payload);
+                });
+        return spin;
+    }
+    if (type == QLatin1String("double") || type == QLatin1String("float")) {
+        auto* spin = new QDoubleSpinBox(parent);
+        spin->setRange(node.value(QStringLiteral("min")).toDouble(0.0),
+                       node.value(QStringLiteral("max")).toDouble(999999.0));
+        spin->setValue(node.value(QStringLiteral("value")).toDouble());
+        configure(spin);
+        QObject::connect(spin,
+                QOverload<double>::of(&QDoubleSpinBox::valueChanged), spin,
+                [dispatch, id, actionOf, basePayload](double value) {
+                    if (!dispatch) {
+                        return;
+                    }
+                    QJsonObject payload =
+                        basePayload(QStringLiteral("double"));
+                    payload.insert(QStringLiteral("value"), value);
+                    dispatch(actionOf(QStringLiteral("change")), payload);
+                });
+        return spin;
+    }
+    if (type == QLatin1String("table")) {
+        const QJsonArray columns =
+            node.value(QStringLiteral("columns")).toArray();
+        const QJsonArray rows = node.value(QStringLiteral("rows")).toArray();
+        int columnCount = static_cast<int>(columns.size());
+        for (const QJsonValue& rowValue : rows) {
+            columnCount = std::max(
+                columnCount,
+                static_cast<int>(rowValue.toArray().size()));
+        }
+        auto* table = new QTableWidget(static_cast<int>(rows.size()),
+                                       columnCount, parent);
+        QStringList headers;
+        for (const QJsonValue& column : columns) {
+            if (column.isObject()) {
+                headers.append(column.toObject()
+                                   .value(QStringLiteral("text"))
+                                   .toString());
+            } else {
+                headers.append(column.toString());
+            }
+        }
+        table->setHorizontalHeaderLabels(headers);
+        for (int row = 0; row < rows.size(); ++row) {
+            const QJsonArray values = rows.at(row).toArray();
+            for (int column = 0; column < values.size(); ++column) {
+                table->setItem(row, column,
+                               new QTableWidgetItem(
+                                   pluginCellText(values.at(column))));
+            }
+        }
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        table->horizontalHeader()->setStretchLastSection(true);
+        configure(table);
+        const auto rowPayload = [table, id, basePayload](int row, int column) {
+            QJsonObject payload = basePayload(QStringLiteral("table"));
+            payload.insert(QStringLiteral("row"), row);
+            payload.insert(QStringLiteral("column"), column);
+            QJsonArray values;
+            for (int i = 0; i < table->columnCount(); ++i) {
+                QTableWidgetItem* item = table->item(row, i);
+                values.append(item != nullptr ? item->text() : QString());
+            }
+            payload.insert(QStringLiteral("values"), values);
+            if (column >= 0 && column < table->columnCount()) {
+                QTableWidgetItem* item = table->item(row, column);
+                payload.insert(QStringLiteral("value"),
+                               item != nullptr ? item->text() : QString());
+            } else {
+                payload.insert(QStringLiteral("value"), QString());
+            }
+            return payload;
+        };
+        QObject::connect(table, &QTableWidget::cellClicked, table,
+                [dispatch, actionOf, rowPayload](int row, int column) {
+                    if (dispatch) {
+                        dispatch(actionOf(QStringLiteral("select")),
+                             rowPayload(row, column));
+                    }
+                });
+        QObject::connect(table, &QTableWidget::cellDoubleClicked, table,
+                [dispatch, rowPayload](int row, int column) {
+                    if (dispatch) {
+                        dispatch(QStringLiteral("activate"),
+                             rowPayload(row, column));
+                    }
+                });
+        return table;
+    }
+    if (type == QLatin1String("tree")) {
+        const QJsonArray columns =
+            node.value(QStringLiteral("columns")).toArray();
+        QStringList headers;
+        for (const QJsonValue& column : columns) {
+            if (column.isObject()) {
+                headers.append(column.toObject()
+                                   .value(QStringLiteral("text"))
+                                   .toString());
+            } else {
+                headers.append(column.toString());
+            }
+        }
+        const int columnCount = std::max(1, static_cast<int>(headers.size()));
+        auto* tree = new QTreeWidget(parent);
+        if (!headers.isEmpty()) {
+            tree->setHeaderLabels(headers);
+        }
+        std::function<void(QTreeWidgetItem*, const QJsonArray&)> addItems =
+            [&](QTreeWidgetItem* parentItem, const QJsonArray& nodes) {
+                for (const QJsonValue& itemValue : nodes) {
+                    if (!itemValue.isObject()) {
+                        continue;
+                    }
+                    const QJsonObject itemObject = itemValue.toObject();
+                    QJsonArray values =
+                        itemObject.value(QStringLiteral("values")).toArray();
+                    if (values.isEmpty()) {
+                        values.append(
+                            itemObject.value(QStringLiteral("text")));
+                    }
+                    QStringList texts;
+                    for (int column = 0; column < columnCount; ++column) {
+                        texts.append(column < values.size()
+                                         ? pluginCellText(values.at(column))
+                                         : QString());
+                    }
+                    auto* item = parentItem == nullptr
+                                     ? new QTreeWidgetItem(tree, texts)
+                                     : new QTreeWidgetItem(parentItem, texts);
+                    item->setExpanded(
+                        itemObject.value(QStringLiteral("expanded"))
+                            .toBool(false));
+                    addItems(item,
+                             itemObject.value(QStringLiteral("children"))
+                                 .toArray());
+                }
+            };
+        addItems(nullptr,
+                 node.value(QStringLiteral("roots")).isArray()
+                     ? node.value(QStringLiteral("roots")).toArray()
+                     : node.value(QStringLiteral("items")).toArray());
+        tree->expandAll();
+        configure(tree);
+        const auto itemPayload = [tree, id, basePayload](
+                                     QTreeWidgetItem* item, int column) {
+            QJsonObject payload = basePayload(QStringLiteral("tree"));
+            payload.insert(QStringLiteral("column"), column);
+            payload.insert(QStringLiteral("value"),
+                           item != nullptr ? item->text(column) : QString());
+            payload.insert(QStringLiteral("text"),
+                           item != nullptr ? item->text(0) : QString());
+            QJsonArray values;
+            if (item != nullptr) {
+                for (int i = 0; i < tree->columnCount(); ++i) {
+                    values.append(item->text(i));
+                }
+            }
+            payload.insert(QStringLiteral("values"), values);
+            return payload;
+        };
+        QObject::connect(tree, &QTreeWidget::itemClicked, tree,
+                [dispatch, actionOf, itemPayload](QTreeWidgetItem* item,
+                                              int column) {
+                    if (dispatch) {
+                        dispatch(actionOf(QStringLiteral("select")),
+                             itemPayload(item, column));
+                    }
+                });
+        QObject::connect(tree, &QTreeWidget::itemDoubleClicked, tree,
+                [dispatch, itemPayload](QTreeWidgetItem* item, int column) {
+                    if (dispatch) {
+                        dispatch(QStringLiteral("activate"),
+                             itemPayload(item, column));
+                    }
+                });
+        return tree;
+    }
+    if (type == QLatin1String("html")
+        || type == QLatin1String("browser")) {
+        auto* browser = new QTextBrowser(parent);
+        browser->setOpenExternalLinks(false);
+        browser->setHtml(node.value(QStringLiteral("html")).toString(
+            node.value(QStringLiteral("text")).toString()));
+        configure(browser);
+        return browser;
+    }
+    if (type == QLatin1String("separator")) {
+        auto* line = new QFrame(parent);
+        line->setFrameShape(QFrame::HLine);
+        line->setFrameShadow(QFrame::Sunken);
+        configure(line);
+        return line;
+    }
+    if (type == QLatin1String("progress")) {
+        auto* progress = new QProgressBar(parent);
+        progress->setRange(node.value(QStringLiteral("min")).toInt(0),
+                           node.value(QStringLiteral("max")).toInt(100));
+        progress->setValue(node.value(QStringLiteral("value")).toInt(0));
+        configure(progress);
+        return progress;
+    }
+    // Default: a label (also covers type="label" / "text").
+    auto* label = new QLabel(parent);
+    label->setText(node.value(QStringLiteral("text")).toString());
+    label->setWordWrap(node.value(QStringLiteral("wrap")).toBool(true));
+    if (node.value(QStringLiteral("selectable")).toBool(false)) {
+        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    }
+    configure(label);
+    return label;
+}
+
+class DeclarativeSettingsPageProvider final
+    : public LightCpp::Plugin::SettingsPageProvider {
+public:
+    DeclarativeSettingsPageProvider(
+        QString title, std::function<QWidget*()> factory)
+        : title_(std::move(title)), factory_(std::move(factory))
+    {
+    }
+    [[nodiscard]] QString title() const override { return title_; }
+    QWidget* createSettingsPage(QWidget* parent) override
+    {
+        QWidget* page = factory_ ? factory_() : nullptr;
+        if (page != nullptr && parent != nullptr) {
+            page->setParent(parent);
+        }
+        return page;
+    }
+
+private:
+    QString title_;
+    std::function<QWidget*()> factory_;
+};
+
+}  // namespace
+
+QWidget* MainWindow::buildPluginWidget(const QJsonObject& spec,
+                                       const PluginUiEventCallback& onEvent)
+{
+    const PluginEventFn dispatch = onEvent;
+    if (!spec.contains(QStringLiteral("type"))
+        && !spec.contains(QStringLiteral("widgets"))
+        && !spec.contains(QStringLiteral("children"))
+        && spec.contains(QStringLiteral("html"))) {
+        auto* browser = new QTextBrowser;
+        browser->setOpenExternalLinks(false);
+        browser->setHtml(spec.value(QStringLiteral("html")).toString());
+        return browser;
+    }
+    if (spec.contains(QStringLiteral("type"))
+        && !spec.contains(QStringLiteral("widgets"))
+        && !spec.contains(QStringLiteral("children"))) {
+        return createPluginNode(spec, nullptr, dispatch, QString());
+    }
+    auto* root = new QWidget;
+    const bool horizontal =
+        spec.value(QStringLiteral("orientation")).toString()
+                == QLatin1String("horizontal")
+        || spec.value(QStringLiteral("layout")).toString()
+               == QLatin1String("row");
+    QBoxLayout* layout = nullptr;
+    if (horizontal) {
+        layout = new QHBoxLayout(root);
+    } else {
+        layout = new QVBoxLayout(root);
+    }
+    layout->setContentsMargins(4, 4, 4, 4);
+    layout->setSpacing(4);
+    addPluginChildren(layout, root, pluginNodeChildren(spec), dispatch,
+                      QString());
+    if (spec.value(QStringLiteral("html")).isString()
+        && pluginNodeChildren(spec).isEmpty()) {
+        auto* browser = new QTextBrowser(root);
+        browser->setOpenExternalLinks(false);
+        browser->setHtml(spec.value(QStringLiteral("html")).toString());
+        layout->addWidget(browser);
+    }
+    return root;
+}
+
+QString MainWindow::showPluginWidgetPanel(
+    const QString& pluginName, const QString& panelId, const QString& title,
+    const QJsonObject& spec, PluginUiEventCallback onEvent)
+{
+    if (pluginName.isEmpty() || panelId.isEmpty()) {
+        return {};
+    }
+    const QString panelKey = pluginName + QLatin1Char('/') + panelId;
+    const QString recordKey =
+        pluginName + QStringLiteral("|panel|") + panelId;
+    if (QWidget* existing = pluginPanels_.take(panelKey);
+        existing != nullptr) {
+        if (rightTabs_ != nullptr) {
+            const int index = rightTabs_->indexOf(existing);
+            if (index >= 0) {
+                rightTabs_->removeTab(index);
+            }
+        }
+        existing->deleteLater();
+    }
+    pluginWidgets_.remove(recordKey);
+    if (rightTabs_ == nullptr) {
+        rightTabs_ = new QTabWidget(this);
+        rightTabs_->setObjectName(QStringLiteral("rightTabs"));
+        rightTabs_->setDocumentMode(true);
+        rightTabs_->setMinimumWidth(160);
+        if (mainSplitter_ != nullptr) {
+            mainSplitter_->addWidget(rightTabs_);
+        }
+    }
+    auto* wrapper = new QWidget(rightTabs_);
+    wrapper->setObjectName(
+        QStringLiteral("pluginPanel.%1.%2").arg(pluginName, panelId));
+    auto* layout = new QVBoxLayout(wrapper);
+    layout->setContentsMargins(0, 0, 0, 0);
+    QWidget* content = buildPluginWidget(spec, onEvent);
+    if (spec.value(QStringLiteral("scroll")).toBool(false)) {
+        auto* area = new QScrollArea(wrapper);
+        area->setWidgetResizable(true);
+        area->setWidget(content);
+        layout->addWidget(area);
+    } else if (content != nullptr) {
+        layout->addWidget(content);
+    }
+    pluginPanels_.insert(panelKey, wrapper);
+    rightTabs_->addTab(wrapper, title.isEmpty() ? pluginName : title);
+    rightTabs_->setCurrentWidget(wrapper);
+    PluginWidgetRecord record;
+    record.pluginName = pluginName;
+    record.kind = QStringLiteral("panel");
+    record.title = title;
+    record.widget = wrapper;
+    record.spec = spec;
+    record.onEvent = onEvent;
+    pluginWidgets_.insert(recordKey, record);
+    return QStringLiteral("pluginPanel.%1.%2").arg(pluginName, panelId);
+}
+
+QString MainWindow::registerPluginSidebarPanel(
+    const QString& pluginName, const QString& id, const QString& title,
+    const QString& area, const QJsonObject& spec,
+    PluginUiEventCallback onEvent)
+{
+    if (pluginName.isEmpty() || id.isEmpty()) {
+        return {};
+    }
+    QWidget* panel = buildPluginWidget(spec, onEvent);
+    if (panel == nullptr) {
+        return {};
+    }
+    panel->setObjectName(
+        QStringLiteral("pluginSidebar.%1.%2").arg(pluginName, id));
+    const QString placement = area.toLower();
+    if (placement == QLatin1String("right")) {
+        if (rightTabs_ == nullptr) {
+            rightTabs_ = new QTabWidget(this);
+            rightTabs_->setObjectName(QStringLiteral("rightTabs"));
+            rightTabs_->setDocumentMode(true);
+            rightTabs_->setMinimumWidth(160);
+            if (mainSplitter_ != nullptr) {
+                mainSplitter_->addWidget(rightTabs_);
+            }
+        }
+        rightTabs_->addTab(panel, title.isEmpty() ? id : title);
+        rightTabs_->setCurrentWidget(panel);
+    } else if (placement == QLatin1String("bottom")) {
+        if (bottomTabs_ == nullptr) {
+            bottomTabs_ = new QTabWidget(this);
+            bottomTabs_->setObjectName(QStringLiteral("bottomTabs"));
+            bottomTabs_->setDocumentMode(true);
+            bottomTabs_->setMinimumHeight(80);
+            if (outerSplitter_ != nullptr) {
+                outerSplitter_->addWidget(bottomTabs_);
+            }
+        }
+        bottomTabs_->addTab(panel, title.isEmpty() ? id : title);
+        bottomTabs_->setCurrentWidget(panel);
+    } else if (sideTabs_ != nullptr) {
+        sideTabs_->addPage(QIcon(), title.isEmpty() ? id : title, panel,
+                           QStringLiteral("pluginSidebar.%1.%2")
+                               .arg(pluginName, id));
+        sideTabs_->setCurrentWidget(panel);
+        sideTabs_->setPanelVisible(true);
+    }
+    PluginWidgetRecord record;
+    record.pluginName = pluginName;
+    record.kind = QStringLiteral("sidebar");
+    record.title = title;
+    record.widget = panel;
+    record.spec = spec;
+    record.onEvent = onEvent;
+    pluginWidgets_.insert(
+        pluginName + QStringLiteral("|sidebar|") + id, record);
+    return QStringLiteral("pluginSidebar.%1.%2").arg(pluginName, id);
+}
+
+QString MainWindow::registerPluginSettingsPage(
+    const QString& pluginName, const QString& id, const QString& title,
+    const QJsonObject& spec, PluginUiEventCallback onEvent)
+{
+    if (pluginName.isEmpty() || id.isEmpty()) {
+        return {};
+    }
+    PluginWidgetRecord record;
+    record.pluginName = pluginName;
+    record.kind = QStringLiteral("settings");
+    record.title = title;
+    record.spec = spec;
+    record.onEvent = onEvent;
+    pluginWidgets_.insert(
+        pluginName + QStringLiteral("|settings|") + id, record);
+    return QStringLiteral("pluginSettings.%1.%2").arg(pluginName, id);
+}
+
+QString MainWindow::registerPluginStatusBarWidget(
+    const QString& pluginName, const QString& id, const QString& area,
+    const QJsonObject& spec, PluginUiEventCallback onEvent)
+{
+    if (pluginName.isEmpty() || id.isEmpty() || statusBar() == nullptr) {
+        return {};
+    }
+    QWidget* widget = buildPluginWidget(spec, onEvent);
+    if (widget == nullptr) {
+        return {};
+    }
+    widget->setObjectName(
+        QStringLiteral("pluginStatusBar.%1.%2").arg(pluginName, id));
+    if (area.compare(QLatin1String("left"), Qt::CaseInsensitive) == 0) {
+        statusBar()->addWidget(widget);
+    } else {
+        statusBar()->addPermanentWidget(widget);
+    }
+    PluginWidgetRecord record;
+    record.pluginName = pluginName;
+    record.kind = QStringLiteral("status");
+    record.title = id;
+    record.widget = widget;
+    record.spec = spec;
+    record.onEvent = onEvent;
+    pluginWidgets_.insert(
+        pluginName + QStringLiteral("|status|") + id, record);
+    return QStringLiteral("pluginStatusBar.%1.%2").arg(pluginName, id);
+}
+
+QString MainWindow::registerPluginEditorTopBar(
+    const QString& pluginName, const QString& id, const QJsonObject& spec,
+    PluginUiEventCallback onEvent)
+{
+    if (pluginName.isEmpty() || id.isEmpty() || editorTopBarArea_ == nullptr) {
+        return {};
+    }
+    QWidget* widget = buildPluginWidget(spec, onEvent);
+    if (widget == nullptr) {
+        return {};
+    }
+    widget->setObjectName(
+        QStringLiteral("pluginEditorTopBar.%1.%2").arg(pluginName, id));
+    if (auto* layout =
+            qobject_cast<QVBoxLayout*>(editorTopBarArea_->layout());
+        layout != nullptr) {
+        layout->addWidget(widget);
+    }
+    editorTopBarArea_->setVisible(true);
+    PluginWidgetRecord record;
+    record.pluginName = pluginName;
+    record.kind = QStringLiteral("editorTopBar");
+    record.title = id;
+    record.widget = widget;
+    record.spec = spec;
+    record.onEvent = onEvent;
+    pluginWidgets_.insert(
+        pluginName + QStringLiteral("|editorTopBar|") + id, record);
+    return QStringLiteral("pluginEditorTopBar.%1.%2").arg(pluginName, id);
+}
+
+QString MainWindow::registerPluginMenuBar(
+    const QString& pluginName, const QString& id, const QString& title,
+    const QString& beforeMenuId, const QJsonObject& spec,
+    std::function<void(const QString&)> onAction)
+{
+    if (pluginName.isEmpty() || id.isEmpty()) {
+        return {};
+    }
+    const QString objectName =
+        QStringLiteral("pluginMenu.%1.%2").arg(pluginName, id);
+    auto* menu = new QMenu(title.isEmpty() ? id : title, this);
+    menu->setObjectName(objectName);
+    const QJsonArray items = spec.value(QStringLiteral("items")).toArray();
+    for (const QJsonValue& itemValue : items) {
+        if (!itemValue.isObject()) {
+            continue;
+        }
+        const QJsonObject item = itemValue.toObject();
+        if (item.value(QStringLiteral("separator")).toBool(false)
+            || item.value(QStringLiteral("type")).toString()
+                   == QLatin1String("separator")) {
+            menu->addSeparator();
+            continue;
+        }
+        const QString itemId =
+            item.value(QStringLiteral("id")).toString();
+        auto* action = menu->addAction(
+            item.value(QStringLiteral("label")).toString(
+                item.value(QStringLiteral("text")).toString()));
+        if (!itemId.isEmpty()) {
+            action->setObjectName(
+                QStringLiteral("pluginCommand.%1.%2").arg(pluginName, itemId));
+        }
+        const QString shortcut =
+            item.value(QStringLiteral("shortcut")).toString();
+        if (!shortcut.isEmpty()) {
+            action->setShortcut(QKeySequence(shortcut));
+        }
+        action->setToolTip(item.value(QStringLiteral("tooltip")).toString());
+        action->setCheckable(item.value(QStringLiteral("checkable")).toBool(false));
+        action->setChecked(item.value(QStringLiteral("checked")).toBool(false));
+        action->setEnabled(item.value(QStringLiteral("enabled")).toBool(true));
+        if (onAction) {
+            connect(action, &QAction::triggered, menu,
+                    [onAction, itemId] { onAction(itemId); });
+        }
+    }
+    QAction* before = nullptr;
+    for (QAction* existing : menuBar()->actions()) {
+        if (!beforeMenuId.isEmpty()
+            && existing->objectName() == beforeMenuId) {
+            before = existing;
+            break;
+        }
+    }
+    if (before == nullptr && !beforeMenuId.isEmpty()) {
+        for (QAction* existing : menuBar()->actions()) {
+            QMenu* candidate = existing->menu();
+            if (candidate != nullptr
+                && candidate->objectName() == beforeMenuId) {
+                before = existing;
+                break;
+            }
+        }
+    }
+    if (before == nullptr) {
+        for (QAction* existing : menuBar()->actions()) {
+            QMenu* candidate = existing->menu();
+            if (candidate != nullptr
+                && candidate->objectName() == QLatin1String("menuHelp")) {
+                before = existing;
+                break;
+            }
+        }
+    }
+    if (before != nullptr) {
+        menuBar()->insertMenu(before, menu);
+    } else {
+        menuBar()->addMenu(menu);
+    }
+    PluginWidgetRecord record;
+    record.pluginName = pluginName;
+    record.kind = QStringLiteral("menubar");
+    record.title = title;
+    record.widget = menu;
+    record.spec = spec;
+    pluginWidgets_.insert(
+        pluginName + QStringLiteral("|menubar|") + id, record);
+    return objectName;
+}
+
+void MainWindow::registerPluginSettingsSchema(const QString& pluginName,
+                                              const QJsonObject& schema)
+{
+    if (pluginName.isEmpty() || schema.isEmpty()) {
+        return;
+    }
+    pluginSettingsSchemasJson_.insert(pluginName, schema);
+}
+
+void MainWindow::removePluginUi(const QString& pluginName)
+{
+    if (pluginName.isEmpty()) {
+        return;
+    }
+    const QList<QString> keys = pluginWidgets_.keys();
+    for (const QString& key : keys) {
+        const PluginWidgetRecord record = pluginWidgets_.value(key);
+        if (record.pluginName != pluginName) {
+            continue;
+        }
+        QWidget* widget = record.widget;
+        if (record.kind == QLatin1String("panel")) {
+            if (rightTabs_ != nullptr && widget != nullptr) {
+                const int index = rightTabs_->indexOf(widget);
+                if (index >= 0) {
+                    rightTabs_->removeTab(index);
+                }
+            }
+            const QString panelKey =
+                pluginName + QLatin1Char('/')
+                + key.mid(key.lastIndexOf(QLatin1Char('|')) + 1);
+            if (pluginPanels_.value(panelKey) == widget) {
+                pluginPanels_.remove(panelKey);
+            }
+            if (widget != nullptr) {
+                widget->deleteLater();
+            }
+        } else if (record.kind == QLatin1String("sidebar")) {
+            bool removedTab = false;
+            if (rightTabs_ != nullptr && widget != nullptr) {
+                const int index = rightTabs_->indexOf(widget);
+                if (index >= 0) {
+                    rightTabs_->removeTab(index);
+                    removedTab = true;
+                }
+            }
+            if (!removedTab && bottomTabs_ != nullptr && widget != nullptr) {
+                const int index = bottomTabs_->indexOf(widget);
+                if (index >= 0) {
+                    bottomTabs_->removeTab(index);
+                    removedTab = true;
+                }
+            }
+            if (!removedTab && sideTabs_ != nullptr && widget != nullptr) {
+                const int index = sideTabs_->indexOf(widget);
+                if (index >= 0) {
+                    if (QToolButton* button = sideTabs_->button(index)) {
+                        button->hide();
+                    }
+                    widget->hide();
+                }
+            }
+            if (removedTab && widget != nullptr) {
+                widget->deleteLater();
+            }
+        } else if (record.kind == QLatin1String("status")) {
+            if (statusBar() != nullptr && widget != nullptr) {
+                statusBar()->removeWidget(widget);
+                widget->deleteLater();
+            }
+        } else if (record.kind == QLatin1String("editorTopBar")) {
+            if (widget != nullptr) {
+                if (editorTopBarArea_ != nullptr
+                    && editorTopBarArea_->layout() != nullptr) {
+                    editorTopBarArea_->layout()->removeWidget(widget);
+                }
+                widget->deleteLater();
+            }
+        } else if (record.kind == QLatin1String("menubar")) {
+            if (auto* menu = qobject_cast<QMenu*>(widget); menu != nullptr) {
+                menuBar()->removeAction(menu->menuAction());
+                menu->deleteLater();
+            }
+        }
+        pluginWidgets_.remove(key);
+    }
+    // Any plain HTML panels opened by the plugin.
+    const QString prefix = pluginName + QLatin1Char('/');
+    const QList<QString> panelKeys = pluginPanels_.keys();
+    for (const QString& key : panelKeys) {
+        if (!key.startsWith(prefix)) {
+            continue;
+        }
+        QWidget* panel = pluginPanels_.take(key);
+        if (panel == nullptr) {
+            continue;
+        }
+        if (rightTabs_ != nullptr) {
+            const int index = rightTabs_->indexOf(panel);
+            if (index >= 0) {
+                rightTabs_->removeTab(index);
+            }
+        }
+        panel->deleteLater();
+    }
+    if (editorTopBarArea_ != nullptr
+        && editorTopBarArea_->layout() != nullptr
+        && editorTopBarArea_->layout()->count() == 0) {
+        editorTopBarArea_->setVisible(false);
+    }
+    pluginSettingsSchemasJson_.remove(pluginName);
 }
 
 void MainWindow::downloadFile(const QString& url, const QString& targetPath,
@@ -3958,6 +4973,121 @@ bool MainWindow::updateSettingsDocument(const QString& type, const QString& id,
             QApplication::instance()));
     }
     updateWindowTitle();
+    return true;
+}
+
+namespace {
+
+QString rawPreferencesPath()
+{
+    return QDir(LightCpp::Settings::SettingsStore::baseConfigDirectory())
+        .filePath(QStringLiteral("preferences.json"));
+}
+
+QJsonObject readRawPreferences()
+{
+    QFile file(rawPreferencesPath());
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    if (document.isArray()) {
+        for (const QJsonValue& value : document.array()) {
+            const QJsonObject object = value.toObject();
+            if (object.value(QStringLiteral("type")).toString()
+                == QLatin1String("preferences")) {
+                return object;
+            }
+        }
+        return {};
+    }
+    return document.isObject() ? document.object() : QJsonObject{};
+}
+
+bool writeRawPreferences(const QJsonObject& object)
+{
+    QJsonObject document = object;
+    if (!document.contains(QStringLiteral("type"))) {
+        document.insert(QStringLiteral("type"), QStringLiteral("preferences"));
+    }
+    QDir().mkpath(QFileInfo(rawPreferencesPath()).absolutePath());
+    return LightCpp::Settings::SettingsStore::writeDocument(
+        rawPreferencesPath(), QJsonDocument(document));
+}
+
+}  // namespace
+
+QStringList MainWindow::settingKeys() const
+{
+    QStringList keys;
+    LightCpp::Plugin::detail::collectSettingKeys(
+        settingsDocument(QStringLiteral("preferences")), QString(), keys);
+    LightCpp::Plugin::detail::collectSettingKeys(readRawPreferences(),
+                                                 QString(), keys);
+    keys.removeDuplicates();
+    keys.sort();
+    return keys;
+}
+
+QString MainWindow::settingValue(const QString& key) const
+{
+    QJsonValue value = LightCpp::Plugin::detail::valueAtSettingPath(
+        settingsDocument(QStringLiteral("preferences")), key);
+    if (value.isUndefined()) {
+        value = LightCpp::Plugin::detail::valueAtSettingPath(
+            readRawPreferences(), key);
+    }
+    return value.isUndefined()
+               ? QString()
+               : LightCpp::Plugin::detail::compactPluginJson(value);
+}
+
+bool MainWindow::settingIsSet(const QString& key) const
+{
+    return !LightCpp::Plugin::detail::valueAtSettingPath(
+                readRawPreferences(), key)
+                .isUndefined();
+}
+
+bool MainWindow::setSettingValue(const QString& key, const QString& jsonValue)
+{
+    QJsonValue value;
+    if (!LightCpp::Plugin::detail::parsePluginJsonValue(jsonValue, &value)
+        || !LightCpp::Plugin::detail::isWritableSettingPath(key)) {
+        log(tr("Plugin: refused to write setting %1").arg(key));
+        return false;
+    }
+    QJsonObject document = readRawPreferences();
+    if (!LightCpp::Plugin::detail::setAtSettingPath(document, key, value)) {
+        return false;
+    }
+    if (!writeRawPreferences(document)) {
+        log(tr("Plugin: cannot write preferences for setting %1").arg(key));
+        return false;
+    }
+    if (settings_ != nullptr) {
+        settings_->reload();
+        applyPreferences();
+    }
+    return true;
+}
+
+bool MainWindow::clearSettingValue(const QString& key)
+{
+    if (!LightCpp::Plugin::detail::isWritableSettingPath(key)) {
+        log(tr("Plugin: refused to clear setting %1").arg(key));
+        return false;
+    }
+    QJsonObject document = readRawPreferences();
+    LightCpp::Plugin::detail::removeAtSettingPath(document, key);
+    if (!writeRawPreferences(document)) {
+        log(tr("Plugin: cannot write preferences for setting %1").arg(key));
+        return false;
+    }
+    if (settings_ != nullptr) {
+        settings_->reload();
+        applyPreferences();
+    }
     return true;
 }
 
@@ -12601,10 +13731,92 @@ void MainWindow::openSettingsPage(const QString& pageTitle)
     if (!overlay.isEmpty()) {
         dialog.setOverlayDirectory(overlay);
     }
+    std::vector<std::unique_ptr<LightCpp::Plugin::SettingsPageProvider>>
+        luaPageAdapters;
+    QList<LightCpp::Plugin::SettingsPageProvider*> pageProviders;
+    QList<LightCpp::Plugin::PluginSettingsSchema> schemas;
     if (pluginManager_ != nullptr) {
-        dialog.setPluginPageProviders(pluginManager_->settingsPageProviders());
-        dialog.setPluginSettingsSchemas(pluginManager_->settingsSchemas());
+        pageProviders = pluginManager_->settingsPageProviders();
+        schemas = pluginManager_->settingsSchemas();
     }
+    for (auto it = pluginWidgets_.cbegin(); it != pluginWidgets_.cend(); ++it) {
+        const PluginWidgetRecord& record = it.value();
+        if (record.kind != QLatin1String("settings")) {
+            continue;
+        }
+        auto factory = [this, spec = record.spec,
+                        onEvent = record.onEvent]() -> QWidget* {
+            return buildPluginWidget(spec, onEvent);
+        };
+        auto adapter = std::make_unique<DeclarativeSettingsPageProvider>(
+            record.title, std::move(factory));
+        pageProviders.append(adapter.get());
+        luaPageAdapters.push_back(std::move(adapter));
+    }
+    for (auto it = pluginSettingsSchemasJson_.cbegin();
+         it != pluginSettingsSchemasJson_.cend(); ++it) {
+        const QJsonObject object = it.value();
+        LightCpp::Plugin::PluginSettingsSchema schema;
+        schema.pluginId = it.key();
+        schema.title = object.value(QStringLiteral("title")).toString(it.key());
+        schema.category = object.value(QStringLiteral("category")).toString();
+        schema.order = object.value(QStringLiteral("order")).toInt(100);
+        schema.replaces = object.value(QStringLiteral("replaces")).toString();
+        schema.ownsToolchains =
+            object.value(QStringLiteral("ownsToolchains")).toBool(false);
+        schema.fileName = object.value(QStringLiteral("fileName"))
+                              .toString(QStringLiteral("settings.json"));
+        const QJsonArray groups =
+            object.value(QStringLiteral("groups")).toArray();
+        for (const QJsonValue& groupValue : groups) {
+            const QJsonObject groupObject = groupValue.toObject();
+            LightCpp::Plugin::PluginSettingGroup group;
+            group.title = groupObject.value(QStringLiteral("title")).toString();
+            group.description =
+                groupObject.value(QStringLiteral("description")).toString();
+            const QJsonArray fields =
+                groupObject.value(QStringLiteral("fields")).toArray();
+            for (const QJsonValue& fieldValue : fields) {
+                const QJsonObject fieldObject = fieldValue.toObject();
+                LightCpp::Plugin::PluginSettingField field;
+                field.key = fieldObject.value(QStringLiteral("key")).toString();
+                field.label = fieldObject.value(QStringLiteral("label"))
+                                  .toString(field.key);
+                field.kind = fieldObject.value(QStringLiteral("kind"))
+                                 .toString(QStringLiteral("text"));
+                field.defaultValue =
+                    pluginCellText(fieldObject.value(QStringLiteral("defaultValue")));
+                const QJsonArray options =
+                    fieldObject.value(QStringLiteral("options")).toArray();
+                for (const QJsonValue& option : options) {
+                    field.options.append(pluginCellText(option));
+                }
+                field.tooltip =
+                    fieldObject.value(QStringLiteral("tooltip")).toString();
+                field.placeholder =
+                    fieldObject.value(QStringLiteral("placeholder")).toString();
+                field.toolRole =
+                    fieldObject.value(QStringLiteral("toolRole")).toString();
+                field.toolGroup =
+                    fieldObject.value(QStringLiteral("toolGroup")).toString();
+                field.downloadUrl =
+                    fieldObject.value(QStringLiteral("downloadUrl")).toString();
+                field.semantic =
+                    fieldObject.value(QStringLiteral("semantic")).toString();
+                if (!field.key.isEmpty()) {
+                    group.fields.append(field);
+                }
+            }
+            if (!group.fields.isEmpty()) {
+                schema.groups.append(group);
+            }
+        }
+        if (!schema.isEmpty()) {
+            schemas.append(schema);
+        }
+    }
+    dialog.setPluginPageProviders(pageProviders);
+    dialog.setPluginSettingsSchemas(schemas);
     dialog.setDownloadHandler([this](const QString& url,
                                      const QString& fileName) {
         // The handler is the same one notifications use: ask, then save to

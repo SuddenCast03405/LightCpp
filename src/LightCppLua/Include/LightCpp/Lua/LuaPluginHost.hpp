@@ -27,8 +27,24 @@
 //   ide.task.begin(title, callback) / progress / finish / isCancelled
 //   ide.event.on(name, function) / ide.event.off(id)
 //   ide.net.request(url, function) / ide.net.post(url, body, function)
-//   ide.process.run(program, args, function)
+//   ide.process.run(program, args, function[, options])
+//       options = { cwd/workingDirectory, stdin/standardInput,
+//                   timeoutMs/timeout, outputLimitBytes/outputLimit,
+//                   env = { KEY = "value" }, clearEnvironment = bool }
+//       callback(exitCode, stdout, stderr, error, resultTable)
 //   ide.ui.showPanel(id, title, html) / ide.ui.closePanel(id)
+//   ide.ui.showPanel(id, title, widgetSpec[, onEvent])   interactive panel;
+//       spec lists { type = "button"|"label"|"input"|"checkbox"|"combo"|
+//                    "table"|"tree"|"html"|"row"|"column"|"form"|...,
+//                    id = ..., ... }; onEvent(action, payload) runs in the
+//       sandbox. Declarative counterparts: ide.ui.addSidebarPanel,
+//       addSettingsPage, addStatusBarWidget, addEditorTopBar, addMenuBar.
+//   ide.fs.read(path)             --> data, error (binary-safe)
+//   ide.fs.write(path, data)      --> ok, error (binary-safe)
+//   ide.fs.delete/rename/mkdir/copy/stat/lastError
+//   ide.storage.root/path/read/write/delete/list/mkdir/readJson/writeJson
+//   ide.settings.keys/get/set/clear/isSet + schema/defineSchema
+//   ide.sandbox.limits() / ide.sandbox.setLimits{...}
 //   require("helper")                only inside the plugin's own directory
 //
 // Script contract: the file defines a `plugin` table (name/version) and

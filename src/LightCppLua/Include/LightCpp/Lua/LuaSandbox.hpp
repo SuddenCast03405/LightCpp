@@ -23,12 +23,14 @@ namespace LightCpp::Lua {
 /// tests use tighter values to keep failures fast.
 struct SandboxLimits {
     /// Hard ceiling on total VM memory (custom allocator rejects beyond it).
-    qint64 memoryCeilingBytes = 32 * 1024 * 1024;
+    /// Generous enough for a judge that builds large test payloads or HTML.
+    qint64 memoryCeilingBytes = 256 * 1024 * 1024;
     /// VM instructions budget per protected call (hook-enforced).
-    qint64 instructionBudget = 200'000'000;
+    /// Large enough for per-character comparison over multi-megabyte cases.
+    qint64 instructionBudget = 2'000'000'000;
     /// Wall-clock budget per protected call. A backstop for expensive C
     /// internals the instruction counter ticks through slowly.
-    qint64 timeBudgetMs = 5000;
+    qint64 timeBudgetMs = 60'000;
     /// Instructions between hook firings (LUA_MASKCOUNT count).
     qint64 hookInterval = 100'000;
 };
@@ -52,6 +54,11 @@ public:
     [[nodiscard]] bool valid() const { return L_ != nullptr; }
     [[nodiscard]] lua_State* state() const { return L_; }
     [[nodiscard]] const SandboxLimits& limits() const { return limits_; }
+    /// Replace the limits for future protected calls (used by a plugin that
+    /// needs a larger budget for a heavy judge case). The memory ceiling is
+    /// applied immediately; a lower ceiling never breaks existing data, it
+    /// only refuses further growth.
+    void setLimits(const SandboxLimits& limits);
     /// Bytes the sandboxed VM currently holds (for tests and diagnostics).
     [[nodiscard]] qint64 memoryUsed() const { return budget_.used; }
     /// Values on the sandbox's stack right now (for tests and diagnostics:
@@ -62,6 +69,12 @@ public:
 
     /// Where print() output goes instead of stdout. Set before running.
     void setPrintSink(std::function<void(const QString&)> sink);
+    /// Called periodically from the instruction hook so the host can pump
+    /// the UI event loop while a long callback runs. Re-entrant Lua calls
+    /// are rejected, so the pump cannot corrupt the running call.
+    void setEventPump(std::function<void()> pump);
+    /// True while a protected call is on the stack.
+    [[nodiscard]] bool isExecuting() const { return callDepth_ > 0; }
 
     /// Compile and execute a UTF-8 source string, under the call budgets.
     /// Text mode only — the sandbox cannot load precompiled bytecode.
@@ -105,6 +118,10 @@ private:
     qint64 hookTicksLeft_ = 0;
     qint64 callStartMs_ = 0;
     bool limitHit_ = false;
+    int callDepth_ = 0;
+    bool pumping_ = false;
+    qint64 lastPumpMs_ = 0;
+    std::function<void()> eventPump_;
 };
 
 }  // namespace LightCpp::Lua

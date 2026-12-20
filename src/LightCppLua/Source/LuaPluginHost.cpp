@@ -23,17 +23,25 @@ extern "C" {
 
 #include "LightCpp/Plugin/PluginManager.hpp"
 #include "LightCpp/Plugin/PluginManifest.hpp"
+#include "LightCpp/Plugin/PluginStorage.hpp"
 
+#include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
 #include <QJsonValue>
 #include <QList>
 #include <QSet>
 #include <QStringList>
 #include <QTimer>
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <string>
@@ -74,10 +82,17 @@ public:
 class FsApi {
 public:
     FsApi() : services(nullptr) {}
+    /// Binary-safe read: the returned std::string holds the raw file bytes.
     std::string read(const std::string& path) const;
+    bool readBytes(const std::string& path, std::string* data,
+                   std::string* error) const;
     bool write(const std::string& path, const std::string& text);
+    bool writeBytes(const std::string& path, const std::string& data,
+                    std::string* error);
     bool exists(const std::string& path) const;
     std::vector<std::string> list(const std::string& path) const;
+    /// Last error from any fs call (empty when the last call succeeded).
+    [[nodiscard]] std::string lastErrorText() const { return lastError; }
 
     ::LightCpp::Plugin::IdeServices* services;
     /// Whether the script's header declared filesystem.read / .write. The
@@ -85,6 +100,7 @@ public:
     /// quietly gaining the access the manifest never asked for.
     bool allowRead = false;
     bool allowWrite = false;
+    mutable std::string lastError;
 };
 
 /// `ide.context.*` — read-only facts about the open workspace. No permission
@@ -247,6 +263,129 @@ void pushJsonValue(lua_State* L, const QJsonValue& value)
     }
 }
 
+/// Convert a Lua value at `index` to JSON. Functions, userdata and tables
+/// with non-string / non-sequence keys without a JSON spelling are refused
+/// instead of being silently dropped. `nil` becomes JSON null.
+bool luaValueToJson(lua_State* L, int index, QJsonValue& out, int depth = 0)
+{
+    index = lua_absindex(L, index);
+    switch (lua_type(L, index)) {
+    case LUA_TNIL:
+        out = QJsonValue(QJsonValue::Null);
+        return true;
+    case LUA_TBOOLEAN:
+        out = QJsonValue(lua_toboolean(L, index) != 0);
+        return true;
+    case LUA_TNUMBER:
+        out = QJsonValue(static_cast<double>(lua_tonumber(L, index)));
+        return true;
+    case LUA_TSTRING: {
+        size_t length = 0;
+        const char* text = lua_tolstring(L, index, &length);
+        out = QJsonValue(QString::fromUtf8(text, static_cast<qsizetype>(length)));
+        return true;
+    }
+    case LUA_TTABLE: {
+        if (depth >= 32) {
+            return false;
+        }
+        // Decide array vs object first: keys 1..n with no holes is an
+        // array; an empty table is an array as well.
+        int count = 0;
+        lua_Integer maxIndex = 0;
+        bool allPositiveIntegers = true;
+        lua_pushnil(L);
+        while (lua_next(L, index) != 0) {
+            if (lua_type(L, -2) == LUA_TNUMBER && lua_isinteger(L, -2)) {
+                const lua_Integer key = lua_tointeger(L, -2);
+                if (key >= 1) {
+                    if (key > maxIndex) {
+                        maxIndex = key;
+                    }
+                } else {
+                    allPositiveIntegers = false;
+                }
+            } else {
+                allPositiveIntegers = false;
+            }
+            ++count;
+            lua_pop(L, 1);  // value; key stays for lua_next
+        }
+        const bool isArray = count == 0
+                             || (allPositiveIntegers
+                                 && maxIndex == static_cast<lua_Integer>(count));
+        if (isArray) {
+            QJsonArray array;
+            for (lua_Integer i = 1; i <= maxIndex; ++i) {
+                lua_rawgeti(L, index, static_cast<lua_Integer>(i));
+                QJsonValue value;
+                const bool ok = luaValueToJson(L, -1, value, depth + 1);
+                lua_pop(L, 1);
+                if (!ok) {
+                    return false;
+                }
+                array.append(value);
+            }
+            out = array;
+            return true;
+        }
+        QJsonObject object;
+        lua_pushnil(L);
+        while (lua_next(L, index) != 0) {
+            if (lua_type(L, -2) != LUA_TSTRING) {
+                lua_pop(L, 1);
+                return false;
+            }
+            size_t keyLength = 0;
+            const char* keyText = lua_tolstring(L, -2, &keyLength);
+            const QString key =
+                QString::fromUtf8(keyText, static_cast<qsizetype>(keyLength));
+            QJsonValue value;
+            const bool ok = luaValueToJson(L, -1, value, depth + 1);
+            lua_pop(L, 1);
+            if (!ok) {
+                return false;
+            }
+            object.insert(key, value);
+        }
+        out = object;
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+/// Build a widget spec object from a Lua table, tolerating function-valued
+/// fields (event handlers) by skipping them rather than rejecting the table.
+QJsonObject luaSpecToJson(lua_State* L, int index)
+{
+    QJsonObject result;
+    if (L == nullptr || lua_type(L, index) != LUA_TTABLE) {
+        return result;
+    }
+    index = lua_absindex(L, index);
+    lua_pushnil(L);
+    while (lua_next(L, index) != 0) {
+        if (lua_type(L, -2) == LUA_TSTRING) {
+            size_t keyLength = 0;
+            const char* keyText = lua_tolstring(L, -2, &keyLength);
+            const QString key =
+                QString::fromUtf8(keyText, static_cast<qsizetype>(keyLength));
+            const int valueType = lua_type(L, -1);
+            if (valueType != LUA_TFUNCTION && valueType != LUA_TUSERDATA
+                && valueType != LUA_TTHREAD) {
+                QJsonValue value;
+                if (luaValueToJson(L, -1, value)) {
+                    result.insert(key, value);
+                }
+            }
+        }
+        lua_pop(L, 1);
+    }
+    return result;
+}
+
 /// Call the registry-referenced function with whatever `pushArgs` pushes.
 /// Failures are logged, never propagated into the host's connection.
 void invokeRef(LuaSandbox* sandbox, int ref,
@@ -309,6 +448,106 @@ public:
     /// Host panels this script opened, so unloading closes them instead of
     /// leaving the script's last output on screen for ever.
     QSet<QString> panelIds;
+    /// Directory holding this script (for relative resources).
+    std::string pluginDir;
+    /// Lua registry refs for declarative widget event callbacks, keyed by
+    /// "kind/plugin/id" (released on unload or replacement).
+    QHash<QString, int> uiCallbackRefs;
+    QHash<QString, QString> panelTitles;
+
+    /// <config>/plugins/<sanitized plugin id>, created on demand.
+    QString storageDirectory() const
+    {
+        if (services == nullptr) {
+            return {};
+        }
+        const QString pluginsRoot =
+            QDir(services->pluginConfigRoot()).filePath(QStringLiteral("plugins"));
+        const ::LightCpp::Plugin::PluginStorage storage(pluginsRoot,
+                                                        commands.pluginName);
+        QString error;
+        if (!storage.ensure(&error)) {
+            return {};
+        }
+        return storage.directory();
+    }
+
+    /// Confined path inside storageDirectory(), or empty with error set.
+    QString storagePath(const std::string& name, std::string* error) const
+    {
+        if (services == nullptr) {
+            if (error != nullptr) {
+                *error = "plugin storage is not available";
+            }
+            return {};
+        }
+        const QString pluginsRoot =
+            QDir(services->pluginConfigRoot()).filePath(QStringLiteral("plugins"));
+        const ::LightCpp::Plugin::PluginStorage storage(pluginsRoot,
+                                                        commands.pluginName);
+        if (name.empty()) {
+            if (error != nullptr) {
+                *error = "empty storage file name";
+            }
+            return {};
+        }
+        const QString path =
+            storage.filePath(QString::fromStdString(name));
+        if (path.isEmpty() && error != nullptr) {
+            *error = "invalid storage file name: " + name;
+        }
+        return path;
+    }
+
+    /// Keep (or replace) the Lua callback for `key`; returns its registry
+    /// ref. A nil/non-function keeps the existing callback when present.
+    int setUiCallback(const QString& key, lua_State* L, int index)
+    {
+        if (L == nullptr) {
+            return LUA_NOREF;
+        }
+        if (index > 0 && !lua_isnoneornil(L, index)) {
+            if (!lua_isfunction(L, index)) {
+                return LUA_NOREF;
+            }
+            lua_pushvalue(L, index);
+            const int ref = luaL_ref(L, LUA_REGISTRYINDEX);
+            if (const int old = uiCallbackRefs.value(key, LUA_NOREF);
+                old != LUA_NOREF) {
+                releaseRef(L, old);
+            }
+            uiCallbackRefs.insert(key, ref);
+            return ref;
+        }
+        return uiCallbackRefs.value(key, LUA_NOREF);
+    }
+
+    std::function<void(const QString&, const QJsonObject&)>
+    uiEventCallback(int ref)
+    {
+        if (ref == LUA_NOREF || services == nullptr || sandbox == nullptr) {
+            return {};
+        }
+        LuaSandbox* sandboxPtr = sandbox.get();
+        ::LightCpp::Plugin::IdeServices* servicesPtr = services;
+        const QString owner = commands.pluginName;
+        auto token = alive;
+        return [token, sandboxPtr, servicesPtr, owner, ref](
+                   const QString& action, const QJsonObject& payload) {
+            if (!*token) {
+                return;
+            }
+            invokeRef(
+                sandboxPtr, ref,
+                [action, payload](lua_State* L) {
+                    const QByteArray utf8 = action.toUtf8();
+                    lua_pushlstring(L, utf8.constData(),
+                                    static_cast<size_t>(utf8.size()));
+                    pushJsonValue(L, QJsonValue(payload));
+                },
+                servicesPtr, owner);
+        };
+    }
 
     /// `ide.task.begin(title, callback)` — the status-bar entry with a
     /// progress bar and Cancel button.
@@ -483,46 +722,16 @@ public:
             });
     }
 
-    /// `ide.process.run(program, args, callback)` — the arguments table must
-    /// hold strings; the callback receives (exitCode, stdout, stderr, error).
-    void runProcessAsync(const std::string& program,
-                         const luabridge::LuaRef& arguments,
-                         const luabridge::LuaRef& callback)
+    /// Shared tail of ide.process.run: run `request` and answer Lua with
+    /// (exitCode, stdout, stderr, error[, resultTable]). `ref` is an already
+    /// retained LUA_REGISTRYINDEX reference to the callback.
+    void runProcessRequest(::LightCpp::Plugin::ProcessRequest request,
+                           int ref)
     {
-        if (services == nullptr || !*alive || sandbox == nullptr) {
+        if (services == nullptr || !*alive || sandbox == nullptr
+            || ref == LUA_NOREF) {
             return;
         }
-        ::LightCpp::Plugin::ProcessRequest request;
-        request.program = QString::fromStdString(program);
-        if (arguments.isTable()) {
-            const luabridge::LuaRef table = arguments;
-            for (int index = 1;; ++index) {
-                const luabridge::LuaRef value = table[index];
-                if (value.isNil()) {
-                    break;
-                }
-                if (!value.isString()) {
-                    if (services != nullptr) {
-                        services->log(QStringLiteral(
-                            "[Lua %1] ide.process.run: every argument must "
-                            "be a string")
-                                          .arg(commands.pluginName));
-                    }
-                    return;
-                }
-                request.arguments.append(
-                    QString::fromStdString(value.unsafe_cast<std::string>()));
-            }
-        } else if (!arguments.isNil()) {
-            services->log(QStringLiteral(
-                "[Lua %1] ide.process.run expects (program, argsTable, "
-                "function)")
-                              .arg(commands.pluginName));
-            return;
-        }
-        const int ref = retainCallback(
-            sandbox->state(), callback,
-            "ide.process.run expects (program, argsTable, function)");
         asyncRefs->insert(ref);
         LuaSandbox* sandboxPtr = sandbox.get();
         ::LightCpp::Plugin::IdeServices* servicesPtr = services;
@@ -559,6 +768,26 @@ public:
                                 lua_pushlstring(L, error.constData(),
                                                 static_cast<size_t>(
                                                     error.size()));
+                                // Fifth value: full result metadata. Older
+                                // scripts ignore extra Lua return values.
+                                lua_createtable(L, 0, 6);
+                                lua_pushboolean(L, result.started ? 1 : 0);
+                                lua_setfield(L, -2, "started");
+                                lua_pushboolean(L, result.timedOut ? 1 : 0);
+                                lua_setfield(L, -2, "timedOut");
+                                lua_pushboolean(L, result.crashed ? 1 : 0);
+                                lua_setfield(L, -2, "crashed");
+                                lua_pushinteger(L, result.exitCode);
+                                lua_setfield(L, -2, "exitCode");
+                                lua_pushnumber(
+                                    L, static_cast<lua_Number>(result.durationMs));
+                                lua_setfield(L, -2, "durationMs");
+                                const QByteArray errorText =
+                                    result.error.toUtf8();
+                                lua_pushlstring(
+                                    L, errorText.constData(),
+                                    static_cast<size_t>(errorText.size()));
+                                lua_setfield(L, -2, "error");
                             },
                             servicesPtr, owner);
                         releaseRef(sandboxPtr->state(), ref);
@@ -570,9 +799,12 @@ public:
                    const std::string& html)
     {
         if (services != nullptr && *alive) {
-            panelIds.insert(QString::fromStdString(id));
-            services->showPluginPanel(commands.pluginName,
-                                      QString::fromStdString(id),
+            const QString key = QString::fromStdString(id);
+            panelIds.insert(key);
+            if (!title.empty()) {
+                panelTitles.insert(key, QString::fromStdString(title));
+            }
+            services->showPluginPanel(commands.pluginName, key,
                                       QString::fromStdString(title),
                                       QString::fromStdString(html));
         }
@@ -581,9 +813,10 @@ public:
     void closePanel(const std::string& id)
     {
         if (services != nullptr && *alive) {
-            panelIds.remove(QString::fromStdString(id));
-            services->closePluginPanel(commands.pluginName,
-                                       QString::fromStdString(id));
+            const QString key = QString::fromStdString(id);
+            panelIds.remove(key);
+            panelTitles.remove(key);
+            services->closePluginPanel(commands.pluginName, key);
         }
     }
 
@@ -653,9 +886,13 @@ public:
             for (const QString& panel : panelIds) {
                 services->closePluginPanel(commands.pluginName, panel);
             }
+            // Remove every declarative UI extension this script registered
+            // (panels, sidebar pages, status widgets, menus, settings pages).
+            services->removePluginUi(commands.pluginName);
         }
         taskIds.clear();
         panelIds.clear();
+        panelTitles.clear();
         commands.active = false;
         snippets.resetActive();
         // Unregister every callback while the state still lives.
@@ -673,12 +910,17 @@ public:
                 for (int ref : *asyncRefs) {
                     luaL_unref(L, LUA_REGISTRYINDEX, ref);
                 }
+                for (auto it = uiCallbackRefs.constBegin();
+                     it != uiCallbackRefs.constEnd(); ++it) {
+                    luaL_unref(L, LUA_REGISTRYINDEX, it.value());
+                }
             }
         }
         commands.callbacks.clear();
         taskCancelRefs.clear();
         eventRefs.clear();
         asyncRefs->clear();
+        uiCallbackRefs.clear();
         sandbox.reset();  // then close the state
     }
 };
@@ -753,12 +995,1226 @@ void registerCommandCallback(CommandApi& api, const char* expected,
     api.registerInternal(shortcut, id, label, luaL_ref(L, LUA_REGISTRYINDEX));
 }
 
+constexpr const char* kImplRegistryKey = "lightcpp.lua.impl";
+
+LuaPlugin::Impl* implOf(lua_State* L)
+{
+    if (L == nullptr) {
+        return nullptr;
+    }
+    lua_getfield(L, LUA_REGISTRYINDEX, kImplRegistryKey);
+    auto* impl = static_cast<LuaPlugin::Impl*>(lua_touserdata(L, -1));
+    lua_pop(L, 1);
+    return impl;
+}
+
+bool luaBytes(lua_State* L, int index, std::string* out)
+{
+    if (L == nullptr || out == nullptr || !lua_isstring(L, index)) {
+        return false;
+    }
+    size_t length = 0;
+    const char* data = lua_tolstring(L, index, &length);
+    out->assign(data, length);
+    return true;
+}
+
+void pushStringArray(lua_State* L, const QStringList& items)
+{
+    lua_createtable(L, static_cast<int>(items.size()), 0);
+    int index = 1;
+    for (const QString& item : items) {
+        const QByteArray bytes = item.toUtf8();
+        lua_pushlstring(L, bytes.constData(),
+                        static_cast<size_t>(bytes.size()));
+        lua_rawseti(L, -2, index++);
+    }
+}
+
+void pushOkError(lua_State* L, bool ok, const std::string& error)
+{
+    lua_pushboolean(L, ok ? 1 : 0);
+    lua_pushlstring(L, error.data(), error.size());
+}
+
+bool requireFsPermission(LuaPlugin::Impl* impl, bool write, std::string* error)
+{
+    if (impl == nullptr || impl->services == nullptr) {
+        if (error != nullptr) {
+            *error = "filesystem service is not available";
+        }
+        return false;
+    }
+    if (write && !impl->fs.allowWrite) {
+        if (error != nullptr) {
+            *error = "write refused: the plugin did not declare "
+                     "filesystem.write";
+        }
+        return false;
+    }
+    if (!write && !impl->fs.allowRead) {
+        if (error != nullptr) {
+            *error = "read refused: the plugin did not declare "
+                     "filesystem.read";
+        }
+        return false;
+    }
+    return true;
+}
+
+bool ensureParentDirectory(const QString& path, QString* error)
+{
+    const QString parent = QFileInfo(path).absolutePath();
+    if (parent.isEmpty() || QDir().mkpath(parent)) {
+        return true;
+    }
+    if (error != nullptr) {
+        *error = QStringLiteral("cannot create %1")
+                     .arg(QDir::toNativeSeparators(parent));
+    }
+    return false;
+}
+
+int luaFsRead(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string path;
+    if (!luaBytes(L, 1, &path) || impl == nullptr) {
+        lua_pushlstring(L, "", 0);
+        lua_pushliteral(L, "invalid path");
+        return 2;
+    }
+    std::string data;
+    std::string error;
+    impl->fs.readBytes(path, &data, &error);
+    lua_pushlstring(L, data.data(), data.size());
+    lua_pushlstring(L, error.data(), error.size());
+    return 2;
+}
+
+int luaFsWrite(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string path;
+    std::string data;
+    if (!luaBytes(L, 1, &path) || !luaBytes(L, 2, &data)
+        || impl == nullptr) {
+        std::string error = "ide.fs.write expects (path, data)";
+        pushOkError(L, false, error);
+        return 2;
+    }
+    std::string error;
+    const bool ok = impl->fs.writeBytes(path, data, &error);
+    pushOkError(L, ok, error);
+    return 2;
+}
+
+int luaFsLastError(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    const std::string text =
+        impl != nullptr ? impl->fs.lastErrorText() : std::string();
+    lua_pushlstring(L, text.data(), text.size());
+    return 1;
+}
+
+int luaFsDelete(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string error;
+    if (!requireFsPermission(impl, true, &error)) {
+        pushOkError(L, false, error);
+        return 2;
+    }
+    std::string rawPath;
+    if (!luaBytes(L, 1, &rawPath)) {
+        pushOkError(L, false, "ide.fs.delete expects (path)");
+        return 2;
+    }
+    const QString path = QString::fromStdString(rawPath);
+    const QFileInfo info(path);
+    bool ok = false;
+    if (!info.exists()) {
+        error = "path does not exist";
+    } else if (info.isDir()) {
+        ok = QDir(path).removeRecursively();
+        if (!ok) {
+            error = "cannot remove directory";
+        }
+    } else {
+        ok = QFile::remove(path);
+        if (!ok) {
+            error = "cannot remove file";
+        }
+    }
+    pushOkError(L, ok, error);
+    return 2;
+}
+
+int luaFsRename(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string error;
+    if (!requireFsPermission(impl, true, &error)) {
+        pushOkError(L, false, error);
+        return 2;
+    }
+    std::string rawFrom;
+    std::string rawTo;
+    if (!luaBytes(L, 1, &rawFrom) || !luaBytes(L, 2, &rawTo)) {
+        pushOkError(L, false, "ide.fs.rename expects (from, to)");
+        return 2;
+    }
+    QString errorMessage;
+    const QString from = QString::fromStdString(rawFrom);
+    const QString to = QString::fromStdString(rawTo);
+    bool ok = ensureParentDirectory(to, &errorMessage);
+    if (ok) {
+        const QFileInfo info(from);
+        if (!info.exists()) {
+            ok = false;
+            errorMessage = QStringLiteral("source path does not exist");
+        } else if (info.isDir()) {
+            ok = QDir().rename(from, to);
+            if (!ok) {
+                errorMessage = QStringLiteral("cannot rename directory");
+            }
+        } else {
+            if (QFileInfo::exists(to)) {
+                QFile::remove(to);
+            }
+            ok = QFile::rename(from, to);
+            if (!ok) {
+                errorMessage = QStringLiteral("cannot rename file");
+            }
+        }
+    }
+    pushOkError(L, ok, errorMessage.toStdString());
+    return 2;
+}
+
+int luaFsMkdir(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string error;
+    if (!requireFsPermission(impl, true, &error)) {
+        pushOkError(L, false, error);
+        return 2;
+    }
+    std::string rawPath;
+    if (!luaBytes(L, 1, &rawPath)) {
+        pushOkError(L, false, "ide.fs.mkdir expects (path)");
+        return 2;
+    }
+    const bool ok = QDir().mkpath(QString::fromStdString(rawPath));
+    pushOkError(L, ok, ok ? std::string()
+                          : std::string("cannot create directory"));
+    return 2;
+}
+
+int luaFsCopy(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string error;
+    if (!requireFsPermission(impl, false, &error)
+        || !requireFsPermission(impl, true, &error)) {
+        pushOkError(L, false, error);
+        return 2;
+    }
+    std::string rawFrom;
+    std::string rawTo;
+    if (!luaBytes(L, 1, &rawFrom) || !luaBytes(L, 2, &rawTo)) {
+        pushOkError(L, false, "ide.fs.copy expects (from, to)");
+        return 2;
+    }
+    QString errorMessage;
+    const QString from = QString::fromStdString(rawFrom);
+    const QString to = QString::fromStdString(rawTo);
+    bool ok = ensureParentDirectory(to, &errorMessage);
+    if (ok) {
+        if (!QFileInfo::exists(from)) {
+            ok = false;
+            errorMessage = QStringLiteral("source path does not exist");
+        } else {
+            if (QFileInfo::exists(to)) {
+                QFile::remove(to);
+            }
+            ok = QFile::copy(from, to);
+            if (!ok) {
+                errorMessage = QStringLiteral("cannot copy file");
+            }
+        }
+    }
+    pushOkError(L, ok, errorMessage.toStdString());
+    return 2;
+}
+
+int luaFsStat(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string error;
+    if (!requireFsPermission(impl, false, &error)) {
+        lua_pushnil(L);
+        lua_pushlstring(L, error.data(), error.size());
+        return 2;
+    }
+    std::string rawPath;
+    if (!luaBytes(L, 1, &rawPath)) {
+        lua_pushnil(L);
+        lua_pushliteral(L, "ide.fs.stat expects (path)");
+        return 2;
+    }
+    const QString path = QString::fromStdString(rawPath);
+    const QFileInfo info(path);
+    if (!info.exists()) {
+        lua_pushnil(L);
+        lua_pushliteral(L, "not found");
+        return 2;
+    }
+    lua_createtable(L, 0, 12);
+    auto setBool = [L](const char* key, bool value) {
+        lua_pushboolean(L, value ? 1 : 0);
+        lua_setfield(L, -2, key);
+    };
+    auto setString = [L](const char* key, const QString& value) {
+        const QByteArray bytes = value.toUtf8();
+        lua_pushlstring(L, bytes.constData(), static_cast<size_t>(bytes.size()));
+        lua_setfield(L, -2, key);
+    };
+    setBool("exists", true);
+    setBool("isFile", info.isFile());
+    setBool("isDir", info.isDir());
+    setBool("isSymlink", info.isSymLink());
+    setBool("isReadable", info.isReadable());
+    setBool("isWritable", info.isWritable());
+    setBool("isHidden", info.isHidden());
+    lua_pushnumber(L, static_cast<lua_Number>(info.size()));
+    lua_setfield(L, -2, "size");
+    lua_pushinteger(L, static_cast<lua_Integer>(info.lastModified().toSecsSinceEpoch()));
+    lua_setfield(L, -2, "modified");
+    lua_pushnumber(L, static_cast<lua_Number>(info.lastModified().toMSecsSinceEpoch()));
+    lua_setfield(L, -2, "modifiedMs");
+    setString("lastModified", info.lastModified().toString(Qt::ISODate));
+    setString("path", path);
+    setString("absolutePath", info.absoluteFilePath());
+    setString("fileName", info.fileName());
+    setString("suffix", info.suffix());
+    return 1;
+}
+
+// --- plugin storage --------------------------------------------------------
+
+int luaStorageRoot(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    const QString root = impl != nullptr ? impl->storageDirectory() : QString();
+    const QByteArray bytes = root.toUtf8();
+    lua_pushlstring(L, bytes.constData(), static_cast<size_t>(bytes.size()));
+    return 1;
+}
+
+int luaStoragePath(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string name;
+    std::string error;
+    if (impl == nullptr || !luaBytes(L, 1, &name)) {
+        lua_pushnil(L);
+        lua_pushliteral(L, "ide.storage.path expects (name)");
+        return 2;
+    }
+    const QString path = impl->storagePath(name, &error);
+    if (path.isEmpty()) {
+        lua_pushnil(L);
+        lua_pushlstring(L, error.data(), error.size());
+        return 2;
+    }
+    const QByteArray bytes = path.toUtf8();
+    lua_pushlstring(L, bytes.constData(), static_cast<size_t>(bytes.size()));
+    lua_pushliteral(L, "");
+    return 2;
+}
+
+int luaStorageRead(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string name;
+    std::string error;
+    if (impl == nullptr || !luaBytes(L, 1, &name)) {
+        lua_pushlstring(L, "", 0);
+        lua_pushliteral(L, "ide.storage.read expects (name)");
+        return 2;
+    }
+    const QString path = impl->storagePath(name, &error);
+    if (path.isEmpty()) {
+        lua_pushlstring(L, "", 0);
+        lua_pushlstring(L, error.data(), error.size());
+        return 2;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        const std::string message = file.errorString().toStdString();
+        lua_pushlstring(L, "", 0);
+        lua_pushlstring(L, message.data(), message.size());
+        return 2;
+    }
+    const QByteArray data = file.readAll();
+    lua_pushlstring(L, data.constData(), static_cast<size_t>(data.size()));
+    lua_pushliteral(L, "");
+    return 2;
+}
+
+int luaStorageWrite(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string name;
+    std::string data;
+    std::string error;
+    if (impl == nullptr || !luaBytes(L, 1, &name) || !luaBytes(L, 2, &data)) {
+        pushOkError(L, false, "ide.storage.write expects (name, data)");
+        return 2;
+    }
+    const QString path = impl->storagePath(name, &error);
+    if (path.isEmpty()) {
+        pushOkError(L, false, error);
+        return 2;
+    }
+    QString mkdirError;
+    if (!ensureParentDirectory(path, &mkdirError)) {
+        pushOkError(L, false, mkdirError.toStdString());
+        return 2;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        pushOkError(L, false, file.errorString().toStdString());
+        return 2;
+    }
+    const qint64 written =
+        file.write(data.data(), static_cast<qint64>(data.size()));
+    if (written != static_cast<qint64>(data.size()) || !file.flush()) {
+        pushOkError(L, false, file.errorString().toStdString());
+        return 2;
+    }
+    file.close();
+    pushOkError(L, true, std::string());
+    return 2;
+}
+
+int luaStorageExists(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string name;
+    std::string error;
+    if (impl == nullptr || !luaBytes(L, 1, &name)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const QString path = impl->storagePath(name, &error);
+    lua_pushboolean(L, !path.isEmpty() && QFileInfo::exists(path));
+    return 1;
+}
+
+int luaStorageDelete(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string name;
+    std::string error;
+    if (impl == nullptr || !luaBytes(L, 1, &name)) {
+        pushOkError(L, false, "ide.storage.delete expects (name)");
+        return 2;
+    }
+    const QString path = impl->storagePath(name, &error);
+    if (path.isEmpty()) {
+        pushOkError(L, false, error);
+        return 2;
+    }
+    const QFileInfo info(path);
+    bool ok = true;
+    if (!info.exists()) {
+        ok = true;
+    } else if (info.isDir()) {
+        ok = QDir(path).removeRecursively();
+        if (!ok) {
+            error = "cannot remove directory";
+        }
+    } else {
+        ok = QFile::remove(path);
+        if (!ok) {
+            error = "cannot remove file";
+        }
+    }
+    pushOkError(L, ok, error);
+    return 2;
+}
+
+int luaStorageList(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    QStringList entries;
+    if (impl != nullptr) {
+        std::string sub;
+        luaBytes(L, 1, &sub);
+        QString dir;
+        std::string error;
+        if (sub.empty()) {
+            dir = impl->storageDirectory();
+        } else {
+            dir = impl->storagePath(sub, &error);
+        }
+        if (!dir.isEmpty()) {
+            entries = QDir(dir).entryList(
+                QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden,
+                QDir::Name | QDir::IgnoreCase);
+        }
+    }
+    pushStringArray(L, entries);
+    return 1;
+}
+
+int luaStorageMkdir(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string name;
+    std::string error;
+    if (impl == nullptr || !luaBytes(L, 1, &name)) {
+        pushOkError(L, false, "ide.storage.mkdir expects (name)");
+        return 2;
+    }
+    const QString path = impl->storagePath(name, &error);
+    if (path.isEmpty()) {
+        pushOkError(L, false, error);
+        return 2;
+    }
+    const bool ok = QDir().mkpath(path);
+    pushOkError(L, ok, ok ? std::string()
+                          : std::string("cannot create directory"));
+    return 2;
+}
+
+int luaStorageReadJson(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string name;
+    std::string error;
+    if (impl == nullptr || !luaBytes(L, 1, &name)) {
+        lua_pushnil(L);
+        lua_pushliteral(L, "ide.storage.readJson expects (name)");
+        return 2;
+    }
+    const QString path = impl->storagePath(name, &error);
+    if (path.isEmpty()) {
+        lua_pushnil(L);
+        lua_pushlstring(L, error.data(), error.size());
+        return 2;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (!file.exists()) {
+            lua_pushnil(L);
+            lua_pushliteral(L, "");
+            return 2;
+        }
+        const std::string message = file.errorString().toStdString();
+        lua_pushnil(L);
+        lua_pushlstring(L, message.data(), message.size());
+        return 2;
+    }
+    QJsonParseError parseError{};
+    const QJsonDocument document =
+        QJsonDocument::fromJson(file.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError) {
+        const std::string message = parseError.errorString().toStdString();
+        lua_pushnil(L);
+        lua_pushlstring(L, message.data(), message.size());
+        return 2;
+    }
+    pushJsonValue(L, document.isObject() ? QJsonValue(document.object())
+                                         : QJsonValue(document.array()));
+    lua_pushliteral(L, "");
+    return 2;
+}
+
+int luaStorageWriteJson(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string name;
+    std::string error;
+    if (impl == nullptr || !luaBytes(L, 1, &name)) {
+        pushOkError(L, false, "ide.storage.writeJson expects (name, value)");
+        return 2;
+    }
+    QJsonValue value;
+    if (!luaValueToJson(L, 2, value)) {
+        return luaL_error(L, "ide.storage.writeJson: value cannot be "
+                             "represented as JSON");
+    }
+    const QString path = impl->storagePath(name, &error);
+    if (path.isEmpty()) {
+        pushOkError(L, false, error);
+        return 2;
+    }
+    QString mkdirError;
+    if (!ensureParentDirectory(path, &mkdirError)) {
+        pushOkError(L, false, mkdirError.toStdString());
+        return 2;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        pushOkError(L, false, file.errorString().toStdString());
+        return 2;
+    }
+    const QJsonDocument document =
+        value.isArray() ? QJsonDocument(value.toArray())
+                        : QJsonDocument(value.toObject());
+    const QByteArray bytes = document.toJson(QJsonDocument::Indented);
+    const bool ok = file.write(bytes) == bytes.size() && file.flush();
+    file.close();
+    pushOkError(L, ok, ok ? std::string()
+                          : file.errorString().toStdString());
+    return 2;
+}
+
+// --- settings (preferences dot paths) --------------------------------------
+
+int luaSettingKeys(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    QStringList keys;
+    if (impl != nullptr && impl->services != nullptr) {
+        keys = impl->services->settingKeys();
+    }
+    pushStringArray(L, keys);
+    return 1;
+}
+
+int luaSettingGet(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string key;
+    if (impl == nullptr || impl->services == nullptr
+        || !luaBytes(L, 1, &key)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const QString json = impl->services->settingValue(
+        QString::fromStdString(key));
+    if (json.isEmpty()) {
+        lua_pushnil(L);
+        return 1;
+    }
+    QJsonValue value;
+    if (!::LightCpp::Plugin::detail::parsePluginJsonValue(json, &value)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    pushJsonValue(L, value);
+    return 1;
+}
+
+int luaSettingSet(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    if (impl == nullptr || impl->services == nullptr) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    std::string key;
+    if (!luaBytes(L, 1, &key)) {
+        return luaL_error(L, "ide.settings.set expects a string key");
+    }
+    QJsonValue value;
+    if (!luaValueToJson(L, 2, value)) {
+        return luaL_error(L, "ide.settings.set: value cannot be represented "
+                             "as JSON");
+    }
+    const QString json = ::LightCpp::Plugin::detail::compactPluginJson(value);
+    lua_pushboolean(L, impl->services->setSettingValue(
+                           QString::fromStdString(key), json)
+                           ? 1
+                           : 0);
+    return 1;
+}
+
+int luaSettingClear(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string key;
+    if (impl == nullptr || impl->services == nullptr
+        || !luaBytes(L, 1, &key)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, impl->services->clearSettingValue(
+                           QString::fromStdString(key))
+                           ? 1
+                           : 0);
+    return 1;
+}
+
+int luaSettingIsSet(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    std::string key;
+    if (impl == nullptr || impl->services == nullptr
+        || !luaBytes(L, 1, &key)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, impl->services->settingIsSet(
+                           QString::fromStdString(key))
+                           ? 1
+                           : 0);
+    return 1;
+}
+
+int luaSettingSchema(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    if (impl == nullptr || impl->services == nullptr
+        || !lua_istable(L, 1)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const QJsonObject schema = luaSpecToJson(L, 1);
+    if (schema.isEmpty()) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    impl->services->registerPluginSettingsSchema(impl->commands.pluginName,
+                                                 schema);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// --- sandbox limits --------------------------------------------------------
+
+int luaSandboxLimits(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    const SandboxLimits limits =
+        impl != nullptr && impl->sandbox != nullptr
+            ? impl->sandbox->limits()
+            : SandboxLimits{};
+    lua_createtable(L, 0, 4);
+    lua_pushnumber(L, static_cast<lua_Number>(limits.memoryCeilingBytes));
+    lua_setfield(L, -2, "memoryCeilingBytes");
+    lua_pushinteger(L, static_cast<lua_Integer>(limits.instructionBudget));
+    lua_setfield(L, -2, "instructionBudget");
+    lua_pushinteger(L, static_cast<lua_Integer>(limits.timeBudgetMs));
+    lua_setfield(L, -2, "timeBudgetMs");
+    lua_pushinteger(L, static_cast<lua_Integer>(limits.hookInterval));
+    lua_setfield(L, -2, "hookInterval");
+    return 1;
+}
+
+int luaSandboxSetLimits(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    if (impl == nullptr || impl->sandbox == nullptr
+        || !lua_istable(L, 1)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    SandboxLimits limits = impl->sandbox->limits();
+    auto readInteger = [L](const char* key, lua_Integer* out) {
+        lua_getfield(L, 1, key);
+        const bool ok = lua_isnumber(L, -1);
+        if (ok) {
+            *out = lua_tointeger(L, -1);
+        }
+        lua_pop(L, 1);
+        return ok;
+    };
+    lua_Integer value = 0;
+    if (readInteger("memoryCeilingBytes", &value) && value > 0) {
+        limits.memoryCeilingBytes = static_cast<qint64>(value);
+    }
+    if (readInteger("instructionBudget", &value) && value > 0) {
+        limits.instructionBudget = static_cast<qint64>(value);
+    }
+    if (readInteger("timeBudgetMs", &value) && value > 0) {
+        limits.timeBudgetMs = static_cast<qint64>(value);
+    }
+    if (readInteger("hookInterval", &value) && value > 0) {
+        limits.hookInterval = static_cast<qint64>(value);
+    }
+    impl->sandbox->setLimits(limits);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// --- process.run with options ----------------------------------------------
+
+int luaProcessRun(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    if (impl == nullptr || impl->services == nullptr || !*impl->alive
+        || impl->sandbox == nullptr) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    std::string program;
+    if (!luaBytes(L, 1, &program) || program.empty()) {
+        return luaL_error(
+            L, "ide.process.run expects (program, argsTable, function[, "
+               "options])");
+    }
+    ::LightCpp::Plugin::ProcessRequest request;
+    request.program = QString::fromStdString(program);
+
+    const int top = lua_gettop(L);
+    if (lua_istable(L, 2)) {
+        for (lua_Integer index = 1;; ++index) {
+            lua_rawgeti(L, 2, index);
+            if (lua_isnil(L, -1)) {
+                lua_pop(L, 1);
+                break;
+            }
+            std::string argument;
+            if (!luaBytes(L, -1, &argument)) {
+                lua_pop(L, 1);
+                impl->services->log(QStringLiteral(
+                    "[Lua %1] ide.process.run: every argument must be a "
+                    "string")
+                                        .arg(impl->commands.pluginName));
+                lua_pushboolean(L, 0);
+                return 1;
+            }
+            lua_pop(L, 1);
+            request.arguments.append(QString::fromStdString(argument));
+        }
+    } else if (!lua_isnoneornil(L, 2)) {
+        impl->services->log(QStringLiteral(
+            "[Lua %1] ide.process.run expects (program, argsTable, "
+            "function[, options])")
+                                .arg(impl->commands.pluginName));
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+
+    int callbackIndex = 0;
+    int optionsIndex = 0;
+    for (int index = 3; index <= top; ++index) {
+        if (lua_isfunction(L, index) && callbackIndex == 0) {
+            callbackIndex = index;
+        } else if (lua_istable(L, index) && optionsIndex == 0) {
+            optionsIndex = index;
+        }
+    }
+    if (callbackIndex == 0) {
+        return luaL_error(
+            L, "ide.process.run expects (program, argsTable, function[, "
+               "options])");
+    }
+
+    auto optionString = [L, optionsIndex](const char* key, QString* out) {
+        if (optionsIndex == 0) {
+            return false;
+        }
+        lua_getfield(L, optionsIndex, key);
+        std::string value;
+        const bool ok = luaBytes(L, -1, &value);
+        lua_pop(L, 1);
+        if (ok) {
+            *out = QString::fromStdString(value);
+        }
+        return ok;
+    };
+    auto optionInteger = [L, optionsIndex](const char* key, qint64* out) {
+        if (optionsIndex == 0) {
+            return false;
+        }
+        lua_getfield(L, optionsIndex, key);
+        const bool ok = lua_isnumber(L, -1);
+        if (ok) {
+            *out = static_cast<qint64>(lua_tonumber(L, -1));
+        }
+        lua_pop(L, 1);
+        return ok;
+    };
+
+    if (optionsIndex != 0) {
+        QString text;
+        if (optionString("workingDirectory", &text)
+            || optionString("working_dir", &text)
+            || optionString("cwd", &text)) {
+            if (!text.isEmpty()) {
+                if (!QDir::isAbsolutePath(text) && !impl->pluginDir.empty()) {
+                    text = QDir(QString::fromStdString(impl->pluginDir))
+                               .filePath(text);
+                }
+                request.workingDirectory = text;
+            }
+        }
+        lua_getfield(L, optionsIndex, "standardInput");
+        if (!lua_isstring(L, -1)) {
+            lua_pop(L, 1);
+            lua_getfield(L, optionsIndex, "stdin");
+        }
+        if (lua_isstring(L, -1)) {
+            size_t length = 0;
+            const char* bytes = lua_tolstring(L, -1, &length);
+            request.standardInput = QByteArray(bytes, static_cast<qsizetype>(length));
+        }
+        lua_pop(L, 1);
+        qint64 number = 0;
+        if (optionInteger("timeoutMs", &number)
+            || optionInteger("timeout_ms", &number)
+            || optionInteger("timeout", &number)) {
+            request.timeoutMs = static_cast<int>(std::max<qint64>(1, number));
+        } else if (optionInteger("timeoutSeconds", &number)
+                   || optionInteger("timeout_seconds", &number)) {
+            request.timeoutMs =
+                static_cast<int>(std::max<qint64>(1, number) * 1000);
+        }
+        if (optionInteger("outputLimitBytes", &number)
+            || optionInteger("output_limit_bytes", &number)
+            || optionInteger("outputLimit", &number)
+            || optionInteger("maxOutputBytes", &number)) {
+            request.outputLimitBytes =
+                static_cast<int>(std::max<qint64>(0, number));
+        }
+        lua_getfield(L, optionsIndex, "clearEnvironment");
+        request.clearEnvironment = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 1);
+        lua_getfield(L, optionsIndex, "replaceEnvironment");
+        if (lua_toboolean(L, -1) != 0) {
+            request.clearEnvironment = true;
+        }
+        lua_pop(L, 1);
+        lua_getfield(L, optionsIndex, "env");
+        if (lua_istable(L, -1)) {
+            const int envIndex = lua_gettop(L);
+            lua_pushnil(L);
+            while (lua_next(L, envIndex) != 0) {
+                if (lua_isstring(L, -2)) {
+                    size_t keyLength = 0;
+                    const char* keyText = lua_tolstring(L, -2, &keyLength);
+                    const QString key =
+                        QString::fromUtf8(keyText, static_cast<qsizetype>(keyLength));
+                    std::string valueText;
+                    if (luaBytes(L, -1, &valueText)) {
+                        request.environment.append(
+                            {key, QString::fromStdString(valueText)});
+                    }
+                }
+                lua_pop(L, 1);
+            }
+        }
+        lua_pop(L, 1);
+    }
+
+    lua_pushvalue(L, callbackIndex);
+    const int ref = luaL_ref(L, LUA_REGISTRYINDEX);
+    impl->runProcessRequest(std::move(request), ref);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// --- declarative UI extension bindings -------------------------------------
+
+struct ParsedUiCall {
+    QString id;
+    QString title;
+    QString area;
+    QString beforeMenuId;
+    QJsonObject spec;
+    int callbackIndex = 0;
+    bool pushedCallback = false;
+};
+
+bool parseUiCall(lua_State* L, int first, bool allowArea, ParsedUiCall* out)
+{
+    if (out == nullptr || lua_gettop(L) < first) {
+        return false;
+    }
+    if (lua_istable(L, first)) {
+        out->spec = luaSpecToJson(L, first);
+        out->id = out->spec.value(QStringLiteral("id")).toString();
+        out->title = out->spec.value(QStringLiteral("title")).toString();
+        out->area = out->spec.value(QStringLiteral("area")).toString();
+        out->beforeMenuId =
+            out->spec.value(QStringLiteral("beforeMenuId")).toString();
+        if (out->beforeMenuId.isEmpty()) {
+            out->beforeMenuId =
+                out->spec.value(QStringLiteral("before")).toString();
+        }
+        lua_getfield(L, first, "onEvent");
+        if (!lua_isfunction(L, -1)) {
+            lua_pop(L, 1);
+            lua_getfield(L, first, "onAction");
+        }
+        if (lua_isfunction(L, -1)) {
+            out->callbackIndex = lua_gettop(L);
+            out->pushedCallback = true;
+        } else {
+            lua_pop(L, 1);
+        }
+        return true;
+    }
+    std::string text;
+    if (!luaBytes(L, first, &text)) {
+        return false;
+    }
+    out->id = QString::fromStdString(text);
+    const int top = lua_gettop(L);
+    bool haveTitle = false;
+    bool haveSpec = false;
+    for (int index = first + 1; index <= top; ++index) {
+        if (lua_istable(L, index) && !haveSpec) {
+            out->spec = luaSpecToJson(L, index);
+            haveSpec = true;
+        } else if (lua_isfunction(L, index)
+                   && out->callbackIndex == 0) {
+            out->callbackIndex = index;
+        } else if (luaBytes(L, index, &text)) {
+            if (!haveTitle) {
+                out->title = QString::fromStdString(text);
+                haveTitle = true;
+            } else if (allowArea && out->area.isEmpty()) {
+                out->area = QString::fromStdString(text);
+            } else if (out->beforeMenuId.isEmpty()) {
+                out->beforeMenuId = QString::fromStdString(text);
+            }
+        }
+    }
+    if (out->title.isEmpty()) {
+        out->title = out->spec.value(QStringLiteral("title")).toString();
+    }
+    if (out->area.isEmpty()) {
+        out->area = out->spec.value(QStringLiteral("area")).toString();
+    }
+    return true;
+}
+
+QString uiKey(const char* kind, const QString& owner, const QString& id)
+{
+    return QString::fromLatin1(kind) + QLatin1Char('/') + owner
+           + QLatin1Char('/') + id;
+}
+
+int luaUiShowPanel(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    if (impl == nullptr || !*impl->alive || impl->services == nullptr) {
+        lua_pushstring(L, "");
+        return 1;
+    }
+    std::string rawId;
+    std::string rawTitle;
+    if (!luaBytes(L, 1, &rawId)) {
+        return luaL_error(L, "ide.ui.showPanel expects (id, title, content)");
+    }
+    luaBytes(L, 2, &rawTitle);
+    const QString id = QString::fromStdString(rawId);
+    const QString title = QString::fromStdString(rawTitle);
+    const QString owner = impl->commands.pluginName;
+    const QString fullId = QStringLiteral("pluginPanel.%1.%2").arg(owner, id);
+
+    if (!lua_istable(L, 3)) {
+        std::string html;
+        luaBytes(L, 3, &html);
+        impl->showPanel(rawId, rawTitle, html);
+        lua_pushstring(L, fullId.toUtf8().constData());
+        return 1;
+    }
+
+    ParsedUiCall call;
+    call.id = id;
+    call.title = title;
+    if (!parseUiCall(L, 3, true, &call)) {
+        return luaL_error(L, "ide.ui.showPanel expects a widget spec table");
+    }
+    if (call.id.isEmpty()) {
+        call.id = id;
+    }
+    QString panelTitle = call.title.isEmpty() ? title : call.title;
+    if (panelTitle.isEmpty()) {
+        panelTitle = impl->panelTitles.value(id);
+    }
+    if (!panelTitle.isEmpty()) {
+        impl->panelTitles.insert(id, panelTitle);
+    }
+    impl->panelIds.insert(id);
+    const QString key = uiKey("panel", owner, id);
+    int callbackIndex = call.callbackIndex;
+    if (callbackIndex == 0 && lua_gettop(L) >= 4
+        && lua_isfunction(L, 4)) {
+        callbackIndex = 4;
+    }
+    const int ref = impl->setUiCallback(key, L, callbackIndex);
+    if (call.pushedCallback) {
+        lua_pop(L, 1);
+    }
+    impl->services->showPluginWidgetPanel(owner, id, panelTitle, call.spec,
+                                          impl->uiEventCallback(ref));
+    lua_pushstring(L, fullId.toUtf8().constData());
+    return 1;
+}
+
+int luaUiSidebarPanel(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    if (impl == nullptr || impl->services == nullptr) {
+        lua_pushstring(L, "");
+        return 1;
+    }
+    ParsedUiCall call;
+    if (!parseUiCall(L, 1, true, &call) || call.id.isEmpty()) {
+        return luaL_error(L,
+                          "ide.ui.addSidebarPanel expects (id, title, area, "
+                          "spec[, callback])");
+    }
+    const QString owner = impl->commands.pluginName;
+    const QString key = uiKey("sidebar", owner, call.id);
+    const int ref = impl->setUiCallback(key, L, call.callbackIndex);
+    if (call.pushedCallback) {
+        lua_pop(L, 1);
+    }
+    if (call.area.isEmpty()) {
+        call.area = QStringLiteral("left");
+    }
+    QString returned = impl->services->registerPluginSidebarPanel(
+        owner, call.id, call.title, call.area, call.spec,
+        impl->uiEventCallback(ref));
+    if (returned.isEmpty()) {
+        returned = QStringLiteral("pluginSidebar.%1.%2").arg(owner, call.id);
+    }
+    impl->panelIds.insert(call.id);
+    lua_pushstring(L, returned.toUtf8().constData());
+    return 1;
+}
+
+int luaUiSettingsPage(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    if (impl == nullptr || impl->services == nullptr) {
+        lua_pushstring(L, "");
+        return 1;
+    }
+    ParsedUiCall call;
+    if (!parseUiCall(L, 1, false, &call) || call.id.isEmpty()) {
+        return luaL_error(L,
+                          "ide.ui.addSettingsPage expects (id, title, "
+                          "spec[, callback])");
+    }
+    const QString owner = impl->commands.pluginName;
+    const QString key = uiKey("settings", owner, call.id);
+    const int ref = impl->setUiCallback(key, L, call.callbackIndex);
+    if (call.pushedCallback) {
+        lua_pop(L, 1);
+    }
+    QString returned = impl->services->registerPluginSettingsPage(
+        owner, call.id, call.title, call.spec, impl->uiEventCallback(ref));
+    if (returned.isEmpty()) {
+        returned = QStringLiteral("pluginSettings.%1.%2").arg(owner, call.id);
+    }
+    lua_pushstring(L, returned.toUtf8().constData());
+    return 1;
+}
+
+int luaUiStatusBarWidget(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    if (impl == nullptr || impl->services == nullptr) {
+        lua_pushstring(L, "");
+        return 1;
+    }
+    ParsedUiCall call;
+    if (!parseUiCall(L, 1, true, &call) || call.id.isEmpty()) {
+        return luaL_error(L,
+                          "ide.ui.addStatusBarWidget expects (id, spec[, area, "
+                          "callback])");
+    }
+    const QString owner = impl->commands.pluginName;
+    const QString key = uiKey("status", owner, call.id);
+    const int ref = impl->setUiCallback(key, L, call.callbackIndex);
+    if (call.pushedCallback) {
+        lua_pop(L, 1);
+    }
+    if (call.area.isEmpty()) {
+        call.area = QStringLiteral("right");
+    }
+    QString returned = impl->services->registerPluginStatusBarWidget(
+        owner, call.id, call.area, call.spec, impl->uiEventCallback(ref));
+    if (returned.isEmpty()) {
+        returned = QStringLiteral("pluginStatusBar.%1.%2").arg(owner, call.id);
+    }
+    lua_pushstring(L, returned.toUtf8().constData());
+    return 1;
+}
+
+int luaUiEditorTopBar(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    if (impl == nullptr || impl->services == nullptr) {
+        lua_pushstring(L, "");
+        return 1;
+    }
+    ParsedUiCall call;
+    if (!parseUiCall(L, 1, false, &call) || call.id.isEmpty()) {
+        return luaL_error(L,
+                          "ide.ui.addEditorTopBar expects (id, spec[, "
+                          "callback])");
+    }
+    const QString owner = impl->commands.pluginName;
+    const QString key = uiKey("editorTopBar", owner, call.id);
+    const int ref = impl->setUiCallback(key, L, call.callbackIndex);
+    if (call.pushedCallback) {
+        lua_pop(L, 1);
+    }
+    QString returned = impl->services->registerPluginEditorTopBar(
+        owner, call.id, call.spec, impl->uiEventCallback(ref));
+    if (returned.isEmpty()) {
+        returned = QStringLiteral("pluginEditorTopBar.%1.%2").arg(owner, call.id);
+    }
+    lua_pushstring(L, returned.toUtf8().constData());
+    return 1;
+}
+
+int luaUiMenuBar(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    if (impl == nullptr || impl->services == nullptr) {
+        lua_pushstring(L, "");
+        return 1;
+    }
+    ParsedUiCall call;
+    if (!parseUiCall(L, 1, false, &call) || call.id.isEmpty()) {
+        return luaL_error(L,
+                          "ide.ui.addMenuBar expects (id, title, "
+                          "spec[, callback])");
+    }
+    const QString owner = impl->commands.pluginName;
+    const QString key = uiKey("menubar", owner, call.id);
+    const int ref = impl->setUiCallback(key, L, call.callbackIndex);
+    if (call.pushedCallback) {
+        lua_pop(L, 1);
+    }
+    const auto event = impl->uiEventCallback(ref);
+    std::function<void(const QString&)> onAction;
+    if (event) {
+        onAction = [event](const QString& action) {
+            event(action, QJsonObject{{QStringLiteral("id"), action}});
+        };
+    }
+    QString returned = impl->services->registerPluginMenuBar(
+        owner, call.id, call.title, call.beforeMenuId, call.spec, onAction);
+    if (returned.isEmpty()) {
+        returned = QStringLiteral("pluginMenu.%1.%2").arg(owner, call.id);
+    }
+    lua_pushstring(L, returned.toUtf8().constData());
+    return 1;
+}
+
 /// Builds the whitelisted `ide` table for one state. The lambdas capture the
 /// plugin's Impl: it is heap-allocated and outlives the Lua state (the state
 /// is closed in releaseState(), before Impl itself goes away), so the pointer
 /// stays valid for as long as any closure can be called.
 void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
 {
+    lua_pushlightuserdata(L, impl);
+    lua_setfield(L, LUA_REGISTRYINDEX, kImplRegistryKey);
     luabridge::getGlobalNamespace(L)
         .beginNamespace("ide")
             .addFunction("log", [impl](lua_State* state) {
@@ -784,20 +2240,42 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                 .addFunction("save", [impl] { return impl->editor.save(); })
             .endNamespace()
             .beginNamespace("fs")
-                .addFunction("read", [impl](const std::string& path) {
-                    return impl->fs.read(path);
-                })
+                .addFunction("read",
+                             static_cast<lua_CFunction>(&luaFsRead))
+                .addFunction("readBytes",
+                             static_cast<lua_CFunction>(&luaFsRead))
                 .addFunction("write",
-                             [impl](const std::string& path,
-                                    const std::string& text) {
-                                 return impl->fs.write(path, text);
-                             })
+                             static_cast<lua_CFunction>(&luaFsWrite))
+                .addFunction("writeBytes",
+                             static_cast<lua_CFunction>(&luaFsWrite))
+                .addFunction("lastError",
+                             static_cast<lua_CFunction>(&luaFsLastError))
                 .addFunction("exists", [impl](const std::string& path) {
                     return impl->fs.exists(path);
                 })
                 .addFunction("list", [impl](const std::string& path) {
                     return impl->fs.list(path);
                 })
+                .addFunction("delete",
+                             static_cast<lua_CFunction>(&luaFsDelete))
+                .addFunction("remove",
+                             static_cast<lua_CFunction>(&luaFsDelete))
+                .addFunction("rename",
+                             static_cast<lua_CFunction>(&luaFsRename))
+                .addFunction("move",
+                             static_cast<lua_CFunction>(&luaFsRename))
+                .addFunction("mkdir",
+                             static_cast<lua_CFunction>(&luaFsMkdir))
+                .addFunction("makeDirectory",
+                             static_cast<lua_CFunction>(&luaFsMkdir))
+                .addFunction("copy",
+                             static_cast<lua_CFunction>(&luaFsCopy))
+                .addFunction("stat",
+                             static_cast<lua_CFunction>(&luaFsStat))
+                .addFunction("info",
+                             static_cast<lua_CFunction>(&luaFsStat))
+                .addFunction("metadata",
+                             static_cast<lua_CFunction>(&luaFsStat))
             .endNamespace()
             .beginNamespace("context")
                 .addFunction("projectPath", [impl] {
@@ -838,12 +2316,52 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                                      impl->commands.pluginName, notification);
                              })
                 .addFunction("showPanel",
-                             [impl](const std::string& id,
-                                    const std::string& title,
-                                    const std::string& html) {
-                                 impl->showPanel(id, title, html);
-                             })
+                             static_cast<lua_CFunction>(&luaUiShowPanel))
+                .addFunction("updatePanel",
+                             static_cast<lua_CFunction>(&luaUiShowPanel))
+                .addFunction("setPanel",
+                             static_cast<lua_CFunction>(&luaUiShowPanel))
+                .addFunction("addSidebarPanel",
+                             static_cast<lua_CFunction>(&luaUiSidebarPanel))
+                .addFunction("registerSidebarPanel",
+                             static_cast<lua_CFunction>(&luaUiSidebarPanel))
+                .addFunction("addSidebar",
+                             static_cast<lua_CFunction>(&luaUiSidebarPanel))
+                .addFunction("addSettingsPage",
+                             static_cast<lua_CFunction>(&luaUiSettingsPage))
+                .addFunction("registerSettingsPage",
+                             static_cast<lua_CFunction>(&luaUiSettingsPage))
+                .addFunction("addStatusBarWidget",
+                             static_cast<lua_CFunction>(&luaUiStatusBarWidget))
+                .addFunction("registerStatusBarWidget",
+                             static_cast<lua_CFunction>(&luaUiStatusBarWidget))
+                .addFunction("addStatusBar",
+                             static_cast<lua_CFunction>(&luaUiStatusBarWidget))
+                .addFunction("addEditorTopBar",
+                             static_cast<lua_CFunction>(&luaUiEditorTopBar))
+                .addFunction("registerEditorTopBar",
+                             static_cast<lua_CFunction>(&luaUiEditorTopBar))
+                .addFunction("addMenuBar",
+                             static_cast<lua_CFunction>(&luaUiMenuBar))
+                .addFunction("registerMenuBar",
+                             static_cast<lua_CFunction>(&luaUiMenuBar))
                 .addFunction("closePanel", [impl](const std::string& id) {
+                    const QString key = QString::fromStdString(id);
+                    if (impl->services != nullptr && *impl->alive) {
+                        if (const int ref =
+                                impl->uiCallbackRefs.value(
+                                    uiKey("panel",
+                                          impl->commands.pluginName, key),
+                                    LUA_NOREF);
+                            ref != LUA_NOREF) {
+                            // The ref stays valid until sandbox teardown;
+                            // dropping the callback entry is enough to stop
+                            // future events.
+                            impl->uiCallbackRefs.remove(
+                                uiKey("panel",
+                                      impl->commands.pluginName, key));
+                        }
+                    }
                     impl->closePanel(id);
                 })
             .endNamespace()
@@ -915,12 +2433,7 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
             .endNamespace()
             .beginNamespace("process")
                 .addFunction("run",
-                             [impl](const std::string& program,
-                                    const luabridge::LuaRef& arguments,
-                                    const luabridge::LuaRef& callback) {
-                                 impl->runProcessAsync(program, arguments,
-                                                       callback);
-                             })
+                             static_cast<lua_CFunction>(&luaProcessRun))
             .endNamespace()
             .beginNamespace("tools")
                 .addFunction("directory", [impl] {
@@ -977,6 +2490,56 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                                     const std::string& body) {
                                  impl->snippets.registerSnippet(id, body);
                              })
+            .endNamespace()
+            .beginNamespace("settings")
+                .addFunction("keys",
+                             static_cast<lua_CFunction>(&luaSettingKeys))
+                .addFunction("get",
+                             static_cast<lua_CFunction>(&luaSettingGet))
+                .addFunction("set",
+                             static_cast<lua_CFunction>(&luaSettingSet))
+                .addFunction("clear",
+                             static_cast<lua_CFunction>(&luaSettingClear))
+                .addFunction("isSet",
+                             static_cast<lua_CFunction>(&luaSettingIsSet))
+                .addFunction("schema",
+                             static_cast<lua_CFunction>(&luaSettingSchema))
+                .addFunction("defineSchema",
+                             static_cast<lua_CFunction>(&luaSettingSchema))
+                .addFunction("setSchema",
+                             static_cast<lua_CFunction>(&luaSettingSchema))
+                .addFunction("registerSchema",
+                             static_cast<lua_CFunction>(&luaSettingSchema))
+            .endNamespace()
+            .beginNamespace("storage")
+                .addFunction("root",
+                             static_cast<lua_CFunction>(&luaStorageRoot))
+                .addFunction("path",
+                             static_cast<lua_CFunction>(&luaStoragePath))
+                .addFunction("read",
+                             static_cast<lua_CFunction>(&luaStorageRead))
+                .addFunction("write",
+                             static_cast<lua_CFunction>(&luaStorageWrite))
+                .addFunction("exists",
+                             static_cast<lua_CFunction>(&luaStorageExists))
+                .addFunction("delete",
+                             static_cast<lua_CFunction>(&luaStorageDelete))
+                .addFunction("remove",
+                             static_cast<lua_CFunction>(&luaStorageDelete))
+                .addFunction("list",
+                             static_cast<lua_CFunction>(&luaStorageList))
+                .addFunction("mkdir",
+                             static_cast<lua_CFunction>(&luaStorageMkdir))
+                .addFunction("readJson",
+                             static_cast<lua_CFunction>(&luaStorageReadJson))
+                .addFunction("writeJson",
+                             static_cast<lua_CFunction>(&luaStorageWriteJson))
+            .endNamespace()
+            .beginNamespace("sandbox")
+                .addFunction("limits",
+                             static_cast<lua_CFunction>(&luaSandboxLimits))
+                .addFunction("setLimits",
+                             static_cast<lua_CFunction>(&luaSandboxSetLimits))
             .endNamespace()
         .endNamespace();
 }
@@ -1134,44 +2697,92 @@ bool EditorApi::save()
     return ok;
 }
 
-std::string FsApi::read(const std::string& path) const
+bool FsApi::readBytes(const std::string& path, std::string* data,
+                      std::string* error) const
 {
+    lastError.clear();
+    if (data != nullptr) {
+        data->clear();
+    }
     if (services == nullptr) {
-        return {};
+        lastError = "filesystem service is not available";
+        if (error != nullptr) {
+            *error = lastError;
+        }
+        return false;
     }
     if (!allowRead) {
-        services->log(QStringLiteral(
-            "[Lua] read refused: the plugin did not declare "
-            "filesystem.read"));
-        return {};
+        lastError = "read refused: the plugin did not declare "
+                    "filesystem.read";
+        services->log(QStringLiteral("[Lua] %1")
+                          .arg(QString::fromStdString(lastError)));
+        if (error != nullptr) {
+            *error = lastError;
+        }
+        return false;
     }
-    QByteArray data;
-    QString error;
-    if (!services->readFile(QString::fromStdString(path), &data, &error)) {
-        services->log(QStringLiteral("[Lua] read failed: %1").arg(error));
-        return {};
+    QByteArray bytes;
+    QString message;
+    if (!services->readFile(QString::fromStdString(path), &bytes, &message)) {
+        lastError = message.toStdString();
+        services->log(QStringLiteral("[Lua] read failed: %1").arg(message));
+        if (error != nullptr) {
+            *error = lastError;
+        }
+        return false;
     }
-    return QString::fromUtf8(data).toStdString();
+    // Binary-safe: keep the raw bytes, do not round-trip through UTF-8.
+    if (data != nullptr) {
+        data->assign(bytes.constData(), static_cast<size_t>(bytes.size()));
+    }
+    return true;
+}
+
+std::string FsApi::read(const std::string& path) const
+{
+    std::string data;
+    readBytes(path, &data, nullptr);
+    return data;
+}
+
+bool FsApi::writeBytes(const std::string& path, const std::string& data,
+                       std::string* error)
+{
+    lastError.clear();
+    if (services == nullptr) {
+        lastError = "filesystem service is not available";
+        if (error != nullptr) {
+            *error = lastError;
+        }
+        return false;
+    }
+    if (!allowWrite) {
+        lastError = "write refused: the plugin did not declare "
+                    "filesystem.write";
+        services->log(QStringLiteral("[Lua] %1")
+                          .arg(QString::fromStdString(lastError)));
+        if (error != nullptr) {
+            *error = lastError;
+        }
+        return false;
+    }
+    QString message;
+    const QString target = QString::fromStdString(path);
+    const QByteArray bytes(data.data(), static_cast<qsizetype>(data.size()));
+    if (!services->writeFile(target, bytes, &message)) {
+        lastError = message.toStdString();
+        services->log(QStringLiteral("[Lua] write failed: %1").arg(message));
+        if (error != nullptr) {
+            *error = lastError;
+        }
+        return false;
+    }
+    return true;
 }
 
 bool FsApi::write(const std::string& path, const std::string& text)
 {
-    if (services == nullptr) {
-        return false;
-    }
-    if (!allowWrite) {
-        services->log(QStringLiteral(
-            "[Lua] write refused: the plugin did not declare "
-            "filesystem.write"));
-        return false;
-    }
-    QString error;
-    const QString target = QString::fromStdString(path);
-    if (!services->writeFile(target, QByteArray::fromStdString(text), &error)) {
-        services->log(QStringLiteral("[Lua] write failed: %1").arg(error));
-        return false;
-    }
-    return true;
+    return writeBytes(path, text, nullptr);
 }
 
 bool FsApi::exists(const std::string& path) const
@@ -1400,6 +3011,7 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
     impl->context.services = services;
     impl->ui.services = services;
     impl->ui.undo = &impl->uiUndo;
+    impl->pluginDir = info.absolutePath().toStdString();
     impl->commands.services = services;
     impl->commands.sandbox = impl->sandbox.get();
     // Commands registered at load time carry the file name as their owner —
@@ -1416,6 +3028,12 @@ LuaPluginHost::LoadResult LuaPluginHost::loadPlugin(
             return;
         }
         impl->services->log(QStringLiteral("[lua print] %1").arg(line));
+    });
+    // Keep the IDE painting and responsive while a long script call runs.
+    impl->sandbox->setEventPump([] {
+        if (QCoreApplication* app = QCoreApplication::instance()) {
+            app->processEvents(QEventLoop::ExcludeUserInputEvents, 5);
+        }
     });
 
     registerIdeApi(impl->sandbox->state(), impl.get());
