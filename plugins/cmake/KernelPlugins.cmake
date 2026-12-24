@@ -43,8 +43,10 @@ function(lightcpp_add_plugin target)
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN ON
         LABELS "plugin")
-    if(MSVC)
-        # Windows 没有 lib 前缀，保证文件名与宿主约定一致
+    if(WIN32)
+        # 宿主的 Windows 约定是 <id>.dll（无 lib 前缀）。MSVC 本来就没有前缀，
+        # 但 MinGW/MSYS2 的 MODULE 库默认带 lib，会变成 lib<id>.dll，宿主按
+        # <id>.dll 找不到实现库；这里统一去掉前缀。
         set_target_properties(${target} PROPERTIES PREFIX "")
     endif()
 endfunction()

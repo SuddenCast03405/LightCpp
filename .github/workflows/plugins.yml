@@ -45,13 +45,20 @@ jobs:
         run: cmake -P cmake/_fetch_deps.cmake
 
       - name: Configure IDE without plugins
-        run: >
-          cmake -S . -B build/ide -G Ninja
-          -DCMAKE_BUILD_TYPE=Debug
-          -DLIGHTCPP_DEPLOY_QT=OFF
-          -DLIGHTCPP_BUILD_PLUGINS=OFF
-          -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
-          -DLLVM_ROOT=/usr/lib/llvm-18
+        run: |
+          # Do not hard-code an LLVM version: ubuntu-latest ships whatever
+          # llvm/libclang-dev currently points at. Find the installed
+          # clang-c/Index.h and pass its prefix instead.
+          LLVM_INCLUDE="$(dirname "$(find /usr/lib/llvm-*/include/clang-c/Index.h -print -quit)")"
+          LLVM_PREFIX="${LLVM_INCLUDE%/include}"
+          echo "Using LLVM prefix: $LLVM_PREFIX"
+          test -n "$LLVM_PREFIX"
+          cmake -S . -B build/ide -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DLIGHTCPP_DEPLOY_QT=OFF \
+            -DLIGHTCPP_BUILD_PLUGINS=OFF \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
+            -DLLVM_ROOT="$LLVM_PREFIX"
 
       - name: Build IDE
         run: cmake --build build/ide --parallel "$(nproc)"
