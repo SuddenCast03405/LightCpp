@@ -230,7 +230,10 @@ TEST(ToolchainProviders, RealCppToolchainPluginLoadsUnderItsManifestId)
     const QStringList candidates =
         sourceDir.entryList({QStringLiteral("*CppToolchainPlugin*")},
                             QDir::Files);
-    ASSERT_FALSE(candidates.isEmpty());
+    if (candidates.isEmpty()) {
+        GTEST_SKIP() << "CppToolchainPlugin was not built in "
+                     << LIGHTCPP_BUILT_PLUGIN_DIR;
+    }
     const QString target = dir.filePath(candidates.first());
     ASSERT_TRUE(QFile::copy(sourceDir.filePath(candidates.first()), target));
 

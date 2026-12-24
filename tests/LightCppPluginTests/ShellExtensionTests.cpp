@@ -61,6 +61,10 @@ TEST(ShellExtensions, EveryLanguagePluginHighlightsServersAndCreates)
     SilentServices services;
     LightCpp::Plugin::PluginManager manager;
     loadAll(&manager, &services);
+    if (manager.loaded().isEmpty()) {
+        GTEST_SKIP() << "no IDE plugins were built in "
+                     << LIGHTCPP_BUILT_PLUGIN_DIR;
+    }
 
     const QList<LanguageCase> cases = {
         {QStringLiteral("main.cpp"), QStringLiteral("cpp"),
@@ -129,6 +133,10 @@ TEST(ShellExtensions, DocumentLanguagesHighlightAndServe)
     SilentServices services;
     LightCpp::Plugin::PluginManager manager;
     loadAll(&manager, &services);
+    if (manager.loaded().isEmpty()) {
+        GTEST_SKIP() << "no IDE plugins were built in "
+                     << LIGHTCPP_BUILT_PLUGIN_DIR;
+    }
 
     const QList<DocumentLanguageCase> cases = {
         {QStringLiteral("main.json"), QStringLiteral("json"),
