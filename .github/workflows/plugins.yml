@@ -53,12 +53,22 @@ jobs:
           LLVM_PREFIX="${LLVM_INCLUDE%/include}"
           echo "Using LLVM prefix: $LLVM_PREFIX"
           test -n "$LLVM_PREFIX"
+          set -o pipefail
           cmake -S . -B build/ide -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
             -DLIGHTCPP_DEPLOY_QT=OFF \
             -DLIGHTCPP_BUILD_PLUGINS=OFF \
             -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
-            -DLLVM_ROOT="$LLVM_PREFIX"
+            -DLLVM_ROOT="$LLVM_PREFIX" 2>&1 | tee configure.log
+
+      - name: Upload configure log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugins-configure-log
+          path: configure.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Build IDE
         run: cmake --build build/ide --parallel "$(nproc)"
