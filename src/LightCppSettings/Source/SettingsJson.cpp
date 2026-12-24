@@ -377,6 +377,11 @@ QJsonObject toJson(const Preferences& prefs)
     formatting.insert(QStringLiteral("defaultStyleContent"), prefs.defaultStyleContent);
     object.insert(QStringLiteral("formatting"), formatting);
 
+    QJsonObject build;
+    build.insert(QStringLiteral("singleFileOutputDirectory"),
+                 prefs.singleFileOutputDirectory);
+    object.insert(QStringLiteral("build"), build);
+
     QJsonObject run;
     run.insert(QStringLiteral("output"), prefs.programOutput);
     QJsonArray terminals;
@@ -610,6 +615,14 @@ void fromJson(const QJsonObject& object, Preferences& out)
                     out.largeFile.syntaxHighlightDisabledAboveMB);
             readInt(large, "indexDisabledAboveMB", out.largeFile.indexDisabledAboveMB);
             readInt(large, "parseDisabledAboveMB", out.largeFile.parseDisabledAboveMB);
+            // Same 0–4096 MB range the settings dialog offers. A hand-edited
+            // negative value would otherwise mark every file as too large.
+            out.largeFile.syntaxHighlightDisabledAboveMB =
+                qBound(0, out.largeFile.syntaxHighlightDisabledAboveMB, 4096);
+            out.largeFile.indexDisabledAboveMB =
+                qBound(0, out.largeFile.indexDisabledAboveMB, 4096);
+            out.largeFile.parseDisabledAboveMB =
+                qBound(0, out.largeFile.parseDisabledAboveMB, 4096);
         }
     }
 
@@ -649,6 +662,12 @@ void fromJson(const QJsonObject& object, Preferences& out)
         const QJsonObject formatting = formattingValue.toObject();
         readString(formatting, "globalStyle", out.globalStyle);
         readString(formatting, "defaultStyleContent", out.defaultStyleContent);
+    }
+
+    const QJsonValue buildValue = object.value(QLatin1String("build"));
+    if (buildValue.isObject()) {
+        readString(buildValue.toObject(), "singleFileOutputDirectory",
+                   out.singleFileOutputDirectory);
     }
 
     const QJsonValue runValue = object.value(QLatin1String("run"));

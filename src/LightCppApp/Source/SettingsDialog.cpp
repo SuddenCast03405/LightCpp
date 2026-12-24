@@ -1054,6 +1054,31 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
         tr("Files larger than this are not parsed by clangd. 0 = no limit."));
     column->addWidget(performance);
 
+    // --- build -----------------------------------------------------------------
+    auto* build = new QGroupBox(tr("Build"), this);
+    auto* buildForm = new QFormLayout(build);
+    singleFileOutputDir_ = makeLine(
+        QStringLiteral("prefs.build.singleFileOutputDirectory"));
+    singleFileOutputDir_->setPlaceholderText(tr("Next to the source file"));
+    singleFileOutputDir_->setToolTip(
+        tr("Folder where Compile Current File (F7) and Compile & Run (F5) "
+           "write the executable. Leave empty to put it next to the source "
+           "file. A relative path is resolved against the source file's "
+           "folder."));
+    auto* outputDirBrowse = new QPushButton(tr("Browse..."), build);
+    connect(outputDirBrowse, &QPushButton::clicked, this, [this] {
+        const QString dir = QFileDialog::getExistingDirectory(
+            this, tr("Choose output folder"), singleFileOutputDir_->text());
+        if (!dir.isEmpty()) {
+            singleFileOutputDir_->setText(dir);
+        }
+    });
+    auto* outputDirRow = new QHBoxLayout;
+    outputDirRow->addWidget(singleFileOutputDir_, 1);
+    outputDirRow->addWidget(outputDirBrowse);
+    buildForm->addRow(tr("Single-file output folder"), outputDirRow);
+    column->addWidget(build);
+
     // --- language services --------------------------------------------------------------
     // The clangd / clang-format controls are owned by the C/C++ plugins now.
     // Their declarative settings pages write the same preferences through
@@ -2479,6 +2504,7 @@ void SettingsDialog::loadPreferencesPage(const Settings::Preferences& prefs)
     largeFileHighlight_->setValue(prefs.largeFile.syntaxHighlightDisabledAboveMB);
     largeFileIndex_->setValue(prefs.largeFile.indexDisabledAboveMB);
     largeFileParse_->setValue(prefs.largeFile.parseDisabledAboveMB);
+    singleFileOutputDir_->setText(prefs.singleFileOutputDirectory);
     // clangd / clang-format preferences are edited on the plugins' pages.
     clangdEnabledByDefault_ = nullptr;
     clangdCompletion_ = nullptr;
@@ -2555,6 +2581,8 @@ void SettingsDialog::commitPreferencesPage(Settings::Preferences* prefs)
     prefs->largeFile.syntaxHighlightDisabledAboveMB = largeFileHighlight_->value();
     prefs->largeFile.indexDisabledAboveMB = largeFileIndex_->value();
     prefs->largeFile.parseDisabledAboveMB = largeFileParse_->value();
+    prefs->singleFileOutputDirectory =
+        singleFileOutputDir_->text().trimmed();
     // The C/C++ preference fields keep their loaded values: the plugins own
     // the controls and write them through their own settings documents.
     // globalStyle / defaultStyleContent keep their loaded values: the C/C++

@@ -1364,6 +1364,8 @@ private:
     int largeFileHighlightMB_ = 0;
     int largeFileIndexMB_ = 0;
     int largeFileParseMB_ = 0;
+    /// build.singleFileOutputDirectory (empty = next to the source file).
+    QString singleFileOutputDir_;
     /// files.longLineMode == "wrap": lines longer than the editor are broken
     /// at its edge instead of scrolling sideways.
     bool longLinesWrap_ = false;

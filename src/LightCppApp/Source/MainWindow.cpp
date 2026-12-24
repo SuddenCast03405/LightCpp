@@ -6037,7 +6037,12 @@ void MainWindow::createActions()
     // settings' kits in config/*.json — there is no hard-coded GCC/Clang/MSVC
     // menu any more. These three actions manage the configuration files instead.
     actSettings_ = new QAction(tr("&Settings..."), this);
-    actSettings_->setShortcut(QKeySequence::Preferences);
+    // QKeySequence::Preferences is empty on some Linux themes, so Ctrl+, is
+    // the explicit fallback (Qt maps Ctrl to Cmd on macOS for display).
+    const QKeySequence preferencesShortcut = QKeySequence::Preferences;
+    actSettings_->setShortcut(preferencesShortcut.isEmpty()
+                                  ? QKeySequence(QStringLiteral("Ctrl+,"))
+                                  : preferencesShortcut);
     actSettings_->setStatusTip(
         tr("Edit toolchains, kits, defaults and preferences (config/*.json)"));
     connect(actSettings_, &QAction::triggered,
@@ -7439,8 +7444,16 @@ void MainWindow::updateFileTypeCombo(CodeEditor* editor)
         return;
     }
 
+    // A real file with no picker override takes its type from its own
+    // extension. A buffer created before setFilePath() ran may still carry
+    // the "plaintext" id that was filled in while it had no path; that stale
+    // value must not win over the file the user just opened.
     QString id = editor->property("fileTypeId").toString();
-    if (id.isEmpty()) {
+    if (editor->fileTypePath().isEmpty() && !editor->filePath().isEmpty()) {
+        const FileTypeInfo* type = fileTypeForPath(editor->filePath());
+        id = type != nullptr ? type->id : QStringLiteral("plaintext");
+        editor->setProperty("fileTypeId", id);
+    } else if (id.isEmpty()) {
         const FileTypeInfo* type = fileTypeForPath(editor->languagePath());
         id = type != nullptr ? type->id : QStringLiteral("plaintext");
         editor->setProperty("fileTypeId", id);
@@ -7612,6 +7625,9 @@ void MainWindow::onSaveFile()
         ed->setFilePath(path);
         ed->setLintPath(oldLint);
         ed->setProperty("fileTypeId", QVariant());
+        // The buffer now has a real extension: refresh the status-bar type
+        // instead of keeping what it was while it was Untitled.
+        updateFileTypeCombo(ed);
     }
 
     if (!saveEditorToDisk(ed)) {
@@ -7832,6 +7848,7 @@ void MainWindow::onSaveAs()
     ed->setFilePath(path);
     ed->setLintPath(oldLint);
     ed->setProperty("fileTypeId", QVariant());
+    updateFileTypeCombo(ed);
     onSaveFile();
     updateWindowTitle();
 }
@@ -7985,6 +8002,7 @@ void MainWindow::onExplorerEntryRenamed(const QString& oldPath,
             tabWidget_->setTabText(i, QFileInfo(newClean).fileName());
             if (ed == currentEditor()) {
                 statusFile_->setText(newClean);
+                updateFileTypeCombo(ed);
                 updateWindowTitle();
             }
             continue;
@@ -11381,14 +11399,25 @@ MainWindow::BuildTarget MainWindow::resolveBuildTarget(CodeEditor* editor) const
                      .filePath(QStringLiteral("lightcpp-compile")))
                 .filePath(stem + QStringLiteral(".cpp"));
     }
-    // The binary always sits next to its source, so Run looks exactly where
-    // the last build wrote without having to remember anything.
+    // The binary sits next to its source unless build.singleFileOutputDirectory
+    // names another folder. Build and Run both call this function, so Run looks
+    // exactly where the last build wrote without having to remember anything.
 #ifdef Q_OS_WIN
     const QString executableSuffix = QStringLiteral(".exe");
 #else
     const QString executableSuffix;
 #endif
-    target.exePath = QDir(QFileInfo(target.srcPath).absolutePath())
+    const QString sourceDir = QFileInfo(target.srcPath).absolutePath();
+    QString outputDir = sourceDir;
+    if (!singleFileOutputDir_.isEmpty()) {
+        // A relative setting is relative to the source file's folder, not to
+        // the IDE's working directory.
+        outputDir = QDir::isAbsolutePath(singleFileOutputDir_)
+                        ? singleFileOutputDir_
+                        : QDir(sourceDir).filePath(singleFileOutputDir_);
+        outputDir = QDir::cleanPath(outputDir);
+    }
+    target.exePath = QDir(outputDir)
                          .filePath(QFileInfo(target.srcPath).completeBaseName()
                                    + executableSuffix);
     return target;
@@ -11725,6 +11754,18 @@ void MainWindow::onCompileCurrentFile()
         outputPanel_->showChannel(OutputPanel::ChannelBuild);
         outputPanel_->appendBuildOutput(tr("A build is already running."));
         runAfterBuild_ = false;
+        return;
+    }
+
+    // The configured output folder may not exist yet. Create it before the
+    // compiler writes there, and tell the user when that fails.
+    const QString outDir = QFileInfo(outExe).absolutePath();
+    if (!outDir.isEmpty() && !QDir().mkpath(outDir)) {
+        outputPanel_->showChannel(OutputPanel::ChannelBuild);
+        outputPanel_->appendBuildOutput(
+            tr("Cannot create output folder: %1").arg(outDir));
+        runAfterBuild_ = false;
+        updateRunActionStates();
         return;
     }
 
@@ -12803,10 +12844,19 @@ void MainWindow::onMsvcDetected(const LightCpp::App::Msvc::Toolchain& toolchain)
     // Say what was found (or why nothing was): this runs in the background
     // now, so unlike the old inline detect() the outcome would otherwise
     // never reach the user until a build failed.
+    // Off Windows the detector can only answer "only on Windows"; reporting
+    // that at every start is noise. A valid result is always worth a line.
+#if defined(Q_OS_WIN)
     outputPanel_->appendBuildOutput(
         toolchain.isValid()
             ? tr("MSVC toolchain: %1").arg(toolchain.label)
             : tr("No MSVC toolchain: %1").arg(toolchain.problem));
+#else
+    if (toolchain.isValid()) {
+        outputPanel_->appendBuildOutput(
+            tr("MSVC toolchain: %1").arg(toolchain.label));
+    }
+#endif
 
     // clangd needs the MSVC headers to parse against; when the server is
     // already up, applyToolchainHeaders() restarts it, which is exactly the
@@ -13618,6 +13668,9 @@ void MainWindow::applyPreferences()
             ed->setShowIndentGuides(prefs.showIndentGuides);
         }
     }
+
+    // --- build -------------------------------------------------------------
+    singleFileOutputDir_ = prefs.singleFileOutputDirectory.trimmed();
 
     // --- performance ------------------------------------------------------
     largeFileHighlightMB_ = prefs.largeFile.syntaxHighlightDisabledAboveMB;

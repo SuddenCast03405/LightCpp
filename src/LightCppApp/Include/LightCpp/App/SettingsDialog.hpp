@@ -390,6 +390,8 @@ private:
     QSpinBox* largeFileHighlight_ = nullptr;
     QSpinBox* largeFileIndex_ = nullptr;
     QSpinBox* largeFileParse_ = nullptr;
+    /// build.singleFileOutputDirectory — empty = next to the source file.
+    QLineEdit* singleFileOutputDir_ = nullptr;
     /// The core's "Language services" group. Hidden when a plugin page
     /// declares that it replaces it, so the same C/C++ toggles do not appear
     /// twice.

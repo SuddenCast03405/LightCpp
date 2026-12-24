@@ -227,8 +227,12 @@ QList<BlameLine> parseBlame(const QString& text, bool porcelain)
                 inHeader = false;
                 continue;
             }
+            // A boundary line (the commit the file first appeared in) has a
+            // leading '^': "^<sha> <orig-line> <final-line> [<group>]". The
+            // caret is not part of the sha; the sha itself is a real commit,
+            // so the line is not "uncommitted" either.
             static const QRegularExpression head(
-                QStringLiteral("^([0-9a-f]{40})\\s+\\d+\\s+(\\d+)(?:\\s+\\d+)?$"));
+                QStringLiteral("^\\^?([0-9a-f]{40})\\s+\\d+\\s+(\\d+)(?:\\s+\\d+)?$"));
             if (const auto match = head.match(raw); match.hasMatch()) {
                 current.sha = match.captured(1);
                 current.line = match.captured(2).toInt();
