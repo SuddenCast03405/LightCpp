@@ -2,5 +2,5 @@
     "name": "BuildSystems",
     "version": "0.2.0",
     "publisher": "LightCpp",
-    "description": "Declarative build systems: Maven, Gradle, Ant, npm/pnpm/Yarn/Bun, Vite, Webpack, TypeScript, SWC, Make, Meson, Ninja, Bazel and Xcode."
+    "description": "Declarative build systems: Maven, Gradle, Ant, npm/pnpm/Yarn/Bun, Vite, Webpack, TypeScript, SWC, HTML, Make, Meson, Ninja, Bazel and Xcode."
 }

@@ -45,7 +45,7 @@ public:
     {
         services_ = services;
         if (services_ != nullptr) {
-            services_->log(tr("Go project support ready (go.mod)."));
+            services_->log(tr("Go project support ready (go.mod / go.work)."));
         }
         return true;
     }
@@ -56,16 +56,20 @@ public:
 
     bool canOpenProject(const QString& filePath) const override
     {
-        return QFileInfo(filePath).fileName().compare(QLatin1String("go.mod"),
-                                                      Qt::CaseInsensitive)
-               == 0;
+        const QString fileName = QFileInfo(filePath).fileName();
+        return fileName.compare(QLatin1String("go.mod"),
+                                Qt::CaseInsensitive)
+                   == 0
+               || fileName.compare(QLatin1String("go.work"),
+                                   Qt::CaseInsensitive)
+                      == 0;
     }
 
     QString projectFilter() const override
     {
         // A literal file name is a valid wildcard pattern: Open Project then
         // only offers the descriptor this backend can actually read.
-        return tr("Go module (go.mod)");
+        return tr("Go module (go.mod go.work)");
     }
 
     bool openProject(const QString& filePath,
@@ -75,12 +79,18 @@ public:
         reset();
 
         const QString absolute = QFileInfo(filePath).absoluteFilePath();
+        const QString fileName = QFileInfo(absolute).fileName();
+        const QString dir = QFileInfo(absolute).absolutePath();
+        const bool workspace =
+            fileName.compare(QLatin1String("go.work"), Qt::CaseInsensitive) == 0;
         QString readError;
         const QString text = Support::readTextFile(absolute, &readError);
         if (text.isEmpty()) {
             if (error != nullptr) {
                 *error = readError.isEmpty()
-                             ? tr("go.mod is empty; a Go module needs a module directive.")
+                             ? (workspace
+                                    ? tr("go.work is empty; a workspace needs a use directive.")
+                                    : tr("go.mod is empty; a Go module needs a module directive."))
                              : readError;
             }
             return false;
@@ -89,21 +99,27 @@ public:
         QString modulePath;
         int sourceCount = 0;
         QStringList mainPackages = mainPackageDirectories(absolute, text, &sourceCount);
-        for (const QString& line : Support::splitLines(text)) {
-            const QString trimmed = line.trimmed();
-            if (trimmed.startsWith(QLatin1String("module "))) {
-                modulePath = Support::unquote(trimmed.mid(7).trimmed());
-                break;
+        if (workspace) {
+            // A workspace has no module directive of its own; its name is the
+            // folder the user opened, and the modules below it are scanned
+            // like any other Go tree.
+            modulePath = QFileInfo(dir).fileName();
+        } else {
+            for (const QString& line : Support::splitLines(text)) {
+                const QString trimmed = line.trimmed();
+                if (trimmed.startsWith(QLatin1String("module "))) {
+                    modulePath = Support::unquote(trimmed.mid(7).trimmed());
+                    break;
+                }
             }
-        }
-        if (modulePath.isEmpty()) {
-            if (error != nullptr) {
-                *error = tr("go.mod has no module directive.");
+            if (modulePath.isEmpty()) {
+                if (error != nullptr) {
+                    *error = tr("go.mod has no module directive.");
+                }
+                return false;
             }
-            return false;
         }
 
-        const QString dir = QFileInfo(absolute).absolutePath();
         const QString fallbackName = QFileInfo(dir).fileName();
         QString baseName = Support::lastPathSegment(modulePath);
         if (baseName.isEmpty()) {
@@ -153,12 +169,13 @@ public:
         }
 
         if (services_ != nullptr) {
+            const QString kind = workspace ? tr("workspace") : tr("module");
             services_->log(executable
-                               ? tr("Opened Go module \"%1\" (main package %2).")
-                                     .arg(modulePath_, mainPackage_)
-                               : tr("Opened Go module \"%1\" (no main package; "
+                               ? tr("Opened Go %1 \"%2\" (main package %3).")
+                                     .arg(kind, modulePath_, mainPackage_)
+                               : tr("Opened Go %1 \"%2\" (no main package; "
                                     "it builds as a library).")
-                                     .arg(modulePath_));
+                                     .arg(kind, modulePath_));
         }
         return true;
     }

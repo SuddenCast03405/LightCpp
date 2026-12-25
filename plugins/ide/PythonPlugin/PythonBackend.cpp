@@ -2,8 +2,9 @@
 //
 // Python has no link step, so "Build" is a source check (compileall) and
 // "Run" starts the interpreter with the entry script. The descriptor is one
-// of pyproject.toml, setup.py or requirements.txt; the first two also carry
-// the project name, the last one only marks the directory as Python.
+// of pyproject.toml, setup.py, setup.cfg, requirements.txt, Pipfile,
+// poetry.lock or uv.lock; the first three also carry the project name, the
+// rest only mark the directory as Python.
 
 #include "LightCpp/Plugin/LanguageServer.hpp"
 #include "LightCpp/Plugin/LanguageSupport.hpp"
@@ -45,7 +46,8 @@ public:
         services_ = services;
         if (services_ != nullptr) {
             services_->log(tr("Python project support ready "
-                              "(pyproject.toml / setup.py / requirements.txt)."));
+                              "(pyproject.toml / setup.py / setup.cfg / "
+                              "requirements.txt / Pipfile / poetry.lock / uv.lock)."));
         }
         return true;
     }
@@ -55,16 +57,13 @@ public:
     bool canOpenProject(const QString& filePath) const override
     {
         const QString fileName = QFileInfo(filePath).fileName();
-        return fileName.compare(QLatin1String("pyproject.toml"), Qt::CaseInsensitive) == 0
-               || fileName.compare(QLatin1String("setup.py"), Qt::CaseInsensitive) == 0
-               || fileName.compare(QLatin1String("requirements.txt"),
-                                   Qt::CaseInsensitive)
-                      == 0;
+        return descriptors().contains(fileName, Qt::CaseInsensitive);
     }
 
     QString projectFilter() const override
     {
-        return tr("Python project (pyproject.toml setup.py requirements.txt)");
+        return tr("Python project (pyproject.toml setup.py setup.cfg "
+                  "requirements.txt Pipfile poetry.lock uv.lock)");
     }
 
     bool openProject(const QString& filePath,
@@ -95,6 +94,15 @@ public:
             if (match.hasMatch()) {
                 projectName = !match.captured(1).isEmpty() ? match.captured(1)
                                                             : match.captured(2);
+            }
+        } else if (fileName.compare(QLatin1String("setup.cfg"),
+                                    Qt::CaseInsensitive)
+                   == 0) {
+            const QRegularExpression pattern(
+                QStringLiteral("(?m)^\\s*name\\s*=\\s*([^\\n#]+)"));
+            const QRegularExpressionMatch match = pattern.match(text);
+            if (match.hasMatch()) {
+                projectName = match.captured(1).trimmed();
             }
         }
         const QString dirName = QFileInfo(dir).fileName();
@@ -367,6 +375,14 @@ private:
         if (services_ != nullptr) {
             services_->log(message);
         }
+    }
+
+    static QStringList descriptors()
+    {
+        return {QStringLiteral("pyproject.toml"), QStringLiteral("setup.py"),
+                QStringLiteral("setup.cfg"),
+                QStringLiteral("requirements.txt"), QStringLiteral("Pipfile"),
+                QStringLiteral("poetry.lock"), QStringLiteral("uv.lock")};
     }
 
     void reset()

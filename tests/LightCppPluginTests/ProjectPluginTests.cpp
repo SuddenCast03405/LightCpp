@@ -313,6 +313,38 @@ TEST(ProjectPlugins, CargoLibraryHasNothingToRun)
     EXPECT_TRUE(backend->outputPath(QStringLiteral("Debug")).isEmpty());
 }
 
+TEST(ProjectPlugins, GoWorkspaceOpens)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    auto* backend = backendFor(manager, QStringLiteral("go.work"));
+    if (backend == nullptr) {
+        GTEST_SKIP() << "the Go plugin was not built for this platform";
+    }
+
+    const QTemporaryDir dir;
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("go.work")),
+                          QStringLiteral("go 1.22\n\nuse ./app\n")));
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("app/go.mod")),
+                          QStringLiteral("module example.com/app\n\ngo 1.22\n")));
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("app/main.go")),
+                          QStringLiteral("package main\n\nfunc main() {}\n")));
+
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(backend->openProject(dir.filePath(QStringLiteral("go.work")),
+                                     &summary, &error))
+        << error.toStdString();
+    EXPECT_EQ(summary.formatName, QStringLiteral("Go"));
+    EXPECT_EQ(QFileInfo(summary.projectDir).absoluteFilePath(),
+              QFileInfo(dir.path()).absoluteFilePath());
+    EXPECT_TRUE(summary.producesExecutable);
+    EXPECT_GE(summary.unitCount, 1);
+}
+
 // ---------------------------------------------------------------------------
 // Python
 // ---------------------------------------------------------------------------
@@ -507,6 +539,78 @@ TEST(ProjectPlugins, ZigLibraryIsNotRunnable)
     EXPECT_FALSE(summary.producesExecutable);
     EXPECT_TRUE(summary.outputPath.isEmpty());
     EXPECT_TRUE(backend->outputPath(QStringLiteral("Debug")).isEmpty());
+}
+
+TEST(ProjectPlugins, ZigPackageManifestFindsBuildScript)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    auto* backend = backendFor(manager, QStringLiteral("build.zig.zon"));
+    if (backend == nullptr) {
+        GTEST_SKIP() << "the Zig plugin was not built for this platform";
+    }
+
+    const QTemporaryDir dir;
+    ASSERT_TRUE(writeFile(
+        dir.filePath(QStringLiteral("build.zig.zon")),
+        QStringLiteral(".{ .name = .hello, .version = \"0.0.0\", .paths = .{\"\"} }\n")));
+    ASSERT_TRUE(writeFile(
+        dir.filePath(QStringLiteral("build.zig")),
+        QStringLiteral("const std = @import(\"std\");\n\n"
+                       "pub fn build(b: *std.Build) void {\n"
+                       "    const exe = b.addExecutable(.{ .name = \"hello\" });\n"
+                       "    b.installArtifact(exe);\n"
+                       "}\n")));
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("src/main.zig")),
+                          QStringLiteral("pub fn main() void {}\n")));
+
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(backend->openProject(
+        dir.filePath(QStringLiteral("build.zig.zon")), &summary, &error))
+        << error.toStdString();
+    EXPECT_EQ(summary.name, QStringLiteral("hello"));
+    EXPECT_TRUE(summary.formatName.contains(QStringLiteral("Zig")));
+    EXPECT_TRUE(summary.producesExecutable);
+}
+
+TEST(ProjectPlugins, PythonSetupCfgAndLockfilesOpen)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    auto* backend = backendFor(manager, QStringLiteral("setup.cfg"));
+    if (backend == nullptr) {
+        GTEST_SKIP() << "the Python plugin was not built for this platform";
+    }
+
+    const QTemporaryDir dir;
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("setup.cfg")),
+                          QStringLiteral("[metadata]\nname = demo\n")));
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("app.py")),
+                          QStringLiteral("print('hello')\n")));
+
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(backend->openProject(dir.filePath(QStringLiteral("setup.cfg")),
+                                     &summary, &error))
+        << error.toStdString();
+    EXPECT_EQ(summary.name, QStringLiteral("demo"));
+    EXPECT_TRUE(summary.formatName.contains(QStringLiteral("Python")));
+
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("poetry.lock")),
+                          QStringLiteral("package = []\n")));
+    auto* lockBackend = backendFor(manager, QStringLiteral("poetry.lock"));
+    ASSERT_NE(lockBackend, nullptr);
+    ASSERT_TRUE(lockBackend->openProject(
+        dir.filePath(QStringLiteral("poetry.lock")), &summary, &error))
+        << error.toStdString();
+    EXPECT_TRUE(summary.formatName.contains(QStringLiteral("Python")));
 }
 
 // ---------------------------------------------------------------------------
@@ -1322,5 +1426,50 @@ TEST(ProjectPlugins, BuildSystemsTemplatesBuildWithInstalledTools)
             EXPECT_TRUE(QFileInfo::exists(dir.filePath(expected)))
                 << expected.toStdString();
         }
+    }
+}
+
+
+TEST(ProjectPlugins, HtmlAndNpmLockfilesOpen)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+
+    const QTemporaryDir dir;
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("index.html")),
+                          QStringLiteral("<!doctype html><title>Demo</title>\n")));
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("styles.css")),
+                          QStringLiteral("body {}\n")));
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("main.js")),
+                          QStringLiteral("console.log('hello');\n")));
+    auto* html = backendFor(manager, QStringLiteral("index.html"));
+    ASSERT_NE(html, nullptr);
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(html->openProject(dir.filePath(QStringLiteral("index.html")),
+                                  &summary, &error))
+        << error.toStdString();
+    EXPECT_EQ(summary.formatName, QStringLiteral("HTML"));
+
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("package.json")),
+                          QStringLiteral("{\"scripts\":{\"build\":\"node --check index.js\"}}\n")));
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("index.js")),
+                          QStringLiteral("console.log('hello');\n")));
+    const QList<QPair<QString, QString>> locks = {
+        {QStringLiteral("package-lock.json"), QStringLiteral("npm")},
+        {QStringLiteral("pnpm-lock.yaml"), QStringLiteral("pnpm")},
+        {QStringLiteral("yarn.lock"), QStringLiteral("yarn")},
+        {QStringLiteral("bun.lock"), QStringLiteral("bun")}};
+    for (const auto& lock : locks) {
+        ASSERT_TRUE(writeFile(dir.filePath(lock.first), QStringLiteral("{}\n")));
+        auto* backend = backendFor(manager, lock.first);
+        ASSERT_NE(backend, nullptr) << lock.first.toStdString();
+        ASSERT_TRUE(backend->openProject(dir.filePath(lock.first), &summary,
+                                         &error))
+            << error.toStdString();
+        EXPECT_EQ(summary.formatName, lock.second);
     }
 }
