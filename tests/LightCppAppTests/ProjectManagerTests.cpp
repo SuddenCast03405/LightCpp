@@ -224,6 +224,56 @@ TEST(ProjectManagerTest, ShowsFileTypeInSecondColumn)
               QStringLiteral("Folder"));
 }
 
+TEST(ProjectManagerTest, CollectsPluginPatternsAndDescriptors)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    QDir root(temp.path());
+    ASSERT_TRUE(root.mkpath(QStringLiteral("src")));
+    ASSERT_TRUE(root.mkpath(QStringLiteral("target/debug")));
+    ASSERT_TRUE(root.mkpath(QStringLiteral("__pycache__")));
+    ASSERT_TRUE(root.mkpath(QStringLiteral("zig-out/bin")));
+
+    ASSERT_TRUE(writeFile(root.filePath(QStringLiteral("pyproject.toml")),
+                          QByteArrayLiteral("[project]\nname = \"demo\"\n")));
+    ASSERT_TRUE(writeFile(root.filePath(QStringLiteral("main.py")),
+                          QByteArrayLiteral("print('hi')\n")));
+    ASSERT_TRUE(writeFile(root.filePath(QStringLiteral("src/app.go")),
+                          QByteArrayLiteral("package main\n")));
+    ASSERT_TRUE(writeFile(root.filePath(QStringLiteral("src/main.rs")),
+                          QByteArrayLiteral("fn main() {}\n")));
+    ASSERT_TRUE(writeFile(root.filePath(QStringLiteral("src/main.zig")),
+                          QByteArrayLiteral("pub fn main() void {}\n")));
+    ASSERT_TRUE(writeFile(root.filePath(QStringLiteral("target/debug/gen.rs")),
+                          QByteArrayLiteral("// skip\n")));
+    ASSERT_TRUE(writeFile(root.filePath(QStringLiteral("__pycache__/a.py")),
+                          QByteArrayLiteral("# skip\n")));
+    ASSERT_TRUE(writeFile(root.filePath(QStringLiteral("zig-out/bin/x.zig")),
+                          QByteArrayLiteral("// skip\n")));
+
+    ProjectManager::ProjectFilePolicy policy;
+    policy.filePatterns = {QStringLiteral("*.py"), QStringLiteral("*.go"),
+                           QStringLiteral("*.rs"), QStringLiteral("*.zig")};
+    policy.descriptorNames = {QStringLiteral("pyproject.toml")};
+    policy.typeLabels.insert(QStringLiteral("pyproject.toml"),
+                             QStringLiteral("Python Project"));
+    policy.typeLabels.insert(QStringLiteral("go"), QStringLiteral("Go"));
+
+    const QStringList files = ProjectManager::collectProjectFiles(temp.path(), policy);
+    EXPECT_EQ(relativePaths(files, temp.path()),
+              (QStringList{QStringLiteral("main.py"),
+                           QStringLiteral("pyproject.toml"),
+                           QStringLiteral("src/app.go"),
+                           QStringLiteral("src/main.rs"),
+                           QStringLiteral("src/main.zig")}));
+    EXPECT_EQ(ProjectManager::fileTypeLabel(
+                  root.filePath(QStringLiteral("pyproject.toml")), policy.typeLabels),
+              QStringLiteral("Python Project"));
+    EXPECT_EQ(ProjectManager::fileTypeLabel(
+                  root.filePath(QStringLiteral("src/app.go")), policy.typeLabels),
+              QStringLiteral("Go"));
+}
+
 TEST(ProjectManagerTest, CreateRenameDeleteDriveTheTreeAndEmitSignals)
 {
     QTemporaryDir temp;

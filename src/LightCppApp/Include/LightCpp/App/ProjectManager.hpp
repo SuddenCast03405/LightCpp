@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <QHash>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
@@ -22,12 +23,22 @@ class QTreeWidgetItem;
 class ProjectManager : public QWidget {
     Q_OBJECT
 public:
+    /// Plugin-supplied file patterns and labels used by the project collector
+    /// and the tree's Type column so non-C/C++ projects display their sources.
+    struct ProjectFilePolicy {
+        QStringList filePatterns;           // e.g. "*.py", "*.go", "*.rs"
+        QStringList descriptorNames;        // e.g. "pyproject.toml", "Cargo.toml"
+        QHash<QString, QString> typeLabels; // lowercase filename or suffix -> label
+    };
+
     explicit ProjectManager(QWidget* parent = nullptr);
 
     /// Show the project rooted at `rootDir`. `name` is the display name (a
     /// backend's project name, or the folder name). `files` are absolute.
     void setProject(const QString& name, const QString& rootDir,
                     const QStringList& files);
+    /// Supply plugin-provided type labels shown in the tree's Type column.
+    void setFileTypeLabels(const QHash<QString, QString>& labels);
     /// Go back to the "no project open" page.
     void clearProject();
 
@@ -45,11 +56,19 @@ public:
     /// appearing in the database. Build trees, hidden directories and vendored
     /// third-party trees are skipped either way.
     [[nodiscard]] static QStringList collectProjectFiles(const QString& rootDir);
+    /// Plugin-aware variant: collects built-in C/C++/CMake files plus every
+    /// file matching `policy.filePatterns` or `policy.descriptorNames`.
+    [[nodiscard]] static QStringList collectProjectFiles(
+        const QString& rootDir, const ProjectFilePolicy& policy);
 
     /// Human-readable type of a project file, shown beside its name in the
     /// tree ("C++ Source", "C++ Header", "CMake", ...). An empty string for
     /// an unknown suffix.
     [[nodiscard]] static QString fileTypeLabel(const QString& path);
+    /// Variant that checks plugin-supplied `extraLabels` (exact lowercase
+    /// filename, then lowercase suffix) before built-in C/C++/CMake labels.
+    [[nodiscard]] static QString fileTypeLabel(
+        const QString& path, const QHash<QString, QString>& extraLabels);
 
     // File-management actions without the dialog (the context-menu commands
     // collect a name / confirmation and then call these; tests drive them
@@ -100,6 +119,7 @@ private:
     QString projectName_;
     QString rootDirectory_;
     QStringList files_;
+    QHash<QString, QString> typeLabels_;
     /// Path of a freshly created / renamed entry to highlight on the next
     /// rebuildTree().
     QString pendingSelection_;

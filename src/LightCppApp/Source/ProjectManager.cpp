@@ -42,6 +42,11 @@ bool isSkippedDirectoryName(const QString& name)
     }
     return name == QStringLiteral("build") || name == QStringLiteral("out")
            || name == QStringLiteral("dist")
+           || name == QStringLiteral("target")
+           || name == QStringLiteral("zig-out")
+           || name == QStringLiteral("zig-cache")
+           || name == QStringLiteral("__pycache__")
+           || name == QStringLiteral("venv")
            || name == QStringLiteral("node_modules")
            || name == QStringLiteral("third_party")
            || name == QStringLiteral("CMakeFiles")
@@ -54,11 +59,13 @@ bool isBuildTree(const QString& directory)
         .exists();
 }
 
-/// Files worth listing for a project: C/C++ translation units and headers,
-/// CMake sources, and the descriptor itself.
-bool isProjectFile(const QString& fileName)
+/// Files worth listing for a project: built-in C/C++/CMake files plus any
+/// pattern or descriptor supplied by loaded language/project plugins.
+bool isProjectFile(const QString& fileName,
+                   const ProjectManager::ProjectFilePolicy& policy)
 {
-    if (fileName == QStringLiteral("CMakeLists.txt")) {
+    if (fileName.compare(QStringLiteral("CMakeLists.txt"),
+                         Qt::CaseInsensitive) == 0) {
         return true;
     }
     static const QSet<QString> suffixes = {
@@ -68,7 +75,38 @@ bool isProjectFile(const QString& fileName)
         QStringLiteral("h++"),  QStringLiteral("inl"),  QStringLiteral("ipp"),
         QStringLiteral("tpp"),  QStringLiteral("cmake"),
     };
-    return suffixes.contains(QFileInfo(fileName).suffix().toLower());
+    const QFileInfo info(fileName);
+    const QString suffix = info.suffix().toLower();
+    if (suffixes.contains(suffix)) {
+        return true;
+    }
+    const QString lowerName = fileName.toLower();
+    for (const QString& descriptor : policy.descriptorNames) {
+        const QString pattern = descriptor.trimmed();
+        if (pattern.isEmpty()) {
+            continue;
+        }
+        if (lowerName == pattern.toLower()
+            || QDir::match(pattern, fileName)) {
+            return true;
+        }
+    }
+    for (const QString& rawPattern : policy.filePatterns) {
+        const QString pattern = rawPattern.trimmed();
+        if (pattern.isEmpty()) {
+            continue;
+        }
+        if (lowerName == pattern.toLower()
+            || QDir::match(pattern, fileName)) {
+            return true;
+        }
+    }
+    if (!policy.typeLabels.isEmpty()
+        && (policy.typeLabels.contains(lowerName)
+            || (!suffix.isEmpty() && policy.typeLabels.contains(suffix)))) {
+        return true;
+    }
+    return false;
 }
 
 void addFile(const QString& path, QSet<QString>* seen, QStringList* files)
@@ -87,6 +125,7 @@ void addFile(const QString& path, QSet<QString>* seen, QStringList* files)
 /// build trees (a CMakeCache.txt marks one, whatever it is called), hidden
 /// directories and vendored third-party trees.
 void collectFromDirectory(const QString& directory, int depth,
+                          const ProjectManager::ProjectFilePolicy& policy,
                           QSet<QString>* seen, QStringList* files)
 {
     constexpr int kMaxDepth = 16;
@@ -107,8 +146,9 @@ void collectFromDirectory(const QString& directory, int depth,
                 || isBuildTree(entry.absoluteFilePath())) {
                 continue;
             }
-            collectFromDirectory(entry.absoluteFilePath(), depth + 1, seen, files);
-        } else if (entry.isFile() && isProjectFile(entry.fileName())) {
+            collectFromDirectory(entry.absoluteFilePath(), depth + 1, policy,
+                                 seen, files);
+        } else if (entry.isFile() && isProjectFile(entry.fileName(), policy)) {
             addFile(entry.absoluteFilePath(), seen, files);
         }
     }
@@ -210,16 +250,27 @@ QString pathOf(const QTreeWidgetItem* item)
 
 QString ProjectManager::fileTypeLabel(const QString& path)
 {
+    return fileTypeLabel(path, {});
+}
+
+QString ProjectManager::fileTypeLabel(
+    const QString& path, const QHash<QString, QString>& extraLabels)
+{
     const QFileInfo info(path);
     if (info.isDir()) {
         return QObject::tr("Folder");
     }
     const QString fileName = info.fileName();
+    const QString lowerName = fileName.toLower();
+    const QString suffix = info.suffix().toLower();
+    if (const auto byName = extraLabels.constFind(lowerName);
+        byName != extraLabels.constEnd() && !byName.value().isEmpty()) {
+        return byName.value();
+    }
     if (fileName.compare(QStringLiteral("CMakeLists.txt"),
                          Qt::CaseInsensitive) == 0) {
         return QObject::tr("CMake");
     }
-    const QString suffix = info.suffix().toLower();
     if (suffix == QStringLiteral("c")) {
         return QObject::tr("C Source");
     }
@@ -238,6 +289,39 @@ QString ProjectManager::fileTypeLabel(const QString& path)
     }
     if (suffix == QStringLiteral("cmake")) {
         return QObject::tr("CMake Script");
+    }
+    if (!suffix.isEmpty()) {
+        if (const auto bySuffix = extraLabels.constFind(suffix);
+            bySuffix != extraLabels.constEnd() && !bySuffix.value().isEmpty()) {
+            return bySuffix.value();
+        }
+    }
+    if (suffix == QStringLiteral("py") || suffix == QStringLiteral("pyi")) {
+        return QObject::tr("Python Source");
+    }
+    if (suffix == QStringLiteral("go")) {
+        return QObject::tr("Go Source");
+    }
+    if (suffix == QStringLiteral("rs")) {
+        return QObject::tr("Rust Source");
+    }
+    if (suffix == QStringLiteral("zig")) {
+        return QObject::tr("Zig Source");
+    }
+    if (suffix == QStringLiteral("java")) {
+        return QObject::tr("Java Source");
+    }
+    if (suffix == QStringLiteral("js") || suffix == QStringLiteral("mjs")
+        || suffix == QStringLiteral("cjs")) {
+        return QObject::tr("JavaScript Source");
+    }
+    if (suffix == QStringLiteral("ts") || suffix == QStringLiteral("mts")
+        || suffix == QStringLiteral("cts")) {
+        return QObject::tr("TypeScript Source");
+    }
+    if (suffix == QStringLiteral("toml") || suffix == QStringLiteral("json")
+        || suffix == QStringLiteral("yaml") || suffix == QStringLiteral("yml")) {
+        return QObject::tr("Config");
     }
     return {};
 }
@@ -380,7 +464,18 @@ void ProjectManager::clearProject()
     stack_->setCurrentIndex(0);
 }
 
+void ProjectManager::setFileTypeLabels(const QHash<QString, QString>& labels)
+{
+    typeLabels_ = labels;
+}
+
 QStringList ProjectManager::collectProjectFiles(const QString& rootDir)
+{
+    return collectProjectFiles(rootDir, {});
+}
+
+QStringList ProjectManager::collectProjectFiles(
+    const QString& rootDir, const ProjectFilePolicy& policy)
 {
     if (rootDir.isEmpty() || !QDir(rootDir).exists()) {
         return {};
@@ -388,7 +483,7 @@ QStringList ProjectManager::collectProjectFiles(const QString& rootDir)
     QSet<QString> seen;
     QStringList files;
     collectFromCompileDatabase(rootDir, &seen, &files);
-    collectFromDirectory(rootDir, 0, &seen, &files);
+    collectFromDirectory(rootDir, 0, policy, &seen, &files);
     std::sort(files.begin(), files.end(), [](const QString& a, const QString& b) {
         return QString::compare(a, b, Qt::CaseInsensitive) < 0;
     });
@@ -402,7 +497,7 @@ QTreeWidgetItem* ProjectManager::addFileItem(QTreeWidgetItem* parent,
                                    : new QTreeWidgetItem(tree_);
     item->setText(kColumnName, QFileInfo(path).fileName());
     item->setIcon(kColumnName, iconForFile(path));
-    item->setText(kColumnType, fileTypeLabel(path));
+    item->setText(kColumnType, fileTypeLabel(path, typeLabels_));
     item->setData(kColumnName, Qt::UserRole, QDir::toNativeSeparators(path));
     item->setToolTip(kColumnName, QDir::toNativeSeparators(path));
     return item;
@@ -415,7 +510,7 @@ QTreeWidgetItem* ProjectManager::addDirectoryItem(QTreeWidgetItem* parent,
                                    : new QTreeWidgetItem(tree_);
     item->setText(kColumnName, QFileInfo(path).fileName());
     item->setIcon(kColumnName, QIcon::fromTheme(QStringLiteral("folder")));
-    item->setText(kColumnType, fileTypeLabel(path));
+    item->setText(kColumnType, fileTypeLabel(path, typeLabels_));
     item->setData(kColumnName, kDirectoryPathRole,
                   QDir::toNativeSeparators(path));
     item->setToolTip(kColumnName, QDir::toNativeSeparators(path));
