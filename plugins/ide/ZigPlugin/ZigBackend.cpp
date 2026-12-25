@@ -43,7 +43,7 @@ public:
     {
         services_ = services;
         if (services_ != nullptr) {
-            services_->log(tr("Zig project support ready (build.zig)."));
+            services_->log(tr("Zig project support ready (build.zig / build.zig.zon)."));
         }
         return true;
     }
@@ -52,14 +52,18 @@ public:
 
     bool canOpenProject(const QString& filePath) const override
     {
-        return QFileInfo(filePath).fileName().compare(QLatin1String("build.zig"),
-                                                      Qt::CaseInsensitive)
-               == 0;
+        const QString fileName = QFileInfo(filePath).fileName();
+        return fileName.compare(QLatin1String("build.zig"),
+                                Qt::CaseInsensitive)
+                   == 0
+               || fileName.compare(QLatin1String("build.zig.zon"),
+                                   Qt::CaseInsensitive)
+                      == 0;
     }
 
     QString projectFilter() const override
     {
-        return tr("Zig project (build.zig)");
+        return tr("Zig project (build.zig build.zig.zon)");
     }
 
     bool openProject(const QString& filePath,
@@ -69,22 +73,41 @@ public:
         reset();
 
         const QString absolute = QFileInfo(filePath).absoluteFilePath();
+        const QString fileName = QFileInfo(absolute).fileName();
+        const QString dir = QFileInfo(absolute).absolutePath();
+        const bool manifest =
+            fileName.compare(QLatin1String("build.zig.zon"),
+                             Qt::CaseInsensitive) == 0;
         QString readError;
         const QString text = Support::readTextFile(absolute, &readError);
         if (text.isEmpty()) {
             if (error != nullptr) {
-                *error = readError.isEmpty() ? tr("build.zig is empty.") : readError;
+                *error = readError.isEmpty()
+                             ? (manifest ? tr("build.zig.zon is empty.")
+                                         : tr("build.zig is empty."))
+                             : readError;
             }
             return false;
         }
 
-        const QString dir = QFileInfo(absolute).absolutePath();
+        // A package manifest does not declare artifacts; the build script
+        // next to it does. Read that when it exists, otherwise open the
+        // package as a non-runnable Zig project.
+        QString buildText;
+        if (manifest) {
+            QString buildError;
+            buildText = Support::readTextFile(
+                QDir(dir).filePath(QStringLiteral("build.zig")), &buildError);
+        } else {
+            buildText = text;
+        }
+
         const QString dirName = QFileInfo(dir).fileName();
 
         QString artifactName;
         bool executable = false;
         bool library = false;
-        parseArtifacts(text, &artifactName, &executable, &library);
+        parseArtifacts(buildText, &artifactName, &executable, &library);
         if (artifactName.isEmpty()) {
             artifactName = dirName.isEmpty() ? QStringLiteral("app") : dirName;
         }

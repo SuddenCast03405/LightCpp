@@ -20,7 +20,7 @@ inline QVector<LightCpp::Plugin::ProjectTemplateDefinition> cppTemplates()
 
     ProjectTemplateDefinition empty = makeTemplate(
         QStringLiteral("空项目"),
-        QStringLiteral("使用适用于 Windows 的 C++ 从头开始操作。不提供基础文件。"),
+        QStringLiteral("使用 C++ 从头开始操作。只生成 CMakeLists.txt，不提供源文件。"),
         QStringLiteral("cpp-empty"), QString(),
         QStringLiteral("CMakeLists.txt"),
         {file(QStringLiteral("CMakeLists.txt"),

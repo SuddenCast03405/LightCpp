@@ -24,8 +24,10 @@
 #include "LightCpp/App/LanguageServerClient.hpp"
 #include "LightCpp/App/LibClangCompleter.hpp"
 #include "LightCpp/App/MsvcToolchain.hpp"
+#include "LightCpp/App/ProjectFileFilters.hpp"
 #include "LightCpp/App/SettingsDialog.hpp"
 #include "LightCpp/App/StartupPage.hpp"
+#include "LightCpp/App/TabTitles.hpp"
 #include "LightCpp/App/TerminalLaunch.hpp"
 #include "LightCpp/App/TextColumns.hpp"
 #include "LightCpp/App/Theme.hpp"
@@ -7727,7 +7729,7 @@ bool MainWindow::saveEditorToDisk(CodeEditor* ed)
     updateEolCombo(ed);
     const int idx = tabWidget_->indexOf(ed);
     if (idx >= 0) {
-        tabWidget_->setTabText(idx, QFileInfo(path).fileName());
+        refreshTabLabels();
     }
     statusFile_->setText(path);
     updateFileTypeCombo(ed);
@@ -7816,7 +7818,7 @@ void MainWindow::onSaveAs()
         handle->setModified(false);
         const int index = tabWidget_->indexOf(current);
         if (index >= 0) {
-            tabWidget_->setTabText(index, QFileInfo(path).fileName());
+            refreshTabLabels();
         }
         outputPanel_->appendBuildOutput(tr("Saved: %1").arg(path));
         updateWindowTitle();
@@ -7920,6 +7922,7 @@ void MainWindow::onCloseTab(int index)
         tabWidget_->removeTab(index);
         delete handle;
         pluginWidget->deleteLater();
+        refreshTabLabels();
         if (!closedPath.isEmpty()) {
             emitPluginEvent(QStringLiteral("file.closed"),
                             QJsonObject{{QStringLiteral("path"), closedPath}});
@@ -7954,6 +7957,7 @@ void MainWindow::onCloseTab(int index)
         watchEditorFile(ed, false);
     }
     tabWidget_->removeTab(index);
+    refreshTabLabels();
     if (!closedPath.isEmpty()) {
         emitPluginEvent(QStringLiteral("file.closed"),
                         QJsonObject{{QStringLiteral("path"), closedPath}});
@@ -8012,7 +8016,6 @@ void MainWindow::onExplorerEntryRenamed(const QString& oldPath,
             ed->setFilePath(newClean);
             fileWatcher_->removePath(oldClean);
             watchEditorFile(ed, true);
-            tabWidget_->setTabText(i, QFileInfo(newClean).fileName());
             if (ed == currentEditor()) {
                 statusFile_->setText(newClean);
                 updateFileTypeCombo(ed);
@@ -8024,10 +8027,10 @@ void MainWindow::onExplorerEntryRenamed(const QString& oldPath,
             && QDir::cleanPath(page->property("path").toString())
                    == oldClean) {
             page->setProperty("path", newClean);
-            tabWidget_->setTabText(i, QFileInfo(newClean).fileName());
             continue;
         }
     }
+    refreshTabLabels();
     refreshProjectManager();
 }
 
@@ -8768,6 +8771,49 @@ QString MainWindow::tabTitleFor(const CodeEditor* editor) const
     return title;
 }
 
+void MainWindow::refreshTabLabels()
+{
+    // Labels are derived from paths, but the tab text also carries the
+    // unsaved dot and the "(deleted)" marker. Rebuild the name from the
+    // path and re-attach whatever state this tab currently shows.
+    QStringList paths;
+    paths.reserve(tabWidget_->count());
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        QWidget* page = tabWidget_->widget(i);
+        QString path;
+        if (auto* ed = qobject_cast<CodeEditor*>(page)) {
+            path = ed->filePath();
+        } else if (pluginEditors_.contains(page)) {
+            path = page->property("path").toString();
+        }
+        paths.append(path);
+    }
+
+    const QStringList labels = LightCpp::App::disambiguatedTabTitles(paths);
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (paths.at(i).isEmpty()) {
+            continue;  // untitled buffers and the start page keep their title
+        }
+        const QString current = tabWidget_->tabText(i);
+        QString label = labels.at(i);
+        if (current.contains(QStringLiteral(" (deleted)"))) {
+            label += QStringLiteral(" (deleted)");
+        }
+        bool modified = false;
+        if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+            modified = ed->document()->isModified();
+        } else if (auto* handle = pluginEditors_.value(tabWidget_->widget(i))) {
+            modified = handle->isModified();
+        }
+        if (modified) {
+            label += QStringLiteral(" \u25CF");
+        }
+        if (label != current) {
+            tabWidget_->setTabText(i, label);
+        }
+    }
+}
+
 CodeEditor* MainWindow::createEditorTab(const QString& title)
 {
     auto* editor = new CodeEditor(this);
@@ -8930,6 +8976,7 @@ CodeEditor* MainWindow::openFileInTab(const QString& path)
                     const int index =
                         tabWidget_->addTab(widget, QFileInfo(path).fileName());
                     tabWidget_->setCurrentIndex(index);
+                    refreshTabLabels();
                     noteRecentFile(path);
                     updateWindowTitle();
                     outputPanel_->appendBuildOutput(
@@ -9032,6 +9079,7 @@ CodeEditor* MainWindow::openFileInTab(const QString& path)
 
     watchEditorFile(editor, true);
 
+    refreshTabLabels();
     emitPluginEvent(QStringLiteral("file.opened"),
                     QJsonObject{{QStringLiteral("path"), path}});
     return editor;
@@ -10030,24 +10078,7 @@ void MainWindow::onOpenProject()
     if (pluginManager_ != nullptr) {
         pluginFilters = pluginManager_->projectFilters();
     }
-    QStringList allPatterns{QStringLiteral("CMakeLists.txt")};
-    for (const QString& filter : pluginFilters) {
-        // "Dev-C++ (*.dev)" → "*.dev", folded into the combined line. The
-        // filter text belongs to the plugin, so this parses whatever shape it
-        // chose rather than assuming a format.
-        const qsizetype open = filter.indexOf(QLatin1Char('('));
-        const qsizetype close = filter.lastIndexOf(QLatin1Char(')'));
-        if (open >= 0 && close > open) {
-            allPatterns.append(filter.mid(open + 1, close - open - 1)
-                                   .split(QLatin1Char(' '), Qt::SkipEmptyParts));
-        }
-    }
-    QString filter = tr("Projects (%1)").arg(allPatterns.join(QLatin1Char(' ')));
-    filter += QStringLiteral(";;CMake (CMakeLists.txt)");
-    if (!pluginFilters.isEmpty()) {
-        filter += QStringLiteral(";;") + pluginFilters.join(QStringLiteral(";;"));
-    }
-    filter += QStringLiteral(";;") + tr("All files (*)");
+    const QString filter = LightCpp::App::projectFileDialogFilter(pluginFilters);
     QString path;
     if (pluginManager_ != nullptr) {
         if (auto* provider = pluginManager_->fileDialogProvider()) {
@@ -10231,11 +10262,18 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
                 ? nullptr
                 : pluginManager_->backendFor(info.absoluteFilePath());
         if (backend == nullptr) {
-            outputPanel_->appendBuildOutput(
-                tr("Unrecognised project file: %1\n"
-                   "Open a CMakeLists.txt, or install a plugin that handles "
-                   "this format.")
-                    .arg(info.fileName()));
+            // The Build Log alone is easy to miss when that panel is
+            // collapsed, so an unopenable file used to look like a dead
+            // click. Say it in a dialog and name the formats that do work.
+            QStringList supported;
+            if (pluginManager_ != nullptr) {
+                supported = pluginManager_->projectFilters();
+            }
+            const QString message =
+                LightCpp::App::unrecognisedProjectMessage(info.fileName(),
+                                                           supported);
+            outputPanel_->appendBuildOutput(message);
+            QMessageBox::warning(this, tr("Open Project"), message);
             return;
         }
         QString error;
