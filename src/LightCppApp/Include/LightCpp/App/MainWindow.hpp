@@ -570,6 +570,10 @@ private:
     /// The tab title as shown, without the modification dot — for messages
     /// that name the file the user is looking at.
     [[nodiscard]] QString tabTitleFor(const CodeEditor* editor) const;
+    /// Re-derive every tab label from its file path. Two files called
+    /// main.cpp get their parent directories prepended; the unsaved dot and
+    /// the "(deleted)" marker are kept.
+    void refreshTabLabels();
     CodeEditor* openFileInTab(const QString& path);
     CodeEditor* createEditorTab(const QString& title);
     void updateEncodingCombo(CodeEditor* editor);

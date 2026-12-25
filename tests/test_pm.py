@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """lightcpp_pm 的行为测试：既校验真实仓库，也用合成仓库覆盖各类错误分支。"""
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -330,6 +331,100 @@ class RobustnessTests(unittest.TestCase):
     def test_version_segment_overflow(self):
         with self.assertRaises(ValueError):
             pm.satisfies("1.0.0", "~99999.0.0")
+
+
+class IdePluginConsistencyTests(unittest.TestCase):
+    """The Plugins panel shows the DLL's version(); the manifest is the
+    package's version. They describe the same component, so they must agree.
+
+    The mapping is explicit: directory names are not manifest ids
+    (CMakePlugin → cmake, BoostTestPlugin → boost-test), and a guessed
+    mapping would hide exactly the drift this test exists to catch.
+    """
+
+    PAIRS = {
+        "BoostTestPlugin": ("boost-test", "BoostTestPlugin.cpp"),
+        "Catch2Plugin": ("catch2", "Catch2Plugin.cpp"),
+        "CclsPlugin": ("ccls", "CclsPlugin.cpp"),
+        "ClangCorePlugin": ("clang-core", "ClangCorePlugin.cpp"),
+        "CMakePlugin": ("cmake", "CMakeProjectPlugin.cpp"),
+        "CppBasePlugin": ("cpp-base", "CppBasePlugin.cpp"),
+        "CtestPlugin": ("ctest", "CtestPlugin.cpp"),
+        "GdbPlugin": ("gdb", "GdbPlugin.cpp"),
+        "GtestPlugin": ("gtest", "GtestPlugin.cpp"),
+        "LldbPlugin": ("lldb", "LldbPlugin.cpp"),
+        "TestCorePlugin": ("test-core", "TestCorePlugin.cpp"),
+    }
+
+    # Every IDE plugin, including the ones with no manifest counterpart
+    # (CppToolchain, CxxLanguage, CppSupport, WxWidgets): the DLL version is
+    # what the Plugins panel shows, so it must match metadata.json.
+    SOURCES = {
+        "BoostTestPlugin": "BoostTestPlugin.cpp",
+        "BuildSystemsPlugin": "BuildSystemsBackend.cpp",
+        "CMakePlugin": "CMakeProjectPlugin.cpp",
+        "Catch2Plugin": "Catch2Plugin.cpp",
+        "CclsPlugin": "CclsPlugin.cpp",
+        "CdbPlugin": "CdbPlugin.cpp",
+        "ClangCorePlugin": "ClangCorePlugin.cpp",
+        "CppBasePlugin": "CppBasePlugin.cpp",
+        "CppSupportPlugin": "CppSupportPlugin.cpp",
+        "CppToolchainPlugin": "CppToolchainPlugin.cpp",
+        "CtestPlugin": "CtestPlugin.cpp",
+        "CxxLanguagePlugin": "CxxLanguagePlugin.cpp",
+        "DevCppPlugin": "DevCppBackend.cpp",
+        "GdbPlugin": "GdbPlugin.cpp",
+        "GoPlugin": "GoBackend.cpp",
+        "GtestPlugin": "GtestPlugin.cpp",
+        "LldbPlugin": "LldbPlugin.cpp",
+        "MsvcPlugin": "MsvcBackend.cpp",
+        "PythonPlugin": "PythonBackend.cpp",
+        "QtCppPlugin": "QtCppBackend.cpp",
+        "RustPlugin": "RustBackend.cpp",
+        "TestCorePlugin": "TestCorePlugin.cpp",
+        "WxWidgetsPlugin": "WxWidgetsBackend.cpp",
+        "ZigPlugin": "ZigBackend.cpp",
+    }
+
+    def test_metadata_matches_manifest(self):
+        for plugin_dir, (manifest_id, _) in self.PAIRS.items():
+            with self.subTest(plugin=plugin_dir):
+                meta = json.loads(
+                    (ROOT / "plugins" / "ide" / plugin_dir / "metadata.json")
+                    .read_text(encoding="utf-8"))
+                manifest = json.loads(
+                    (ROOT / "manifests" / manifest_id / "plugin.json")
+                    .read_text(encoding="utf-8"))
+                self.assertEqual(meta["version"], manifest["version"],
+                                 f"{plugin_dir} metadata.json vs {manifest_id}")
+
+    def test_core_project_version_matches_top_level(self):
+        # core/ is also configured standalone, so it repeats project(...).
+        # The two must name the same release or the kernel reports one version
+        # while the IDE binary reports another.
+        top = re.search(r"project\(LightCpp\s+VERSION\s+([0-9.]+)",
+                        (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))
+        core = re.search(r"project\(LightCpp\s+VERSION\s+([0-9.]+)",
+                         (ROOT / "core" / "CMakeLists.txt").read_text(
+                             encoding="utf-8"))
+        self.assertIsNotNone(top)
+        self.assertIsNotNone(core)
+        self.assertEqual(top.group(1), core.group(1))
+
+    def test_dll_version_matches_metadata(self):
+        for plugin_dir, source in self.SOURCES.items():
+            with self.subTest(plugin=plugin_dir):
+                text = (ROOT / "plugins" / "ide" / plugin_dir / source).read_text(
+                    encoding="utf-8")
+                match = re.search(
+                    r'version\(\) const\s*(?:override\s*)?\{\s*return QStringLiteral\("([^"]+)"\);',
+                    text)
+                self.assertIsNotNone(match, f"no version() in {source}")
+                meta = json.loads(
+                    (ROOT / "plugins" / "ide" / plugin_dir / "metadata.json")
+                    .read_text(encoding="utf-8"))
+                self.assertEqual(match.group(1), meta["version"],
+                                 f"{source} version() vs metadata.json")
 
 
 if __name__ == "__main__":

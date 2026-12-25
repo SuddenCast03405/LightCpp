@@ -35,6 +35,8 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/OutputPanel.hpp
     Include/LightCpp/App/PluginSettingsPage.hpp
     Include/LightCpp/App/MainWindow.hpp
+    Include/LightCpp/App/ProjectFileFilters.hpp
+    Include/LightCpp/App/TabTitles.hpp
     Include/LightCpp/App/Theme.hpp
     Include/LightCpp/App/WindowTitle.hpp
     Include/LightCpp/App/Translation.hpp
@@ -82,6 +84,8 @@ set(LIGHTCPP_APP_SOURCES
     Source/OutputPanel.cpp
     Source/PluginSettingsPage.cpp
     Source/MainWindow.cpp
+    Source/ProjectFileFilters.cpp
+    Source/TabTitles.cpp
     Source/Theme.cpp
     Source/WindowTitle.cpp
     Source/Translation.cpp
