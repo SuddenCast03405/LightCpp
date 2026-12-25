@@ -36,4 +36,19 @@ struct ProjectWizardResult;
                                            const QString& gitPath,
                                            QString* error);
 
+/// Register `projectRoot` as a subproject of `parentRoot`. The parent's
+/// descriptor gains one directory-relative `add_subdirectory(...)` line (or
+/// the equivalent for formats whose descriptor is not CMake), and calling it
+/// twice with the same directory is a no-op so a retried create cannot add
+/// the same entry twice. Formats this function does not know how to register
+/// return false with `error` set — the caller then tells the user instead of
+/// pretending the choice did something.
+[[nodiscard]] bool addSubproject(const QString& parentRoot,
+                                 const QString& projectRoot, QString* error);
+
+/// Remove `projectRoot` from `parentRoot`'s registration. Used to undo a
+/// registration when the new project could not be created after all.
+[[nodiscard]] bool removeSubproject(const QString& parentRoot,
+                                    const QString& projectRoot, QString* error);
+
 }  // namespace LightCpp::App

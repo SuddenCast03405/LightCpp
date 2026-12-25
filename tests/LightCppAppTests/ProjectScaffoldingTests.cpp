@@ -244,3 +244,65 @@ TEST(ProjectScaffoldingTests, CppEmptyTemplateHasAProjectFileButNoSources)
     EXPECT_FALSE(QFileInfo::exists(
         QDir(temporary.path()).filePath(QStringLiteral("main.cpp"))));
 }
+
+// G5: "Add as a subproject" has to change something real. The parent's
+// CMakeLists.txt gains one relative add_subdirectory() line, the edit is
+// idempotent, and removeSubproject() takes exactly that line back out.
+TEST(ProjectScaffoldingTests, AddSubprojectRegistersInTheParentCMakeLists)
+{
+    QTemporaryDir temporary;
+    ASSERT_TRUE(temporary.isValid());
+    const QString parent = temporary.path();
+    const QString parentCmake = QDir(parent).filePath(QStringLiteral("CMakeLists.txt"));
+    {
+        QFile file(parentCmake);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write("cmake_minimum_required(VERSION 3.20)\nproject(Parent)\n");
+    }
+    const QString child = QDir(parent).filePath(QStringLiteral("sub/child"));
+    ASSERT_TRUE(QDir().mkpath(child));
+    {
+        QFile file(QDir(child).filePath(QStringLiteral("CMakeLists.txt")));
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write("project(Child)\n");
+    }
+
+    QString error;
+    ASSERT_TRUE(LightCpp::App::addSubproject(parent, child, &error))
+        << error.toStdString();
+    QString text = readFile(parentCmake);
+    EXPECT_TRUE(text.contains(QStringLiteral("add_subdirectory(sub/child)")));
+
+    // Registering twice must not add a second identical line.
+    ASSERT_TRUE(LightCpp::App::addSubproject(parent, child, &error))
+        << error.toStdString();
+    text = readFile(parentCmake);
+    EXPECT_EQ(text.count(QStringLiteral("add_subdirectory(sub/child)")), 1);
+
+    ASSERT_TRUE(LightCpp::App::removeSubproject(parent, child, &error))
+        << error.toStdString();
+    text = readFile(parentCmake);
+    EXPECT_FALSE(text.contains(QStringLiteral("add_subdirectory(sub/child)")));
+    EXPECT_TRUE(text.contains(QStringLiteral("project(Parent)")));
+}
+
+TEST(ProjectScaffoldingTests, AddSubprojectRejectsOutsideOrNonCMakeParents)
+{
+    QTemporaryDir temporary;
+    ASSERT_TRUE(temporary.isValid());
+    const QString parent = temporary.path();
+
+    // The child is not under the parent: there is no relative CMake path.
+    QTemporaryDir outside;
+    ASSERT_TRUE(outside.isValid());
+    QString error;
+    EXPECT_FALSE(LightCpp::App::addSubproject(parent, outside.path(), &error));
+    EXPECT_FALSE(error.isEmpty());
+
+    // The parent has no CMakeLists.txt: say so instead of writing nothing.
+    const QString child = QDir(parent).filePath(QStringLiteral("child"));
+    ASSERT_TRUE(QDir().mkpath(child));
+    error.clear();
+    EXPECT_FALSE(LightCpp::App::addSubproject(parent, child, &error));
+    EXPECT_FALSE(error.isEmpty());
+}

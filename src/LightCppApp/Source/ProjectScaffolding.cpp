@@ -4,6 +4,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QRegularExpression>
@@ -252,6 +253,145 @@ bool writeGeneratedQtClass(const QString& root,
         return false;
     }
     return true;
+}
+
+namespace {
+
+/// The CMake directory a parent CMakeLists.txt should add for `subRoot`.
+/// Relative to the parent's own directory; only pure spelling is rewritten
+/// (forward slashes), because a CMake argument is not a filesystem path.
+QString relativeCmakeDirectory(const QString& parentRoot,
+                               const QString& subRoot)
+{
+    const QString relative = QDir(QFileInfo(parentRoot).absoluteFilePath())
+                                 .relativeFilePath(
+                                     QFileInfo(subRoot).absoluteFilePath());
+    if (relative.isEmpty() || relative == QLatin1String("..")
+        || relative.startsWith(QLatin1String("../"))
+        || relative.contains(QLatin1String("/../"))) {
+        return {};
+    }
+    return relative;
+}
+
+/// `add_subdirectory(<dir>)` for the CMake project rooted at `subRoot`, or an
+/// empty string when the directory cannot be expressed relative to the
+/// parent. This is the only registration rule the IDE applies: the formats
+/// whose parent file is not CMake cannot be registered generically, and say
+/// so instead of dropping the choice silently.
+QString addSubdirectoryLine(const QString& parentRoot, const QString& subRoot)
+{
+    const QString relative = relativeCmakeDirectory(parentRoot, subRoot);
+    if (relative.isEmpty()) {
+        return {};
+    }
+    return QStringLiteral("add_subdirectory(%1)").arg(relative);
+}
+
+/// Rewrite the parent's CMakeLists.txt, adding or dropping `needle`. Existing
+/// text is preserved byte-for-byte around the edited line; the file is
+/// replaced through QSaveFile so a failed write never truncates the project.
+bool rewriteParentDescriptor(const QString& parentRoot, const QString& needle,
+                             bool add, QString* error)
+{
+    const QDir parent(parentRoot);
+    const QString cmake = parent.filePath(QStringLiteral("CMakeLists.txt"));
+    const QFileInfo info(cmake);
+    if (!info.exists() || !info.isFile()) {
+        if (error != nullptr) {
+            *error = QCoreApplication::translate(
+                "MainWindow",
+                "Only CMake parent projects can take a subproject: %1 has no "
+                "CMakeLists.txt.")
+                         .arg(parentRoot);
+        }
+        return false;
+    }
+    QFile in(cmake);
+    if (!in.open(QIODevice::ReadOnly)) {
+        if (error != nullptr) {
+            *error = QCoreApplication::translate(
+                "MainWindow", "Cannot read %1.").arg(cmake);
+        }
+        return false;
+    }
+    QString text = QString::fromUtf8(in.readAll());
+    in.close();
+
+    // Match the directive as a whole line (surrounding whitespace allowed),
+    // not as a bare substring: "add_subdirectory(foo)" must not be found
+    // inside "add_subdirectory(foobar)" or in a comment.
+    const QRegularExpression linePattern(
+        QStringLiteral("^[ \\t]*") + QRegularExpression::escape(needle)
+        + QStringLiteral("[ \\t]*$"),
+        QRegularExpression::MultilineOption);
+    const bool present = linePattern.match(text).hasMatch();
+    if (add && !present) {
+        if (!text.isEmpty() && !text.endsWith(QLatin1Char('\n'))) {
+            text += QLatin1Char('\n');
+        }
+        text += needle + QLatin1Char('\n');
+    } else if (!add && present) {
+        text.replace(linePattern, QString());
+        // A removed middle line leaves an empty line behind; that is fine
+        // and preserves any neighbouring whitespace the user wrote.
+        while (text.contains(QLatin1String("\n\n\n"))) {
+            text.replace(QLatin1String("\n\n\n"), QLatin1String("\n\n"));
+        }
+    } else {
+        return true;  // already in the requested state: idempotent
+    }
+    if (!writeTextFile(cmake, text, error)) {
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+bool addSubproject(const QString& parentRoot, const QString& projectRoot,
+                   QString* error)
+{
+    if (parentRoot.isEmpty() || projectRoot.isEmpty()) {
+        if (error != nullptr) {
+            *error = QCoreApplication::translate(
+                "MainWindow", "Parent and subproject directories are required.");
+        }
+        return false;
+    }
+    if (QFileInfo(parentRoot).absoluteFilePath()
+        == QFileInfo(projectRoot).absoluteFilePath()) {
+        if (error != nullptr) {
+            *error = QCoreApplication::translate(
+                "MainWindow", "A project cannot be added as its own subproject.");
+        }
+        return false;
+    }
+    const QString needle = addSubdirectoryLine(parentRoot, projectRoot);
+    if (needle.isEmpty()) {
+        if (error != nullptr) {
+            *error = QCoreApplication::translate(
+                "MainWindow",
+                "The subproject directory %1 is not inside the parent project "
+                "%2.")
+                         .arg(projectRoot, parentRoot);
+        }
+        return false;
+    }
+    return rewriteParentDescriptor(parentRoot, needle, true, error);
+}
+
+bool removeSubproject(const QString& parentRoot, const QString& projectRoot,
+                      QString* error)
+{
+    if (parentRoot.isEmpty() || projectRoot.isEmpty()) {
+        return true;
+    }
+    const QString needle = addSubdirectoryLine(parentRoot, projectRoot);
+    if (needle.isEmpty()) {
+        return true;  // nothing could have been registered
+    }
+    return rewriteParentDescriptor(parentRoot, needle, false, error);
 }
 
 /// Run `git init` in a freshly created project when the wizard asked for it.
