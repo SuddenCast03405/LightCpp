@@ -77,7 +77,7 @@ TEST(ShellExtensions, EveryLanguagePluginHighlightsServersAndCreates)
         {QStringLiteral("main.zig"), QStringLiteral("zig"),
          {QStringLiteral("zls")}, QStringLiteral("zig")},
         {QStringLiteral("main.py"), QStringLiteral("python"),
-         {QStringLiteral("pylsp")}, QStringLiteral("python")},
+         {QStringLiteral("pyright")}, QStringLiteral("python")},
     };
 
     for (const LanguageCase& item : cases) {
@@ -140,25 +140,29 @@ TEST(ShellExtensions, DocumentLanguagesHighlightAndServe)
 
     const QList<DocumentLanguageCase> cases = {
         {QStringLiteral("main.json"), QStringLiteral("json"),
-         QStringLiteral("json")},
+         QStringLiteral("vscode-json-language-server")},
         {QStringLiteral("settings.jsonc"), QStringLiteral("json"),
-         QStringLiteral("json")},
+         QStringLiteral("vscode-json-language-server")},
         {QStringLiteral("data.jsonl"), QStringLiteral("json"),
-         QStringLiteral("json")},
+         QStringLiteral("vscode-json-language-server")},
         {QStringLiteral("config.yaml"), QStringLiteral("yaml"),
-         QStringLiteral("yaml")},
+         QStringLiteral("yaml-language-server")},
         {QStringLiteral("config.yml"), QStringLiteral("yaml"),
-         QStringLiteral("yaml")},
+         QStringLiteral("yaml-language-server")},
         {QStringLiteral("style.css"), QStringLiteral("css"),
-         QStringLiteral("css")},
+         QStringLiteral("vscode-css-language-server")},
         {QStringLiteral("index.html"), QStringLiteral("html"),
-         QStringLiteral("html")},
+         QStringLiteral("vscode-html-language-server")},
         {QStringLiteral("app.js"), QStringLiteral("javascript"),
-         QStringLiteral("javascript")},
+         QStringLiteral("typescript-language-server-js")},
         {QStringLiteral("app.ts"), QStringLiteral("typescript"),
-         QStringLiteral("typescript")},
+         QStringLiteral("typescript-language-server-ts")},
         {QStringLiteral("Main.java"), QStringLiteral("java"),
-         QStringLiteral("java")},
+         QStringLiteral("jdtls")},
+        {QStringLiteral("sample.ini"), QStringLiteral("ini"),
+         QStringLiteral("ini-language-server")},
+        {QStringLiteral("app.properties"), QStringLiteral("ini"),
+         QStringLiteral("ini-language-server")},
     };
 
     for (const DocumentLanguageCase& item : cases) {

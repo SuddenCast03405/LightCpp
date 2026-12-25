@@ -485,9 +485,10 @@ void LanguageServerClient::sendInitialize()
     // may speak: a stale one that started late must not inject a second
     // initialize into this client's state.
     QJsonObject synchronization;
-    synchronization.insert("openClose", true);
-    synchronization.insert("change", 1);  // full-text sync
-    synchronization.insert("save", QJsonObject{{"includeText", false}});
+    synchronization.insert("dynamicRegistration", false);
+    synchronization.insert("willSave", false);
+    synchronization.insert("willSaveWaitUntil", false);
+    synchronization.insert("didSave", true);
 
     QJsonObject completion;
     completion.insert("triggerCharacters",
@@ -526,7 +527,8 @@ void LanguageServerClient::sendInitialize()
                                   QJsonArray{"quickfix", "refactor", "source"}}}}});
 
     QJsonObject rename;
-    rename.insert("prepareProvider", false);
+    rename.insert("dynamicRegistration", false);
+    rename.insert("prepareSupport", false);
 
     QJsonObject textDocument;
     textDocument.insert("synchronization", synchronization);
@@ -553,9 +555,7 @@ void LanguageServerClient::sendInitialize()
     textDocument.insert("inlayHint", QJsonObject());
 
     QJsonObject workspace;
-    workspace.insert("workspaceFolders",
-                     QJsonObject{{"supported", true},
-                                 {"changeNotifications", true}});
+    workspace.insert("workspaceFolders", true);
     workspace.insert("symbol", QJsonObject());
     workspace.insert("configuration", true);
     workspace.insert(

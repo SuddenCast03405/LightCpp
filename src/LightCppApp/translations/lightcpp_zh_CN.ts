@@ -7249,4 +7249,11 @@ Rebuild it now?</source>
             <translation>%1 — %2%（%3/%4）</translation>
         </message>
     </context>
+    <context>
+        <name>CppToolchainPlugin</name>
+        <message>
+            <source>C/C++ Toolchain</source>
+            <translation>C/C++ 工具链</translation>
+        </message>
+    </context>
 </TS>

@@ -2655,6 +2655,17 @@ void MainWindow::refreshPluginPanel()
 
 OutputPanel::Channel MainWindow::serverLogChannel() const
 {
+    // An active server's messages belong to the server that is actually
+    // running, not to the C/C++ completion preference. Opening a Python file
+    // while ccls/libclang is selected for C++ still starts pyright; its
+    // diagnostics must land in the server channel titled "pyright Output".
+    if (lsp_ != nullptr && !lsp_->launch().id.isEmpty()) {
+        if (lsp_->launch().id.compare(QLatin1String("ccls"),
+                                      Qt::CaseInsensitive) == 0) {
+            return OutputPanel::ChannelCcls;
+        }
+        return OutputPanel::ChannelServer;
+    }
     if (completionBackend_ == QLatin1String("ccls")) {
         return OutputPanel::ChannelCcls;
     }

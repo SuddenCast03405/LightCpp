@@ -100,7 +100,7 @@ TEST(LspResponse, EveryRequestKindHasItsOwnName)
     }
     // Every request kind has its own sentence: two collapsed names would tell
     // the user the wrong feature failed.
-    EXPECT_EQ(names.size(), 16);
+    EXPECT_EQ(names.size(), 17);
 }
 
 TEST(LspResponse, AnEmptyReasonDoesNotLeaveATrailingColon)
