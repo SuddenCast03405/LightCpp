@@ -18,6 +18,13 @@ enum class Kind {
     Rename,
     CodeActions,
     Formatting,
+    Hover,
+    WorkspaceSymbols,
+    RangeFormatting,
+    DocumentHighlights,
+    FoldingRanges,
+    SemanticTokens,
+    InlayHints,
 };
 
 /// What a response says when it reports a failure.

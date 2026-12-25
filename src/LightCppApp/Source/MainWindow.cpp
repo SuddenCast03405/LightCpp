@@ -1392,7 +1392,9 @@ void MainWindow::checkStartupCompilers()
     LightCpp::Plugin::NotificationAction settings;
     settings.label = tr("Open toolchain settings");
     settings.kind = LightCpp::Plugin::NotificationAction::Kind::Settings;
-    settings.payload = QStringLiteral("C/C++ 工具链");
+    // Stable plugin id, not a translated page title: the dialog resolves the
+    // id to whatever title the current UI language shows.
+    settings.payload = QStringLiteral("cpp-toolchain");
     notification.actions.append(settings);
     LightCpp::Plugin::NotificationAction download;
     download.label = tr("Download LLVM...");
@@ -13176,7 +13178,6 @@ bool MainWindow::configureLanguageServer()
     LightCpp::Plugin::LanguageServerContext context;
     context.rootPath = rootPath;
     context.filePath = path;
-    context.toolPath = languageServerToolPath(engine);
     context.projectDatabaseDirectory =
         LightCpp::App::CompileDatabase::findProjectDirectory(rootPath);
     // The same headers libclang gets: the toolchain's own flags, in the order
@@ -13191,9 +13192,6 @@ bool MainWindow::configureLanguageServer()
     }
     arguments.append(toolchainHeaders_.extraFlags);
     context.toolchainArguments = arguments;
-    context.scratchDirectory = QDir(QDir::tempPath())
-                                   .filePath(QStringLiteral("lightcpp-lsp/%1")
-                                                 .arg(engine));
     if (!clangdFallbackStyle_.isEmpty()) {
         context.settings.insert(QStringLiteral("fallbackStyle"),
                                 clangdFallbackStyle_);
@@ -13204,11 +13202,44 @@ bool MainWindow::configureLanguageServer()
     context.settings.insert(QStringLiteral("tidy"),
                             pluginPrefsSnapshot().clangd.tidy);
 
+    // Only the C/C++ engines consume the configured clangd/ccls path. Handing
+    // that path to every provider made Python/Go/Rust/... launch clangd
+    // instead of their own server (their launch() prefers a non-empty
+    // context.toolPath). A provider that does not name a C/C++ engine gets an
+    // empty toolPath so it resolves its own executable, and a scratch
+    // directory keyed by its own id so two languages never share one.
+    const auto toolPathFor = [this](const QString& providerId) -> QString {
+        if (providerId.compare(QLatin1String("clangd"), Qt::CaseInsensitive) == 0) {
+            return languageServerToolPath(QStringLiteral("clangd"));
+        }
+        if (providerId.compare(QLatin1String("ccls"), Qt::CaseInsensitive) == 0) {
+            return languageServerToolPath(QStringLiteral("ccls"));
+        }
+        return {};
+    };
+    const auto contextFor = [&context, &toolPathFor](
+                                const QString& providerId) {
+        LightCpp::Plugin::LanguageServerContext scoped = context;
+        scoped.toolPath = toolPathFor(providerId);
+        // The settings object holds clangd's own switches; a non-C/C++ server
+        // must not be sent them as if they were its configuration.
+        if (providerId.compare(QLatin1String("clangd"), Qt::CaseInsensitive) != 0
+            && providerId.compare(QLatin1String("ccls"), Qt::CaseInsensitive) != 0) {
+            scoped.settings = QJsonObject();
+        }
+        const QString scratchId =
+            providerId.isEmpty() ? QStringLiteral("server") : providerId;
+        scoped.scratchDirectory =
+            QDir(QDir::tempPath())
+                .filePath(QStringLiteral("lightcpp-lsp/%1").arg(scratchId));
+        return scoped;
+    };
+
     LightCpp::Plugin::LanguageServerLaunch launch;
     LightCpp::Plugin::LanguageServerProvider* provider =
         pluginManager_->languageServerFor(path, engine);
     if (provider != nullptr) {
-        launch = provider->launch(context);
+        launch = provider->launch(contextFor(provider->id()));
         // The preferred engine's plugin can be loaded while its executable is
         // not installed (ccls is optional). Asking again without a preference
         // returns an engine whose isAvailable() is true, so the fallback is a
@@ -13219,12 +13250,25 @@ bool MainWindow::configureLanguageServer()
                     pluginManager_->languageServerFor(path, QString());
                 fallback != nullptr && fallback != provider) {
                 LightCpp::Plugin::LanguageServerLaunch candidate =
-                    fallback->launch(context);
+                    fallback->launch(contextFor(fallback->id()));
                 if (candidate.isValid()) {
                     launch = candidate;
                 }
             }
         }
+    }
+
+    // The output channel follows the server actually chosen, not a fixed
+    // "Clangd Output" label: a Python/Go session must not file its log under
+    // clangd's name.
+    if (outputPanel_ != nullptr) {
+        const bool isCppEngine =
+            launch.id.compare(QLatin1String("clangd"), Qt::CaseInsensitive) == 0
+            || launch.id.compare(QLatin1String("ccls"), Qt::CaseInsensitive) == 0
+            || launch.id.isEmpty();
+        outputPanel_->setServerChannelTitle(
+            isCppEngine ? tr("Clangd Output")
+                        : QStringLiteral("%1 Output").arg(launch.id));
     }
 
     // No usable language server: tell the user once, with a route to the
@@ -13248,7 +13292,7 @@ bool MainWindow::configureLanguageServer()
         LightCpp::Plugin::NotificationAction settings;
         settings.label = tr("Locate clangd...");
         settings.kind = LightCpp::Plugin::NotificationAction::Kind::Settings;
-        settings.payload = QStringLiteral("C/C++ 工具链");
+        settings.payload = QStringLiteral("cpp-toolchain");
         notification.actions.append(settings);
         LightCpp::Plugin::NotificationAction download;
         download.label = tr("Download clangd...");
@@ -13261,12 +13305,14 @@ bool MainWindow::configureLanguageServer()
         showNotification(QStringLiteral("clang-core"), notification);
     }
 
-    const LightCpp::Plugin::LanguageServerLaunch previous = lsp_->launch();    const bool rootChanged = lsp_->rootPath() != rootPath;
+    const LightCpp::Plugin::LanguageServerLaunch previous = lsp_->launch();
+    const bool rootChanged = lsp_->rootPath() != rootPath;
     const bool changed = rootChanged || previous.id != launch.id
                          || previous.program != launch.program
                          || previous.arguments != launch.arguments
                          || previous.initializationOptions
-                                != launch.initializationOptions;
+                                != launch.initializationOptions
+                         || previous.settings != launch.settings;
     lsp_->setLaunch(launch);
     lsp_->setRootPath(rootPath);
 
@@ -13793,20 +13839,28 @@ void MainWindow::applyPreferences()
         // needed, because a flag-only change (a new fallback style) is just
         // as real as a new executable.
         const bool serverChanged = configureLanguageServer();
+        // With no tab open there is no language to serve: configuring for the
+        // placeholder path must neither start a server nor report "No clang
+        // language server is available" before the user has opened anything.
+        const QString activePath = activeEditorPath();
+        const bool hasServerTarget =
+            !activePath.isEmpty() && pluginManager_ != nullptr
+            && pluginManager_->languageServerFor(activePath) != nullptr;
         // A language-server backend is useless while the process is down —
         // most visibly when coming back from libclang with syntax check off,
         // which left completion silently answering nothing. Bring it up (and
         // restart it, so the switch takes effect at once when it is already
         // running the previous server).
-        if (actSyntaxCheck_ != nullptr && actSyntaxCheck_->isChecked()) {
+        if (actSyntaxCheck_ != nullptr && actSyntaxCheck_->isChecked()
+            && hasServerTarget) {
             if (lsp_->isRunning() && serverChanged) {
                 lsp_->stop();
             }
-            if (!lsp_->isRunning()) {
+            if (!lsp_->isRunning() && lsp_->launch().isValid()) {
                 lsp_->start();
             }
         }
-        if (serverChanged) {
+        if (serverChanged && hasServerTarget) {
             const QString program = lsp_->launch().program;
             appendServerProcessLog(
                 program.isEmpty()

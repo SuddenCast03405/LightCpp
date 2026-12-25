@@ -88,6 +88,9 @@ TEST(LspResponse, EveryRequestKindHasItsOwnName)
         Kind::Completion,      Kind::Definition,    Kind::Declaration,
         Kind::Implementation,  Kind::References,    Kind::SignatureHelp,
         Kind::DocumentSymbols, Kind::Rename,        Kind::CodeActions,
+        Kind::Formatting,      Kind::Hover,         Kind::WorkspaceSymbols,
+        Kind::RangeFormatting, Kind::DocumentHighlights,
+        Kind::FoldingRanges,   Kind::SemanticTokens, Kind::InlayHints,
     };
     QSet<QString> names;
     for (Kind kind : kinds) {
@@ -95,9 +98,9 @@ TEST(LspResponse, EveryRequestKindHasItsOwnName)
         EXPECT_FALSE(text.isEmpty());
         names.insert(text);
     }
-    // Nine requests, nine different sentences: two collapsed names would tell
+    // Every request kind has its own sentence: two collapsed names would tell
     // the user the wrong feature failed.
-    EXPECT_EQ(names.size(), 9);
+    EXPECT_EQ(names.size(), 16);
 }
 
 TEST(LspResponse, AnEmptyReasonDoesNotLeaveATrailingColon)

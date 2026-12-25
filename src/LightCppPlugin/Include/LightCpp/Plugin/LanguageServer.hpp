@@ -70,6 +70,10 @@ struct LanguageServerLaunch {
     /// Sent as `initializationOptions` in the initialize request. Empty means
     /// the key is omitted, which is what most servers expect.
     QJsonObject initializationOptions;
+    /// Sent as `settings` in `workspace/didChangeConfiguration` (once after
+    /// initialize and again whenever the launch changes). Servers that read
+    /// their configuration over LSP rather than from the command line use it.
+    QJsonObject settings;
 
     /// One line per decision the plugin made that the user might want to
     /// know about: "clang-format: /proj/.clang-format", "clang-tidy: off".

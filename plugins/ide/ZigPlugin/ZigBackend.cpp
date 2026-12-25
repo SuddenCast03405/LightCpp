@@ -221,10 +221,9 @@ public:
     {
         LightCpp::Plugin::LanguageServerLaunch out;
         out.id = id();
-        out.program = !context.toolPath.isEmpty()
-                          ? context.toolPath
-                          : Support::findTool({QStringLiteral("zls")});
+        out.program = Support::findTool({QStringLiteral("zls")});
         out.languageId = languageId();
+        out.settings = context.settings;
         return out;
     }
 

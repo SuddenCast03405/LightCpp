@@ -230,12 +230,12 @@ public:
     }
 
     // --- LanguageServerProvider -------------------------------------------
-    QString id() const override { return QStringLiteral("pylsp"); }
+    QString id() const override { return QStringLiteral("pyright"); }
     int priority() const override { return 10; }
     bool isAvailable() const override
     {
-        return !Support::findTool({QStringLiteral("pylsp"),
-                                   QStringLiteral("pylsp.exe")})
+        return !Support::findTool({QStringLiteral("pyright-langserver"),
+                                   QStringLiteral("pyright-langserver.exe")})
                     .isEmpty();
     }
     LightCpp::Plugin::LanguageServerLaunch
@@ -243,12 +243,13 @@ public:
     {
         LightCpp::Plugin::LanguageServerLaunch out;
         out.id = id();
-        out.program =
-            !context.toolPath.isEmpty()
-                ? context.toolPath
-                : Support::findTool({QStringLiteral("pylsp"),
-                                     QStringLiteral("pylsp.exe")});
+        // Resolve the plugin's own server: context.toolPath carries the
+        // host's C/C++ clangd/ccls choice and must never override pyright.
+        out.program = Support::findTool({QStringLiteral("pyright-langserver"),
+                                         QStringLiteral("pyright-langserver.exe")});
+        out.arguments = {QStringLiteral("--stdio")};
         out.languageId = languageId();
+        out.settings = context.settings;
         return out;
     }
 

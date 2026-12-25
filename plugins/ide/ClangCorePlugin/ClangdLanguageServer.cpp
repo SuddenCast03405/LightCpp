@@ -187,6 +187,7 @@ ClangdLanguageServer::launch(const LanguageServerContext& context) const
     result.program = resolveProgram(context.toolPath);
     result.languageId = languageId();
     result.arguments = argumentsFor(context, context.scratchDirectory);
+    result.settings = context.settings;
 
     // Say what was discovered rather than leaving the user to infer it from
     // the absence of a flag. These lines are the only place the "automatic

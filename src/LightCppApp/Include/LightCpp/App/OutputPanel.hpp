@@ -74,6 +74,10 @@ public:
 
     explicit OutputPanel(QWidget* parent = nullptr);
 
+    /// Rename the generic language-server channel (the drop-down entry that
+    /// starts as "Clangd Output") to name the server actually running, e.g.
+    /// "pyright Output" or "gopls Output".
+    void setServerChannelTitle(const QString& title);
     /// Append a line to the clangd server log.
     void appendServerLog(const QString& text);
     /// Append a line to the ccls server log.

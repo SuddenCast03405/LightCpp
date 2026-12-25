@@ -59,7 +59,7 @@ LanguageDescriptor javaScriptDescriptor()
                     QStringLiteral("cjs"), QStringLiteral("jsx")};
     d.displayName = QStringLiteral("JavaScript");
     d.languageId = QStringLiteral("javascript");
-    d.serverId = QStringLiteral("javascript");
+    d.serverId = QStringLiteral("typescript-language-server-js");
     d.serverProgram = QStringLiteral("typescript-language-server");
     d.serverArguments = {QStringLiteral("--stdio")};
     d.languageIdForFile = [](const QString& path) {

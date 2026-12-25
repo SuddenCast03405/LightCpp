@@ -1269,8 +1269,22 @@ void SettingsDialog::selectPageByTitle(const QString& title)
     if (title.isEmpty()) {
         return;
     }
-    const QList<QListWidgetItem*> matches = nav_->findItems(
-        title, Qt::MatchFixedString | Qt::MatchCaseSensitive);
+    const auto flags = Qt::MatchFixedString | Qt::MatchCaseSensitive;
+    QList<QListWidgetItem*> matches = nav_->findItems(title, flags);
+    if (matches.isEmpty()) {
+        // The payload may be a stable plugin id rather than the translated
+        // page title, so the same action works in every UI language.
+        for (const PluginSchemaPage& entry : pluginSchemaPages_) {
+            if (entry.schema.pluginId.compare(title, Qt::CaseInsensitive) != 0) {
+                continue;
+            }
+            const QString label = entry.schema.title.isEmpty()
+                                      ? entry.schema.pluginId
+                                      : entry.schema.title;
+            matches = nav_->findItems(label, flags);
+            break;
+        }
+    }
     if (!matches.isEmpty()) {
         nav_->setCurrentItem(matches.first());
     }

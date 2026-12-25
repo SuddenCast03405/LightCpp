@@ -55,6 +55,7 @@ foreach(plugin_target IN ITEMS
         JavaScriptLanguagePlugin
         TypeScriptLanguagePlugin
         JavaLanguagePlugin
+        IniLanguagePlugin
         # ToolchainProviderTests loads the toolchain provider for real.
         CppToolchainPlugin
         # The debugger plugins the routing test asserts on.

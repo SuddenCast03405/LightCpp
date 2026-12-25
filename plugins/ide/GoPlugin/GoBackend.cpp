@@ -280,10 +280,9 @@ public:
     {
         LightCpp::Plugin::LanguageServerLaunch out;
         out.id = id();
-        out.program = !context.toolPath.isEmpty()
-                          ? context.toolPath
-                          : Support::findTool({QStringLiteral("gopls")});
+        out.program = Support::findTool({QStringLiteral("gopls")});
         out.languageId = languageId();
+        out.settings = context.settings;
         return out;
     }
 

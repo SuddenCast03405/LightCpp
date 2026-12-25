@@ -64,7 +64,7 @@ LanguageDescriptor javaDescriptor()
     d.extensions = {QStringLiteral("java")};
     d.displayName = QStringLiteral("Java");
     d.languageId = QStringLiteral("java");
-    d.serverId = QStringLiteral("java");
+    d.serverId = QStringLiteral("jdtls");
     d.serverProgram = QStringLiteral("jdtls");
     d.highlighter = [](QTextDocument* document)
         -> QSyntaxHighlighter* {

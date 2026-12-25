@@ -49,7 +49,7 @@ LanguageDescriptor htmlDescriptor()
     d.extensions = {QStringLiteral("html"), QStringLiteral("htm")};
     d.displayName = QStringLiteral("HTML");
     d.languageId = QStringLiteral("html");
-    d.serverId = QStringLiteral("html");
+    d.serverId = QStringLiteral("vscode-html-language-server");
     d.serverProgram = QStringLiteral("vscode-html-language-server");
     d.serverArguments = {QStringLiteral("--stdio")};
     d.highlighter = [](QTextDocument* document)

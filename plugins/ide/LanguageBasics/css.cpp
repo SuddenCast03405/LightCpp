@@ -32,7 +32,7 @@ LanguageDescriptor cssDescriptor()
     d.extensions = {QStringLiteral("css")};
     d.displayName = QStringLiteral("CSS");
     d.languageId = QStringLiteral("css");
-    d.serverId = QStringLiteral("css");
+    d.serverId = QStringLiteral("vscode-css-language-server");
     d.serverProgram = QStringLiteral("vscode-css-language-server");
     d.serverArguments = {QStringLiteral("--stdio")};
     d.highlighter = [](QTextDocument* document)

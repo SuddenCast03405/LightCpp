@@ -9,11 +9,11 @@ LanguageDescriptor zigDescriptor()
     LanguageDescriptor d;
     d.pluginName = "ZigLanguage";
     d.version = "1.0.0";
-    d.languages = {QStringLiteral("lang-zig")};
-    d.primaryLanguage = QStringLiteral("lang-zig");
     d.extensions = {QStringLiteral("zig"), QStringLiteral("zon")};
     d.displayName = QStringLiteral("Zig");
     d.languageId = QStringLiteral("zig");
+    d.serverId = QStringLiteral("zls");
+    d.serverProgram = QStringLiteral("zls");
     return d;
 }
 

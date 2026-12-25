@@ -30,7 +30,7 @@ LanguageDescriptor jsonDescriptor()
                     QStringLiteral("jsonl"), QStringLiteral("ndjson")};
     d.displayName = QStringLiteral("JSON");
     d.languageId = QStringLiteral("json");
-    d.serverId = QStringLiteral("json");
+    d.serverId = QStringLiteral("vscode-json-language-server");
     d.serverProgram = QStringLiteral("vscode-json-language-server");
     d.serverArguments = {QStringLiteral("--stdio")};
     d.languageIdForFile = [](const QString& path) {

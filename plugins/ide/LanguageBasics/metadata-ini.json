@@ -1,0 +1,9 @@
+{
+    "id": "lang-ini",
+    "name": "INI",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "INI language: claims .ini/.cfg/.conf/.properties/.editorconfig files, reports the ini languageId, highlights them and launches ini-language-server.",
+    "dependencies": [],
+    "capabilities": ["lang-ini"]
+}
