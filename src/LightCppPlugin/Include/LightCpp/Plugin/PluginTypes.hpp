@@ -53,12 +53,16 @@ struct ProjectSummary {
 /// ("Debug" / "Release") so the framework does not depend on the project
 /// library's enum.
 struct BuildRequest {
-    QString configuration;     // canonical name, e.g. "Debug"
-    QString compiler;          // the kit's C++ compiler (GNU family projects)
-    QString make;              // the kit's make, for custom-makefile projects
-    QString cmake;             // resolved CMake executable; empty means "cmake"
-    QString ninja;             // resolved Ninja executable; empty means PATH
-    QStringList extraMakeArgs; // kit build-tool args appended to the make step
+    QString configuration;        // canonical name, e.g. "Debug"
+    QString compiler;             // the kit's C++ compiler (GNU family projects)
+    QString make;                 // the kit's make, for custom-makefile projects
+    QString cmake;                // resolved CMake executable; empty means "cmake"
+    QString ninja;                // resolved Ninja executable; empty means PATH
+    QString cmakeGenerator;       // kit's preferred CMake generator (empty = auto)
+    QStringList extraCmakeArgs;   // kit build-tool args for cmake configure
+    QStringList extraNinjaArgs;   // kit build-tool args for ninja
+    QStringList extraMakeArgs;    // kit build-tool args appended to the make step
+    QStringList extraMsbuildArgs; // kit build-tool args for msbuild
 };
 
 /// One error/warning a build produced, as a plugin reports it.

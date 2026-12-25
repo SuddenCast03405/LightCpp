@@ -246,6 +246,64 @@ TEST(CMakeBackend, KitBuildToolArgumentsAreForwardedAfterADoubleDash)
     EXPECT_EQ(args.mid(dashDash + 1), QStringList{QStringLiteral("-j8")});
 }
 
+TEST(CMakeBackend, LibraryProjectReportsProducesExecutableFalse)
+{
+    const QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    writeFile(dir.filePath(QStringLiteral("CMakeLists.txt")),
+              QByteArray("cmake_minimum_required(VERSION 3.20)\n"
+                         "project(mylib CXX)\n"
+                         "add_library(mylib STATIC lib.cpp)\n"));
+    writeFile(dir.filePath(QStringLiteral("lib.cpp")), QByteArray("int f(){return 1;}\n"));
+
+    LightCpp::Plugin::CMakeProjectPlugin plugin;
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(plugin.openProject(dir.filePath(QStringLiteral("CMakeLists.txt")),
+                                   &summary, &error))
+        << error.toStdString();
+    EXPECT_FALSE(summary.producesExecutable);
+    EXPECT_TRUE(summary.outputPath.isEmpty());
+}
+
+TEST(CMakeBackend, ForwardsExtraCmakeAndNinjaArgsAndHonorsGenerator)
+{
+    const QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString root = makeProject(dir);
+
+    LightCpp::Plugin::CMakeProjectPlugin plugin;
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(plugin.openProject(QDir(root).filePath(QStringLiteral("CMakeLists.txt")),
+                                   &summary, &error));
+
+    LightCpp::Plugin::BuildRequest r = request(QStringLiteral("Debug"));
+    r.cmakeGenerator = QStringLiteral("Unix Makefiles");
+    r.make = QStringLiteral("/usr/bin/make");
+    r.extraCmakeArgs = {QStringLiteral("-DFOO=BAR")};
+    const auto cfgSteps = plugin.configureSteps(r);
+    ASSERT_EQ(cfgSteps.size(), 1);
+    EXPECT_TRUE(cfgSteps.first().arguments.contains(QStringLiteral("Unix Makefiles")));
+    EXPECT_TRUE(cfgSteps.first().arguments.contains(QStringLiteral("-DFOO=BAR")));
+    EXPECT_TRUE(cfgSteps.first().arguments.contains(
+        QStringLiteral("-DCMAKE_MAKE_PROGRAM=/usr/bin/make")));
+
+    // Existing cache generator wins over request.cmakeGenerator, and Ninja
+    // receives extraNinjaArgs after "--".
+    writeFile(QDir(QDir(root).filePath(QStringLiteral("build")))
+                  .filePath(QStringLiteral("Debug/CMakeCache.txt")),
+              QByteArray("CMAKE_GENERATOR:INTERNAL=Ninja\n"));
+    r.extraNinjaArgs = {QStringLiteral("-k"), QStringLiteral("0")};
+    const auto bldSteps = plugin.buildSteps(r);
+    ASSERT_EQ(bldSteps.size(), 1);
+    const QStringList& args = bldSteps.first().arguments;
+    const qsizetype dashDash = args.indexOf(QStringLiteral("--"));
+    ASSERT_GE(dashDash, 0);
+    EXPECT_EQ(args.mid(dashDash + 1),
+              (QStringList{QStringLiteral("-k"), QStringLiteral("0")}));
+}
+
 TEST(CMakeBackend, OutputPathIsReadFromTheBuildTree)
 {
     const QTemporaryDir dir;

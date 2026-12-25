@@ -413,7 +413,7 @@ private:
         if (msvcProject_.isLegacyVcproj) {
             return legacyBuildSteps(*config);
         }
-        return msbuildSteps(*config);
+        return msbuildSteps(*config, request);
     }
 
     QList<LightCpp::Plugin::BuildStep>
@@ -454,7 +454,8 @@ private:
     // --- .vcxproj: MSBuild -------------------------------------------------
 
     [[nodiscard]] QList<LightCpp::Plugin::BuildStep>
-    msbuildSteps(const LightCpp::Project::MsvcConfiguration& config)
+    msbuildSteps(const LightCpp::Project::MsvcConfiguration& config,
+                 const LightCpp::Plugin::BuildRequest& request)
     {
         const QString msbuild = locateMsBuild();
         if (msbuild.isEmpty()) {
@@ -484,6 +485,7 @@ private:
             QStringLiteral("/nologo"),
             QStringLiteral("/v:m"),
         };
+        step.arguments.append(request.extraMsbuildArgs);
         step.workingDirectory =
             hasSolution_ ? solutionDir_ : msvcProject_.projectDir;
         step.label = tr("MSBuild [%1|%2]").arg(config.name, config.platform);
