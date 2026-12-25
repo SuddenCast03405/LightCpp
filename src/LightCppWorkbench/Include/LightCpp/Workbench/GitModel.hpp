@@ -69,6 +69,16 @@ struct StashEntry {
     QString branch;     ///< parsed out of the message, when present
 };
 
+/// One row of the history view: `git log` with the format Commands::log()
+/// asks for (full sha, short sha, author, date, subject, tab-separated).
+struct LogEntry {
+    QString sha;
+    QString shortSha;
+    QString author;
+    QString date;
+    QString subject;
+};
+
 struct BlameLine {
     int line = 0;            ///< 1-based line in the file
     QString sha;
@@ -130,6 +140,7 @@ enum class OperationState {
 [[nodiscard]] QList<Tag> parseTags(const QString& text);
 [[nodiscard]] QList<Remote> parseRemotes(const QString& text);
 [[nodiscard]] QList<StashEntry> parseStashes(const QString& text);
+[[nodiscard]] QList<LogEntry> parseLog(const QString& text);
 [[nodiscard]] QList<BlameLine> parseBlame(const QString& text,
                                           bool porcelain = false);
 [[nodiscard]] QList<DiffFile> parseUnifiedDiff(const QString& text);
@@ -151,6 +162,9 @@ enum class OperationState {
 namespace Commands {
 
 [[nodiscard]] QStringList listBranches();
+/// `git log` for the history view: newest first, a fixed tab-separated
+/// format so the parser never has to guess at the locale or decoration.
+[[nodiscard]] QStringList log(int maxCount);
 [[nodiscard]] QStringList checkout(const QString& branch);
 [[nodiscard]] QStringList createBranch(const QString& name, const QString& from);
 /// `git switch -c` refuses a name that exists, which is what a "create"

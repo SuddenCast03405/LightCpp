@@ -723,6 +723,20 @@ TEST(GitSubmodule, StatusCharactersAndDescribeAreParsed)
     EXPECT_EQ(entries.at(2).status, QLatin1Char('+'));
 }
 
+TEST(GitSubmodule, AddOmitsAnEmptyPath)
+{
+    EXPECT_EQ(Git::addSubmodule(QStringLiteral("https://example.com/lib.git"),
+                                QString(), false),
+              (QStringList{QStringLiteral("submodule"), QStringLiteral("add"),
+                           QStringLiteral("https://example.com/lib.git")}));
+    EXPECT_EQ(Git::addSubmodule(QStringLiteral("https://example.com/lib.git"),
+                                QStringLiteral("lib"), true),
+              (QStringList{QStringLiteral("submodule"), QStringLiteral("add"),
+                           QStringLiteral("--depth"), QStringLiteral("1"),
+                           QStringLiteral("https://example.com/lib.git"),
+                           QStringLiteral("lib")}));
+}
+
 TEST(GitWorktree, PorcelainBlocksBecomeEntries)
 {
     const QString text =

@@ -1,6 +1,8 @@
 // GitBranchDialog — the §八 branch/tag/remote/stash view.
 //
-// A modeless dialog with four tabs and a conflict banner. It runs git itself
+// A modeless dialog with a tab per Git object family (branches, tags, remotes,
+// stashes, submodules, worktrees, conflicts and signing/auth) plus a state and
+// conflict banner. It runs git itself
 // (synchronously, with a short timeout) rather than through GitClient,
 // because every view here needs the *answer* parsed, and GitClient's contract
 // is "queue a command, print the transcript". The mutating operations still
@@ -20,8 +22,7 @@
 class QCheckBox;
 class QLabel;
 class QLineEdit;
-class QListWidget;
-class QPushButton;
+class QPlainTextEdit;
 class QTabWidget;
 class QTreeWidget;
 
@@ -39,6 +40,10 @@ public:
 
 signals:
     void message(const QString& text);
+    /// A mutating command finished — the window's Git panel should refresh.
+    void repositoryChanged();
+    /// A conflicted file was double-clicked or "Open" was chosen.
+    void openFileRequested(const QString& path);
 
 private:
     void buildUi();
@@ -46,6 +51,10 @@ private:
     QWidget* buildTagsTab();
     QWidget* buildRemotesTab();
     QWidget* buildStashTab();
+    QWidget* buildSubmodulesTab();
+    QWidget* buildWorktreesTab();
+    QWidget* buildConflictsTab();
+    QWidget* buildConfigTab();
 
     /// Run a read-only git command and return its stdout, or empty on error.
     [[nodiscard]] QString read(const QStringList& arguments) const;
@@ -58,6 +67,10 @@ private:
     void refreshTags();
     void refreshRemotes();
     void refreshStashes();
+    void refreshSubmodules();
+    void refreshWorktrees();
+    void refreshConflicts();
+    void refreshConfig();
     void refreshState();
 
     void onCheckout();
@@ -71,6 +84,15 @@ private:
     void onStashPop();
     void onStashDrop();
     void onRemoteAdd();
+    void onRemoteRemove();
+    void onRemoteSetUrl();
+    void onRenameBranch();
+    void onSubmoduleAdd();
+    void onSubmoduleUpdate(bool init);
+    void onWorktreeAdd();
+    void onWorktreeRemove();
+    void onConflictAccept(bool ours);
+    void onConflictOpen();
     void onAbort();
     void onContinue();
 
@@ -82,13 +104,22 @@ private:
     QTreeWidget* tagTree_ = nullptr;
     QTreeWidget* remoteTree_ = nullptr;
     QTreeWidget* stashTree_ = nullptr;
+    QTreeWidget* submoduleTree_ = nullptr;
+    QTreeWidget* worktreeTree_ = nullptr;
+    QTreeWidget* conflictTree_ = nullptr;
     QLabel* stateLabel_ = nullptr;
     QLabel* conflictLabel_ = nullptr;
+    QPlainTextEdit* configView_ = nullptr;
     QLineEdit* newBranchName_ = nullptr;
     QLineEdit* newTagName_ = nullptr;
     QLineEdit* remoteName_ = nullptr;
     QLineEdit* remoteUrl_ = nullptr;
+    QLineEdit* submoduleUrl_ = nullptr;
+    QLineEdit* submodulePath_ = nullptr;
+    QLineEdit* worktreePath_ = nullptr;
+    QLineEdit* worktreeBranch_ = nullptr;
     QCheckBox* forceDelete_ = nullptr;
+    QCheckBox* forceWorktreeRemove_ = nullptr;
 
     LightCpp::Workbench::Git::OperationState state_ =
         LightCpp::Workbench::Git::OperationState::Clean;

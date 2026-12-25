@@ -22,6 +22,8 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/FindScan.hpp
     Include/LightCpp/App/GitClient.hpp
     Include/LightCpp/App/GitInitWizard.hpp
+    Include/LightCpp/App/GitBranchDialog.hpp
+    Include/LightCpp/App/GitHistoryDialog.hpp
     Include/LightCpp/App/GitCommandPolicy.hpp
     Include/LightCpp/App/KitToolchainOptions.hpp
     Include/LightCpp/App/LspResponse.hpp
@@ -71,6 +73,8 @@ set(LIGHTCPP_APP_SOURCES
     Source/GitClient.cpp
     Source/GitCommandPolicy.cpp
     Source/GitInitWizard.cpp
+    Source/GitBranchDialog.cpp
+    Source/GitHistoryDialog.cpp
     Source/KitToolchainOptions.cpp
     Source/LegacyLanguageService.cpp
     Source/LspResponse.cpp
@@ -266,6 +270,7 @@ target_link_libraries(lightcpp PRIVATE
     LightCppProject
     LightCppSettings
     LightCppText
+    LightCppWorkbench
     Qt6::Widgets
     Qt6::Network
     LightCppWarnings

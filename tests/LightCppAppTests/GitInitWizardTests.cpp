@@ -4,6 +4,7 @@
 
 #include <QCheckBox>
 #include <QDir>
+#include <QLabel>
 #include <QLineEdit>
 #include <QRadioButton>
 #include <QTemporaryDir>
@@ -43,6 +44,41 @@ TEST(GitInitWizardTests, CollectsLocalInitOptions)
     EXPECT_TRUE(result.initialCommit);
     EXPECT_TRUE(result.createReadme);
     EXPECT_TRUE(result.createGitignore);
+}
+
+TEST(GitInitWizardTests, FolderHintNamesTheOpenFolder)
+{
+    QTemporaryDir temporary;
+    ASSERT_TRUE(temporary.isValid());
+
+    GitInitWizard wizard(temporary.path());
+    auto* hint =
+        wizard.findChild<QLabel*>(QStringLiteral("gitWizardFolderHint"));
+    ASSERT_NE(hint, nullptr);
+    const QString text = hint->text();
+    EXPECT_TRUE(text.contains(QDir::toNativeSeparators(temporary.path())));
+    EXPECT_FALSE(text.contains(QStringLiteral("No folder is open")));
+}
+
+TEST(GitInitWizardTests, FolderHintPromptsWhenNothingIsOpen)
+{
+    GitInitWizard wizard{QString()};
+    auto* hint =
+        wizard.findChild<QLabel*>(QStringLiteral("gitWizardFolderHint"));
+    ASSERT_NE(hint, nullptr);
+    EXPECT_TRUE(hint->text().contains(QStringLiteral("No folder is open")));
+}
+
+TEST(GitInitWizardTests, CloneModePreselectsTheClonePage)
+{
+    GitInitWizard wizard{QString()};
+    wizard.setCloneMode(true);
+    auto* clone = wizard.findChild<QRadioButton*>(QStringLiteral("gitWizardCloneMode"));
+    auto* init = wizard.findChild<QRadioButton*>(QStringLiteral("gitWizardInitMode"));
+    ASSERT_NE(clone, nullptr);
+    ASSERT_NE(init, nullptr);
+    EXPECT_TRUE(clone->isChecked());
+    EXPECT_FALSE(init->isChecked());
 }
 
 TEST(GitInitWizardTests, CollectsCloneOptionsAndRemoteUrl)

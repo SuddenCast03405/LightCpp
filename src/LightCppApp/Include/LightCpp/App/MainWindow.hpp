@@ -41,6 +41,8 @@
 
 class CodeEditor;
 class FileExplorer;
+class GitBranchDialog;
+class GitHistoryDialog;
 class ProjectManager;
 class FindBar;
 class QFileSystemWatcher;
@@ -364,7 +366,11 @@ private slots:
     void onGitUnstageAll();
     void onGitCommit();
     void onGitLog();
+    void onGitBranches();
+    void onGitClone();
     void onGitInit();
+    /// Shared body of Initialise (clonePreselected=false) and Clone (true).
+    void startGitWizard(bool clonePreselected);
     /// A status refresh answered: update the status bar and the Git pane.
     void onGitStatusReady(const LightCpp::Project::GitStatusSummary& summary);
     /// A git command answered: print its transcript.
@@ -717,6 +723,14 @@ private:
                        bool withFileList);
     /// `git diff` for the active file, or the whole tree when none is open.
     void showGitDiff(bool staged);
+    /// Commit arguments for the panel's "Sign commit" choice. GIT_TERMINAL_PROMPT
+    /// is disabled for every queued command, so a missing GPG key fails with
+    /// git's own message instead of hanging on a prompt.
+    [[nodiscard]] QStringList gitCommitArguments(const QString& message) const;
+    /// Bring a modeless Git window to the user's attention.
+    void showGitWindow(QWidget* window);
+    /// A message from one of the Git windows, in the Git output channel.
+    void logGitWindowMessage(const QString& text);
     /// Grey out what the current repository state cannot do.
     void setGitActionsEnabled();
 
@@ -1086,6 +1100,8 @@ private:
     QAction* actGitLog_ = nullptr;
     QAction* actGitDiff_ = nullptr;
     QAction* actGitDiffStaged_ = nullptr;
+    QAction* actGitBranches_ = nullptr;
+    QAction* actGitClone_ = nullptr;
     QAction* actGitInit_ = nullptr;
 
     // --- git state ---
@@ -1118,7 +1134,11 @@ private:
     QLabel* gitNoRepoLabel_ = nullptr;
     QLabel* gitBranchLabel_ = nullptr;
     QPlainTextEdit* gitCommitMessage_ = nullptr;
+    QCheckBox* gitSignCommit_ = nullptr;
     QPushButton* gitCommitButton_ = nullptr;
+    /// Modeless windows, kept alive between uses; they follow the project.
+    QPointer<GitBranchDialog> gitBranchDialog_;
+    QPointer<GitHistoryDialog> gitHistoryDialog_;
     QPushButton* gitCreateRepositoryButton_ = nullptr;
     QToolButton* gitStageAllButton_ = nullptr;
     QToolButton* gitUnstageAllButton_ = nullptr;

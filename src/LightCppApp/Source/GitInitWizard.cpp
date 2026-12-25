@@ -46,17 +46,19 @@ public:
         row->addWidget(projectButton);
         layout->addLayout(row);
 
-        auto* hint = new QLabel(
-            QCoreApplication::translate("GitInitWizard", "No folder is open. Pick a folder, or choose a project file "
-                  "to use its folder."),
-            this);
-        hint->setWordWrap(true);
-        hint->setStyleSheet(QStringLiteral("color: gray;"));
-        layout->addWidget(hint);
+        hint_ = new QLabel(this);
+        hint_->setObjectName(QStringLiteral("gitWizardFolderHint"));
+        hint_->setWordWrap(true);
+        hint_->setStyleSheet(QStringLiteral("color: gray;"));
+        layout->addWidget(hint_);
         layout->addStretch(1);
+        updateHint();
 
         connect(directoryEdit_, &QLineEdit::textChanged, this,
-                [this](const QString&) { emit completeChanged(); });
+                [this](const QString&) {
+                    updateHint();
+                    emit completeChanged();
+                });
         connect(browseButton, &QToolButton::clicked, this, [this] {
             const QString start = directoryEdit_->text().trimmed();
             const QString chosen = QFileDialog::getExistingDirectory(
@@ -82,6 +84,21 @@ public:
     void setDirectory(const QString& path)
     {
         directoryEdit_->setText(QDir::toNativeSeparators(path));
+        updateHint();
+    }
+
+    /// The subtitle used to say "No folder is open" even when the wizard had
+    /// been given the open project's folder. Keep it in step with the field.
+    void updateHint()
+    {
+        const QString path = directoryEdit_->text().trimmed();
+        if (path.isEmpty()) {
+            hint_->setText(QCoreApplication::translate(
+                "GitInitWizard", "No folder is open. Pick a folder, or choose a project file to use its folder."));
+        } else {
+            hint_->setText(QCoreApplication::translate(
+                "GitInitWizard", "Using %1.").arg(QDir::toNativeSeparators(path)));
+        }
     }
 
     QString directory() const
@@ -102,6 +119,7 @@ public:
 
 private:
     QLineEdit* directoryEdit_ = nullptr;
+    QLabel* hint_ = nullptr;
 };
 
 class ModePage : public QWizardPage {
@@ -317,6 +335,22 @@ GitInitWizard::GitInitWizard(const QString& workingDirectory, QWidget* parent)
                     optionsPage_->setTitle(tr("Repository Options"));
                 }
             });
+}
+
+void GitInitWizard::setCloneMode(bool clone)
+{
+    if (modePage_ == nullptr) {
+        return;
+    }
+    modePage_->cloneButton()->setChecked(clone);
+    if (!clone) {
+        modePage_->initButton()->setChecked(true);
+    }
+    if (optionsPage_ != nullptr) {
+        optionsPage_->setMode(clone);
+        optionsPage_->setTitle(clone ? tr("Clone Options")
+                                     : tr("Repository Options"));
+    }
 }
 
 GitInitResult GitInitWizard::result() const

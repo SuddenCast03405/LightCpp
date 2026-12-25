@@ -450,7 +450,12 @@ QStringList addSubmodule(const QString& url, const QString& path, bool shallow)
     if (shallow) {
         arguments << QStringLiteral("--depth") << QStringLiteral("1");
     }
-    arguments << url << path;
+    arguments << url;
+    // Without a path git derives one from the URL; appending "" asks it to
+    // add a submodule at the empty path, which it rejects.
+    if (!path.isEmpty()) {
+        arguments << path;
+    }
     return arguments;
 }
 

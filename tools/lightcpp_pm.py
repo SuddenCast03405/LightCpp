@@ -1172,7 +1172,18 @@ COMMANDS = ["validate", "resolve", "info", "engines", "matrix", "coverage",
 
 # 版本只在 CMakeLists.txt 的 PROJECT_VERSION 里定义一次；这里跟随它，由
 # scripts/cli_parity.sh 与 C++ 的 `--version` 输出对拍来保证不漂。
-VERSION = "0.5.1"
+def _read_project_version() -> str:
+    try:
+        cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+    except OSError:
+        return "0.5.1"
+    match = re.search(
+        r"project\s*\([^)]*?VERSION\s+(\d+\.\d+\.\d+)", cmake, re.DOTALL
+    )
+    return match.group(1) if match else "0.5.1"
+
+
+VERSION = _read_project_version()
 
 
 def print_usage(stream=None) -> None:

@@ -4,6 +4,7 @@
 
 #include "LightCpp/App/GitClient.hpp"
 #include "LightCpp/App/ToolchainPaths.hpp"
+#include "LightCpp/Workbench/GitExtra.hpp"
 
 #include <QCheckBox>
 #include <QDir>
@@ -14,6 +15,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
 #include <QTabWidget>
@@ -66,6 +68,7 @@ GitBranchDialog::GitBranchDialog(const QString& workingDirectory, QWidget* paren
                                      .arg(exitCode)
                                      .arg(text.trimmed().left(500)));
                 }
+                emit repositoryChanged();
                 refreshAll();
             });
     buildUi();
@@ -109,6 +112,10 @@ void GitBranchDialog::buildUi()
     tabs_->addTab(buildTagsTab(), tr("Tags"));
     tabs_->addTab(buildRemotesTab(), tr("Remotes"));
     tabs_->addTab(buildStashTab(), tr("Stash"));
+    tabs_->addTab(buildSubmodulesTab(), tr("Submodules"));
+    tabs_->addTab(buildWorktreesTab(), tr("Worktrees"));
+    tabs_->addTab(buildConflictsTab(), tr("Conflicts"));
+    tabs_->addTab(buildConfigTab(), tr("Signing && Auth"));
     layout->addWidget(tabs_, 1);
 
     auto* closeRow = new QHBoxLayout();
@@ -126,6 +133,7 @@ QWidget* GitBranchDialog::buildBranchesTab()
     layout->setContentsMargins(0, 0, 0, 0);
 
     branchTree_ = makeTree({tr("Branch"), tr("Upstream"), tr("Ahead"), tr("Behind"), tr("Subject")}, page);
+    branchTree_->setObjectName(QStringLiteral("gitBranchTree"));
     layout->addWidget(branchTree_, 1);
 
     auto* row = new QHBoxLayout();
@@ -135,6 +143,7 @@ QWidget* GitBranchDialog::buildBranchesTab()
     auto* createButton = new QPushButton(tr("Create"), page);
     forceDelete_ = new QCheckBox(tr("Force delete"), page);
     auto* deleteButton = new QPushButton(tr("Delete"), page);
+    auto* renameButton = new QPushButton(tr("Rename"), page);
     auto* mergeButton = new QPushButton(tr("Merge into current"), page);
     auto* rebaseButton = new QPushButton(tr("Rebase current onto"), page);
     row->addWidget(checkoutButton);
@@ -142,6 +151,7 @@ QWidget* GitBranchDialog::buildBranchesTab()
     row->addWidget(createButton);
     row->addWidget(forceDelete_);
     row->addWidget(deleteButton);
+    row->addWidget(renameButton);
     row->addWidget(mergeButton);
     row->addWidget(rebaseButton);
     layout->addLayout(row);
@@ -149,6 +159,7 @@ QWidget* GitBranchDialog::buildBranchesTab()
     connect(checkoutButton, &QPushButton::clicked, this, &GitBranchDialog::onCheckout);
     connect(createButton, &QPushButton::clicked, this, &GitBranchDialog::onCreateBranch);
     connect(deleteButton, &QPushButton::clicked, this, &GitBranchDialog::onDeleteBranch);
+    connect(renameButton, &QPushButton::clicked, this, &GitBranchDialog::onRenameBranch);
     connect(mergeButton, &QPushButton::clicked, this, &GitBranchDialog::onMerge);
     connect(rebaseButton, &QPushButton::clicked, this, &GitBranchDialog::onRebase);
     connect(branchTree_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem*, int) {
@@ -164,6 +175,7 @@ QWidget* GitBranchDialog::buildTagsTab()
     layout->setContentsMargins(0, 0, 0, 0);
 
     tagTree_ = makeTree({tr("Tag"), tr("Commit"), tr("Subject")}, page);
+    tagTree_->setObjectName(QStringLiteral("gitTagTree"));
     layout->addWidget(tagTree_, 1);
 
     auto* row = new QHBoxLayout();
@@ -188,6 +200,7 @@ QWidget* GitBranchDialog::buildRemotesTab()
     layout->setContentsMargins(0, 0, 0, 0);
 
     remoteTree_ = makeTree({tr("Remote"), tr("Fetch"), tr("Push")}, page);
+    remoteTree_->setObjectName(QStringLiteral("gitRemoteTree"));
     layout->addWidget(remoteTree_, 1);
 
     auto* row = new QHBoxLayout();
@@ -196,18 +209,24 @@ QWidget* GitBranchDialog::buildRemotesTab()
     remoteUrl_ = new QLineEdit(page);
     remoteUrl_->setPlaceholderText(tr("url"));
     auto* addButton = new QPushButton(tr("Add"), page);
+    auto* setUrlButton = new QPushButton(tr("Set URL"), page);
+    auto* removeButton = new QPushButton(tr("Remove"), page);
     auto* fetchButton = new QPushButton(tr("Fetch"), page);
     auto* pullButton = new QPushButton(tr("Pull"), page);
     auto* pushButton = new QPushButton(tr("Push"), page);
     row->addWidget(remoteName_, 1);
     row->addWidget(remoteUrl_, 2);
     row->addWidget(addButton);
+    row->addWidget(setUrlButton);
+    row->addWidget(removeButton);
     row->addWidget(fetchButton);
     row->addWidget(pullButton);
     row->addWidget(pushButton);
     layout->addLayout(row);
 
     connect(addButton, &QPushButton::clicked, this, &GitBranchDialog::onRemoteAdd);
+    connect(setUrlButton, &QPushButton::clicked, this, &GitBranchDialog::onRemoteSetUrl);
+    connect(removeButton, &QPushButton::clicked, this, &GitBranchDialog::onRemoteRemove);
     connect(fetchButton, &QPushButton::clicked, this, [this] {
         mutate(Git::Commands::fetch(QString(), true), QStringLiteral("git fetch"));
     });
@@ -228,6 +247,7 @@ QWidget* GitBranchDialog::buildStashTab()
     layout->setContentsMargins(0, 0, 0, 0);
 
     stashTree_ = makeTree({tr("#"), tr("Message"), tr("Branch")}, page);
+    stashTree_->setObjectName(QStringLiteral("gitStashTree"));
     layout->addWidget(stashTree_, 1);
 
     auto* row = new QHBoxLayout();
@@ -243,6 +263,116 @@ QWidget* GitBranchDialog::buildStashTab()
     connect(pushButton, &QPushButton::clicked, this, &GitBranchDialog::onStashPush);
     connect(popButton, &QPushButton::clicked, this, &GitBranchDialog::onStashPop);
     connect(dropButton, &QPushButton::clicked, this, &GitBranchDialog::onStashDrop);
+    return page;
+}
+
+QWidget* GitBranchDialog::buildSubmodulesTab()
+{
+    auto* page = new QWidget(this);
+    auto* layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+
+    submoduleTree_ = makeTree({tr("Path"), tr("Commit"), tr("Status"), tr("Describe")}, page);
+    submoduleTree_->setObjectName(QStringLiteral("gitSubmoduleTree"));
+    layout->addWidget(submoduleTree_, 1);
+
+    auto* row = new QHBoxLayout();
+    submoduleUrl_ = new QLineEdit(page);
+    submoduleUrl_->setPlaceholderText(tr("repository URL"));
+    submodulePath_ = new QLineEdit(page);
+    submodulePath_->setPlaceholderText(tr("path (optional)"));
+    auto* addButton = new QPushButton(tr("Add"), page);
+    auto* initButton = new QPushButton(tr("Init + Update"), page);
+    auto* updateButton = new QPushButton(tr("Update recursive"), page);
+    row->addWidget(submoduleUrl_, 2);
+    row->addWidget(submodulePath_, 1);
+    row->addWidget(addButton);
+    row->addWidget(initButton);
+    row->addWidget(updateButton);
+    layout->addLayout(row);
+
+    connect(addButton, &QPushButton::clicked, this, &GitBranchDialog::onSubmoduleAdd);
+    connect(initButton, &QPushButton::clicked, this, [this] { onSubmoduleUpdate(true); });
+    connect(updateButton, &QPushButton::clicked, this, [this] { onSubmoduleUpdate(false); });
+    return page;
+}
+
+QWidget* GitBranchDialog::buildWorktreesTab()
+{
+    auto* page = new QWidget(this);
+    auto* layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+
+    worktreeTree_ = makeTree({tr("Path"), tr("Branch"), tr("HEAD"), tr("State")}, page);
+    worktreeTree_->setObjectName(QStringLiteral("gitWorktreeTree"));
+    layout->addWidget(worktreeTree_, 1);
+
+    auto* row = new QHBoxLayout();
+    worktreePath_ = new QLineEdit(page);
+    worktreePath_->setPlaceholderText(tr("new worktree path"));
+    worktreeBranch_ = new QLineEdit(page);
+    worktreeBranch_->setPlaceholderText(tr("branch (optional)"));
+    auto* addButton = new QPushButton(tr("Add"), page);
+    forceWorktreeRemove_ = new QCheckBox(tr("Force remove"), page);
+    auto* removeButton = new QPushButton(tr("Remove"), page);
+    row->addWidget(worktreePath_, 2);
+    row->addWidget(worktreeBranch_, 1);
+    row->addWidget(addButton);
+    row->addWidget(forceWorktreeRemove_);
+    row->addWidget(removeButton);
+    layout->addLayout(row);
+
+    connect(addButton, &QPushButton::clicked, this, &GitBranchDialog::onWorktreeAdd);
+    connect(removeButton, &QPushButton::clicked, this, &GitBranchDialog::onWorktreeRemove);
+    return page;
+}
+
+QWidget* GitBranchDialog::buildConflictsTab()
+{
+    auto* page = new QWidget(this);
+    auto* layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+
+    conflictTree_ = makeTree({tr("Status"), tr("Path")}, page);
+    conflictTree_->setObjectName(QStringLiteral("gitConflictTree"));
+    layout->addWidget(conflictTree_, 1);
+
+    auto* row = new QHBoxLayout();
+    auto* oursButton = new QPushButton(tr("Accept Ours"), page);
+    auto* theirsButton = new QPushButton(tr("Accept Theirs"), page);
+    auto* openButton = new QPushButton(tr("Open File"), page);
+    row->addWidget(oursButton);
+    row->addWidget(theirsButton);
+    row->addStretch(1);
+    row->addWidget(openButton);
+    layout->addLayout(row);
+
+    connect(oursButton, &QPushButton::clicked, this, [this] { onConflictAccept(true); });
+    connect(theirsButton, &QPushButton::clicked, this, [this] { onConflictAccept(false); });
+    connect(openButton, &QPushButton::clicked, this, &GitBranchDialog::onConflictOpen);
+    connect(conflictTree_, &QTreeWidget::itemDoubleClicked, this,
+            [this](QTreeWidgetItem*, int) { onConflictOpen(); });
+    return page;
+}
+
+QWidget* GitBranchDialog::buildConfigTab()
+{
+    auto* page = new QWidget(this);
+    auto* layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+
+    auto* note = new QLabel(
+        tr("What git will use for signed commits and for authenticating a "
+           "fetch or push. These values come from git's own configuration; "
+           "edit them with `git config` (the IDE does not rewrite them)."),
+        page);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+
+    configView_ = new QPlainTextEdit(page);
+    configView_->setObjectName(QStringLiteral("gitSigningAuthView"));
+    configView_->setReadOnly(true);
+    layout->addWidget(configView_, 1);
     return page;
 }
 
@@ -275,6 +405,10 @@ void GitBranchDialog::refreshAll()
     refreshTags();
     refreshRemotes();
     refreshStashes();
+    refreshSubmodules();
+    refreshWorktrees();
+    refreshConflicts();
+    refreshConfig();
     refreshState();
 }
 
@@ -322,6 +456,111 @@ void GitBranchDialog::refreshStashes()
         auto* item = addRow(stashTree_, {QString::number(entry.index), entry.message, entry.branch});
         item->setData(0, Qt::UserRole, entry.index);
     }
+}
+
+void GitBranchDialog::refreshSubmodules()
+{
+    if (submoduleTree_ == nullptr) {
+        return;
+    }
+    submoduleTree_->clear();
+    for (const Git::SubmoduleEntry& entry : Git::parseSubmoduleStatus(
+             read(Git::Commands::listSubmodules()))) {
+        QString status;
+        switch (entry.status.unicode()) {
+        case '-':
+            status = tr("not initialised");
+            break;
+        case '+':
+            status = tr("commit differs");
+            break;
+        case 'U':
+            status = tr("conflict");
+            break;
+        default:
+            status = tr("in sync");
+            break;
+        }
+        auto* item = addRow(submoduleTree_, {entry.path, entry.sha.left(12),
+                                             status, entry.describe});
+        item->setData(0, Qt::UserRole, entry.path);
+    }
+}
+
+void GitBranchDialog::refreshWorktrees()
+{
+    if (worktreeTree_ == nullptr) {
+        return;
+    }
+    worktreeTree_->clear();
+    const QList<Git::WorktreeEntry> entries =
+        Git::parseWorktreeList(read(Git::Commands::listWorktrees()));
+    for (int index = 0; index < entries.size(); ++index) {
+        const Git::WorktreeEntry& entry = entries.at(index);
+        QStringList state;
+        if (entry.isMain(index)) {
+            state << tr("main");
+        }
+        if (entry.bare) {
+            state << tr("bare");
+        }
+        if (entry.detached) {
+            state << tr("detached");
+        }
+        if (entry.locked) {
+            state << tr("locked");
+        }
+        if (entry.prunable) {
+            state << tr("prunable");
+        }
+        auto* item = addRow(worktreeTree_,
+                            {entry.path,
+                             entry.branch.isEmpty() ? tr("(detached)") : entry.branch,
+                             entry.head.left(12),
+                             state.join(QStringLiteral(", "))});
+        item->setData(0, Qt::UserRole, entry.path);
+    }
+}
+
+void GitBranchDialog::refreshConflicts()
+{
+    if (conflictTree_ == nullptr) {
+        return;
+    }
+    conflictTree_->clear();
+    for (const Git::ConflictFile& file : Git::conflictsFromStatus(
+             read({QStringLiteral("status"), QStringLiteral("--porcelain=v1")}))) {
+        const QString status = QStringLiteral("%1%2").arg(file.oursStatus).arg(file.theirsStatus);
+        auto* item = addRow(conflictTree_, {status, file.path});
+        item->setData(0, Qt::UserRole, file.path);
+    }
+}
+
+void GitBranchDialog::refreshConfig()
+{
+    if (configView_ == nullptr) {
+        return;
+    }
+    const Git::SigningConfig signing =
+        Git::parseSigningConfig(read(Git::signingConfigQueries()));
+    QStringList lines;
+    lines << tr("user.name:   %1").arg(read({QStringLiteral("config"), QStringLiteral("--get"), QStringLiteral("user.name")}).trimmed());
+    lines << tr("user.email:  %1").arg(read({QStringLiteral("config"), QStringLiteral("--get"), QStringLiteral("user.email")}).trimmed());
+    lines << QString();
+    lines << tr("Signed commits: %1")
+                 .arg(signing.enabled ? tr("on by default") : tr("off by default"));
+    lines << tr("Signing key:    %1")
+                 .arg(signing.keyId.isEmpty() ? tr("(default key)") : signing.keyId);
+    lines << tr("Signing format: %1")
+                 .arg(signing.format.isEmpty() ? QStringLiteral("openpgp") : signing.format);
+    lines << tr("Signing program:%1")
+                 .arg(signing.program.isEmpty() ? QStringLiteral(" gpg") : QStringLiteral(" ") + signing.program);
+    lines << QString();
+    lines << tr("Authentication / transport configuration:");
+    const QString auth = read(Git::authenticationQueries()).trimmed();
+    lines << (auth.isEmpty() ? tr("(no credential helper, ssh command or URL rule configured)")
+                             : auth);
+    configView_->setPlainText(lines.join(QLatin1Char('\n')));
 }
 
 void GitBranchDialog::refreshState()
@@ -490,6 +729,136 @@ void GitBranchDialog::onRemoteAdd()
     mutate(Git::Commands::addRemote(name, url), QStringLiteral("git remote add"));
     remoteName_->clear();
     remoteUrl_->clear();
+}
+
+void GitBranchDialog::onRemoteRemove()
+{
+    QTreeWidgetItem* item = remoteTree_->currentItem();
+    if (item == nullptr) {
+        return;
+    }
+    const QString name = item->data(0, Qt::UserRole).toString();
+    if (QMessageBox::question(this, tr("Remove remote"),
+                              tr("Remove the remote \"%1\"?").arg(name))
+        != QMessageBox::Yes) {
+        return;
+    }
+    mutate(Git::Commands::removeRemote(name), QStringLiteral("git remote remove"));
+}
+
+void GitBranchDialog::onRemoteSetUrl()
+{
+    QTreeWidgetItem* item = remoteTree_->currentItem();
+    if (item == nullptr) {
+        return;
+    }
+    const QString name = item->data(0, Qt::UserRole).toString();
+    bool ok = false;
+    const QString url = QInputDialog::getText(
+        this, tr("Set remote URL"), tr("URL for \"%1\":").arg(name),
+        QLineEdit::Normal, remoteUrl_->text().trimmed(), &ok);
+    if (!ok || url.trimmed().isEmpty()) {
+        return;
+    }
+    mutate(Git::setRemoteUrl(name, url.trimmed(), false),
+           QStringLiteral("git remote set-url"));
+}
+
+void GitBranchDialog::onRenameBranch()
+{
+    QTreeWidgetItem* item = branchTree_->currentItem();
+    if (item == nullptr) {
+        return;
+    }
+    const QString from = item->data(0, Qt::UserRole).toString();
+    bool ok = false;
+    const QString to = QInputDialog::getText(
+        this, tr("Rename branch"), tr("New name for \"%1\":").arg(from),
+        QLineEdit::Normal, from, &ok);
+    if (!ok || to.trimmed().isEmpty() || to.trimmed() == from) {
+        return;
+    }
+    mutate(Git::Commands::renameBranch(from, to.trimmed()),
+           QStringLiteral("git branch -m"));
+}
+
+void GitBranchDialog::onSubmoduleAdd()
+{
+    const QString url = submoduleUrl_->text().trimmed();
+    if (url.isEmpty()) {
+        return;
+    }
+    mutate(Git::addSubmodule(url, submodulePath_->text().trimmed(), false),
+           QStringLiteral("git submodule add"));
+    submoduleUrl_->clear();
+    submodulePath_->clear();
+}
+
+void GitBranchDialog::onSubmoduleUpdate(bool init)
+{
+    mutate(Git::Commands::updateSubmodules(init, true),
+           init ? QStringLiteral("git submodule update --init --recursive")
+                : QStringLiteral("git submodule update --recursive"));
+}
+
+void GitBranchDialog::onWorktreeAdd()
+{
+    const QString path = worktreePath_->text().trimmed();
+    if (path.isEmpty()) {
+        return;
+    }
+    mutate(Git::Commands::addWorktree(path, worktreeBranch_->text().trimmed()),
+           QStringLiteral("git worktree add"));
+    worktreePath_->clear();
+    worktreeBranch_->clear();
+}
+
+void GitBranchDialog::onWorktreeRemove()
+{
+    QTreeWidgetItem* item = worktreeTree_->currentItem();
+    if (item == nullptr) {
+        return;
+    }
+    const QString path = item->data(0, Qt::UserRole).toString();
+    if (QMessageBox::question(
+            this, tr("Remove worktree"),
+            tr("Remove the worktree at\n%1?").arg(QDir::toNativeSeparators(path)))
+        != QMessageBox::Yes) {
+        return;
+    }
+    mutate(Git::removeWorktree(path, forceWorktreeRemove_->isChecked()),
+           QStringLiteral("git worktree remove"));
+}
+
+void GitBranchDialog::onConflictAccept(bool ours)
+{
+    QTreeWidgetItem* item = conflictTree_->currentItem();
+    if (item == nullptr) {
+        return;
+    }
+    const QString path = item->data(0, Qt::UserRole).toString();
+    mutate({QStringLiteral("checkout"),
+            ours ? QStringLiteral("--ours") : QStringLiteral("--theirs"),
+            QStringLiteral("--"), path},
+           ours ? QStringLiteral("git checkout --ours")
+                : QStringLiteral("git checkout --theirs"));
+    // Resolving the conflict is not done until the result is staged; queue
+    // the add behind the checkout so one index writer runs at a time.
+    mutate({QStringLiteral("add"), QStringLiteral("--"), path},
+           QStringLiteral("git add (resolved)"));
+}
+
+void GitBranchDialog::onConflictOpen()
+{
+    QTreeWidgetItem* item = conflictTree_->currentItem();
+    if (item == nullptr) {
+        return;
+    }
+    const QString path = item->data(0, Qt::UserRole).toString();
+    if (path.isEmpty()) {
+        return;
+    }
+    emit openFileRequested(QDir(workingDirectory_).filePath(path));
 }
 
 void GitBranchDialog::onAbort()

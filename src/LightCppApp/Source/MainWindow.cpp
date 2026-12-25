@@ -16,7 +16,9 @@
 #include "LightCpp/App/ProjectManager.hpp"
 #include "LightCpp/App/WindowTitle.hpp"
 #include "LightCpp/App/FindBar.hpp"
+#include "LightCpp/App/GitBranchDialog.hpp"
 #include "LightCpp/App/GitClient.hpp"
+#include "LightCpp/App/GitHistoryDialog.hpp"
 #include "LightCpp/App/GitInitWizard.hpp"
 #include "LightCpp/App/OutputPanel.hpp"
 #include "LightCpp/App/LspLocationsDialog.hpp"
@@ -395,7 +397,7 @@ MainWindow::MainWindow(QWidget* parent)
     mainSplitter_->addWidget(editorArea);
     mainSplitter_->setStretchFactor(0, 0);
     mainSplitter_->setStretchFactor(1, 1);
-    mainSplitter_->setSizes({210, 1070});
+    mainSplitter_->setSizes({260, 1020});
 
     outerSplitter_ = new QSplitter(Qt::Vertical, this);
     outerSplitter_->setChildrenCollapsible(false);
@@ -410,7 +412,10 @@ MainWindow::MainWindow(QWidget* parent)
     // qSmartMinSize(), which only honours minimumSize when width *and*
     // height are set — a width-only minimum leaves a page's size hint
     // (e.g. a wide debug table) to inflate the sidebar past the default.
-    sideTabs_->setMinimumSize(160, 120);
+    // 220 px leaves ~186 px for the page once the 34 px rail is removed,
+    // which is the point below which the Git panel's file list and group
+    // titles are unreadable.
+    sideTabs_->setMinimumSize(220, 120);
     outputPanel_->setMinimumHeight(80);
 
     setCentralWidget(outerSplitter_);
@@ -1239,10 +1244,10 @@ MainWindow::MainWindow(QWidget* parent)
     resize(1280, 800);
     // The splitter's setSizes() call above runs before the window has a
     // geometry; when the layout is first computed Qt re-derives the panes from
-    // their size hints, which stretched the sidebar past the intended 210 px.
-    // Applying the sizes once the layout exists keeps the default narrow.
+    // their size hints, which stretched the sidebar past the intended width.
+    // Applying the sizes once the layout exists keeps the default.
     QTimer::singleShot(0, this, [this] {
-        mainSplitter_->setSizes({180, 1100});
+        mainSplitter_->setSizes({260, 1020});
     });
     updateProjectActions();  // nothing is open yet, so most of Project is greyed out
 
@@ -2375,6 +2380,11 @@ QWidget* MainWindow::createGitPanel()
             &MainWindow::onGitUnstageAll);
     auto* moreRefresh = moreMenu->addAction(tr("Refresh"));
     connect(moreRefresh, &QAction::triggered, this, &MainWindow::onGitRefresh);
+    moreMenu->addSeparator();
+    auto* moreBranches = moreMenu->addAction(tr("Branches, Tags, Remotes, Stash..."));
+    connect(moreBranches, &QAction::triggered, this, &MainWindow::onGitBranches);
+    auto* moreHistory = moreMenu->addAction(tr("History..."));
+    connect(moreHistory, &QAction::triggered, this, &MainWindow::onGitLog);
     gitMoreButton_->setMenu(moreMenu);
     gitMoreButton_->setPopupMode(QToolButton::InstantPopup);
 
@@ -2399,6 +2409,16 @@ QWidget* MainWindow::createGitPanel()
     connect(commitShortcut, &QShortcut::activated, this,
             &MainWindow::onGitCommitFromPanel);
     repoLayout->addWidget(gitCommitMessage_);
+
+    // git commit -S. The key itself comes from git's configuration, which the
+    // Signing & Auth tab shows; the checkbox only decides per commit, because
+    // `commit.gpgsign=true` is a repository-wide choice the IDE should not
+    // override silently.
+    gitSignCommit_ = new QCheckBox(tr("Sign commit (GPG)"), gitRepoPage_);
+    gitSignCommit_->setObjectName(QStringLiteral("gitSignCommit"));
+    gitSignCommit_->setToolTip(
+        tr("Pass -S to git commit; the signing key is user.signingkey"));
+    repoLayout->addWidget(gitSignCommit_);
 
     gitCommitButton_ = new QPushButton(
         style()->standardIcon(QStyle::SP_DialogApplyButton), tr("Commit"),
@@ -2453,9 +2473,16 @@ QWidget* MainWindow::createGitPanel()
     gitChangesTree_->setContextMenuPolicy(Qt::CustomContextMenu);
     gitChangesTree_->header()->setSectionResizeMode(
         0, QHeaderView::ResizeToContents);
-    gitChangesTree_->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+    // The path is the column that carries the information, so it keeps a
+    // usable width instead of being squeezed to the narrow default sidebar;
+    // a long path scrolls horizontally (with the tooltip still carrying the
+    // full absolute path) rather than being elided to "src/...".
+    gitChangesTree_->header()->setSectionResizeMode(1, QHeaderView::Interactive);
+    gitChangesTree_->header()->resizeSection(1, 260);
+    gitChangesTree_->header()->setStretchLastSection(false);
     gitChangesTree_->header()->setSectionResizeMode(2, QHeaderView::Fixed);
     gitChangesTree_->header()->resizeSection(2, 28);
+    gitChangesTree_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     connect(gitChangesTree_, &QTreeWidget::itemDoubleClicked, this,
             &MainWindow::onGitChangesItemActivated);
     connect(gitChangesTree_, &QTreeWidget::customContextMenuRequested, this,
@@ -6404,8 +6431,8 @@ void MainWindow::createActions()
     actGitCommit_->setStatusTip(tr("Commit what is staged, with a message you type"));
     connect(actGitCommit_, &QAction::triggered, this, &MainWindow::onGitCommit);
 
-    actGitLog_ = new QAction(tr("Show &Log"), this);
-    actGitLog_->setStatusTip(tr("git log --oneline for the current repository"));
+    actGitLog_ = new QAction(tr("Show &History..."), this);
+    actGitLog_->setStatusTip(tr("Browse commits and preview each commit's diff"));
     connect(actGitLog_, &QAction::triggered, this, &MainWindow::onGitLog);
 
     actGitDiff_ = new QAction(tr("Diff &Working Tree"), this);
@@ -6416,7 +6443,16 @@ void MainWindow::createActions()
     actGitDiffStaged_->setStatusTip(tr("Show the staged changes of the active file"));
     connect(actGitDiffStaged_, &QAction::triggered, this, [this] { showGitDiff(true); });
 
-    actGitInit_ = new QAction(tr("&Initialise Repository"), this);
+    actGitBranches_ = new QAction(tr("&Branches, Tags, Remotes, Stash..."), this);
+    actGitBranches_->setStatusTip(
+        tr("Manage branches, tags, remotes, stashes, submodules and worktrees"));
+    connect(actGitBranches_, &QAction::triggered, this, &MainWindow::onGitBranches);
+
+    actGitClone_ = new QAction(tr("&Clone Repository..."), this);
+    actGitClone_->setStatusTip(tr("Clone a remote repository with the guided wizard"));
+    connect(actGitClone_, &QAction::triggered, this, &MainWindow::onGitClone);
+
+    actGitInit_ = new QAction(tr("&Initialise Repository..."), this);
     actGitInit_->setStatusTip(tr("git init in the directory git would run in"));
     connect(actGitInit_, &QAction::triggered, this, &MainWindow::onGitInit);
 
@@ -6427,6 +6463,8 @@ void MainWindow::createActions()
     actGitLog_->setEnabled(false);
     actGitDiff_->setEnabled(false);
     actGitDiffStaged_->setEnabled(false);
+    actGitBranches_->setEnabled(false);
+    actGitClone_->setEnabled(LightCpp::App::GitClient::isAvailable());
 
     // Stable object names: this is the address space plugins use through
     // IdeServices::setActionText / actionText. The names are the ids the
@@ -6505,6 +6543,8 @@ void MainWindow::createActions()
         {actGitLog_, "actionGitLog"},
         {actGitDiff_, "actionGitDiff"},
         {actGitDiffStaged_, "actionGitDiffStaged"},
+        {actGitBranches_, "actionGitBranches"},
+        {actGitClone_, "actionGitClone"},
         {actGitInit_, "actionGitInit"},
     };
     for (auto it = actionNames.constBegin(); it != actionNames.constEnd();
@@ -6653,6 +6693,9 @@ void MainWindow::createMenuBar()
     gitMenu->addAction(actGitDiff_);
     gitMenu->addAction(actGitDiffStaged_);
     gitMenu->addSeparator();
+    gitMenu->addAction(actGitBranches_);
+    gitMenu->addSeparator();
+    gitMenu->addAction(actGitClone_);
     gitMenu->addAction(actGitInit_);
 
     auto* helpMenu = menuBar()->addMenu(tr("&Help"));
@@ -10662,12 +10705,26 @@ void MainWindow::syncGitWorkingDirectory()
             statusGit_->setToolTip(QString());
             setGitActionsEnabled();
         }
+        // A window left open on the previous project would keep running git
+        // in that directory; close it instead of silently rebinding it.
+        if (gitBranchDialog_) {
+            gitBranchDialog_->close();
+        }
+        if (gitHistoryDialog_) {
+            gitHistoryDialog_->close();
+        }
         return;
     }
     if (git_->workingDirectory() == dir) {
         return;
     }
     git_->setWorkingDirectory(dir);
+    if (gitBranchDialog_) {
+        gitBranchDialog_->setWorkingDirectory(dir);
+    }
+    if (gitHistoryDialog_) {
+        gitHistoryDialog_->setWorkingDirectory(dir);
+    }
     git_->refreshStatus();
 }
 
@@ -10769,6 +10826,12 @@ void MainWindow::setGitActionsEnabled()
     }
     if (actGitDiffStaged_ != nullptr) {
         actGitDiffStaged_->setEnabled(inRepository_);
+    }
+    if (actGitBranches_ != nullptr) {
+        actGitBranches_->setEnabled(inRepository_);
+    }
+    if (actGitClone_ != nullptr) {
+        actGitClone_->setEnabled(LightCpp::App::GitClient::isAvailable());
     }
     if (actGitInit_ != nullptr) {
         actGitInit_->setEnabled(!inRepository_);
@@ -11140,8 +11203,17 @@ void MainWindow::onGitCommitFromPanel()
                   QStringLiteral("git add -A"));
     }
     gitCommitFromPanel_ = true;
-    git_->run({QStringLiteral("commit"), QStringLiteral("-m"), message},
-              QStringLiteral("git commit"));
+    git_->run(gitCommitArguments(message), QStringLiteral("git commit"));
+}
+
+QStringList MainWindow::gitCommitArguments(const QString& message) const
+{
+    QStringList arguments{QStringLiteral("commit")};
+    if (gitSignCommit_ != nullptr && gitSignCommit_->isChecked()) {
+        arguments << QStringLiteral("-S");
+    }
+    arguments << QStringLiteral("-m") << message;
+    return arguments;
 }
 
 void MainWindow::updateGitCommitButton()
@@ -11261,15 +11333,87 @@ void MainWindow::onGitCommit()
     if (!accepted || message.trimmed().isEmpty()) {
         return;
     }
-    git_->run({QStringLiteral("commit"), QStringLiteral("-m"), message.trimmed()},
-              QStringLiteral("git commit"));
+    git_->run(gitCommitArguments(message.trimmed()), QStringLiteral("git commit"));
+}
+
+void MainWindow::showGitWindow(QWidget* window)
+{
+    if (window == nullptr) {
+        return;
+    }
+    window->show();
+    window->raise();
+    window->activateWindow();
+}
+
+void MainWindow::logGitWindowMessage(const QString& text)
+{
+    if (outputPanel_ == nullptr || text.isEmpty()) {
+        return;
+    }
+    outputPanel_->showChannel(OutputPanel::ChannelGit);
+    outputPanel_->appendGitOutput(text);
 }
 
 void MainWindow::onGitLog()
 {
-    git_->run({QStringLiteral("log"), QStringLiteral("--oneline"),
-               QStringLiteral("-n"), QStringLiteral("40")},
-              QStringLiteral("git log --oneline -n 40"));
+    if (git_ == nullptr) {
+        return;
+    }
+    if (!inRepository_) {
+        logGitWindowMessage(
+            tr("Open a folder inside a Git repository to see its history."));
+        return;
+    }
+    if (!gitHistoryDialog_) {
+        gitHistoryDialog_ = new GitHistoryDialog(gitWorkingDirectory(), this);
+        gitHistoryDialog_->setAttribute(Qt::WA_DeleteOnClose);
+        connect(gitHistoryDialog_, &GitHistoryDialog::message, this,
+                &MainWindow::logGitWindowMessage);
+        connect(gitHistoryDialog_, &GitHistoryDialog::repositoryChanged, this,
+                [this] {
+                    if (git_ != nullptr) {
+                        git_->refreshStatus();
+                    }
+                });
+    } else {
+        gitHistoryDialog_->setWorkingDirectory(gitWorkingDirectory());
+    }
+    showGitWindow(gitHistoryDialog_);
+}
+
+void MainWindow::onGitBranches()
+{
+    if (git_ == nullptr) {
+        return;
+    }
+    if (!inRepository_) {
+        logGitWindowMessage(
+            tr("Open a folder inside a Git repository to manage its branches."));
+        return;
+    }
+    if (!gitBranchDialog_) {
+        gitBranchDialog_ = new GitBranchDialog(gitWorkingDirectory(), this);
+        gitBranchDialog_->setAttribute(Qt::WA_DeleteOnClose);
+        connect(gitBranchDialog_, &GitBranchDialog::message, this,
+                &MainWindow::logGitWindowMessage);
+        connect(gitBranchDialog_, &GitBranchDialog::repositoryChanged, this,
+                [this] {
+                    if (git_ != nullptr) {
+                        git_->refreshStatus();
+                    }
+                });
+        connect(gitBranchDialog_, &GitBranchDialog::openFileRequested, this,
+                [this](const QString& path) { openFile(path); });
+    } else {
+        gitBranchDialog_->setWorkingDirectory(gitWorkingDirectory());
+    }
+    showGitWindow(gitBranchDialog_);
+}
+
+void MainWindow::onGitClone()
+{
+    startGitWizard(true);
 }
 
 void MainWindow::showGitDiff(bool staged)
@@ -11289,7 +11433,22 @@ void MainWindow::showGitDiff(bool staged)
 
 void MainWindow::onGitInit()
 {
-    if (inRepository_ || git_ == nullptr) {
+    startGitWizard(false);
+}
+
+void MainWindow::startGitWizard(bool clonePreselected)
+{
+    if (git_ == nullptr) {
+        return;
+    }
+    // "Initialise" on a folder that is already a repository used to return
+    // without a word, which reads as a broken menu item. Say why instead.
+    if (!clonePreselected && inRepository_) {
+        QMessageBox::information(
+            this, tr("Initialise Git Repository"),
+            tr("This folder is already inside a Git repository:\n%1\n\n"
+               "Use Git > Branches, Tags, Remotes, Stash... to manage it.")
+                .arg(QDir::toNativeSeparators(gitWorkingDirectory())));
         return;
     }
     using LightCpp::App::GitInitResult;
@@ -11297,7 +11456,8 @@ void MainWindow::onGitInit()
     // Guided flow: folder, local init vs clone, options, summary. The old
     // direct `git init` had no confirmation and, with no folder open, only
     // printed a line to the Git channel.
-    GitInitWizard wizard(gitWorkingDirectory(), this);
+    GitInitWizard wizard(clonePreselected ? QString() : gitWorkingDirectory(), this);
+    wizard.setCloneMode(clonePreselected);
     if (wizard.exec() != QDialog::Accepted) {
         return;
     }
