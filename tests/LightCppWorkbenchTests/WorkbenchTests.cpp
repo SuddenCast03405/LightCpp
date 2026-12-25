@@ -274,6 +274,34 @@ TEST(GitModel, TagsAndRemotesAndStashes)
     EXPECT_EQ(stashes.at(1).branch, QStringLiteral("dev"));
 }
 
+TEST(GitModel, LogFormatIsTabSeparatedAndKeepsTheSubject)
+{
+    const QList<Git::LogEntry> entries = Git::parseLog(QStringLiteral(
+        "0123456789abcdef0123456789abcdef01234567\t0123456\tAlice\t2024-01-02\t"
+        "Fix the converter\n"
+        "fedcba9876543210fedcba9876543210fedcba98\tfedcba9\tBob\t2024-01-01\t"
+        "Add tab\tin subject\n"
+        "garbage line without columns\n"));
+    ASSERT_EQ(entries.size(), 2);
+    EXPECT_EQ(entries.at(0).shortSha, QStringLiteral("0123456"));
+    EXPECT_EQ(entries.at(0).author, QStringLiteral("Alice"));
+    EXPECT_EQ(entries.at(0).date, QStringLiteral("2024-01-02"));
+    EXPECT_EQ(entries.at(0).subject, QStringLiteral("Fix the converter"));
+    // Only the first four separators are structural; the rest belongs to the
+    // subject rather than producing extra columns.
+    EXPECT_EQ(entries.at(1).subject, QStringLiteral("Add tab\tin subject"));
+}
+
+TEST(GitModel, LogCommandUsesTheFormatTheParserExpects)
+{
+    const QStringList arguments = Git::Commands::log(40);
+    ASSERT_EQ(arguments.value(0), QStringLiteral("log"));
+    EXPECT_TRUE(arguments.contains(
+        QStringLiteral("--pretty=format:%H%x09%h%x09%an%x09%ad%x09%s")));
+    EXPECT_TRUE(arguments.contains(QStringLiteral("--date=short")));
+    EXPECT_EQ(arguments.value(arguments.size() - 1), QStringLiteral("40"));
+}
+
 TEST(GitModel, BlamePorcelainFillsAuthorSummaryAndContent)
 {
     const QString porcelain = QStringLiteral(

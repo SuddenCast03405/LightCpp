@@ -38,6 +38,9 @@ public:
     explicit GitInitWizard(const QString& workingDirectory,
                            QWidget* parent = nullptr);
 
+    /// Pre-select "clone a remote repository" (the File > Clone action).
+    void setCloneMode(bool clone);
+
     [[nodiscard]] GitInitResult result() const;
 
 protected:

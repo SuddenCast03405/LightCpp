@@ -46,6 +46,7 @@ add_executable(LightCppAppTests
     DebugViewTests.cpp
     FindScanTests.cpp
     GitClientTests.cpp
+    GitDialogsTests.cpp
     GitCommandPolicyTests.cpp
     KitToolchainOptionsTests.cpp
     LspResponseTests.cpp
@@ -98,6 +99,12 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitCommandPolicy.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitInitWizard.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/GitInitWizard.hpp
+    # The dialogs are real widgets; the suite reads a real repository through
+    # them instead of re-implementing what they parse.
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitBranchDialog.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/GitBranchDialog.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitHistoryDialog.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/GitHistoryDialog.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/KitToolchainOptions.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/LspResponse.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/MsvcNames.cpp
@@ -194,6 +201,8 @@ target_link_libraries(LightCppAppTests PRIVATE
     # DocumentFormatter lives in the plugin framework.
     LightCppPlugin
     LightCppCore
+    # The Git dialogs read through Workbench's parsers and command builders.
+    LightCppWorkbench
     GTest::gtest
     LightCppWarnings
 )

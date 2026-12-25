@@ -150,9 +150,11 @@ add_subdirectory(src/LightCppProject)
 add_subdirectory(src/LightCppSettings)
 add_subdirectory(src/LightCppPlugin)
 add_subdirectory(src/LightCppLua)
+# Workbench is a Qt Core leaf (see docs/ide-architecture.md); it is listed
+# before App because the Git dialogs use its pure-text models and commands.
+add_subdirectory(src/LightCppWorkbench)
 add_subdirectory(src/LightCppApp)
 add_subdirectory(src/LightCppTesting)
-add_subdirectory(src/LightCppWorkbench)
 add_subdirectory(apps/LightCppEncodingCli)
 
 # ---------------------------------------------------------------------------

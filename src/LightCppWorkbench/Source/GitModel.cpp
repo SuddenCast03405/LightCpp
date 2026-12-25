@@ -210,6 +210,34 @@ QList<StashEntry> parseStashes(const QString& text)
     return entries;
 }
 
+QList<LogEntry> parseLog(const QString& text)
+{
+    // Commands::log() prints "<sha>\t<short>\t<author>\t<date>\t<subject>".
+    // The subject is last so a tab in it (rare, but possible in a commit
+    // message) only loses the split on that line, never the earlier columns.
+    QList<LogEntry> entries;
+    for (const QString& raw : text.split(QLatin1Char('\n'))) {
+        if (raw.trimmed().isEmpty()) {
+            continue;
+        }
+        const QStringList columns = raw.split(QLatin1Char('\t'));
+        if (columns.size() < 5) {
+            continue;
+        }
+        LogEntry entry;
+        entry.sha = columns.at(0).trimmed();
+        entry.shortSha = columns.at(1).trimmed();
+        entry.author = columns.at(2);
+        entry.date = columns.at(3);
+        entry.subject = columns.mid(4).join(QLatin1Char('\t'));
+        if (entry.sha.isEmpty() || entry.shortSha.isEmpty()) {
+            continue;
+        }
+        entries.append(entry);
+    }
+    return entries;
+}
+
 QList<BlameLine> parseBlame(const QString& text, bool porcelain)
 {
     QList<BlameLine> lines;
@@ -448,6 +476,18 @@ namespace Commands {
 QStringList listBranches()
 {
     return {QStringLiteral("branch"), QStringLiteral("-vv"), QStringLiteral("--no-color")};
+}
+
+QStringList log(int maxCount)
+{
+    QStringList arguments{QStringLiteral("log"),
+                          QStringLiteral("--pretty=format:%H%x09%h%x09%an%x09%ad%x09%s"),
+                          QStringLiteral("--date=short"),
+                          QStringLiteral("--no-color")};
+    if (maxCount > 0) {
+        arguments << QStringLiteral("-n") << QString::number(maxCount);
+    }
+    return arguments;
 }
 
 QStringList checkout(const QString& branch)

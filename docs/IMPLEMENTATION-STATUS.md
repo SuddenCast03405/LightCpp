@@ -191,38 +191,38 @@
 | `analysis.coding_standard` 编码规范检查 | 声明 | 无规则集管理 |
 | `analysis.security` 安全漏洞检查 | 声明 | 无 |
 
-## 八、版本控制（26 条：实现 5 / 骨架 6 / 声明 15）
+## 八、版本控制（26 条：实现 22 / 骨架 3 / 声明 1）
 
-`GitClient.cpp` 只有 `refreshStatus()` 与通用 `run(args, title)` 两个入口；`GitCommandPolicy.cpp`（142 行）是命令白名单与超时分类，不是功能实现。
+`GitClient.cpp` 负责异步执行与状态刷新；`GitBranchDialog`（标签页：分支、tag、remote、stash、子模块、worktree、冲突、签名与认证）与 `GitHistoryDialog`（提交列表 + diff 预览）是这些功能的图形入口，`GitInitWizard` 覆盖初始化和克隆。
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
 | `git.status` 文件状态显示 | 实现 | `refreshStatus()` + `GitStatus.cpp` |
-| `git.commit` commit | 实现 | `git add -A` + 提交流程 |
-| `git.history.log` 查看历史 | 实现 | `git log --oneline` |
-| `git.history.diff` 查看 diff | 实现 | 菜单项 `git diff` / `git diff --staged` |
+| `git.commit` commit | 实现 | 面板与菜单提交，支持按次 `-S` 签名 |
+| `git.history.log` 查看历史 | 实现 | `GitHistoryDialog`：提交列表 + 选中提交的 stat/diff |
+| `git.history.diff` 查看 diff | 实现 | 菜单项 `git diff` / `git diff --staged`；历史视图内查看提交 diff |
 | `git.open` 打开仓库 | 实现 | 检测工作目录是否在仓库内，不在则提示初始化（Git 菜单的入口完整） |
-| `git.stash` stash | 骨架 | 可通过通用 `run()` 执行，无 stash 列表 |
-| `git.fetch` fetch | 骨架 | 同上，无远端选择 |
-| `git.pull` pull | 骨架 | 同上，无冲突仲裁 |
-| `git.push` push | 骨架 | 同上，无远端 / 分支选择 |
-| `git.branch.checkout` 切换分支 | 骨架 | 仅命令行透传 |
-| `git.branch.create` 创建分支 | 骨架 | 仅命令行透传 |
-| `git.clone` 克隆仓库 | 声明 | 无克隆向导 |
-| `git.branch.manage` 分支管理 | 声明 | 无分支视图 |
-| `git.merge` 合并 | 声明 | 无合并流程与冲突编辑 |
-| `git.rebase` rebase | 声明 | 无交互式 rebase |
-| `git.cherry_pick` cherry-pick | 声明 | 无 |
-| `git.history.blame` 查看 blame | 声明 | 无 |
-| `git.conflict` 解决冲突 | 声明 | 无三方对比编辑器 |
-| `git.submodule` 子模块支持 | 声明 | 无 |
-| `git.worktree` worktree 支持 | 声明 | 无 |
-| `git.tag` tag 管理 | 声明 | 无 |
-| `git.remote` remote 管理 | 声明 | 无 |
-| `git.inline` 行内修改标记 | 声明 | 无编辑器行内 gutter |
-| `git.commit.template` 提交模板 | 声明 | 交给系统 git 配置 |
-| `git.commit.gpg` GPG 签名 | 声明 | 交给系统 git 配置 |
-| `git.auth.ssh_https` SSH / HTTPS 认证 | 声明 | 交给系统 git 凭据助手 |
+| `git.stash` stash | 实现 | `GitBranchDialog` 的 Stash 页：push/pop/drop + 列表 |
+| `git.fetch` fetch | 实现 | Remotes 页的 Fetch 按钮（`fetch --prune`） |
+| `git.pull` pull | 实现 | Remotes 页的 Pull 按钮 |
+| `git.push` push | 实现 | Remotes 页的 Push 按钮 |
+| `git.branch.checkout` 切换分支 | 实现 | Branches 页的 Checkout（`git switch`） |
+| `git.branch.create` 创建分支 | 实现 | Branches 页的 Create（`git switch -c`） |
+| `git.clone` 克隆仓库 | 实现 | Git → Clone Repository 打开 `GitInitWizard` 的克隆流程 |
+| `git.branch.manage` 分支管理 | 实现 | Branches 页：列表、切换、创建、删除、重命名、合并、rebase |
+| `git.merge` 合并 | 实现 | Branches 页的 Merge into current；冲突页处理冲突 |
+| `git.rebase` rebase | 实现 | Branches 页的 Rebase current onto |
+| `git.cherry_pick` cherry-pick | 实现 | `GitHistoryDialog` 的 Cherry-pick 按钮 |
+| `git.history.blame` 查看 blame | 骨架 | `Commands::blame` 与 `BlameLookup` 已实现，但无 blame 视图 |
+| `git.conflict` 解决冲突 | 实现 | Conflicts 页：列表、Accept Ours/Theirs、打开文件、abort/continue |
+| `git.submodule` 子模块支持 | 实现 | Submodules 页：列表、添加、初始化/更新、递归更新 |
+| `git.worktree` worktree 支持 | 实现 | Worktrees 页：列表、添加、强制删除、在资源管理器中打开 |
+| `git.tag` tag 管理 | 实现 | Tags 页：列表、创建、删除 |
+| `git.remote` remote 管理 | 实现 | Remotes 页：列表、添加、改 URL、删除、fetch/pull/push |
+| `git.inline` 行内修改标记 | 骨架 | `inlineDiff` / `alignSides` 已实现，但编辑器 gutter 尚未接入 |
+| `git.commit.template` 提交模板 | 声明 | 仅 `-m` 提交；未读取 `commit.template` |
+| `git.commit.gpg` GPG 签名 | 实现 | 提交面板的 “Sign commit (GPG)” 复选框 → `git commit -S` |
+| `git.auth.ssh_https` SSH / HTTPS 认证 | 骨架 | Signing & Auth 页展示 git 的 credential/ssh 配置；认证仍交给系统 git |
 
 ## 九、终端与工具集成（15 条：实现 1 / 骨架 2 / 声明 12）
 
