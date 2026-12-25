@@ -53,12 +53,14 @@ add_executable(LightCppAppTests
     MsvcRegistryTests.cpp
     ProcessShutdownTests.cpp
     ProcessTreeTests.cpp
+    ProjectFileFiltersTests.cpp
     ProjectManagerTests.cpp
     ProjectScaffoldingTests.cpp
     ProjectWizardTests.cpp
     TerminalLaunchTests.cpp
     TestControllerTests.cpp
     TestExplorerTests.cpp
+    TabTitlesTests.cpp
     TestFrameworkTests.cpp
     TextColumnsTests.cpp
     ToolchainPathsTests.cpp
@@ -103,6 +105,7 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProcessShutdown.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProcessTree.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectManager.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectFileFilters.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectManager.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/FileOperations.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/FileOperations.cpp
@@ -111,6 +114,8 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/WindowTitle.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/WindowTitle.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Theme.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TabTitles.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/TabTitles.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Theme.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectScaffolding.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectScaffolding.cpp

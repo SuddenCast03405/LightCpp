@@ -22,6 +22,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QString>
 #include <QStringList>
@@ -994,3 +995,332 @@ TEST(ProjectPlugins, FailedReopenDropsThePreviousProject)
 }
 
 #endif  // Q_OS_WIN
+
+// ---------------------------------------------------------------------------
+// Declarative build systems (Maven, Gradle, Ant, npm, TypeScript, Make, ...)
+// ---------------------------------------------------------------------------
+
+TEST(ProjectPlugins, DeclarativeBuildSystemsClaimTheirDescriptors)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    auto* backend = backendFor(manager, QStringLiteral("pom.xml"));
+    if (backend == nullptr) {
+        GTEST_SKIP() << "the build-systems plugin was not built";
+    }
+
+    for (const QString& descriptor :
+         {QStringLiteral("pom.xml"), QStringLiteral("build.gradle"),
+          QStringLiteral("build.gradle.kts"), QStringLiteral("build.xml"),
+          QStringLiteral("package.json"), QStringLiteral("tsconfig.json"),
+          QStringLiteral("Makefile"), QStringLiteral("meson.build"),
+          QStringLiteral("build.ninja"), QStringLiteral("BUILD"),
+          QStringLiteral("project.pbxproj")}) {
+        EXPECT_TRUE(backend->canOpenProject(QStringLiteral("C:/p/") + descriptor))
+            << descriptor.toStdString();
+    }
+    // Formats with a dedicated backend keep it: the generic table must not
+    // steal CMake, Go, Rust, Python, Zig or Qt projects.
+    EXPECT_FALSE(backend->canOpenProject(QStringLiteral("C:/p/CMakeLists.txt")));
+    EXPECT_FALSE(backend->canOpenProject(QStringLiteral("C:/p/go.mod")));
+    EXPECT_FALSE(backend->canOpenProject(QStringLiteral("C:/p/Cargo.toml")));
+    EXPECT_FALSE(backend->canOpenProject(QStringLiteral("C:/p/build.zig")));
+
+    const QString filter = backend->projectFilter();
+    EXPECT_TRUE(filter.contains(QStringLiteral("pom.xml")));
+    EXPECT_TRUE(filter.contains(QStringLiteral("package.json")));
+    EXPECT_TRUE(filter.contains(QStringLiteral("Makefile")));
+}
+
+TEST(ProjectPlugins, MavenProjectOpensWithoutGuessingAnArtifact)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    auto* backend = backendFor(manager, QStringLiteral("pom.xml"));
+    if (backend == nullptr) {
+        GTEST_SKIP() << "the build-systems plugin was not built";
+    }
+
+    const QTemporaryDir dir;
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("pom.xml")),
+                          QStringLiteral("<project/>\n")));
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("src/Main.java")),
+                          QStringLiteral("class Main {}\n")));
+
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(backend->openProject(dir.filePath(QStringLiteral("pom.xml")),
+                                     &summary, &error))
+        << error.toStdString();
+
+    EXPECT_EQ(summary.formatName, QStringLiteral("Maven"));
+    EXPECT_EQ(summary.projectDir, dir.path());
+    EXPECT_EQ(summary.name, QFileInfo(dir.path()).fileName());
+    EXPECT_EQ(summary.unitCount, 1);
+    EXPECT_FALSE(summary.producesExecutable);
+    EXPECT_TRUE(summary.outputPath.isEmpty());
+
+    const QList<LightCpp::Plugin::BuildStep> steps =
+        backend->buildSteps(makeRequest(QStringLiteral("Debug")));
+    if (!steps.isEmpty()) {
+        ASSERT_EQ(steps.size(), 1);
+        EXPECT_TRUE(steps.first().program.endsWith(QStringLiteral("mvn"))
+                    || steps.first().program.endsWith(QStringLiteral("mvnw")));
+        EXPECT_TRUE(steps.first().arguments.contains(QStringLiteral("package")));
+        EXPECT_EQ(steps.first().workingDirectory, dir.path());
+    }
+}
+
+TEST(ProjectPlugins, PackageJsonPicksThePackageManagerFromItsLockfile)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    auto* backend = backendFor(manager, QStringLiteral("package.json"));
+    if (backend == nullptr) {
+        GTEST_SKIP() << "the build-systems plugin was not built";
+    }
+
+    const QTemporaryDir dir;
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("package.json")),
+                          QStringLiteral("{\"scripts\":{\"build\":\"tsc\"}}\n")));
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("pnpm-lock.yaml")),
+                          QStringLiteral("lockfileVersion: 9\n")));
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("src/index.ts")),
+                          QStringLiteral("export {};\n")));
+
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(
+        backend->openProject(dir.filePath(QStringLiteral("package.json")),
+                             &summary, &error))
+        << error.toStdString();
+    EXPECT_EQ(summary.formatName, QStringLiteral("pnpm"));
+    EXPECT_EQ(summary.unitCount, 1);
+    EXPECT_FALSE(summary.producesExecutable);
+
+    const QList<LightCpp::Plugin::BuildStep> steps =
+        backend->buildSteps(makeRequest(QStringLiteral("Debug")));
+    if (!steps.isEmpty()) {
+        ASSERT_EQ(steps.size(), 1);
+        EXPECT_TRUE(steps.first().program.endsWith(QStringLiteral("pnpm"))
+                    || steps.first().program.endsWith(QStringLiteral("pnpm.cmd")));
+        EXPECT_EQ(steps.first().arguments,
+                  (QStringList{QStringLiteral("run"), QStringLiteral("build")}));
+    }
+}
+
+TEST(ProjectPlugins, TypeScriptAndMakeProjectsOpen)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+
+    const QTemporaryDir dir;
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("tsconfig.json")),
+                          QStringLiteral("{}\n")));
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("src/main.ts")),
+                          QStringLiteral("export {};\n")));
+
+    auto* typescript = backendFor(manager, QStringLiteral("tsconfig.json"));
+    ASSERT_NE(typescript, nullptr);
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(typescript->openProject(
+        dir.filePath(QStringLiteral("tsconfig.json")), &summary, &error))
+        << error.toStdString();
+    EXPECT_EQ(summary.formatName, QStringLiteral("TypeScript"));
+
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("Makefile")),
+                          QStringLiteral("all:\n\t@true\n")));
+    auto* make = backendFor(manager, QStringLiteral("Makefile"));
+    ASSERT_NE(make, nullptr);
+    ASSERT_TRUE(make->openProject(dir.filePath(QStringLiteral("Makefile")),
+                                  &summary, &error))
+        << error.toStdString();
+    EXPECT_EQ(summary.formatName, QStringLiteral("Make"));
+
+    LightCpp::Plugin::BuildRequest request = makeRequest(QStringLiteral("Debug"));
+    request.extraMakeArgs = {QStringLiteral("-j2")};
+    const QList<LightCpp::Plugin::BuildStep> steps = make->buildSteps(request);
+    if (!steps.isEmpty()) {
+        ASSERT_EQ(steps.size(), 1);
+        EXPECT_EQ(steps.first().arguments, (QStringList{QStringLiteral("-j2")}));
+        EXPECT_EQ(steps.first().workingDirectory, dir.path());
+    }
+}
+
+// The wizard's language list is built from ProjectTemplateProvider, so a
+// format that can be opened but not created would leave the manifest's
+// promise half-kept. Every template must write its descriptor, and the same
+// backend that ships it must claim that descriptor.
+TEST(ProjectPlugins, BuildSystemsTemplatesAreOpenable)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+
+    LightCpp::Plugin::ProjectTemplateProvider* provider = nullptr;
+    for (LightCpp::Plugin::ProjectTemplateProvider* candidate :
+         manager.projectTemplateProviders()) {
+        for (const LightCpp::Plugin::ProjectTemplateDefinition& definition :
+             candidate->templates()) {
+            if (definition.name == QStringLiteral("Maven 应用")) {
+                provider = candidate;
+                break;
+            }
+        }
+        if (provider != nullptr) {
+            break;
+        }
+    }
+    ASSERT_NE(provider, nullptr) << "the build-systems plugin provides no templates";
+    EXPECT_TRUE(provider->languages().contains(QStringLiteral("lang-java")));
+    EXPECT_TRUE(
+        provider->languages().contains(QStringLiteral("lang-javascript")));
+    EXPECT_TRUE(
+        provider->languages().contains(QStringLiteral("lang-typescript")));
+
+    const QVector<LightCpp::Plugin::ProjectTemplateDefinition> templates =
+        provider->templates();
+    ASSERT_GE(templates.size(), 9);
+    for (const LightCpp::Plugin::ProjectTemplateDefinition& definition :
+         templates) {
+        SCOPED_TRACE(definition.name.toStdString());
+        EXPECT_FALSE(definition.files.isEmpty());
+        EXPECT_FALSE(definition.projectDescriptor.isEmpty());
+        EXPECT_FALSE(definition.language.isEmpty());
+
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        for (const LightCpp::Plugin::ProjectTemplateFile& item :
+             definition.files) {
+            QString contents = item.contents;
+            contents.replace(QStringLiteral("${PROJECT_NAME}"),
+                             QStringLiteral("DemoApp"));
+            ASSERT_TRUE(writeFile(dir.filePath(item.relativePath), contents))
+                << item.relativePath.toStdString();
+        }
+
+        const QString descriptor =
+            dir.filePath(definition.projectDescriptor);
+        EXPECT_TRUE(QFileInfo::exists(descriptor)) << descriptor.toStdString();
+        auto* backend = backendFor(manager, descriptor);
+        ASSERT_NE(backend, nullptr) << definition.projectDescriptor.toStdString();
+        LightCpp::Plugin::ProjectSummary summary;
+        QString error;
+        EXPECT_TRUE(backend->openProject(descriptor, &summary, &error))
+            << error.toStdString();
+    }
+}
+
+
+namespace {
+
+bool writeTemplate(const QString& root,
+                   const LightCpp::Plugin::ProjectTemplateDefinition& definition)
+{
+    for (const LightCpp::Plugin::ProjectTemplateFile& item : definition.files) {
+        QString contents = item.contents;
+        contents.replace(QStringLiteral("${PROJECT_NAME}"),
+                         QStringLiteral("DemoApp"));
+        if (!writeFile(QDir(root).filePath(item.relativePath), contents)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool runTool(const QString& program, const QStringList& arguments,
+             const QString& directory, QString* output)
+{
+    QProcess process;
+    process.setProgram(program);
+    process.setArguments(arguments);
+    process.setWorkingDirectory(directory);
+    process.setProcessChannelMode(QProcess::MergedChannels);
+    process.start();
+    if (!process.waitForFinished(120000)) {
+        process.kill();
+        process.waitForFinished(1000);
+        return false;
+    }
+    *output = QString::fromLocal8Bit(process.readAll());
+    return process.exitStatus() == QProcess::NormalExit
+           && process.exitCode() == 0;
+}
+
+}  // namespace
+
+// Opening a template is not enough: the files it writes must actually build
+// with the tool the backend names. Only the tools installed on this host run;
+// the rest are skipped, so a minimal CI image still passes.
+TEST(ProjectPlugins, BuildSystemsTemplatesBuildWithInstalledTools)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+
+    LightCpp::Plugin::ProjectTemplateProvider* provider = nullptr;
+    for (LightCpp::Plugin::ProjectTemplateProvider* candidate :
+         manager.projectTemplateProviders()) {
+        for (const LightCpp::Plugin::ProjectTemplateDefinition& definition :
+             candidate->templates()) {
+            if (definition.name == QStringLiteral("Maven 应用")) {
+                provider = candidate;
+                break;
+            }
+        }
+        if (provider != nullptr) {
+            break;
+        }
+    }
+    ASSERT_NE(provider, nullptr);
+
+    const auto find = [](const QString& name) {
+        return QStandardPaths::findExecutable(name);
+    };
+    for (const LightCpp::Plugin::ProjectTemplateDefinition& definition :
+         provider->templates()) {
+        QString program;
+        QStringList arguments;
+        QStringList expectedFiles;
+        if (definition.name == QStringLiteral("Make 应用")) {
+            program = find(QStringLiteral("make"));
+            expectedFiles = {QStringLiteral("DemoApp")};
+        } else if (definition.name == QStringLiteral("npm 应用")) {
+            program = find(QStringLiteral("npm"));
+            arguments = {QStringLiteral("run"), QStringLiteral("build")};
+        } else {
+            continue;
+        }
+        if (program.isEmpty()) {
+            continue;
+        }
+        SCOPED_TRACE(definition.name.toStdString());
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        ASSERT_TRUE(writeTemplate(dir.path(), definition));
+        QString output;
+        ASSERT_TRUE(runTool(program, arguments, dir.path(), &output))
+            << output.toStdString();
+        for (const QString& expected : expectedFiles) {
+            EXPECT_TRUE(QFileInfo::exists(dir.filePath(expected)))
+                << expected.toStdString();
+        }
+    }
+}

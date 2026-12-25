@@ -227,6 +227,12 @@ endif()
 # are ordinary folders", which is the same degradation as any other format.
 add_subdirectory(CMakePlugin)
 
+# The declarative build systems whose project file is just a descriptor:
+# Maven/Gradle/Ant, npm/pnpm/Yarn/Bun, Vite, Webpack, TypeScript, SWC, Make,
+# Meson, Ninja, Bazel and Xcode. Keeping them in one table-backed plugin is
+# what lets the manifests' buildSystems entries open without one DLL per
+# command line.
+add_subdirectory(BuildSystemsPlugin)
 add_subdirectory(GoPlugin)
 add_subdirectory(RustPlugin)
 add_subdirectory(PythonPlugin)

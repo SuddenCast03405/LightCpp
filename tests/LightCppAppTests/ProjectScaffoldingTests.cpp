@@ -215,3 +215,32 @@ TEST(ProjectScaffoldingTests, RejectsPathsThatEscapeTheProject)
                     &error)
                     .isEmpty());
 }
+
+// "Empty project" means an openable CMake project with no sources, not a
+// folder with no project file. The description must say so: it used to claim
+// no starting files while the template still wrote CMakeLists.txt.
+TEST(ProjectScaffoldingTests, CppEmptyTemplateHasAProjectFileButNoSources)
+{
+    const auto* definition = cppTemplate(QStringLiteral("空项目"));
+    ASSERT_NE(definition, nullptr);
+    ASSERT_EQ(definition->files.size(), 1);
+    EXPECT_EQ(definition->files.first().relativePath,
+              QStringLiteral("CMakeLists.txt"));
+    EXPECT_EQ(definition->projectDescriptor, QStringLiteral("CMakeLists.txt"));
+    EXPECT_TRUE(definition->description.contains(QStringLiteral("不提供源文件")));
+    EXPECT_FALSE(definition->description.contains(QStringLiteral("不提供基础文件")));
+    EXPECT_FALSE(definition->description.contains(QStringLiteral("Windows")));
+
+    QTemporaryDir temporary;
+    ASSERT_TRUE(temporary.isValid());
+    QString error;
+    const QString result = LightCpp::App::writeProjectTemplate(
+        temporary.path(), *definition, QStringLiteral("EmptyApp"), &error);
+    EXPECT_EQ(result, QDir(temporary.path()).filePath(QStringLiteral("CMakeLists.txt")));
+    EXPECT_TRUE(error.isEmpty());
+    EXPECT_TRUE(QFileInfo::exists(result));
+    EXPECT_FALSE(QFileInfo::exists(
+        QDir(temporary.path()).filePath(QStringLiteral("src/main.cpp"))));
+    EXPECT_FALSE(QFileInfo::exists(
+        QDir(temporary.path()).filePath(QStringLiteral("main.cpp"))));
+}

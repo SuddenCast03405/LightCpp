@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(LightCpp
-    VERSION 0.2.0
+    VERSION 0.5.1
     DESCRIPTION "轻量级 C/C++ IDE 的插件生态内核"
     HOMEPAGE_URL "https://github.com/SuddenCast03405/LightCpp"
     LANGUAGES CXX)
