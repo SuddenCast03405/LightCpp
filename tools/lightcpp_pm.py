@@ -1172,7 +1172,7 @@ COMMANDS = ["validate", "resolve", "info", "engines", "matrix", "coverage",
 
 # 版本只在 CMakeLists.txt 的 PROJECT_VERSION 里定义一次；这里跟随它，由
 # scripts/cli_parity.sh 与 C++ 的 `--version` 输出对拍来保证不漂。
-VERSION = "0.2.0"
+VERSION = "0.5.1"
 
 
 def print_usage(stream=None) -> None:
