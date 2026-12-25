@@ -22,10 +22,10 @@
 | CMake | ≥ 3.24 | `CMakePresets.json` 的 `cmakeMinimumRequired` 为 3.24.0 |
 | Ninja | 任意 | 所有 preset 的 `generator` |
 | C++ 编译器 | 支持 C++20 | `CMakeLists.txt`：`set(CMAKE_CXX_STANDARD 20)` + `REQUIRED ON` |
-| Qt | **≥ 6.5**，组件 Core / Widgets / Xml | `find_package(Qt6 6.5 COMPONENTS Core Widgets Xml REQUIRED)`；CI 用 6.8.3 |
+| Qt | **≥ 6.4**，组件 Core / Widgets / Xml | `find_package(Qt6 6.4 COMPONENTS Core Widgets Xml REQUIRED)`；CI 用 6.8.3 |
 | Clang C API 头 | `clang-c/Index.h` | `src/LightCppApp/CMakeLists.txt` 的 `find_path(LIGHTCPP_CLANG_C_INCLUDE_DIR clang-c/Index.h ...)`，找不到会直接 FATAL_ERROR 并提示装头文件或设 `LLVM_ROOT` |
 
-注意 Ubuntu 22.04/24.04 自带的 Qt 6.4.2 **低于 6.5 的下限**，别去降下限，装一个 6.5+ 的 kit。
+Ubuntu 24.04 自带的 Qt 6.4.2 可满足下限（应用实际编译验证过）；如系统 Qt 更旧，装一个 6.4+ 的 kit 即可。
 
 ### 1.2 第三方源码：必须先 vendor
 

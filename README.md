@@ -156,7 +156,7 @@ MSVC diagnostics are treated as build failures rather than silently ignored.
 
 ### Linux and macOS (native preset)
 
-Install CMake 3.24+, Ninja, Qt 6.5 development packages (Core, Widgets and
+Install CMake 3.24+, Ninja, Qt 6.4+ development packages (Core, Widgets and
 Xml), a C++20 compiler, and Clang C API headers (`clang-c/Index.h`). Then:
 
 ```bash

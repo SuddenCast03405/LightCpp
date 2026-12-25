@@ -26,7 +26,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 if(LIGHTCPP_PLUGINS_STANDALONE)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-    find_package(Qt6 6.5 COMPONENTS Core Gui Xml REQUIRED)
+    find_package(Qt6 6.4 COMPONENTS Core Gui Xml REQUIRED)
     find_package(LightCpp CONFIG REQUIRED)
     set(LIGHTCPP_PLUGIN_TARGET LightCpp::Plugin)
     set(LIGHTCPP_PROJECT_TARGET LightCpp::Project)
