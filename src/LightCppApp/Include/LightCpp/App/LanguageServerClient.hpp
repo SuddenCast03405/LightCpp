@@ -92,11 +92,50 @@ struct LspSignatureHelp {
 struct LspSymbol {
     QString name;
     QString detail;  // e.g. the prototype for functions
+    QString filePath;  // workspace/symbol: the file the symbol lives in
     int kind = 0;    // LSP SymbolKind (1=File..26=...; 12=Function, 6=Method)
     int line = 0;
     int column = 0;
     int endLine = 0;
     QList<LspSymbol> children;
+};
+
+/// One decoded `textDocument/hover` answer. `contents` is the server's
+/// Markdown/plain text joined into one string; `range` is the span the answer
+/// applies to when the server narrowed it.
+struct LspHover {
+    QString contents;
+    bool hasRange = false;
+    int rangeStartLine = 0;
+    int rangeStartColumn = 0;
+    int rangeEndLine = 0;
+    int rangeEndColumn = 0;
+};
+
+/// One `textDocument/documentHighlight` entry.
+struct LspDocumentHighlight {
+    int line = 0;
+    int column = 0;
+    int endLine = 0;
+    int endColumn = 0;
+    /// 1 = Text, 2 = Read, 3 = Write.
+    int kind = 0;
+};
+
+/// One `textDocument/foldingRange` entry. Lines are 0-based.
+struct LspFoldingRange {
+    int startLine = 0;
+    int endLine = 0;
+    QString kind;  // "comment" / "imports" / "region" / empty
+};
+
+/// One `textDocument/inlayHint` entry.
+struct LspInlayHint {
+    int line = 0;
+    int column = 0;
+    QString label;
+    /// 1 = Type, 2 = Parameter.
+    int kind = 0;
 };
 
 /// One concrete text edit inside a workspace edit (rename / codeAction
@@ -275,6 +314,50 @@ public:
     int requestFormatting(const QString& filePath, int tabSize,
                           bool insertSpaces);
 
+    // --- hover / workspace symbols / additional language features --------
+
+    /// textDocument/hover — the documentation/type at (line, column).
+    int requestHover(const QString& filePath, int line, int column);
+
+    /// workspace/symbol — project-wide symbol search for `query` (empty
+    /// lists every symbol the server chooses to return). Answer via
+    /// workspaceSymbolsReady().
+    int requestWorkspaceSymbols(const QString& query);
+
+    /// textDocument/rangeFormatting — format only the given range.
+    int requestRangeFormatting(const QString& filePath, int startLine,
+                               int startColumn, int endLine, int endColumn,
+                               int tabSize, bool insertSpaces);
+
+    /// textDocument/documentHighlight — every occurrence of the symbol in
+    /// the current document, tagged read/write.
+    int requestDocumentHighlights(const QString& filePath, int line,
+                                  int column);
+
+    /// textDocument/foldingRange — foldable line ranges.
+    int requestFoldingRanges(const QString& filePath);
+
+    /// textDocument/semanticTokens/full — the raw 5-tuple delta stream. The
+    /// server's legend arrives in the initialize response
+    /// (serverCapabilities()).
+    int requestSemanticTokens(const QString& filePath);
+
+    /// textDocument/inlayHint — inline type/parameter hints for a range.
+    int requestInlayHints(const QString& filePath, int startLine,
+                          int startColumn, int endLine, int endColumn);
+
+    /// Push updated settings to the running server via
+    /// `workspace/didChangeConfiguration`. Safe before start: the value is
+    /// remembered and sent right after the initialize handshake.
+    void notifyConfigurationChanged(const QJsonObject& settings);
+
+    /// The raw `capabilities` object from the initialize response (empty
+    /// until the handshake completes).
+    [[nodiscard]] QJsonObject serverCapabilities() const
+    {
+        return serverCapabilities_;
+    }
+
     // --- URI helpers (LSP uses file:// URIs with percent encoding) ---
 
     [[nodiscard]] static QString toFileUri(const QString& filePath);
@@ -331,6 +414,35 @@ signals:
     void formattingReady(int requestId, const QString& filePath,
                          const QList<LspTextEdit>& edits);
 
+    /// Hover response arrived. An empty contents means the server had
+    /// nothing to say at that position.
+    void hoverReady(int requestId, const QString& filePath,
+                    const LspHover& hover);
+
+    /// Workspace symbol response arrived. Each symbol carries filePath.
+    void workspaceSymbolsReady(int requestId, const QList<LspSymbol>& symbols);
+
+    /// Range formatting response arrived.
+    void rangeFormattingReady(int requestId, const QString& filePath,
+                              const QList<LspTextEdit>& edits);
+
+    /// Document highlight response arrived.
+    void documentHighlightsReady(int requestId, const QString& filePath,
+                                 const QList<LspDocumentHighlight>& highlights);
+
+    /// Folding range response arrived.
+    void foldingRangesReady(int requestId, const QString& filePath,
+                            const QList<LspFoldingRange>& ranges);
+
+    /// Semantic tokens response arrived. `data` is the raw 5-tuple stream;
+    /// decode it against the legend from serverCapabilities().
+    void semanticTokensReady(int requestId, const QString& filePath,
+                             const QList<int>& data);
+
+    /// Inlay hint response arrived.
+    void inlayHintsReady(int requestId, const QString& filePath,
+                         const QList<LspInlayHint>& hints);
+
     /// The initialize handshake completed; documents can now be opened.
     void serverStarted();
 
@@ -362,6 +474,7 @@ private:
     void handleMessage(const QJsonObject& message);
     void handlePublishDiagnostics(const QJsonObject& params);
     void requestShutdown();
+    void sendDidChangeConfiguration(const QJsonObject& settings);
 
     /// Report a start-up/exit failure to the outside world.
     ///
@@ -396,6 +509,14 @@ private:
     QMap<int, int> renameRequests_;               // requestId -> 0 (pending)
     QMap<int, int> codeActionRequests_;           // requestId -> 0 (pending)
     QMap<int, QString> formattingRequests_;       // requestId -> fileUri
+    QMap<int, QString> hoverRequests_;            // requestId -> fileUri
+    QMap<int, int> workspaceSymbolRequests_;      // requestId -> 0 (pending)
+    QMap<int, QString> rangeFormattingRequests_;  // requestId -> fileUri
+    QMap<int, QString> documentHighlightRequests_; // requestId -> fileUri
+    QMap<int, QString> foldingRangeRequests_;     // requestId -> fileUri
+    QMap<int, QString> semanticTokensRequests_;   // requestId -> fileUri
+    QMap<int, QString> inlayHintRequests_;        // requestId -> fileUri
+    QJsonObject serverCapabilities_;              // initialize result.capabilities
     bool initialized_ = false;          // handshake done
     /// Callbacks waiting for the handshake to land (see whenReady). Opened by
     /// the initialize response, dropped by stop() / reportServerFailure() /

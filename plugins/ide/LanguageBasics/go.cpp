@@ -9,11 +9,11 @@ LanguageDescriptor goDescriptor()
     LanguageDescriptor d;
     d.pluginName = "GoLanguage";
     d.version = "1.0.0";
-    d.languages = {QStringLiteral("lang-go")};
-    d.primaryLanguage = QStringLiteral("lang-go");
     d.extensions = {QStringLiteral("go")};
     d.displayName = QStringLiteral("Go");
     d.languageId = QStringLiteral("go");
+    d.serverId = QStringLiteral("gopls");
+    d.serverProgram = QStringLiteral("gopls");
     return d;
 }
 

@@ -12,11 +12,11 @@ LanguageDescriptor rustDescriptor()
     LanguageDescriptor d;
     d.pluginName = "RustLanguage";
     d.version = "1.0.0";
-    d.languages = {QStringLiteral("lang-rust")};
-    d.primaryLanguage = QStringLiteral("lang-rust");
     d.extensions = {QStringLiteral("rs")};
     d.displayName = QStringLiteral("Rust");
     d.languageId = QStringLiteral("rust");
+    d.serverId = QStringLiteral("rust-analyzer");
+    d.serverProgram = QStringLiteral("rust-analyzer");
     return d;
 }
 

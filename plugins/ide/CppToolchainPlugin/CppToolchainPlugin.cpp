@@ -320,7 +320,7 @@ public:
     PluginSettingsSchema settingsSchema() const override
     {
         PluginSettingsSchema schema;
-        schema.title = QStringLiteral("C/C++ 工具链");
+        schema.title = tr("C/C++ Toolchain");
         schema.category = QStringLiteral("语言");
         schema.order = 10;
         // The General page's "Language services" group is the same C/C++

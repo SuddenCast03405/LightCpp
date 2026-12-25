@@ -30,7 +30,7 @@ LanguageDescriptor yamlDescriptor()
     d.extensions = {QStringLiteral("yaml"), QStringLiteral("yml")};
     d.displayName = QStringLiteral("YAML");
     d.languageId = QStringLiteral("yaml");
-    d.serverId = QStringLiteral("yaml");
+    d.serverId = QStringLiteral("yaml-language-server");
     d.settingsId = QStringLiteral("lang-yaml");
     d.serverProgram = QStringLiteral("yaml-language-server");
     d.serverArguments = {QStringLiteral("--stdio")};

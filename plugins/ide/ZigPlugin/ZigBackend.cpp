@@ -324,12 +324,13 @@ public:
             services_, QString::fromLatin1(kPluginId));
         LightCpp::Plugin::LanguageServerLaunch out;
         out.id = id();
-        out.program = !context.toolPath.isEmpty()
-                          ? context.toolPath
-                          : Support::resolveTool(tool.languageServer,
-                                                 {QStringLiteral("zls")});
+        // Resolve the plugin's own server: context.toolPath carries the
+        // host's C/C++ clangd/ccls choice and must never override zls.
+        out.program = Support::resolveTool(tool.languageServer,
+                                           {QStringLiteral("zls")});
         out.arguments = tool.serverArgs;
         out.languageId = languageId();
+        out.settings = context.settings;
         return out;
     }
 

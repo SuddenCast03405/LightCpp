@@ -7,6 +7,7 @@
 #include <cstring>
 #include <utility>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -52,6 +53,49 @@ QString languageIdForExtension(const QString& filePath)
     const QString suf = QFileInfo(filePath).suffix().toLower();
     if (suf == QLatin1String("c") || suf == QLatin1String("h")) {
         return QStringLiteral("c");
+    }
+    if (suf == QLatin1String("py") || suf == QLatin1String("pyi")
+        || suf == QLatin1String("pyw")) {
+        return QStringLiteral("python");
+    }
+    if (suf == QLatin1String("go")) {
+        return QStringLiteral("go");
+    }
+    if (suf == QLatin1String("rs")) {
+        return QStringLiteral("rust");
+    }
+    if (suf == QLatin1String("zig") || suf == QLatin1String("zon")) {
+        return QStringLiteral("zig");
+    }
+    if (suf == QLatin1String("java")) {
+        return QStringLiteral("java");
+    }
+    if (suf == QLatin1String("js") || suf == QLatin1String("mjs")
+        || suf == QLatin1String("cjs")) {
+        return QStringLiteral("javascript");
+    }
+    if (suf == QLatin1String("ts") || suf == QLatin1String("mts")
+        || suf == QLatin1String("cts")) {
+        return QStringLiteral("typescript");
+    }
+    if (suf == QLatin1String("json") || suf == QLatin1String("jsonc")) {
+        return QStringLiteral("json");
+    }
+    if (suf == QLatin1String("yaml") || suf == QLatin1String("yml")) {
+        return QStringLiteral("yaml");
+    }
+    if (suf == QLatin1String("css")) {
+        return QStringLiteral("css");
+    }
+    if (suf == QLatin1String("html") || suf == QLatin1String("htm")) {
+        return QStringLiteral("html");
+    }
+    if (suf == QLatin1String("ini") || suf == QLatin1String("cfg")
+        || suf == QLatin1String("conf")) {
+        return QStringLiteral("ini");
+    }
+    if (suf == QLatin1String("properties")) {
+        return QStringLiteral("properties");
     }
     return QStringLiteral("cpp");
 }
@@ -128,12 +172,83 @@ bool parseSymbolInformation(const QJsonObject& object, LspSymbol& out)
     out.kind = object.value("kind").toInt(0);
     out.detail = object.value("containerName").toString();
     const QJsonObject location = object.value("location").toObject();
+    out.filePath =
+        LanguageServerClient::fromFileUri(location.value("uri").toString());
     const QJsonObject range = location.value("range").toObject();
     const QJsonObject start = range.value("start").toObject();
     out.line = start.value("line").toInt();
     out.column = start.value("character").toInt();
     out.endLine = range.value("end").toObject().value("line").toInt();
     return true;
+}
+
+/// Parse a hover result (`{contents, range?}`). `contents` may be a string,
+/// a MarkedString `{language, value}`, or an array mixing both.
+bool parseHoverResult(const QJsonValue& result, LspHover& out)
+{
+    const QJsonObject object = result.toObject();
+    if (object.isEmpty()) {
+        return false;
+    }
+    QStringList parts;
+    const auto append = [&parts](const QJsonValue& value) {
+        if (value.isString()) {
+            const QString text = value.toString().trimmed();
+            if (!text.isEmpty()) {
+                parts.append(text);
+            }
+        } else if (value.isObject()) {
+            const QString text =
+                value.toObject().value("value").toString().trimmed();
+            if (!text.isEmpty()) {
+                parts.append(text);
+            }
+        } else if (value.isArray()) {
+            for (const QJsonValue& entry : value.toArray()) {
+                if (entry.isString()) {
+                    const QString text = entry.toString().trimmed();
+                    if (!text.isEmpty()) {
+                        parts.append(text);
+                    }
+                } else if (entry.isObject()) {
+                    const QString text =
+                        entry.toObject().value("value").toString().trimmed();
+                    if (!text.isEmpty()) {
+                        parts.append(text);
+                    }
+                }
+            }
+        }
+    };
+    append(object.value("contents"));
+    out.contents = parts.join(QStringLiteral("\n\n"));
+    const QJsonObject range = object.value("range").toObject();
+    if (!range.isEmpty()) {
+        const LspRange r = parseRange(range);
+        out.hasRange = true;
+        out.rangeStartLine = r.startLine;
+        out.rangeStartColumn = r.startColumn;
+        out.rangeEndLine = r.endLine;
+        out.rangeEndColumn = r.endColumn;
+    }
+    return !out.contents.isEmpty() || out.hasRange;
+}
+
+/// InlayHint.label is `string | InlayHintLabelPart[]`.
+QString inlayHintLabel(const QJsonValue& value)
+{
+    if (value.isString()) {
+        return value.toString();
+    }
+    QString label;
+    for (const QJsonValue& part : value.toArray()) {
+        if (part.isString()) {
+            label += part.toString();
+        } else if (part.isObject()) {
+            label += part.toObject().value("value").toString();
+        }
+    }
+    return label;
 }
 
 /// Parse one LSP TextEdit {range, newText} into an LspTextEdit owned by
@@ -366,28 +481,104 @@ void LanguageServerClient::sendInitialize()
     if (process_ == nullptr || sender() != process_) {
         return;
     }
-    // Declare the capabilities the client supports: full-text document
-    // synchronization and completion (the server will push items on demand).
-    // Only the current process may speak: a stale one that started late must
-    // not inject a second initialize into this client's state.
-    QJsonObject completion;
-    completion.insert("triggerCharacters",
-                      QJsonArray{".", ":", ">", "<", "\""});
-    completion.insert("resolveProvider", false);
-
+    // Declare the capabilities the client supports. Only the current process
+    // may speak: a stale one that started late must not inject a second
+    // initialize into this client's state.
     QJsonObject synchronization;
     synchronization.insert("dynamicRegistration", false);
+    synchronization.insert("willSave", false);
+    synchronization.insert("willSaveWaitUntil", false);
+    synchronization.insert("didSave", true);
+
+    QJsonObject completion;
+    completion.insert("triggerCharacters",
+                      QJsonArray{".", ":", ">", "<", "\"", "/", "-", "_"});
+    completion.insert("resolveProvider", false);
+
+    QJsonObject signatureHelp;
+    signatureHelp.insert("triggerCharacters", QJsonArray{"(", ","});
+    signatureHelp.insert("retriggerCharacters", QJsonArray{","});
+
+    QJsonObject semanticTokens;
+    semanticTokens.insert(
+        "requests",
+        QJsonObject{{"full", true}, {"range", false}});
+    semanticTokens.insert(
+        "tokenTypes",
+        QJsonArray{"namespace", "type", "class", "enum", "interface",
+                   "struct", "typeParameter", "parameter", "variable",
+                   "property", "enumMember", "event", "function", "method",
+                   "macro", "keyword", "modifier", "comment", "string",
+                   "number", "regexp", "operator", "decorator"});
+    semanticTokens.insert(
+        "tokenModifiers",
+        QJsonArray{"declaration", "definition", "readonly", "static",
+                   "deprecated", "abstract", "async", "modification",
+                   "documentation", "defaultLibrary"});
+    semanticTokens.insert("formats", QJsonArray{"relative"});
+    semanticTokens.insert("overlappingTokenSupport", false);
+    semanticTokens.insert("multilineTokenSupport", true);
+
+    QJsonObject codeAction;
+    codeAction.insert(
+        "codeActionLiteralSupport",
+        QJsonObject{{"codeActionKind",
+                     QJsonObject{{"valueSet",
+                                  QJsonArray{"quickfix", "refactor", "source"}}}}});
+
+    QJsonObject rename;
+    rename.insert("dynamicRegistration", false);
+    rename.insert("prepareSupport", false);
 
     QJsonObject textDocument;
     textDocument.insert("synchronization", synchronization);
     textDocument.insert("completion", completion);
+    textDocument.insert("hover",
+                        QJsonObject{{"contentFormat",
+                                     QJsonArray{"markdown", "plaintext"}}});
+    textDocument.insert("signatureHelp", signatureHelp);
+    textDocument.insert("definition", QJsonObject{{"linkSupport", true}});
+    textDocument.insert("declaration", QJsonObject{{"linkSupport", true}});
+    textDocument.insert("implementation", QJsonObject{{"linkSupport", true}});
+    textDocument.insert("references", QJsonObject());
+    textDocument.insert(
+        "documentSymbol",
+        QJsonObject{{"hierarchicalDocumentSymbolSupport", true}});
+    textDocument.insert("rename", rename);
+    textDocument.insert("codeAction", codeAction);
+    textDocument.insert("publishDiagnostics", QJsonObject());
+    textDocument.insert("formatting", QJsonObject());
+    textDocument.insert("rangeFormatting", QJsonObject());
+    textDocument.insert("documentHighlight", QJsonObject());
+    textDocument.insert("foldingRange", QJsonObject());
+    textDocument.insert("semanticTokens", semanticTokens);
+    textDocument.insert("inlayHint", QJsonObject());
+
+    QJsonObject workspace;
+    workspace.insert("workspaceFolders", true);
+    workspace.insert("symbol", QJsonObject());
+    workspace.insert("configuration", true);
+    workspace.insert(
+        "didChangeConfiguration",
+        QJsonObject{{"dynamicRegistration", false}});
 
     QJsonObject capabilities;
     capabilities.insert("textDocument", textDocument);
+    capabilities.insert("workspace", workspace);
 
     QJsonObject params;
-    params.insert("processId", QJsonValue::Null);
+    params.insert("processId",
+                  QJsonValue(static_cast<qint64>(
+                      QCoreApplication::applicationPid())));
     params.insert("rootUri", toFileUri(rootPath_));
+    params.insert("rootPath", rootPath_);
+    if (!rootPath_.isEmpty()) {
+        const QString name = QFileInfo(rootPath_).fileName();
+        QJsonObject folder;
+        folder.insert("uri", toFileUri(rootPath_));
+        folder.insert("name", name.isEmpty() ? rootPath_ : name);
+        params.insert("workspaceFolders", QJsonArray{folder});
+    }
     params.insert("capabilities", capabilities);
     // What the plugin wants the server initialised with. clangd keeps this
     // empty and takes its flags on the command line; a server configured
@@ -407,6 +598,26 @@ void LanguageServerClient::sendInitialize()
     request.insert("method", "initialize");
     request.insert("params", params);
     sendJsonRpc(request);
+}
+
+void LanguageServerClient::sendDidChangeConfiguration(const QJsonObject& settings)
+{
+    if (process_ == nullptr || !initialized_) {
+        return;
+    }
+    QJsonObject params;
+    params.insert("settings", settings);
+    QJsonObject notification;
+    notification.insert("jsonrpc", "2.0");
+    notification.insert("method", "workspace/didChangeConfiguration");
+    notification.insert("params", params);
+    sendJsonRpc(notification);
+}
+
+void LanguageServerClient::notifyConfigurationChanged(const QJsonObject& settings)
+{
+    launch_.settings = settings;
+    sendDidChangeConfiguration(settings);
 }
 
 void LanguageServerClient::stop()
@@ -474,6 +685,14 @@ void LanguageServerClient::stop()
     renameRequests_.clear();
     codeActionRequests_.clear();
     formattingRequests_.clear();
+    hoverRequests_.clear();
+    workspaceSymbolRequests_.clear();
+    rangeFormattingRequests_.clear();
+    documentHighlightRequests_.clear();
+    foldingRangeRequests_.clear();
+    semanticTokensRequests_.clear();
+    inlayHintRequests_.clear();
+    serverCapabilities_ = QJsonObject();
 }
 
 void LanguageServerClient::reportServerFailure(const QString& message)
@@ -578,9 +797,12 @@ void LanguageServerClient::changeDocument(const QString& filePath,
     }
     const QString uri = toFileUri(filePath);
     if (!documentVersions_.contains(uri)) {
-        // The server requires didOpen before didChange; auto-open with a
-        // language inferred from the file extension.
-        openDocument(filePath, languageIdForExtension(filePath), text);
+        // The server requires didOpen before didChange; auto-open with the
+        // language the launch was chosen for, falling back to the extension.
+        const QString languageId = launch_.languageId.isEmpty()
+                                       ? languageIdForExtension(filePath)
+                                       : launch_.languageId;
+        openDocument(filePath, languageId, text);
         if (!documentVersions_.contains(uri)) {
             return;  // openDocument early-returned (not running anymore)
         }
@@ -977,6 +1199,206 @@ int LanguageServerClient::requestFormatting(const QString& filePath, int tabSize
 }
 
 // ---------------------------------------------------------------------------
+// Hover / workspace symbols / additional features
+// ---------------------------------------------------------------------------
+
+int LanguageServerClient::requestHover(const QString& filePath, int line,
+                                       int column)
+{
+    if (process_ == nullptr || !initialized_
+        || !documentVersions_.contains(toFileUri(filePath))) {
+        return 0;
+    }
+    const int id = nextRequestId_++;
+    hoverRequests_.insert(id, toFileUri(filePath));
+
+    QJsonObject textDocument;
+    textDocument.insert("uri", toFileUri(filePath));
+    QJsonObject position;
+    position.insert("line", line);
+    position.insert("character", column);
+    QJsonObject params;
+    params.insert("textDocument", textDocument);
+    params.insert("position", position);
+
+    QJsonObject request;
+    request.insert("jsonrpc", "2.0");
+    request.insert("id", id);
+    request.insert("method", "textDocument/hover");
+    request.insert("params", params);
+    sendJsonRpc(request);
+    return id;
+}
+
+int LanguageServerClient::requestWorkspaceSymbols(const QString& query)
+{
+    if (process_ == nullptr || !initialized_) {
+        return 0;
+    }
+    const int id = nextRequestId_++;
+    workspaceSymbolRequests_.insert(id, 0);
+
+    QJsonObject params;
+    params.insert("query", query);
+    QJsonObject request;
+    request.insert("jsonrpc", "2.0");
+    request.insert("id", id);
+    request.insert("method", "workspace/symbol");
+    request.insert("params", params);
+    sendJsonRpc(request);
+    return id;
+}
+
+int LanguageServerClient::requestRangeFormatting(
+    const QString& filePath, int startLine, int startColumn, int endLine,
+    int endColumn, int tabSize, bool insertSpaces)
+{
+    if (process_ == nullptr || !initialized_
+        || !documentVersions_.contains(toFileUri(filePath))) {
+        return 0;
+    }
+    const int id = nextRequestId_++;
+    rangeFormattingRequests_.insert(id, toFileUri(filePath));
+
+    QJsonObject textDocument;
+    textDocument.insert("uri", toFileUri(filePath));
+    QJsonObject start;
+    start.insert("line", startLine);
+    start.insert("character", startColumn);
+    QJsonObject end;
+    end.insert("line", endLine);
+    end.insert("character", endColumn);
+    QJsonObject range;
+    range.insert("start", start);
+    range.insert("end", end);
+    QJsonObject options;
+    options.insert("tabSize", qMax(1, tabSize));
+    options.insert("insertSpaces", insertSpaces);
+
+    QJsonObject params;
+    params.insert("textDocument", textDocument);
+    params.insert("range", range);
+    params.insert("options", options);
+
+    QJsonObject request;
+    request.insert("jsonrpc", "2.0");
+    request.insert("id", id);
+    request.insert("method", "textDocument/rangeFormatting");
+    request.insert("params", params);
+    sendJsonRpc(request);
+    return id;
+}
+
+int LanguageServerClient::requestDocumentHighlights(const QString& filePath,
+                                                    int line, int column)
+{
+    if (process_ == nullptr || !initialized_
+        || !documentVersions_.contains(toFileUri(filePath))) {
+        return 0;
+    }
+    const int id = nextRequestId_++;
+    documentHighlightRequests_.insert(id, toFileUri(filePath));
+
+    QJsonObject textDocument;
+    textDocument.insert("uri", toFileUri(filePath));
+    QJsonObject position;
+    position.insert("line", line);
+    position.insert("character", column);
+    QJsonObject params;
+    params.insert("textDocument", textDocument);
+    params.insert("position", position);
+
+    QJsonObject request;
+    request.insert("jsonrpc", "2.0");
+    request.insert("id", id);
+    request.insert("method", "textDocument/documentHighlight");
+    request.insert("params", params);
+    sendJsonRpc(request);
+    return id;
+}
+
+int LanguageServerClient::requestFoldingRanges(const QString& filePath)
+{
+    if (process_ == nullptr || !initialized_
+        || !documentVersions_.contains(toFileUri(filePath))) {
+        return 0;
+    }
+    const int id = nextRequestId_++;
+    foldingRangeRequests_.insert(id, toFileUri(filePath));
+
+    QJsonObject textDocument;
+    textDocument.insert("uri", toFileUri(filePath));
+    QJsonObject params;
+    params.insert("textDocument", textDocument);
+
+    QJsonObject request;
+    request.insert("jsonrpc", "2.0");
+    request.insert("id", id);
+    request.insert("method", "textDocument/foldingRange");
+    request.insert("params", params);
+    sendJsonRpc(request);
+    return id;
+}
+
+int LanguageServerClient::requestSemanticTokens(const QString& filePath)
+{
+    if (process_ == nullptr || !initialized_
+        || !documentVersions_.contains(toFileUri(filePath))) {
+        return 0;
+    }
+    const int id = nextRequestId_++;
+    semanticTokensRequests_.insert(id, toFileUri(filePath));
+
+    QJsonObject textDocument;
+    textDocument.insert("uri", toFileUri(filePath));
+    QJsonObject params;
+    params.insert("textDocument", textDocument);
+
+    QJsonObject request;
+    request.insert("jsonrpc", "2.0");
+    request.insert("id", id);
+    request.insert("method", "textDocument/semanticTokens/full");
+    request.insert("params", params);
+    sendJsonRpc(request);
+    return id;
+}
+
+int LanguageServerClient::requestInlayHints(const QString& filePath,
+                                            int startLine, int startColumn,
+                                            int endLine, int endColumn)
+{
+    if (process_ == nullptr || !initialized_
+        || !documentVersions_.contains(toFileUri(filePath))) {
+        return 0;
+    }
+    const int id = nextRequestId_++;
+    inlayHintRequests_.insert(id, toFileUri(filePath));
+
+    QJsonObject textDocument;
+    textDocument.insert("uri", toFileUri(filePath));
+    QJsonObject start;
+    start.insert("line", startLine);
+    start.insert("character", startColumn);
+    QJsonObject end;
+    end.insert("line", endLine);
+    end.insert("character", endColumn);
+    QJsonObject range;
+    range.insert("start", start);
+    range.insert("end", end);
+    QJsonObject params;
+    params.insert("textDocument", textDocument);
+    params.insert("range", range);
+
+    QJsonObject request;
+    request.insert("jsonrpc", "2.0");
+    request.insert("id", id);
+    request.insert("method", "textDocument/inlayHint");
+    request.insert("params", params);
+    sendJsonRpc(request);
+    return id;
+}
+
+// ---------------------------------------------------------------------------
 // URI helpers
 // ---------------------------------------------------------------------------
 QString LanguageServerClient::toFileUri(const QString& filePath)
@@ -1081,11 +1503,20 @@ void LanguageServerClient::handleMessage(const QJsonObject& message)
             // initialize response — complete the handshake.
             initialized_ = true;
             everInitialized_ = true;
+            serverCapabilities_ =
+                message.value("result").toObject().value("capabilities").toObject();
             QJsonObject initialized;
             initialized.insert("jsonrpc", "2.0");
             initialized.insert("method", "initialized");
             initialized.insert("params", QJsonObject());
             sendJsonRpc(initialized);
+            // Servers configured over LSP (not the command line) need the
+            // settings pushed after the handshake; an empty settings object
+            // is skipped so a server that expects no configuration is left
+            // alone.
+            if (!launch_.settings.isEmpty()) {
+                sendDidChangeConfiguration(launch_.settings);
+            }
             emit serverStarted();
             // Serve the callers that were waiting instead of polling: they run
             // after the ordinary "started" bookkeeping (this signal opens the
@@ -1383,6 +1814,158 @@ void LanguageServerClient::handleMessage(const QJsonObject& message)
                 }
             }
             emit formattingReady(id, filePath, edits);
+            return;
+        }
+        if (hoverRequests_.contains(id)) {
+            const QString filePath = fromFileUri(hoverRequests_.take(id));
+            if (error.present) {
+                emit requestFailed(LspResponse::describe(
+                    LspResponse::Kind::Hover, error.message));
+                emit hoverReady(id, filePath, {});
+                return;
+            }
+            LspHover hover;
+            parseHoverResult(message.value("result"), hover);
+            emit hoverReady(id, filePath, hover);
+            return;
+        }
+        if (workspaceSymbolRequests_.contains(id)) {
+            workspaceSymbolRequests_.remove(id);
+            if (error.present) {
+                emit requestFailed(LspResponse::describe(
+                    LspResponse::Kind::WorkspaceSymbols, error.message));
+                emit workspaceSymbolsReady(id, {});
+                return;
+            }
+            // result: SymbolInformation[] | WorkspaceSymbol[] | null.
+            QList<LspSymbol> symbols;
+            for (const QJsonValue& v : message.value("result").toArray()) {
+                const QJsonObject object = v.toObject();
+                LspSymbol symbol;
+                if (object.contains("location")
+                    ? parseSymbolInformation(object, symbol)
+                    : parseDocumentSymbol(object, symbol)) {
+                    if (symbol.filePath.isEmpty() && object.contains("location")) {
+                        symbol.filePath = fromFileUri(
+                            object.value("location").toObject()
+                                .value("uri").toString());
+                    }
+                    symbols.append(symbol);
+                }
+            }
+            emit workspaceSymbolsReady(id, symbols);
+            return;
+        }
+        if (rangeFormattingRequests_.contains(id)) {
+            const QString filePath =
+                fromFileUri(rangeFormattingRequests_.take(id));
+            if (error.present) {
+                emit requestFailed(LspResponse::describe(
+                    LspResponse::Kind::RangeFormatting, error.message));
+                emit rangeFormattingReady(id, filePath, {});
+                return;
+            }
+            QList<LspTextEdit> edits;
+            for (const QJsonValue& v : message.value("result").toArray()) {
+                LspTextEdit edit;
+                if (parseTextEdit(v.toObject(), filePath, edit)) {
+                    edits.append(edit);
+                }
+            }
+            emit rangeFormattingReady(id, filePath, edits);
+            return;
+        }
+        if (documentHighlightRequests_.contains(id)) {
+            const QString filePath =
+                fromFileUri(documentHighlightRequests_.take(id));
+            if (error.present) {
+                emit requestFailed(LspResponse::describe(
+                    LspResponse::Kind::DocumentHighlights, error.message));
+                emit documentHighlightsReady(id, filePath, {});
+                return;
+            }
+            QList<LspDocumentHighlight> highlights;
+            for (const QJsonValue& v : message.value("result").toArray()) {
+                const QJsonObject object = v.toObject();
+                const LspRange range = parseRange(object.value("range").toObject());
+                LspDocumentHighlight highlight;
+                highlight.line = range.startLine;
+                highlight.column = range.startColumn;
+                highlight.endLine = range.endLine;
+                highlight.endColumn = range.endColumn;
+                highlight.kind = object.value("kind").toInt(0);
+                highlights.append(highlight);
+            }
+            emit documentHighlightsReady(id, filePath, highlights);
+            return;
+        }
+        if (foldingRangeRequests_.contains(id)) {
+            const QString filePath = fromFileUri(foldingRangeRequests_.take(id));
+            if (error.present) {
+                emit requestFailed(LspResponse::describe(
+                    LspResponse::Kind::FoldingRanges, error.message));
+                emit foldingRangesReady(id, filePath, {});
+                return;
+            }
+            QList<LspFoldingRange> ranges;
+            for (const QJsonValue& v : message.value("result").toArray()) {
+                const QJsonObject object = v.toObject();
+                if (!object.contains("startLine")) {
+                    continue;
+                }
+                LspFoldingRange range;
+                range.startLine = object.value("startLine").toInt();
+                range.endLine = object.value("endLine").toInt(range.startLine);
+                range.kind = object.value("kind").toString();
+                ranges.append(range);
+            }
+            emit foldingRangesReady(id, filePath, ranges);
+            return;
+        }
+        if (semanticTokensRequests_.contains(id)) {
+            const QString filePath =
+                fromFileUri(semanticTokensRequests_.take(id));
+            if (error.present) {
+                emit requestFailed(LspResponse::describe(
+                    LspResponse::Kind::SemanticTokens, error.message));
+                emit semanticTokensReady(id, filePath, {});
+                return;
+            }
+            QList<int> data;
+            const QJsonArray raw = message.value("result")
+                                       .toObject()
+                                       .value("data")
+                                       .toArray();
+            data.reserve(raw.size());
+            for (const QJsonValue& v : raw) {
+                data.append(v.toInt());
+            }
+            emit semanticTokensReady(id, filePath, data);
+            return;
+        }
+        if (inlayHintRequests_.contains(id)) {
+            const QString filePath = fromFileUri(inlayHintRequests_.take(id));
+            if (error.present) {
+                emit requestFailed(LspResponse::describe(
+                    LspResponse::Kind::InlayHints, error.message));
+                emit inlayHintsReady(id, filePath, {});
+                return;
+            }
+            QList<LspInlayHint> hints;
+            for (const QJsonValue& v : message.value("result").toArray()) {
+                const QJsonObject object = v.toObject();
+                const QJsonObject position =
+                    object.value("position").toObject();
+                LspInlayHint hint;
+                hint.line = position.value("line").toInt();
+                hint.column = position.value("character").toInt();
+                hint.label = inlayHintLabel(object.value("label"));
+                hint.kind = object.value("kind").toInt(0);
+                if (!hint.label.isEmpty()) {
+                    hints.append(hint);
+                }
+            }
+            emit inlayHintsReady(id, filePath, hints);
             return;
         }
         return;

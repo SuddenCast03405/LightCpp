@@ -113,6 +113,7 @@ CclsLanguageServer::launch(const LanguageServerContext& context) const
     result.id = id();
     result.program = resolveProgram(context.toolPath);
     result.languageId = languageId();
+    result.settings = context.settings;
 
     // No flags besides --init: ccls exits on anything it does not recognise,
     // including flags clangd accepts. The JSON is passed as a single argument

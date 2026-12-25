@@ -69,7 +69,7 @@ LanguageDescriptor typeScriptDescriptor()
                     QStringLiteral("cts"), QStringLiteral("tsx")};
     d.displayName = QStringLiteral("TypeScript");
     d.languageId = QStringLiteral("typescript");
-    d.serverId = QStringLiteral("typescript");
+    d.serverId = QStringLiteral("typescript-language-server-ts");
     d.settingsId = QStringLiteral("lang-typescript");
     d.serverProgram = QStringLiteral("typescript-language-server");
     d.serverArguments = {QStringLiteral("--stdio")};

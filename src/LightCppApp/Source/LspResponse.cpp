@@ -28,6 +28,20 @@ QString nameOf(Kind kind)
         return QStringLiteral("Quick fixes");
     case Kind::Formatting:
         return QStringLiteral("Formatting");
+    case Kind::Hover:
+        return QStringLiteral("Hover");
+    case Kind::WorkspaceSymbols:
+        return QStringLiteral("Workspace symbols");
+    case Kind::RangeFormatting:
+        return QStringLiteral("Range formatting");
+    case Kind::DocumentHighlights:
+        return QStringLiteral("Document highlights");
+    case Kind::FoldingRanges:
+        return QStringLiteral("Folding ranges");
+    case Kind::SemanticTokens:
+        return QStringLiteral("Semantic tokens");
+    case Kind::InlayHints:
+        return QStringLiteral("Inlay hints");
     }
     return QStringLiteral("Request");
 }

@@ -222,6 +222,15 @@ OutputPanel::OutputPanel(QWidget* parent)
 // ---------------------------------------------------------------------------
 // Channels
 // ---------------------------------------------------------------------------
+void OutputPanel::setServerChannelTitle(const QString& title)
+{
+    if (title.isEmpty() || channelCombo_->itemText(ChannelServer) == title) {
+        return;
+    }
+    QSignalBlocker blocker(channelCombo_);
+    channelCombo_->setItemText(ChannelServer, title);
+}
+
 void OutputPanel::appendServerLog(const QString& text)
 {
     serverLog_->appendPlainText(text);

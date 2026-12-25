@@ -44,6 +44,9 @@ struct LanguageDescriptor {
     /// Executable name; empty means this plugin provides no server.
     QString serverProgram;
     QStringList serverArguments;
+    /// Additional glob patterns that are not `*.<extension>`, e.g. the
+    /// dotfile `.editorconfig`.
+    QStringList extraPatterns;
     /// Optional per-file override, e.g. .jsonc is `jsonc`, not `json`.
     std::function<QString(const QString&)> languageIdForFile;
     HighlighterFactory highlighter;

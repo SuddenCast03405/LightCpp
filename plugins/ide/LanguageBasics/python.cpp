@@ -9,12 +9,13 @@ LanguageDescriptor pythonDescriptor()
     LanguageDescriptor d;
     d.pluginName = "PythonLanguage";
     d.version = "1.0.0";
-    d.languages = {QStringLiteral("lang-python")};
-    d.primaryLanguage = QStringLiteral("lang-python");
     d.extensions = {QStringLiteral("py"), QStringLiteral("pyi"),
                     QStringLiteral("pyw")};
     d.displayName = QStringLiteral("Python");
     d.languageId = QStringLiteral("python");
+    d.serverId = QStringLiteral("pyright");
+    d.serverProgram = QStringLiteral("pyright-langserver");
+    d.serverArguments = {QStringLiteral("--stdio")};
     return d;
 }
 

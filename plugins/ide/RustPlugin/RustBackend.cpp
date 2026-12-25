@@ -336,12 +336,13 @@ public:
             services_, QString::fromLatin1(kPluginId));
         LightCpp::Plugin::LanguageServerLaunch out;
         out.id = id();
-        out.program = !context.toolPath.isEmpty()
-                          ? context.toolPath
-                          : Support::resolveTool(tool.languageServer,
-                                                 {QStringLiteral("rust-analyzer")});
+        // Resolve the plugin's own server: context.toolPath carries the
+        // host's C/C++ clangd/ccls choice and must never override rust-analyzer.
+        out.program = Support::resolveTool(tool.languageServer,
+                                           {QStringLiteral("rust-analyzer")});
         out.arguments = tool.serverArgs;
         out.languageId = languageId();
+        out.settings = context.settings;
         return out;
     }
 

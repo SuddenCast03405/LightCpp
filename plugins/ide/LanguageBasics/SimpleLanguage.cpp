@@ -57,6 +57,9 @@ QString SimpleLanguage::displayName() const
     if (name == QLatin1String("Java")) {
         return tr("Java");
     }
+    if (name == QLatin1String("INI")) {
+        return tr("INI");
+    }
     if (name == QLatin1String("Python")) {
         return tr("Python");
     }
@@ -88,6 +91,7 @@ QStringList SimpleLanguage::filePatterns() const
     for (const QString& extension : descriptor_.extensions) {
         patterns.append(QStringLiteral("*.") + extension);
     }
+    patterns.append(descriptor_.extraPatterns);
     return patterns;
 }
 
@@ -155,12 +159,14 @@ LightCpp::Plugin::LanguageServerLaunch SimpleLanguage::launch(
         LightCpp::Plugins::Support::loadLanguageToolSettings(services_, settingsId());
     LightCpp::Plugin::LanguageServerLaunch result;
     result.id = id();
+    // Only the C/C++ engines accept a host-configured executable path; every
+    // other language resolves its own server. Using context.toolPath here is
+    // what let clangd be launched for Python/JSON/YAML files.
     result.program =
-        !context.toolPath.isEmpty()
-            ? context.toolPath
-            : LightCpp::Plugins::Support::resolveTool(
-                  tool.languageServer, {descriptor_.serverProgram});
+        LightCpp::Plugins::Support::resolveTool(
+            tool.languageServer, {descriptor_.serverProgram});
     result.arguments = descriptor_.serverArguments + tool.serverArgs;
+    result.settings = context.settings;
     result.languageId = descriptor_.languageIdForFile
                             ? descriptor_.languageIdForFile(context.filePath)
                             : descriptor_.languageId;
@@ -171,7 +177,9 @@ LightCpp::Plugin::LanguageServerLaunch SimpleLanguage::launch(
     // Eclipse JDT LS insists on a workspace directory. The host gives every
     // plugin a scratch directory precisely so a server's state does not land
     // in the user's source tree.
-    if (result.id == QStringLiteral("jdtls") && !context.scratchDirectory.isEmpty()) {
+    if ((result.id == QStringLiteral("jdtls")
+         || descriptor_.serverProgram == QStringLiteral("jdtls"))
+        && !context.scratchDirectory.isEmpty()) {
         const QString dataDir =
             QDir(context.scratchDirectory).filePath(QStringLiteral("jdtls-workspace"));
         QDir().mkpath(dataDir);
