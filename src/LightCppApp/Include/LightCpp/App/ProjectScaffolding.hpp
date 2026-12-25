@@ -29,7 +29,9 @@ struct ProjectWizardResult;
                                          const ProjectWizardResult& info,
                                          QString* error);
 
-/// Run `git init` in a freshly created project when the wizard asked for it.
+/// Synchronously run `git init` in a freshly created project.
+/// GUI callers should prefer asynchronous `GitClient::run({"init"}, ...)`
+/// so slow or missing git installations cannot stall the UI thread.
 [[nodiscard]] bool initializeGitRepository(const QString& root,
                                            const QString& gitPath,
                                            QString* error);
