@@ -29,10 +29,9 @@ body:
     attributes:
       label: 分支与提交
       description: >
-        这个仓库的分支状况比较特殊：`main` 是只有 3 个文件的空壳，`master` 不含
-        LightCppTesting / LightCppWorkbench，开发主线在 `feat/*` 上。
-        写清你跑的是哪个分支的哪个提交。
-      placeholder: "feat/lua-plugin-ui-api @ 39d417d"
+        `master` 是唯一开发主干（`main` 是历史空壳，不用于开发）。
+        请写清你运行的分支与完整提交哈希（`git rev-parse --short HEAD`）。
+      placeholder: "master @ 8518a79"
     validations:
       required: true
 
@@ -103,9 +102,8 @@ body:
       label: 已知情况确认
       options:
         - label: >
-            我确认这不是 `src/LightCppTesting/Include/` 缺 `CoverageReport.hpp` 导致的编译失败
-            （那个目录正在重建，且被 `.gitignore` 的 `Testing/` 规则整个忽略，
-            `git add` 加不进去 —— 见 CONTRIBUTING.md §7）。
+            我已确认问题在最新 `master`（或基于它的最新分支）上仍可复现，
+            且不是旧分支 / 旧快照导致的。
 
   - type: textarea
     id: extra

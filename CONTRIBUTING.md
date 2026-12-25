@@ -64,7 +64,7 @@ cmake --build --preset msys2-ucrt64
 ctest --preset msys2-ucrt64
 ```
 
-`build_msys2.ps1` 把同样几步包了一层 PowerShell，并从 `PATH` / `MSYS2_ROOT` 找 MSYS2。
+`scripts/build_msys2.ps1` 把同样几步包了一层 PowerShell，并从 `PATH` / `MSYS2_ROOT` 找 MSYS2。
 
 **Windows / MSVC —— `msvc2022`（或 `msvc2026`）**
 
@@ -87,7 +87,7 @@ ctest --test-dir core/build --output-on-failure
 
 - **test preset 的 `noTestsAction: "error"`**：过滤后一个测试都没选中算**失败**，不是绿。所以别把 `--tests-regex` 写错还奇怪为什么红。
 - **Linux 上会有 6 个 skip**：GBK/Big5 的码页用例在没有 CJK locale 的机器上自己 skip，这是预期行为（README 有说明），Windows 上会真跑。
-- **`LIGHTCPP_DEPLOY_QT` 默认 ON**（Windows），会在构建后跑 `windeployqt`；CI 全部设成 OFF（没有测试需要它，而且它要求 Qt 安装目录可写）。本地 Windows 构建如果 `windeployqt` 挂了，用 `-DLIGHTCPP_DEPLOY_QT=OFF` 或 `build_msys2.ps1` 的默认行为绕开。
+- **`LIGHTCPP_DEPLOY_QT` 默认 ON**（Windows），会在构建后跑 `windeployqt`；CI 全部设成 OFF（没有测试需要它，而且它要求 Qt 安装目录可写）。本地 Windows 构建如果 `windeployqt` 挂了，用 `-DLIGHTCPP_DEPLOY_QT=OFF` 或 `scripts/build_msys2.ps1` 的默认行为绕开。
 - **`LIGHTCPP_BUILD_KERNEL` 默认 ON**：顶层会把 `core/` 一起构建，所以一次 `ctest` 同时覆盖 IDE 和内核。
 - **覆盖率**：`msys2-ucrt64-coverage` preset（`-DLIGHTCPP_ENABLE_COVERAGE=ON`）会注册 `LightCppCoverage` 目标，需要 `lcov` / `genhtml`，没有就只打印一条 STATUS、不注册目标。
 
@@ -95,30 +95,45 @@ ctest --test-dir core/build --output-on-failure
 
 ## 2. 分支模型
 
-### 2.1 现状（截至写作时，用 `git ls-tree -r --name-only <branch> | wc -l` 实测）
+### 2.1 现状
 
-| 分支 | 文件数 | 内容 |
-|---|---|---|
-| `main` | 3 | **空壳**，只有 `README.md` / `LICENSE` / `.gitignore`。而且 `origin/HEAD -> origin/main`，也就是说**新 clone 下来默认拿到的是这个空壳** |
-| `master` | 739 | 事实上的 trunk。**但不含 `src/LightCppTesting/` 和 `src/LightCppWorkbench/`**，只有 8 个 `src/` 模块 |
-| `feat/debugger-testing-analysis-git`（远端） / `review`（本地） | 671 | 真正的开发主线，含 Testing / Workbench / 终端 / Git / 分析等新模块 |
-| `feat/lua-plugin-ui-api` | 671 | 当前工作分支，在 `review` 之上多 7 个提交（`ide.settings.*` / 面板寻址 / 主题 / 状态栏寻址等） |
-| `app` / `kernel` / `plugins` | 594 / 35 / 94 | 一次"拆分"留下的分支（`chore(split): ...`） |
+| 分支 | 定位 |
+|---|---|
+| `master` | **唯一 trunk**，也是 GitHub 默认分支（`origin/HEAD -> origin/master`）。所有 CI 门禁围绕它运行，PR 目标分支只能是 `master` |
+| `main` | 历史遗留的 3 文件空壳（`README.md` / `LICENSE` / `.gitignore`），不参与构建、不接受 PR，**不要**从它切分支或向它提 PR |
+| 旧分支 | 拆分/试验遗留分支（`app` / `kernel` / `plugins` / `ci/msvc-trigger` / `feat/windows-app-package` / 已合并的 `freebuff/*`）已清理，不再作为开发线 |
 
-另外：**本地 `master` 引用是空的**（0 个文件），只有 `origin/master` 有内容。
+### 2.2 短期分支与命名
 
-### 2.2 这带来两个现实问题
+从最新 `origin/master` 切出，一个分支只做一件事，合并后立即删除（本地 + 远端）：
 
-1. **默认分支指向空壳。** 新人 `git clone` 之后看不到任何代码。
-2. **`master` 和开发分支互不覆盖。** `master` 的 CI（`ci.yml`）只构建 8 个模块的 IDE；开发分支有 10 个模块。所以 **`master` 门禁绿 ≠ 开发分支能编译**——开发分支长期是零 CI 覆盖（现在由 `.github/workflows/pr-ide.yml` 补上，见 §6）。
+- `feat/<域>-<简述>`（新能力）
+- `fix/<域>-<简述>`（缺陷修复）
+- `docs/<简述>`、`chore/<简述>`、`ci/<简述>`
+- 域用功能域，不用文件名：`lua` / `git` / `debug` / `plugin` / `kernel` / `ci` / `repo` …
 
-### 2.3 建议（需要仓库管理员在 GitHub 上操作，本文档不代劳）
+### 2.3 并行开发：一个 Agent / 一个人一个 worktree
 
-- 把 GitHub 的**默认分支**从 `main` 改成 `master`（或直接把开发主线合进 `master` 后改默认分支）。这是收益最高的一步。
-- 明确 `master` 的定位：要么是"发布分支、开发在 `feat/*`"，要么把开发主线合进 `master` 让它重新成为 trunk。现在两头都不像。
-- 给默认分支开 **branch protection**：要求 PR + 必需检查通过 + 禁止 force push。
-- 清理 `app` / `kernel` / `plugins` 这三个 `chore(split)` 遗留分支，否则它们会一直误导人。
-- 分支命名沿用现有的 `feat/<域>-<简述>`：`feat/lua-plugin-ui-api`、`feat/debugger-testing-analysis-git`。
+多个 Agent 或开发者**不要共用同一个工作目录**：
+
+```sh
+git fetch origin
+git worktree add ../LightCpp-<task> -b feat/<域>-<简述> origin/master
+# 在独立 worktree 中开发、构建、测试、提交
+# 合并后清理：
+git worktree remove ../LightCpp-<task>
+git branch -d feat/<域>-<简述>
+```
+
+- 只 rebase 自己尚未合并的分支；不 force-push 已共享/他人分支；不直接 push `master`。
+- 任务开始前先声明允许修改的文件集合，避免并发修改热点文件。
+- 合并前必须跑通对应门禁（见 §6），并按 `.github/PULL_REQUEST_TEMPLATE.md` 给出实际验证结果。
+
+### 2.4 仓库管理员建议（GitHub 设置，文档不代劳）
+
+- 保持 GitHub 默认分支为 `master`。
+- 给 `master` 开 branch protection：要求 PR、必需检查通过、禁止 force push / 直接推送。
+- 合并后勾选自动删除 head branch；定期清理 `git worktree prune` 与已合并分支。
 
 ---
 
@@ -281,12 +296,14 @@ uiUndo = UiTextUndo();
 
 | Workflow | 触发条件 | 跑什么 |
 |---|---|---|
-| `pr-ide.yml` | **所有 PR**（不限目标分支）+ `feat/**` / `review/**` 的 push | **Linux / Qt 6.8.3 / `native` preset 全量构建 + `ctest --preset native`**。这是开发分支唯一的 IDE 门禁 |
-| `ci.yml` | push / PR **目标分支是 `master`** | Windows MSYS2 UCRT64 全量构建 + ctest + 内核清单严格校验。MSVC 2022/2026、Linux、macOS 四个 job 只在手动 `workflow_dispatch` 且勾选 `full_validation` 时跑 |
-| `build.yml` | 所有 push / PR | 只构建 `core/`（C++ 内核 + Python 参考实现对拍），**不碰 Qt IDE** |
+| `pr-ide.yml` | **所有 PR**（不限目标分支）+ `feat/**` / `review/**` / `review` 的 push + 手动 dispatch | **Linux / Qt 6.8.3 / `native` preset 全量构建 + `ctest --preset native`**（跳过纯 Markdown/docs 改动） |
+| `ci.yml` | push / PR **目标分支是 `master`** + 手动 dispatch | 默认只跑 MSYS2 UCRT64 全量构建 + ctest；手动 dispatch 勾选 `full_validation` 时额外跑 MSVC 2022、MSVC 2026、Linux `native`、macOS `native` |
+| `build.yml` | 所有 push / PR | 只构建 `core/`（C++ 内核多平台矩阵 + 打包），**不碰 Qt IDE** |
 | `validate.yml` | 所有 push / PR | Python 参考实现：`tools/lightcpp_pm.py validate --strict` / `docs --check` + `unittest` |
+| `plugins.yml` | push / PR `master` + 手动 dispatch | 独立构建 `plugins/`（先装 IDE SDK，再单独 configure/build 插件，验证清单与动态库可加载） |
+| `msvc-artifacts.yml` | push `master` / `feat/**` + 手动 dispatch | MSVC 2022 Release 打包，上传可直接运行的 Windows 应用产物 |
 
-所以：**改 IDE 的 PR 至少会拿到 Linux 的构建 + ctest 门禁**；改内核的 PR 拿到 `build.yml` + `validate.yml`。Windows 的 MSVC job 被刻意留在手动触发里（很贵），`master` 的门禁是 MSYS2 job。
+所以：**改 IDE 的 PR 至少会拿到 Linux 的构建 + ctest 门禁**；改内核的 PR 拿到 `build.yml` + `validate.yml`；改 `master` 的 push 还会触发 `ci.yml` 的 MSYS2 门禁与 `plugins.yml`。Windows 的 MSVC job 被刻意留在手动 `full_validation` 里（很贵），`master` 的日常门禁是 MSYS2 job。
 
 ---
 
@@ -306,11 +323,14 @@ uiUndo = UiTextUndo();
    （`Testing/`、`build/` 之类），`git add` 会静默失败。** 提交后用
    `git ls-tree -r HEAD --name-only | grep <路径>` 确认文件真的进去了。
 
-3. ~~**`LuaPluginHost.hpp` 顶部的 `ide.*` 清单注释不完整。**~~ **已修复**：现在覆盖
-   9 个命名空间、68 个函数。**但它只会在有人同步时保持准确** —— 改了
-   `registerIdeApi()` 就顺手改这段注释。
+3. ~~**`LuaPluginHost.hpp` 顶部的 `ide.*` 清单注释不完整。**~~ **已修复**：顶部注释覆盖
+   当前全部 `ide.*` 命名空间与函数（数量随能力面增长，以文件顶部清单为准）。**它只会在有人
+   同步时保持准确** —— 改了 `registerIdeApi()` 就顺手改这段注释。
 
-4. **`master` 不含 `src/LightCppTesting/` 和 `src/LightCppWorkbench/`**，所以 `master` 的 CI 绿**不能**证明开发分支能编译。
+4. ~~**`master` 不含 `src/LightCppTesting/` 和 `src/LightCppWorkbench/`。**~~ **已过时**：
+   现在 `master` 已包含全部 10 个 `src/` 模块（含 Testing / Workbench），两套 IDE 门禁
+   （`pr-ide.yml` + `ci.yml`）都基于同一份主干。仍要记住 `ci.yml` 默认只跑 MSYS2，
+   其他平台需手动 `full_validation`。
 
 5. **⚠️ `ide.status` / `ide.output` 的 mutator 同时接受裸 id 和带命名空间的完整 id。**
    host 会给插件自建的对象加 `<plugin>.` 前缀，而 `addItem()` 的返回值和
@@ -322,3 +342,18 @@ uiUndo = UiTextUndo();
 6. **`CMakePresets.json` 里没有专门给 PR 用的轻量 preset**，`native` 是 Debug 全量构建。想更快的话需要新增 preset（会跟别人冲突，需协调）。
 
 7. `docs/IMPLEMENTATION-STATUS.md` 记录了 `lightcpp.1.md` 188 项里已实现 / 骨架 / 仅声明的分布（README 说约 65%）。**它和实际代码可能已经不一致**，别把它当唯一事实来源。
+
+---
+
+## 8. 多人 / 多 Agent 协作
+
+本仓库有多个人类协作者与多个 AI Agent（Trae / WorkBuddy / Claude / Codex / OpenHands 等）并行工作，
+统一遵守以下规则：
+
+1. **先读规则再动手**：`docs/PROJECT-LAYOUT.md` → `docs/ownership.md`；
+   IDE 侧读 `docs/ide-architecture.md`，内核侧读 `docs/ARCHITECTURE.md`。
+2. **独立工作区**：每个 Agent 一个 `git worktree` + 短期分支，不共用目录、不互相 `reset/clean`。
+3. **先认领后修改**：任务单写清分支、worktree、允许修改的路径、验收命令；热点文件串行修改。
+4. **实际验证**：报告里只写真正跑过的命令与结果；没跑写"未验证 + 原因"。
+5. **统一收口**：由集成者（Integrator）负责合入 `master`、处理冲突、删除分支与清理 worktree；
+   普通实现 Agent 不直接推 `master`、不 force-push、不删除他人分支。

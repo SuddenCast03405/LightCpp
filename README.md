@@ -108,7 +108,7 @@ Open an **MSYS2 UCRT64** shell (or make its `ucrt64/bin` directory
 available on `PATH`), then run:
 
 ```bash
-cmake -P _fetch_deps.cmake
+cmake -P cmake/_fetch_deps.cmake
 cmake --preset msys2-ucrt64
 cmake --build --preset msys2-ucrt64
 ctest --preset msys2-ucrt64
@@ -121,10 +121,10 @@ directory is assumed. Qt deployment is disabled by default so a failed
 Pass `-DeployQt` when you want to stage Qt DLLs beside the executable:
 
 ```powershell
-powershell -File build_msys2.ps1 -Test
-powershell -File build_msys2.ps1 -Test -Target LightCppTextTests -Tests 'TextFileTest'
-powershell -File build_msys2.ps1 -FullSpeed
-powershell -File build_msys2.ps1 -DeployQt
+powershell -File scripts/build_msys2.ps1 -Test
+powershell -File scripts/build_msys2.ps1 -Test -Target LightCppTextTests -Tests 'TextFileTest'
+powershell -File scripts/build_msys2.ps1 -FullSpeed
+powershell -File scripts/build_msys2.ps1 -DeployQt
 ```
 
 ### Windows native MSVC (Visual Studio 2022)
@@ -138,7 +138,7 @@ From a Visual Studio Developer PowerShell (or a shell where the VS C++ tools
 are available), run:
 
 ```powershell
-cmake -P _fetch_deps.cmake
+cmake -P cmake/_fetch_deps.cmake
 cmake --preset msvc2022 -DCMAKE_PREFIX_PATH="C:/Qt/6.8.3/msvc2022_64" -DLLVM_ROOT="C:/Program Files/LLVM"
 cmake --build --preset msvc2022 --parallel 2
 ctest --preset msvc2022
@@ -156,7 +156,7 @@ Install CMake 3.24+, Ninja, Qt 6.5 development packages (Core, Widgets and
 Xml), a C++20 compiler, and Clang C API headers (`clang-c/Index.h`). Then:
 
 ```bash
-cmake -P _fetch_deps.cmake
+cmake -P cmake/_fetch_deps.cmake
 cmake --preset native
 cmake --build --preset native
 ctest --preset native
@@ -192,7 +192,7 @@ Coverage build: `cmake --build build/msys2-ucrt64-coverage --target LightCppCove
 
 `.github/workflows/ci.yml` builds and tests **master** on Windows, Linux and
 macOS. The Windows job uses MSYS2 UCRT64; the POSIX jobs use the native host
-compiler and Qt 6. Each job vendors Lua/LuaBridge3 with `_fetch_deps.cmake`,
+compiler and Qt 6. Each job vendors Lua/LuaBridge3 with `cmake/_fetch_deps.cmake`,
 then configures, builds and runs the complete CTest preset.
 
 The Windows `ci` preset keeps the MSYS2 install prefix caller-supplied and
