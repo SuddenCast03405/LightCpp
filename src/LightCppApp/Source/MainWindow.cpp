@@ -5590,6 +5590,7 @@ void MainWindow::onNewProject()
                              tr("A name and a location are required."));
         return;
     }
+    const bool rootExisted = QFileInfo::exists(root);
     if (!QDir().mkpath(root)) {
         QMessageBox::warning(this, tr("Create Project"),
                              tr("Cannot create %1.").arg(nativePath(root)));
@@ -5619,23 +5620,16 @@ void MainWindow::onNewProject()
         }
     }
     if (descriptor.isEmpty()) {
+        if (!rootExisted && QDir().rmpath(root) && outputPanel_ != nullptr) {
+            outputPanel_->appendBuildOutput(
+                tr("Removed empty directory %1 after project creation failed.")
+                    .arg(nativePath(root)));
+        }
         QMessageBox::warning(this, tr("Create Project"),
                              error.isEmpty() ? tr("The plugin could not create "
                                                   "the project.")
                                              : error);
         return;
-    }
-
-    if (result.initGit) {
-        QString gitError;
-        if (!LightCpp::App::initializeGitRepository(
-                root, settings_ != nullptr ? settings_->gitPath() : QString(),
-                &gitError)) {
-            QMessageBox::warning(
-                this, tr("Create Project"),
-                tr("The project was created, but Git could not be initialized:\n%1")
-                    .arg(gitError));
-        }
     }
 
     // The wizard's kit choice becomes the active kit for this session; the
@@ -5658,6 +5652,15 @@ void MainWindow::onNewProject()
         openFolder(root);
     } else {
         openProjectFile(descriptor, true);
+    }
+    if (result.initGit && git_ != nullptr) {
+        // Run `git init` asynchronously through GitClient so a slow or missing
+        // git binary never freezes the UI thread during project creation.
+        if (settings_ != nullptr && !settings_->gitPath().isEmpty()) {
+            git_->setToolPath(settings_->gitPath());
+        }
+        git_->setWorkingDirectory(root);
+        git_->run({QStringLiteral("init")}, tr("git init"));
     }
     if (selected.kind == Choice::Kind::Template
         && !selected.definition.openAfterCreate.isEmpty()) {
@@ -5715,24 +5718,31 @@ LightCpp::Plugin::BuildRequest MainWindow::makeBuildRequest() const
     QString gxx = findTool({QStringLiteral("g++"), QStringLiteral("g++.exe")},
                             QStringLiteral("g++"));
     if (const auto kit = activeKit(); kit.has_value()) {
-        const QString kitMake = kit->buildTools.value(QStringLiteral("gnuMake"));
+        const QString kitMake =
+            kit->buildTools.value(QStringLiteral("gnuMake")).trimmed();
         if (!kitMake.isEmpty()) {
-            const QFileInfo kitMakeInfo(kitMake);
-            if (kitMakeInfo.isFile() && kitMakeInfo.isExecutable()) {
-                make = kitMake;
-            } else {
-                const QString onPath = QStandardPaths::findExecutable(kitMake);
-                if (!onPath.isEmpty()) {
-                    make = onPath;
-                }
+            const QString resolvedMake =
+                resolveBuildTool(QStringLiteral("gnuMake"), make);
+            if (!resolvedMake.isEmpty()) {
+                make = resolvedMake;
             }
         }
         if (!kit->cppCompiler.isEmpty() && !isMsvcKit(*kit)) {
             gxx = kit->cppCompiler;
         }
-        request.extraMakeArgs =
-            settings_->effectiveBuildConfig(*kit, currentBuildConfigurationName())
-                .buildToolArgs.value(QStringLiteral("gnuMake"));
+        request.cmakeGenerator = kit->cmakeGenerator.trimmed();
+        if (settings_ != nullptr) {
+            const auto effective = settings_->effectiveBuildConfig(
+                *kit, currentBuildConfigurationName());
+            request.extraCmakeArgs =
+                effective.buildToolArgs.value(QStringLiteral("cmake"));
+            request.extraNinjaArgs =
+                effective.buildToolArgs.value(QStringLiteral("ninja"));
+            request.extraMakeArgs =
+                effective.buildToolArgs.value(QStringLiteral("gnuMake"));
+            request.extraMsbuildArgs =
+                effective.buildToolArgs.value(QStringLiteral("msbuild"));
+        }
     }
     request.make = make;
     request.compiler = gxx;
@@ -7043,10 +7053,15 @@ bool MainWindow::activeKitIsMsvc() const
 QString MainWindow::kitToolchainDirectory() const
 {
     const auto kit = activeKit();
-    if (!kit.has_value() || kit->cCompiler.isEmpty()) {
+    if (!kit.has_value()) {
         return {};
     }
-    return QFileInfo(kit->cCompiler).absolutePath();
+    const QString compiler = !kit->cCompiler.isEmpty() ? kit->cCompiler
+                                                       : kit->cppCompiler;
+    if (compiler.isEmpty()) {
+        return {};
+    }
+    return QFileInfo(compiler).absolutePath();
 }
 
 QString MainWindow::resolveBuildTool(const QString& role,
@@ -7065,6 +7080,22 @@ QString MainWindow::resolveBuildTool(const QString& role,
         return info.isFile() && info.isExecutable();
     };
 
+    const auto warnFallback = [this, &role](const QString& configured,
+                                            const QString& fallback) {
+        const QString message =
+            fallback.isEmpty()
+                ? tr("Kit tool '%1' path is invalid (%2); no fallback found.")
+                      .arg(role, configured)
+                : tr("Kit tool '%1' path is invalid (%2); falling back to %3.")
+                      .arg(role, configured, fallback);
+        if (outputPanel_ != nullptr) {
+            outputPanel_->appendBuildOutput(tr("Warning: %1").arg(message));
+        }
+        if (statusBar() != nullptr) {
+            statusBar()->showMessage(message, 5000);
+        }
+    };
+
     const auto kit = activeKit();
     if (kit.has_value()) {
         const QString configured = kit->buildTools.value(role).trimmed();
@@ -7072,12 +7103,22 @@ QString MainWindow::resolveBuildTool(const QString& role,
             if (usable(configured)) {
                 return QFileInfo(configured).absoluteFilePath();
             }
+            if (!configured.contains(QLatin1Char('/'))
+                && !configured.contains(QLatin1Char('\\'))) {
+                const QString configuredOnPath =
+                    QStandardPaths::findExecutable(configured);
+                if (!configuredOnPath.isEmpty()) {
+                    return configuredOnPath;
+                }
+            }
             for (const QString& name : executableNames()) {
                 const QString onPath = QStandardPaths::findExecutable(name);
                 if (!onPath.isEmpty()) {
+                    warnFallback(configured, onPath);
                     return onPath;
                 }
             }
+            warnFallback(configured, QString());
         }
     }
 
@@ -8209,6 +8250,93 @@ void MainWindow::onExplorerEntryRenamed(const QString& oldPath,
     refreshProjectManager();
 }
 
+namespace {
+
+ProjectManager::ProjectFilePolicy buildProjectFilePolicy(
+    LightCpp::Plugin::PluginManager* pluginManager)
+{
+    ProjectManager::ProjectFilePolicy policy;
+    if (pluginManager == nullptr) {
+        return policy;
+    }
+    auto addPattern = [&policy](const QString& rawPattern,
+                                const QString& label) {
+        const QString pattern = rawPattern.trimmed();
+        if (pattern.isEmpty()) {
+            return;
+        }
+        if (!policy.filePatterns.contains(pattern)) {
+            policy.filePatterns.append(pattern);
+        }
+        if (label.isEmpty()) {
+            return;
+        }
+        if (pattern.startsWith(QLatin1String("*.")) && pattern.size() > 2
+            && !pattern.mid(2).contains(QLatin1Char('*'))) {
+            const QString suffix = pattern.mid(2).toLower();
+            if (!policy.typeLabels.contains(suffix)) {
+                policy.typeLabels.insert(suffix, label);
+            }
+        } else if (!pattern.contains(QLatin1Char('*'))
+                   && !pattern.contains(QLatin1Char('?'))) {
+            const QString name = pattern.toLower();
+            if (!policy.typeLabels.contains(name)) {
+                policy.typeLabels.insert(name, label);
+            }
+        }
+    };
+
+    for (const LightCpp::Plugin::SyntaxHighlighterProvider* provider :
+         pluginManager->highlighterProviders()) {
+        if (provider == nullptr) {
+            continue;
+        }
+        for (const QString& pattern : provider->filePatterns()) {
+            const QString sample = pattern.startsWith(QLatin1String("*."))
+                                       ? QStringLiteral("x") + pattern.mid(1)
+                                       : pattern;
+            addPattern(pattern, provider->displayNameForFile(sample));
+        }
+    }
+    for (const LightCpp::Plugin::LanguageServerProvider* provider :
+         pluginManager->languageServers()) {
+        if (provider == nullptr) {
+            continue;
+        }
+        for (const QString& pattern : provider->filePatterns()) {
+            addPattern(pattern, provider->languageId());
+        }
+    }
+    // Extract project descriptor patterns from backend filters such as
+    // "Python (pyproject.toml)" or "MSVC (*.sln *.vcxproj)".
+    for (const QString& filter : pluginManager->projectFilters()) {
+        const qsizetype open = filter.indexOf(QLatin1Char('('));
+        const qsizetype close = filter.lastIndexOf(QLatin1Char(')'));
+        if (open < 0 || close <= open + 1) {
+            continue;
+        }
+        const QString formatLabel = filter.left(open).trimmed();
+        const QString inside = filter.mid(open + 1, close - open - 1);
+        for (const QString& token :
+             inside.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+            const QString cleaned = token.trimmed();
+            if (cleaned.isEmpty() || cleaned == QLatin1String("*")
+                || cleaned == QLatin1String("*.*")) {
+                continue;
+            }
+            if (!policy.descriptorNames.contains(cleaned)) {
+                policy.descriptorNames.append(cleaned);
+            }
+            if (!formatLabel.isEmpty() && !cleaned.contains(QLatin1Char('*'))) {
+                policy.typeLabels.insert(cleaned.toLower(), formatLabel);
+            }
+        }
+    }
+    return policy;
+}
+
+}  // namespace
+
 void MainWindow::refreshProjectManager()
 {
     if (projectManager_ == nullptr || projectKind_ == ProjectKind::None) {
@@ -8218,9 +8346,52 @@ void MainWindow::refreshProjectManager()
     if (root.isEmpty()) {
         return;
     }
+    const ProjectManager::ProjectFilePolicy policy =
+        buildProjectFilePolicy(pluginManager_);
+    projectManager_->setFileTypeLabels(policy.typeLabels);
     projectManager_->setProject(projectDisplayName(), root,
-                                ProjectManager::collectProjectFiles(root));
+                                ProjectManager::collectProjectFiles(root, policy));
     updateWindowTitle();
+}
+
+void MainWindow::openProjectEntryFile()
+{
+    const QString root = projectRootDirectory();
+    if (root.isEmpty()) {
+        return;
+    }
+    const QDir rootDir(root);
+    // Prefer an explicit runnable source file reported by the backend
+    // (e.g. Python's entry script in runArguments).
+    if (hasPluginProject_ && !pluginSummary_.runArguments.isEmpty()) {
+        const QString candidate =
+            QFileInfo(pluginSummary_.runArguments.first()).isRelative()
+                ? rootDir.filePath(pluginSummary_.runArguments.first())
+                : pluginSummary_.runArguments.first();
+        if (QFileInfo(candidate).isFile()) {
+            openFile(candidate);
+            return;
+        }
+    }
+    static const QStringList kEntryCandidates = {
+        QStringLiteral("main.py"),     QStringLiteral("src/main.py"),
+        QStringLiteral("__main__.py"), QStringLiteral("app.py"),
+        QStringLiteral("main.cpp"),    QStringLiteral("src/main.cpp"),
+        QStringLiteral("main.c"),      QStringLiteral("src/main.c"),
+        QStringLiteral("main.go"),     QStringLiteral("cmd/main.go"),
+        QStringLiteral("src/main.rs"), QStringLiteral("src/lib.rs"),
+        QStringLiteral("src/main.zig"), QStringLiteral("src/root.zig"),
+        QStringLiteral("Main.java"),   QStringLiteral("src/Main.java"),
+        QStringLiteral("index.ts"),    QStringLiteral("src/index.ts"),
+        QStringLiteral("index.js"),    QStringLiteral("src/index.js"),
+    };
+    for (const QString& relative : kEntryCandidates) {
+        const QString full = rootDir.filePath(relative);
+        if (QFileInfo(full).isFile()) {
+            openFile(full);
+            return;
+        }
+    }
 }
 
 void MainWindow::onCursorPositionChanged()
@@ -10489,11 +10660,15 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
     // The Project page now shows what the project is made of — the files CMake
     // compiles plus the project's own headers and CMake files — rather than
     // the folder tree.
+    const ProjectManager::ProjectFilePolicy policy =
+        buildProjectFilePolicy(pluginManager_);
+    projectManager_->setFileTypeLabels(policy.typeLabels);
     projectManager_->setProject(projectDisplayName(), projectRootDirectory(),
                                 ProjectManager::collectProjectFiles(
-                                    projectRootDirectory()));
+                                    projectRootDirectory(), policy));
 
     updateWindowTitle();
+    openProjectEntryFile();
     // The descriptor goes on top of the recent list (the start-up page
     // routes it back through openFromRecent on the next launch).
     noteRecentFile(info.absoluteFilePath());

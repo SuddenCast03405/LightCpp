@@ -467,7 +467,8 @@ public:
                 log(tr("Cannot build: Ninja (ninja) was not found on PATH."));
                 return {};
             }
-            return {makeStep(ninja, {}, projectDir_, tr("ninja"))};
+            return {makeStep(ninja, request.extraNinjaArgs, projectDir_,
+                             tr("ninja"))};
         }
         case Kind::Bazel:
             return singleStep(

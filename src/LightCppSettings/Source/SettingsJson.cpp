@@ -251,6 +251,10 @@ QJsonObject toJson(const Kit& kit)
                   kit.clangFormat.isEmpty() ? QJsonValue::Null
                                             : QJsonValue(kit.clangFormat));
     writeBuildToolSingleMap(object, "buildTools", kit.buildTools);
+    object.insert(QStringLiteral("cmakeGenerator"),
+                  kit.cmakeGenerator.isEmpty()
+                      ? QJsonValue::Null
+                      : QJsonValue(kit.cmakeGenerator));
     object.insert(QStringLiteral("cppStandard"), kit.cppStandard);
     object.insert(QStringLiteral("compileFlags"), fromStringList(kit.compileFlags));
     object.insert(QStringLiteral("linkFlags"), fromStringList(kit.linkFlags));
@@ -509,6 +513,7 @@ void fromJson(const QJsonObject& object, Kit& out)
     readOptionalString(object, "clangd", out.clangd);
     readOptionalString(object, "clangFormat", out.clangFormat);
     readBuildToolSingleMap(object, "buildTools", out.buildTools);
+    readOptionalString(object, "cmakeGenerator", out.cmakeGenerator);
     readOptionalString(object, "cppStandard", out.cppStandard);
     readStringList(object, "compileFlags", out.compileFlags);
     readStringList(object, "linkFlags", out.linkFlags);

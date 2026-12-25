@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <QHash>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -35,6 +36,9 @@ struct ProjectWizardKit {
     QString detail;
     bool suitable = false;
     QStringList configurations;
+    /// Optional mapping from configuration name to actual build subdirectory
+    /// (e.g. "RelWithDebInfo" -> "Release") supplied by the backend/host.
+    QHash<QString, QString> buildDirNames;
 };
 
 struct ProjectWizardResult {

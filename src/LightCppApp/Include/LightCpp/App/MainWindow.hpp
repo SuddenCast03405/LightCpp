@@ -229,6 +229,7 @@ private slots:
     /// Rebuild the Project page's file list from disk (no-op without a
     /// project).
     void refreshProjectManager();
+    void openProjectEntryFile();
     void onCursorPositionChanged();
     void onEncodingChanged(int index);
     void onAbout();
@@ -481,8 +482,9 @@ private:
     /// no selection and the legacy default applies — it does not).
     [[nodiscard]] bool isMsvcKit(const LightCpp::Settings::Kit& kit) const;
     [[nodiscard]] bool activeKitIsMsvc() const;
-    /// The directory holding the active kit's compiler, empty when no kit is
-    /// selected or it names no C compiler. Put first on the build steps' PATH
+    /// The directory holding the active kit's compiler (`cCompiler`, or
+    /// `cppCompiler` when only a C++ compiler is configured), empty when no
+    /// kit is selected or neither is set. Put first on the build steps' PATH
     /// so CMake's compiler detection finds the kit's compiler instead of
     /// whichever one the IDE's own tool directory happens to hold.
     [[nodiscard]] QString kitToolchainDirectory() const;

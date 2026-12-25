@@ -658,6 +658,20 @@ QWidget* SettingsDialog::buildKitsPage()
     toolsForm->addRow(tr("GNU Make"), kitToolGnuMake_);
     kitToolMsbuild_ = makeCombo(QStringLiteral("kit.tool.msbuild"), true);
     toolsForm->addRow(tr("MSBuild"), kitToolMsbuild_);
+    kitCmakeGenerator_ = makeCombo(QStringLiteral("kit.cmakeGenerator"), true);
+    kitCmakeGenerator_->addItems({
+        QString(),
+        QStringLiteral("Ninja"),
+        QStringLiteral("Ninja Multi-Config"),
+        QStringLiteral("Unix Makefiles"),
+        QStringLiteral("MinGW Makefiles"),
+        QStringLiteral("NMake Makefiles"),
+    });
+    kitCmakeGenerator_->setToolTip(
+        tr("Preferred CMake generator. Leave empty to reuse the existing "
+           "CMakeCache.txt generator or auto-detect (Ninja if available, "
+           "otherwise CMake's default)."));
+    toolsForm->addRow(tr("CMake generator"), kitCmakeGenerator_);
     form->addRow(toolsBox);
 
     kitCppStandard_ = makeCombo(QStringLiteral("kit.cppStandard"), true);
@@ -1878,7 +1892,8 @@ void SettingsDialog::loadKitForm(int kitIndex)
         for (QComboBox* combo : {kitCCompiler_, kitCppCompiler_, kitDebugger_,
                                  kitClangd_, kitClangFormat_, kitToolCmake_,
                                  kitToolNinja_, kitToolGnuMake_, kitToolMsbuild_,
-                                 kitCppStandard_, kitClangFormatStyle_,
+                                 kitCmakeGenerator_, kitCppStandard_,
+                                 kitClangFormatStyle_,
                                  kitClangdFallbackStyle_}) {
             combo->setCurrentText(QString());
         }
@@ -1910,6 +1925,7 @@ void SettingsDialog::loadKitForm(int kitIndex)
     kitToolNinja_->setCurrentText(kit.buildTools.value(QStringLiteral("ninja")));
     kitToolGnuMake_->setCurrentText(kit.buildTools.value(QStringLiteral("gnuMake")));
     kitToolMsbuild_->setCurrentText(kit.buildTools.value(QStringLiteral("msbuild")));
+    kitCmakeGenerator_->setCurrentText(kit.cmakeGenerator);
     kitCppStandard_->setCurrentText(kit.cppStandard);
     kitCompileFlags_->setPlainText(kit.compileFlags.join(QLatin1Char('\n')));
     kitLinkFlags_->setPlainText(kit.linkFlags.join(QLatin1Char('\n')));
@@ -1970,6 +1986,7 @@ void SettingsDialog::commitKitForm()
             }
         }
     }
+    kit.cmakeGenerator = kitCmakeGenerator_->currentText().trimmed();
     kit.cppStandard = kitCppStandard_->currentText().trimmed();
     kit.compileFlags = linesOf(kitCompileFlags_);
     kit.linkFlags = linesOf(kitLinkFlags_);

@@ -327,6 +327,7 @@ private:
     QComboBox* kitToolNinja_ = nullptr;
     QComboBox* kitToolGnuMake_ = nullptr;
     QComboBox* kitToolMsbuild_ = nullptr;
+    QComboBox* kitCmakeGenerator_ = nullptr;
     QComboBox* kitCppStandard_ = nullptr;
     QPlainTextEdit* kitCompileFlags_ = nullptr;
     QPlainTextEdit* kitLinkFlags_ = nullptr;

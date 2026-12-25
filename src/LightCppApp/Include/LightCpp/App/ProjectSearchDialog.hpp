@@ -57,7 +57,8 @@ signals:
     void scanFinished(int filesScanned, int totalHits, bool abortedByUser);
 
 private:
-    /// True when `fileName` is a text/source file worth scanning.
+    /// True unless `fileName` carries a known binary extension; actual
+    /// binary detection happens via readTextFile()'s NUL-byte sniff.
     [[nodiscard]] static bool isSearchableFile(const QString& fileName);
     /// Read the file as text; nullopt when it is binary or too large. The
     /// policy and the reading live in LightCppText, where they are tested.

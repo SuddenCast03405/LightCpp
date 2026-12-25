@@ -346,7 +346,13 @@ bool isUnderSkippedDirectory(QStringView relativePath)
         QStringLiteral("build"),           QStringLiteral("cmake-build-debug"),
         QStringLiteral("cmake-build-release"),
         QStringLiteral(".ccls-cache"),     QStringLiteral(".workbuddy"),
-        QStringLiteral("node_modules"),
+        QStringLiteral("node_modules"),    QStringLiteral("target"),
+        QStringLiteral("zig-out"),         QStringLiteral("zig-cache"),
+        QStringLiteral(".zig-cache"),      QStringLiteral("__pycache__"),
+        QStringLiteral(".venv"),           QStringLiteral("venv"),
+        QStringLiteral("dist"),            QStringLiteral("out"),
+        QStringLiteral(".pytest_cache"),   QStringLiteral(".mypy_cache"),
+        QStringLiteral(".next"),           QStringLiteral(".cache"),
     };
     // Compare whole path segments, not substrings: `mybuild/` must not match
     // `build`, and the check must see every segment, not just the first one.

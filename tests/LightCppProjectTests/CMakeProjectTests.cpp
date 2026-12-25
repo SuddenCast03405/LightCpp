@@ -335,3 +335,79 @@ TEST(CMakeProject, PreferredExecutableIsNewestWhenItIsTheOnlyOne)
     EXPECT_EQ(preferredExecutable(tree), tool);
 }
 
+TEST(CMakeProject, DetectsExecutableVsLibraryProjects)
+{
+    using LightCpp::Project::hasExecutableTarget;
+
+    QTemporaryDir appDir;
+    ASSERT_TRUE(appDir.isValid());
+    writeFile(appDir.path(), QStringLiteral("CMakeLists.txt"),
+              QByteArray("project(my_app)\nadd_executable(my_app main.cpp)\n"));
+    EXPECT_TRUE(hasExecutableTarget(appDir.path()));
+
+    QTemporaryDir libDir;
+    ASSERT_TRUE(libDir.isValid());
+    writeFile(libDir.path(), QStringLiteral("CMakeLists.txt"),
+              QByteArray("project(my_lib)\n"
+                         "# add_executable(commented_out main.cpp)\n"
+                         "add_library(my_lib STATIC lib.cpp)\n"));
+    EXPECT_FALSE(hasExecutableTarget(libDir.path()));
+
+    QTemporaryDir importedDir;
+    ASSERT_TRUE(importedDir.isValid());
+    writeFile(importedDir.path(), QStringLiteral("CMakeLists.txt"),
+              QByteArray("project(only_lib)\n"
+                         "#[[ add_executable(bracket_commented main.cpp) ]]\n"
+                         "add_executable(ext_tool IMPORTED)\n"
+                         "add_executable(ns::ext ALIAS ext_tool)\n"
+                         "add_library(only_lib STATIC lib.cpp)\n"));
+    EXPECT_FALSE(hasExecutableTarget(importedDir.path()));
+
+    QTemporaryDir subDir;
+    ASSERT_TRUE(subDir.isValid());
+    writeFile(subDir.path(), QStringLiteral("CMakeLists.txt"),
+              QByteArray("project(ws)\nadd_subdirectory(app)\n"));
+    writeFile(subDir.path(), QStringLiteral("app/CMakeLists.txt"),
+              QByteArray("qt_add_executable(gui main.cpp)\n"));
+    EXPECT_TRUE(hasExecutableTarget(subDir.path()));
+}
+
+TEST(CMakeProject, PreferredExecutableUsesFileApiBeforeScanning)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString tree = dir.filePath(QStringLiteral("build/Debug"));
+    writeFile(tree, QStringLiteral("CMakeCache.txt"),
+              QByteArray("CMAKE_PROJECT_NAME:STATIC=demo\n"
+                         "CMAKE_GENERATOR:INTERNAL=Ninja\n"));
+    const QString realApp = writeExecutable(tree, QStringLiteral("real_app"));
+    const QString decoy = writeExecutable(tree, QStringLiteral("decoy_tool"));
+    setModified(realApp, -120);
+    setModified(decoy, 0);
+
+    writeFile(tree,
+              QStringLiteral(".cmake/api/v1/reply/target-real_app-Debug-1.json"),
+              QByteArray("{\"name\":\"real_app\",\"type\":\"EXECUTABLE\","
+                         "\"artifacts\":[{\"path\":\""
+                         + executableName(QStringLiteral("real_app")).toUtf8()
+                         + "\"}]}"));
+
+    EXPECT_EQ(preferredExecutable(tree), realApp);
+}
+
+TEST(CMakeProject, ReadsCacheValues)
+{
+    using LightCpp::Project::readCacheValue;
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString tree = dir.filePath(QStringLiteral("build/Debug"));
+    writeFile(tree, QStringLiteral("CMakeCache.txt"),
+              QByteArray("CMAKE_GENERATOR:INTERNAL=Unix Makefiles\r\n"
+                         "CMAKE_PROJECT_NAME:STATIC=sample\r\n"));
+    EXPECT_EQ(readCacheValue(tree, QStringLiteral("CMAKE_GENERATOR")),
+              QStringLiteral("Unix Makefiles"));
+    EXPECT_EQ(readCacheValue(tree, QStringLiteral("CMAKE_PROJECT_NAME")),
+              QStringLiteral("sample"));
+    EXPECT_TRUE(readCacheValue(tree, QStringLiteral("MISSING_KEY")).isEmpty());
+}
+

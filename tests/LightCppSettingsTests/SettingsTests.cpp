@@ -250,6 +250,29 @@ TEST(SettingsJson, ExampleKitParsesFully)
     EXPECT_TRUE(kit.isValid());
 }
 
+TEST(SettingsTypes, KitAcceptsSingleCompilerAndRoundTripsCmakeGenerator)
+{
+    Kit cOnly;
+    cOnly.id = QStringLiteral("c-kit");
+    cOnly.cCompiler = QStringLiteral("/usr/bin/gcc");
+    EXPECT_TRUE(cOnly.isValid());
+
+    Kit cppOnly;
+    cppOnly.id = QStringLiteral("cpp-kit");
+    cppOnly.cppCompiler = QStringLiteral("/usr/bin/g++");
+    cppOnly.cmakeGenerator = QStringLiteral("Unix Makefiles");
+    EXPECT_TRUE(cppOnly.isValid());
+
+    Kit noCompiler;
+    noCompiler.id = QStringLiteral("empty-kit");
+    EXPECT_FALSE(noCompiler.isValid());
+
+    const QJsonObject json = toJson(cppOnly);
+    Kit parsed;
+    fromJson(json, parsed);
+    EXPECT_EQ(parsed.cmakeGenerator, QStringLiteral("Unix Makefiles"));
+}
+
 TEST(SettingsJson, ExamplePreferencesParsesFully)
 {
     Preferences prefs;

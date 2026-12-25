@@ -37,6 +37,53 @@ QString cmakeProgram(const BuildRequest& request)
                                              : request.cmake;
 }
 
+bool ninjaLooksAvailable(const QString& ninja)
+{
+    const QString trimmed = ninja.trimmed();
+    if (trimmed.isEmpty()) {
+        return false;
+    }
+    if (trimmed.contains(QLatin1Char('/')) || trimmed.contains(QLatin1Char('\\'))) {
+        return true;
+    }
+    return QFileInfo::exists(trimmed)
+           || !QStandardPaths::findExecutable(trimmed).isEmpty();
+}
+
+/// Resolve the CMake generator: keep an existing tree's cached generator to
+/// avoid conflicts, otherwise honour the kit's preference, else use Ninja only
+/// when it is actually available (falling back to CMake's default otherwise).
+QString resolveGenerator(const QString& buildTree, const BuildRequest& request)
+{
+    const QString cached = LightCpp::Project::readCacheValue(
+        buildTree, QStringLiteral("CMAKE_GENERATOR"));
+    if (!cached.isEmpty()) {
+        return cached;
+    }
+    const QString requested = request.cmakeGenerator.trimmed();
+    if (!requested.isEmpty()) {
+        return requested;
+    }
+    if (ninjaLooksAvailable(request.ninja)) {
+        return QStringLiteral("Ninja");
+    }
+    return {};
+}
+
+QStringList buildToolArgsForGenerator(const QString& generator,
+                                      const BuildRequest& request)
+{
+    if (generator.contains(QLatin1String("Ninja"), Qt::CaseInsensitive)
+        && !request.extraNinjaArgs.isEmpty()) {
+        return request.extraNinjaArgs;
+    }
+    if (generator.contains(QLatin1String("Visual Studio"), Qt::CaseInsensitive)
+        && !request.extraMsbuildArgs.isEmpty()) {
+        return request.extraMsbuildArgs;
+    }
+    return request.extraMakeArgs;
+}
+
 }  // namespace
 
 QString buildTreeFor(const QString& sourceDir, const QString& configuration)
@@ -50,14 +97,31 @@ QList<BuildStep> configureStepsFor(const QString& sourceDir,
                                    const BuildRequest& request)
 {
     const LightCpp::Project::CMakeProject project{sourceDir};
+    const QString effectiveGenerator =
+        generator.trimmed().isEmpty()
+            ? resolveGenerator(buildTreeFor(sourceDir, request.configuration),
+                               request)
+            : generator.trimmed();
     BuildStep step;
     step.program = cmakeProgram(request);
     step.arguments = LightCpp::Project::configureArguments(
-        project, toConfiguration(request.configuration), generator,
+        project, toConfiguration(request.configuration), effectiveGenerator,
         /*exportCompileCommands=*/true);
-    if (!request.ninja.trimmed().isEmpty()) {
+    if (effectiveGenerator.contains(QLatin1String("Ninja"), Qt::CaseInsensitive)
+        && !request.ninja.trimmed().isEmpty()) {
         step.arguments.append(
             QStringLiteral("-DCMAKE_MAKE_PROGRAM=%1").arg(request.ninja));
+    } else if (effectiveGenerator.contains(QLatin1String("Makefiles"),
+                                           Qt::CaseInsensitive)
+               && !request.make.trimmed().isEmpty()) {
+        step.arguments.append(
+            QStringLiteral("-DCMAKE_MAKE_PROGRAM=%1").arg(request.make));
+    }
+    for (const QString& rawArg : request.extraCmakeArgs) {
+        const QString arg = rawArg.trimmed();
+        if (!arg.isEmpty() && !step.arguments.contains(arg)) {
+            step.arguments.append(arg);
+        }
     }
     step.workingDirectory = sourceDir;
     step.label = QStringLiteral("cmake configure (%1)").arg(request.configuration);
@@ -68,16 +132,18 @@ QList<BuildStep> buildStepsFor(const QString& sourceDir,
                                const BuildRequest& request)
 {
     const LightCpp::Project::CMakeProject project{sourceDir};
+    const QString tree = buildTreeFor(sourceDir, request.configuration);
+    const QString generator = resolveGenerator(tree, request);
     BuildStep step;
     step.program = cmakeProgram(request);
     step.arguments =
         LightCpp::Project::buildArguments(project, toConfiguration(request.configuration));
-    // The kit's extra build-tool arguments (e.g. -j8) are appended the same way
-    // the IDE appended them to a direct make call: cmake forwards them to the
-    // underlying build tool after "--".
-    if (!request.extraMakeArgs.isEmpty()) {
+    // Forward the kit's extra arguments matching the active generator after
+    // "--" so cmake passes them through to Ninja / Make / MSBuild.
+    const QStringList extraArgs = buildToolArgsForGenerator(generator, request);
+    if (!extraArgs.isEmpty()) {
         step.arguments.append(QStringLiteral("--"));
-        step.arguments.append(request.extraMakeArgs);
+        step.arguments.append(extraArgs);
     }
     step.workingDirectory = sourceDir;
     step.label = QStringLiteral("cmake --build (%1)").arg(request.configuration);
@@ -166,9 +232,13 @@ bool CMakeProjectPlugin::openProject(const QString& filePath,
     summary->name = QFileInfo(sourceDir_).fileName();
     summary->formatName = QStringLiteral("CMake");
     summary->targetLabel = QStringLiteral("CMake build tree");
-    summary->producesExecutable = true;
+    const QString debugTree = buildTreeFor(sourceDir_, QStringLiteral("Debug"));
+    summary->producesExecutable =
+        LightCpp::Project::hasExecutableTarget(sourceDir_, debugTree);
     summary->outputPath =
-        LightCpp::Project::preferredExecutable(buildTreeFor(sourceDir_, "Debug"));
+        summary->producesExecutable
+            ? LightCpp::Project::preferredExecutable(debugTree)
+            : QString();
 
     if (services_ != nullptr) {
         services_->log(QStringLiteral("CMake project opened: %1").arg(sourceDir_));
@@ -189,7 +259,8 @@ QList<BuildStep> CMakeProjectPlugin::buildSteps(const BuildRequest& request)
     // allows. A tree that is already configured skips it, so incremental
     // builds stay one command.
     if (!QFileInfo(QDir(tree).filePath(QStringLiteral("CMakeCache.txt"))).isFile()) {
-        steps.append(configureStepsFor(sourceDir_, QStringLiteral("Ninja"), request));
+        steps.append(configureStepsFor(
+            sourceDir_, resolveGenerator(tree, request), request));
     }
     steps.append(buildStepsFor(sourceDir_, request));
     return steps;
@@ -200,7 +271,9 @@ QList<BuildStep> CMakeProjectPlugin::configureSteps(const BuildRequest& request)
     if (!open_) {
         return {};
     }
-    return configureStepsFor(sourceDir_, QStringLiteral("Ninja"), request);
+    const QString tree = buildTreeFor(sourceDir_, request.configuration);
+    return configureStepsFor(
+        sourceDir_, resolveGenerator(tree, request), request);
 }
 
 QString CMakeProjectPlugin::outputPath(const QString& configuration) const

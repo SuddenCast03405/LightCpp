@@ -73,23 +73,38 @@ ProjectSearchThread::ProjectSearchThread(const QString& root,
 
 bool ProjectSearchThread::isSearchableFile(const QString& fileName)
 {
-    static const QSet<QString> kExtensions = {
-        QStringLiteral("c"),    QStringLiteral("cc"),  QStringLiteral("cpp"),
-        QStringLiteral("cxx"),  QStringLiteral("c++"), QStringLiteral("h"),
-        QStringLiteral("hh"),   QStringLiteral("hpp"), QStringLiteral("hxx"),
-        QStringLiteral("ipp"),  QStringLiteral("inl"), QStringLiteral("ino"),
-        QStringLiteral("txt"),  QStringLiteral("md"),  QStringLiteral("cmake"),
-        QStringLiteral("json"), QStringLiteral("xml"), QStringLiteral("lua"),
-        QStringLiteral("py"),   QStringLiteral("rc"),  QStringLiteral("ui"),
-        QStringLiteral("yaml"), QStringLiteral("yml"), QStringLiteral("dox"),
-    };
-    static const QSet<QString> kNames = {
-        QStringLiteral("CMakeLists.txt"), QStringLiteral("Makefile"),
-        QStringLiteral("README"), QStringLiteral("LICENSE"),
+    // Deny-list known binary containers so every source language (.go, .rs,
+    // .zig, .java, .js, .ts, .toml, .sh, extensionless scripts, ...) is
+    // eligible; readTextFile() enforces the size limit and NUL-byte sniff.
+    static const QSet<QString> kBinaryExtensions = {
+        // Executables, libraries, objects, bytecode
+        QStringLiteral("exe"),   QStringLiteral("dll"),  QStringLiteral("so"),
+        QStringLiteral("dylib"), QStringLiteral("a"),    QStringLiteral("lib"),
+        QStringLiteral("o"),     QStringLiteral("obj"),  QStringLiteral("pdb"),
+        QStringLiteral("ilk"),   QStringLiteral("exp"),  QStringLiteral("pch"),
+        QStringLiteral("gch"),   QStringLiteral("wasm"), QStringLiteral("class"),
+        QStringLiteral("pyc"),   QStringLiteral("pyo"),  QStringLiteral("pyd"),
+        QStringLiteral("jar"),   QStringLiteral("war"),
+        // Archives and packages
+        QStringLiteral("zip"),   QStringLiteral("7z"),   QStringLiteral("tar"),
+        QStringLiteral("gz"),    QStringLiteral("bz2"),  QStringLiteral("xz"),
+        QStringLiteral("zst"),   QStringLiteral("rar"),  QStringLiteral("whl"),
+        QStringLiteral("egg"),   QStringLiteral("dmg"),  QStringLiteral("iso"),
+        // Media and fonts
+        QStringLiteral("png"),   QStringLiteral("jpg"),  QStringLiteral("jpeg"),
+        QStringLiteral("gif"),   QStringLiteral("bmp"),  QStringLiteral("ico"),
+        QStringLiteral("webp"),  QStringLiteral("tif"),  QStringLiteral("tiff"),
+        QStringLiteral("icns"),  QStringLiteral("mp3"),  QStringLiteral("wav"),
+        QStringLiteral("ogg"),   QStringLiteral("flac"), QStringLiteral("mp4"),
+        QStringLiteral("mkv"),   QStringLiteral("avi"),  QStringLiteral("mov"),
+        QStringLiteral("webm"),  QStringLiteral("ttf"),  QStringLiteral("otf"),
+        QStringLiteral("woff"),  QStringLiteral("woff2"),
+        // Documents and databases
+        QStringLiteral("pdf"),   QStringLiteral("db"),   QStringLiteral("sqlite"),
+        QStringLiteral("sqlite3"), QStringLiteral("bin"), QStringLiteral("dat"),
     };
     const QFileInfo info(fileName);
-    return kExtensions.contains(info.suffix().toLower())
-           || kNames.contains(info.fileName());
+    return !kBinaryExtensions.contains(info.suffix().toLower());
 }
 
 std::optional<QString> ProjectSearchThread::readTextFile(
