@@ -256,6 +256,35 @@ QVector<ProjectTemplateDefinition> buildSystemTemplates()
         {QStringLiteral("Web")}));
 
     templates.append(make(
+        QStringLiteral("HTML 站点"),
+        QStringLiteral("index.html + styles.css + main.js，静态站点。"),
+        QStringLiteral("html-site"), QStringLiteral("index.html"),
+        QStringLiteral("index.html"),
+        {file(QStringLiteral("index.html"),
+              QStringLiteral("<!doctype html>\n"
+                             "<html lang=\"en\">\n"
+                             "  <head>\n"
+                             "    <meta charset=\"UTF-8\"/>\n"
+                             "    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n"
+                             "    <title>${PROJECT_NAME}</title>\n"
+                             "    <link rel=\"stylesheet\" href=\"styles.css\"/>\n"
+                             "  </head>\n"
+                             "  <body>\n"
+                             "    <main id=\"app\">Hello from ${PROJECT_NAME}!</main>\n"
+                             "    <script src=\"main.js\"></script>\n"
+                             "  </body>\n"
+                             "</html>\n")),
+         file(QStringLiteral("styles.css"),
+              QStringLiteral("body {\n"
+                             "    font-family: system-ui, sans-serif;\n"
+                             "    margin: 2rem;\n"
+                             "}\n")),
+         file(QStringLiteral("main.js"),
+              QStringLiteral("console.log('Hello from ${PROJECT_NAME}!');\n"))},
+        QStringLiteral("HTML"), QStringLiteral("console"),
+        {QStringLiteral("Web")}));
+
+    templates.append(make(
         QStringLiteral("Make 应用"),
         QStringLiteral("Makefile + main.c，用 make 构建 C 程序。"),
         QStringLiteral("make-app"), QStringLiteral("main.c"),

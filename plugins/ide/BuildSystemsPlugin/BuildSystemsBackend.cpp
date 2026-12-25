@@ -2,7 +2,8 @@
 // model beyond a descriptor and a command line.
 //
 // The manifests under manifests/ declare Maven, Gradle, Ant, npm/pnpm/Yarn/
-// Bun, Vite, Webpack, TypeScript, SWC, Make, Meson, Ninja, Bazel and Xcode.
+// Bun, Vite, Webpack, TypeScript, SWC, HTML, Make, Meson, Ninja, Bazel and
+// Xcode.
 // Each format that needs to parse its own project file keeps a dedicated
 // backend (CMake, Go, Rust, Python, Zig, Qt, MSVC, Dev-C++). The rest share
 // this table, which is what makes the manifest's buildSystems entry openable
@@ -38,6 +39,7 @@ enum class Kind {
     Webpack,
     TypeScript,
     Swc,
+    Html,
     Make,
     Meson,
     Ninja,
@@ -61,7 +63,12 @@ const QList<Format>& formats()
           QStringLiteral("settings.gradle.kts")},
          Kind::Gradle},
         {"Ant", {QStringLiteral("build.xml")}, Kind::Ant},
-        {"npm", {QStringLiteral("package.json")}, Kind::Npm},
+        {"npm",
+         {QStringLiteral("package.json"), QStringLiteral("package-lock.json"),
+          QStringLiteral("pnpm-lock.yaml"),
+          QStringLiteral("pnpm-workspace.yaml"), QStringLiteral("yarn.lock"),
+          QStringLiteral("bun.lockb"), QStringLiteral("bun.lock")},
+         Kind::Npm},
         {"Vite",
          {QStringLiteral("vite.config.js"), QStringLiteral("vite.config.ts"),
           QStringLiteral("vite.config.mjs")},
@@ -72,6 +79,7 @@ const QList<Format>& formats()
          Kind::Webpack},
         {"TypeScript", {QStringLiteral("tsconfig.json")}, Kind::TypeScript},
         {"SWC", {QStringLiteral(".swcrc")}, Kind::Swc},
+        {"HTML", {QStringLiteral("index.html")}, Kind::Html},
         {"Make",
          {QStringLiteral("Makefile"), QStringLiteral("makefile"),
           QStringLiteral("GNUmakefile")},
@@ -117,6 +125,10 @@ QStringList sourceSuffixes(Kind kind)
                 QStringLiteral("ts"),   QStringLiteral("tsx"),
                 QStringLiteral("mjs"),  QStringLiteral("cjs"),
                 QStringLiteral("vue"),  QStringLiteral("svelte")};
+    case Kind::Html:
+        return {QStringLiteral("html"), QStringLiteral("htm"),
+                QStringLiteral("css"),  QStringLiteral("js"),
+                QStringLiteral("ts"),   QStringLiteral("svg")};
     case Kind::Make:
     case Kind::Meson:
     case Kind::Ninja:
@@ -253,8 +265,8 @@ public:
         if (services_ != nullptr) {
             services_->log(
                 tr("Build-system project support ready (Maven, Gradle, Ant, "
-                   "npm/pnpm/Yarn/Bun, Vite, Webpack, TypeScript, SWC, Make, "
-                   "Meson, Ninja, Bazel, Xcode)."));
+                   "npm/pnpm/Yarn/Bun, Vite, Webpack, TypeScript, SWC, HTML, "
+                   "Make, Meson, Ninja, Bazel, Xcode)."));
         }
         return true;
     }
@@ -280,7 +292,8 @@ public:
     QStringList languages() const override
     {
         return {QStringLiteral("lang-java"), QStringLiteral("lang-javascript"),
-                QStringLiteral("lang-typescript"), QStringLiteral("lang-c")};
+                QStringLiteral("lang-typescript"), QStringLiteral("lang-html"),
+                QStringLiteral("lang-c")};
     }
 
     QVector<LightCpp::Plugin::ProjectTemplateDefinition> templates()
@@ -320,6 +333,32 @@ public:
         packageManager_ = kind_ == Kind::Npm ? packageManagerFor(directory)
                                             : QString();
         if (kind_ == Kind::Npm) {
+            // The lockfile itself can be the descriptor the user picked, so
+            // trust its name before falling back to the directory scan.
+            const QString descriptor = info.fileName();
+            if (descriptor.compare(QLatin1String("pnpm-lock.yaml"),
+                                   Qt::CaseInsensitive)
+                    == 0
+                || descriptor.compare(QLatin1String("pnpm-workspace.yaml"),
+                                      Qt::CaseInsensitive)
+                       == 0) {
+                packageManager_ = QStringLiteral("pnpm");
+            } else if (descriptor.compare(QLatin1String("yarn.lock"),
+                                          Qt::CaseInsensitive)
+                       == 0) {
+                packageManager_ = QStringLiteral("yarn");
+            } else if (descriptor.compare(QLatin1String("bun.lockb"),
+                                          Qt::CaseInsensitive)
+                           == 0
+                       || descriptor.compare(QLatin1String("bun.lock"),
+                                             Qt::CaseInsensitive)
+                              == 0) {
+                packageManager_ = QStringLiteral("bun");
+            } else if (descriptor.compare(QLatin1String("package-lock.json"),
+                                          Qt::CaseInsensitive)
+                       == 0) {
+                packageManager_ = QStringLiteral("npm");
+            }
             formatName_ = packageManager_;
         }
 
@@ -403,6 +442,10 @@ public:
                 {QStringLiteral("swc"), QStringLiteral("."),
                  QStringLiteral("-d"), QStringLiteral("dist")},
                 request, tr("swc . -d dist"));
+        case Kind::Html:
+            return singleStep({QStringLiteral("html-validate")},
+                              {QStringLiteral("index.html")}, request,
+                              tr("html-validate index.html"));
         case Kind::Make: {
             const QString make = request.make.isEmpty()
                                      ? findTool({QStringLiteral("make")})
@@ -513,7 +556,16 @@ private:
     QList<LightCpp::Plugin::BuildStep>
     npmSteps(const LightCpp::Plugin::BuildRequest& request) const
     {
-        if (!hasPackageBuildScript(projectFile_)) {
+        // A lockfile can be the descriptor; the scripts still live in the
+        // package.json next to it.
+        QString packageJson = projectFile_;
+        if (QFileInfo(packageJson).fileName().compare(
+                QLatin1String("package.json"), Qt::CaseInsensitive)
+            != 0) {
+            packageJson = QDir(projectDir_).filePath(
+                QStringLiteral("package.json"));
+        }
+        if (!hasPackageBuildScript(packageJson)) {
             log(tr("package.json has no \"build\" script; nothing to build."));
             return {};
         }

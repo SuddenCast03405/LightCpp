@@ -27,7 +27,8 @@ A working Qt6 Widgets IDE:
 editing (syntax highlighting, code folding, bracket matching), project
 management (CMake; Go, Rust, Python, Zig, Qt and wxWidgets backends;
 Windows-only MSVC/Dev-C++; Maven, Gradle, Ant, npm/pnpm/Yarn/Bun, Vite,
-Webpack, TypeScript, Make, Meson, Ninja, Bazel and Xcode descriptors),
+Webpack, TypeScript, SWC, HTML, Make, Meson, Ninja, Bazel and Xcode
+descriptors),
 building and running, a pluggable completion/syntax-check backend (clangd /
 libclang / ccls over LSP), debugging (GDB-MI / LLDB / cdb), Git status, Lua
 5.4 plugins, and a settings system with per-project overlays. The exact

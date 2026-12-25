@@ -50,7 +50,7 @@
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
-| `project.create` 新建 / 打开 / 模板 | 实现 | 打开 CMake、Dev-C++ `.dev`、MSVC `.vcxproj` / `.sln`、Go、Rust、Python、Zig、Qt `.pro`、wxWidgets `.cbp`，以及 Maven/Gradle/Ant/npm 系/Vite/Webpack/TypeScript/SWC/Make/Meson/Ninja/Bazel/Xcode 描述文件（见 `docs/PROJECT-FORMATS.md`）；新建模板来自 C++/Go/Python/Rust/Zig 五个 `ProjectCreator`，以及 `BuildSystems` 的 Maven/Gradle/Ant/npm/TypeScript/Vite/Webpack/Make/Meson 模板 |
+| `project.create` 新建 / 打开 / 模板 | 实现 | 打开 CMake、Dev-C++ `.dev`、MSVC `.vcxproj` / `.sln`、Go、Rust、Python、Zig、Qt `.pro`、wxWidgets `.cbp`，以及 Maven/Gradle/Ant/npm 系/Vite/Webpack/TypeScript/SWC/HTML/Make/Meson/Ninja/Bazel/Xcode 描述文件（见 `docs/PROJECT-FORMATS.md`）；新建模板来自 C++/Go/Python/Rust/Zig 五个 `ProjectCreator`，以及 `BuildSystems` 的 Maven/Gradle/Ant/npm/TypeScript/Vite/Webpack/HTML/Make/Meson 模板 |
 | `project.tree` 项目树 / 文件树 / 目录监视 | 实现 | `FileExplorer.cpp` + `FolderContents.cpp` |
 | `project.file.ops` 添加 / 删除 / 重命名文件 | 实现 | 已接入项目树右键菜单 |
 | `project.targets` 依赖关系与 Target 管理 | 骨架 | CMake target 只解析不增删，无依赖图编辑 |
