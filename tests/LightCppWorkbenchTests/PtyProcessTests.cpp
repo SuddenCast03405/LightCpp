@@ -219,12 +219,26 @@ TEST(PtyProcess, CtrlCStopsAProgramThatIsNotReadingInput)
     bool finished = false;
     QElapsedTimer elapsed;
     elapsed.start();
+    // READY is printed by the shell just before it starts `sleep`. Under load
+    // the byte can arrive while the shell is still between the two commands,
+    // where SIGINT is ignored; repeat it until the session ends so the test
+    // measures Ctrl+C rather than a startup race.
+    QTimer resend;
+    resend.setInterval(100);
+    QObject::connect(&resend, &QTimer::timeout, &resend,
+                     [&process, &finished]() {
+                         if (!finished && process.isRunning()) {
+                             process.write(QByteArray(1, '\x03'));
+                         }
+                     });
     process.write(QByteArray(1, '\x03'));
+    resend.start();
     // The shell very likely prints nothing at all in response, so the wait is
     // on the finish callback, not on a line of output.
     const QString after = readUntil(
         process, QRegularExpression(QStringLiteral("DONE-")), 5000, &exitCode,
         [&finished](int) { finished = true; });
+    resend.stop();
     const qint64 ms = elapsed.elapsed();
 
     // How the shell reports a signalled child differs between dash, bash and
