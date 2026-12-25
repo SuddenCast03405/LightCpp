@@ -400,16 +400,17 @@ class IdePluginConsistencyTests(unittest.TestCase):
 
     def test_core_project_version_matches_top_level(self):
         # core/ is also configured standalone, so it repeats project(...).
-        # The two must name the same release or the kernel reports one version
-        # while the IDE binary reports another.
-        top = re.search(r"project\(LightCpp\s+VERSION\s+([0-9.]+)",
-                        (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))
-        core = re.search(r"project\(LightCpp\s+VERSION\s+([0-9.]+)",
-                         (ROOT / "core" / "CMakeLists.txt").read_text(
-                             encoding="utf-8"))
-        self.assertIsNotNone(top)
-        self.assertIsNotNone(core)
-        self.assertEqual(top.group(1), core.group(1))
+        # Both files read the single root VERSION file; the IDE binary and the
+        # kernel must not drift to different releases.
+        version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertRegex(version, r"^[0-9]+\.[0-9]+\.[0-9]+$")
+        for cmake in (ROOT / "CMakeLists.txt", ROOT / "core" / "CMakeLists.txt",
+                      ROOT / "plugins" / "CMakeLists.txt"):
+            text = cmake.read_text(encoding="utf-8")
+            self.assertIn("VERSION ${LIGHTC_VERSION}", text, cmake)
+            self.assertIn("VERSION", text, cmake)
+            self.assertRegex(text, r"file\(STRINGS\s+\"[^\"]*VERSION\"\s+LIGHTC_VERSION",
+                             cmake)
 
     def test_dll_version_matches_metadata(self):
         for plugin_dir, source in self.SOURCES.items():
