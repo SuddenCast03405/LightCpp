@@ -1,0 +1,11 @@
+{
+    "id": "lang-makefile",
+    "name": "Makefile",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Makefile language: claims .mk/.make files, reports the makefile languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": [
+        "lang-makefile"
+    ]
+}

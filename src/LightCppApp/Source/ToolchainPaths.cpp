@@ -106,8 +106,13 @@ QString mingwBin()
             return bin;
         }
 
-        // If the MSYS2 shell is on PATH but its UCRT64 compiler directory is
-        // not, infer the installation root from <root>/usr/bin/bash.exe.
+        // MSYS2 is a Windows installation: infer its root from
+        // <root>/usr/bin/bash.exe only there. A POSIX host's /usr/bin/bash
+        // would walk up to "/" and msys2BinFromRoot("/") finds /bin (the
+        // system /usr/bin), reporting the whole system directory as if it
+        // were an MSYS2 prefix — that is where a starter kit's "/bin/gmake"
+        // and friends came from (F7).
+#ifdef Q_OS_WIN
         QString bash = QStandardPaths::findExecutable(QStringLiteral("bash.exe"));
         if (bash.isEmpty()) {
             bash = QStandardPaths::findExecutable(QStringLiteral("bash"));
@@ -126,6 +131,7 @@ QString mingwBin()
                 }
             }
         }
+#endif
 
 #ifdef Q_OS_WIN
         // Search the standard MSYS2 folder names on mounted drives rather

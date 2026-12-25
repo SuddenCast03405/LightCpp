@@ -265,8 +265,17 @@ QList<ComboEntry> buildEncodingList()
     // Slot 0: UTF-8.
     list.append({QString::fromLatin1(toName(TextEncoding::Utf8)),
                  TextEncoding::Utf8});
-    // Slot 1: local ANSI code page, displayed as "ANSI (<name>)".
-    list.append({localAnsiDisplayName(), localAnsiEncoding()});
+    // Slot 1: the local ANSI code page, displayed as "ANSI (<name>)" —
+    // except when the host's ANSI page *is* UTF-8 (the usual UTF-8 locale on
+    // Linux/macOS, and Windows with the UTF-8 system setting). Showing
+    // "ANSI (UTF-8)" next to the plain "UTF-8" entry was two rows for one
+    // encoding and a misleading name for it (F8), so in that case the slot
+    // is skipped.
+    const TextEncoding localAnsi = localAnsiEncoding();
+    const bool hasLocalAnsiSlot = localAnsi != TextEncoding::Utf8;
+    if (hasLocalAnsiSlot) {
+        list.append({localAnsiDisplayName(), localAnsi});
+    }
 
     // Remaining encodings, sorted alphabetically by canonical name.
     const QList<TextEncoding> rest = {
@@ -279,7 +288,7 @@ QList<ComboEntry> buildEncodingList()
     QList<ComboEntry> tail;
     for (const TextEncoding e : rest) {
         // Skip the local ANSI encoding if it already occupies slot 1.
-        if (e == list[1].encoding) continue;
+        if (hasLocalAnsiSlot && e == localAnsi) continue;
         tail.append({QString::fromLatin1(toName(e)), e});
     }
     std::sort(tail.begin(), tail.end(),
@@ -355,10 +364,12 @@ MainWindow::MainWindow(QWidget* parent)
                        tr("Debug"), debugView_);
     sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("checkmark")),
                        tr("Tests"), testExplorer_);
+    outlinePanel_ = createOutlinePanel();
     sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("format-indent-more")),
-                       tr("Outline"), createOutlinePanel());
+                       tr("Outline"), outlinePanel_);
+    pluginPanel_ = createPluginPanel();
     sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("preferences-plugin")),
-                       tr("Plugins"), createPluginPanel());
+                       tr("Plugins"), pluginPanel_);
 
     mainSplitter_ = new QSplitter(Qt::Horizontal, this);
     mainSplitter_->setChildrenCollapsible(false);  // panels can't be dragged shut
@@ -397,7 +408,7 @@ MainWindow::MainWindow(QWidget* parent)
     mainSplitter_->addWidget(editorArea);
     mainSplitter_->setStretchFactor(0, 0);
     mainSplitter_->setStretchFactor(1, 1);
-    mainSplitter_->setSizes({260, 1020});
+    mainSplitter_->setSizes({320, 960});
 
     outerSplitter_ = new QSplitter(Qt::Vertical, this);
     outerSplitter_->setChildrenCollapsible(false);
@@ -412,10 +423,12 @@ MainWindow::MainWindow(QWidget* parent)
     // qSmartMinSize(), which only honours minimumSize when width *and*
     // height are set — a width-only minimum leaves a page's size hint
     // (e.g. a wide debug table) to inflate the sidebar past the default.
-    // 220 px leaves ~186 px for the page once the 34 px rail is removed,
-    // which is the point below which the Git panel's file list and group
-    // titles are unreadable.
-    sideTabs_->setMinimumSize(220, 120);
+    // 260 px leaves ~226 px for the page once the 34 px rail is removed:
+    // below that the Plugins card's Disable/Uninstall buttons clip, the
+    // Debug toolbar's buttons truncate to "consol…" and the Variables/Watch
+    // Value column disappears (F6). The default 320 px keeps another ~60 px
+    // of comfortable room on top.
+    sideTabs_->setMinimumSize(260, 120);
     outputPanel_->setMinimumHeight(80);
 
     setCentralWidget(outerSplitter_);
@@ -1247,7 +1260,7 @@ MainWindow::MainWindow(QWidget* parent)
     // their size hints, which stretched the sidebar past the intended width.
     // Applying the sizes once the layout exists keeps the default.
     QTimer::singleShot(0, this, [this] {
-        mainSplitter_->setSizes({260, 1020});
+        mainSplitter_->setSizes({320, 960});
     });
     updateProjectActions();  // nothing is open yet, so most of Project is greyed out
 
@@ -5121,11 +5134,17 @@ bool MainWindow::clearSettingValue(const QString& key)
     return true;
 }
 
-void MainWindow::setWindowTitleSuffix(const QString&)
+void MainWindow::setWindowTitleSuffix(const QString& suffix)
 {
-    // The title bar shows only "<file or project> - LightC++ IDE"; a
-    // plugin-supplied suffix is accepted by the interface but deliberately
-    // not displayed.
+    // The plugin interface promises that a suffix reaches the title bar
+    // (separated by " — "); an empty string clears it. Compare before
+    // re-composing so setting the same suffix twice does not churn the
+    // window manager.
+    if (windowTitleSuffix_ == suffix) {
+        return;
+    }
+    windowTitleSuffix_ = suffix;
+    updateWindowTitle();
 }
 
 void MainWindow::setMenuVisible(const QString& id, bool visible)
@@ -5213,7 +5232,8 @@ void MainWindow::updateWindowTitle()
                          && LightCpp::App::WindowTitle::isInsideProject(
                              filePath, root);
     setWindowTitle(LightCpp::App::WindowTitle::compose(
-        fileName, project, belongs, isSavedFile, tr("LightC++ IDE")));
+        fileName, project, belongs, isSavedFile, tr("LightC++ IDE"),
+        windowTitleSuffix_));
 }
 
 void MainWindow::installPluginUiExtensions()
@@ -5874,6 +5894,65 @@ void MainWindow::createActions()
     connect(actToggleOutput_, &QAction::toggled,
             outputPanel_, &QWidget::setVisible);
 
+    // The remaining activity-bar pages (Project, Git, Debug, Tests, Outline,
+    // Plugins) are reachable from the View menu too (F4). Each entry is
+    // checkable and checked while that page is the visible one: picking a
+    // row switches the rail to that page (and re-shows the pane if it was
+    // collapsed), and picking the already-checked row again collapses the
+    // pane without changing which page is current.
+    const auto makePanelToggle = [this](QAction*& action, const QString& text,
+                                        QWidget* page, const QString& shortcut) {
+        action = new QAction(text, this);
+        action->setCheckable(true);
+        if (!shortcut.isEmpty()) {
+            action->setShortcut(QKeySequence(shortcut));
+        }
+        connect(action, &QAction::toggled, this, [this, page](bool checked) {
+            if (sideTabs_ == nullptr || page == nullptr) {
+                return;
+            }
+            if (checked) {
+                sideTabs_->setCurrentWidget(page);
+                sideTabs_->setPanelVisible(true);
+            } else if (sideTabs_->currentWidget() == page) {
+                sideTabs_->setPanelVisible(false);
+            }
+            syncSidePanelToggles();
+        });
+        return action;
+    };
+    makePanelToggle(actToggleProjectPanel_, tr("&Project Panel"),
+                    projectManager_, QString());
+    makePanelToggle(actToggleGitPanel_, tr("&Git Panel"), gitPanel_, QString());
+    makePanelToggle(actToggleDebugPanel_, tr("&Debug Panel"),
+                    debugView_ != nullptr ? static_cast<QWidget*>(debugView_)
+                                          : nullptr,
+                    QString());
+    makePanelToggle(actToggleTestsPanel_, tr("Te&sts Panel"),
+                    testExplorer_ != nullptr
+                        ? static_cast<QWidget*>(testExplorer_)
+                        : nullptr,
+                    QString());
+    // Mnemonics: Explorer E, Output O, Project P, Git G, Debug D, Tests S,
+    // Outline U, Plugins L — none of the eight collides (an "&Outline" /
+    // "&Plugins" spelling would answer Alt+O / Alt+P, which are Output and
+    // Project).
+    makePanelToggle(actToggleOutlinePanel_, tr("O&utline Panel"),
+                    outlinePanel_, QString());
+    makePanelToggle(actTogglePluginsPanel_, tr("P&lugins Panel"),
+                    pluginPanel_, QString());
+
+    // Keep the View menu ticks in step with the rail: page switches come
+    // from the rail buttons as well, and collapsing the pane clears every
+    // tick.
+    if (sideTabs_ != nullptr) {
+        connect(sideTabs_, &IconRail::currentChanged, this,
+                [this](int) { syncSidePanelToggles(); });
+        connect(sideTabs_, &IconRail::panelVisibilityToggled, this,
+                [this](bool) { syncSidePanelToggles(); });
+        syncSidePanelToggles();
+    }
+
     actSyntaxCheck_ = new QAction(tr("&Syntax Check"), this);
     actSyntaxCheck_->setCheckable(true);
     actSyntaxCheck_->setStatusTip(tr("Run the language server in the background and underline "
@@ -6466,6 +6545,12 @@ void MainWindow::createActions()
         {actExit_, "actionExit"},
         {actToggleExplorer_, "actionToggleExplorer"},
         {actToggleOutput_, "actionToggleOutput"},
+        {actToggleProjectPanel_, "actionToggleProjectPanel"},
+        {actToggleGitPanel_, "actionToggleGitPanel"},
+        {actToggleDebugPanel_, "actionToggleDebugPanel"},
+        {actToggleTestsPanel_, "actionToggleTestsPanel"},
+        {actToggleOutlinePanel_, "actionToggleOutlinePanel"},
+        {actTogglePluginsPanel_, "actionTogglePluginsPanel"},
         {actSyntaxCheck_, "actionSyntaxCheck"},
         {actCompile_, "actionCompile"},
         {actCompileRun_, "actionCompileRun"},
@@ -6537,6 +6622,33 @@ void MainWindow::createActions()
     for (auto it = actionNames.constBegin(); it != actionNames.constEnd();
          ++it) {
         it.key()->setObjectName(it.value());
+    }
+}
+
+void MainWindow::syncSidePanelToggles()
+{
+    if (sideTabs_ == nullptr) {
+        return;
+    }
+    const bool paneVisible = sideTabs_->panelVisible();
+    const QList<QPair<QAction*, QWidget*>> pages = {
+        {actToggleProjectPanel_, projectManager_},
+        {actToggleGitPanel_, gitPanel_},
+        {actToggleDebugPanel_,
+         debugView_ != nullptr ? static_cast<QWidget*>(debugView_) : nullptr},
+        {actToggleTestsPanel_,
+         testExplorer_ != nullptr ? static_cast<QWidget*>(testExplorer_)
+                                  : nullptr},
+        {actToggleOutlinePanel_, outlinePanel_},
+        {actTogglePluginsPanel_, pluginPanel_},
+    };
+    for (const auto& [action, page] : pages) {
+        if (action == nullptr) {
+            continue;
+        }
+        QSignalBlocker blocker(action);
+        action->setChecked(paneVisible && page != nullptr
+                           && sideTabs_->currentWidget() == page);
     }
 }
 
@@ -6666,6 +6778,25 @@ void MainWindow::createMenuBar()
     auto* viewMenu = menuBar()->addMenu(tr("&View"));
     viewMenu->setObjectName(QStringLiteral("menuView"));
     viewMenu->addAction(actToggleExplorer_);
+    if (actToggleProjectPanel_ != nullptr) {
+        viewMenu->addAction(actToggleProjectPanel_);
+    }
+    if (actToggleGitPanel_ != nullptr) {
+        viewMenu->addAction(actToggleGitPanel_);
+    }
+    if (actToggleDebugPanel_ != nullptr) {
+        viewMenu->addAction(actToggleDebugPanel_);
+    }
+    if (actToggleTestsPanel_ != nullptr) {
+        viewMenu->addAction(actToggleTestsPanel_);
+    }
+    if (actToggleOutlinePanel_ != nullptr) {
+        viewMenu->addAction(actToggleOutlinePanel_);
+    }
+    if (actTogglePluginsPanel_ != nullptr) {
+        viewMenu->addAction(actTogglePluginsPanel_);
+    }
+    viewMenu->addSeparator();
     viewMenu->addAction(actToggleOutput_);
 
     auto* gitMenu = menuBar()->addMenu(tr("&Git"));

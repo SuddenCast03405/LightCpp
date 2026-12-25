@@ -1,0 +1,11 @@
+{
+    "id": "lang-cmake",
+    "name": "CMake",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "CMake language: claims .cmake files, reports the cmake languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": [
+        "lang-cmake"
+    ]
+}

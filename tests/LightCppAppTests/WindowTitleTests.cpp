@@ -37,12 +37,20 @@ TEST(WindowTitleTest, UntitledBufferNeverShowsProjectName)
     EXPECT_EQ(title, QStringLiteral("Untitled-1 - LightC++ IDE"));
 }
 
+TEST(WindowTitleTest, NoFileOpenWithProjectShowsProjectThenIde)
+{
+    // With no file tab open the project is what the user is looking at, so
+    // the title names the project instead of dropping it.
+    EXPECT_EQ(WT::compose(QString(), QStringLiteral("Demo"),
+                          /*belongsToProject=*/false, /*isSavedFile=*/false),
+              QStringLiteral("Demo - LightC++ IDE"));
+}
+
 TEST(WindowTitleTest, StartPageShowsOnlyTheIdeName)
 {
-    EXPECT_EQ(WT::compose(QString(), QStringLiteral("Demo"),
-                          /*belongsToProject=*/true, /*isSavedFile=*/false),
-              QStringLiteral("LightC++ IDE"));
-    EXPECT_EQ(WT::compose(QString(), QString(), false, false),
+    // No file and no project: nothing but the IDE name.
+    EXPECT_EQ(WT::compose(QString(), QString(),
+                          /*belongsToProject=*/false, /*isSavedFile=*/false),
               QStringLiteral("LightC++ IDE"));
 }
 
@@ -51,6 +59,20 @@ TEST(WindowTitleTest, NoProjectOpenShowsFileThenIde)
     EXPECT_EQ(WT::compose(QStringLiteral("main.cpp"), QString(),
                           /*belongsToProject=*/false, /*isSavedFile=*/true),
               QStringLiteral("main.cpp - LightC++ IDE"));
+}
+
+TEST(WindowTitleTest, SuffixIsAppendedAfterTheIdeName)
+{
+    EXPECT_EQ(WT::compose(QStringLiteral("main.cpp"), QStringLiteral("Demo"),
+                          /*belongsToProject=*/true, /*isSavedFile=*/true,
+                          QStringLiteral("LightC++ IDE"),
+                          QStringLiteral("Debugging")),
+              QStringLiteral("main.cpp - Demo - LightC++ IDE \u2014 Debugging"));
+    // An empty suffix leaves the title alone.
+    EXPECT_EQ(WT::compose(QStringLiteral("main.cpp"), QStringLiteral("Demo"),
+                          /*belongsToProject=*/true, /*isSavedFile=*/true,
+                          QStringLiteral("LightC++ IDE"), QString()),
+              QStringLiteral("main.cpp - Demo - LightC++ IDE"));
 }
 
 TEST(WindowTitleTest, IsInsideProjectMatchesRootAndChildren)

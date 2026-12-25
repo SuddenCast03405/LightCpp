@@ -9,17 +9,24 @@ namespace LightCpp::App::WindowTitle {
 
 QString compose(const QString& fileName, const QString& projectName,
                 bool belongsToProject, bool isSavedFile,
-                const QString& ideName)
+                const QString& ideName, const QString& suffix)
 {
+    QString base;
     if (fileName.isEmpty()) {
-        // The start page (or nothing at all): no file part, and never a
-        // project name — it is not a project file.
-        return ideName;
+        // No file tab: the start page shows only the IDE; an open project
+        // with no active file still names where the user is.
+        base = projectName.isEmpty()
+                   ? ideName
+                   : QStringLiteral("%1 - %2").arg(projectName, ideName);
+    } else if (!isSavedFile || projectName.isEmpty() || !belongsToProject) {
+        base = QStringLiteral("%1 - %2").arg(fileName, ideName);
+    } else {
+        base = QStringLiteral("%1 - %2 - %3").arg(fileName, projectName, ideName);
     }
-    if (!isSavedFile || projectName.isEmpty() || !belongsToProject) {
-        return QStringLiteral("%1 - %2").arg(fileName, ideName);
+    if (suffix.isEmpty()) {
+        return base;
     }
-    return QStringLiteral("%1 - %2 - %3").arg(fileName, projectName, ideName);
+    return QStringLiteral("%1 \u2014 %2").arg(base, suffix);
 }
 
 bool isInsideProject(const QString& filePath, const QString& projectRoot)

@@ -731,9 +731,14 @@ QWidget* SettingsDialog::buildKitsPage()
     fillStandardCombo(configCppStandard_);
     configForm->addRow(tr("C++ standard"), configCppStandard_);
 
-    auto* argsBox =
-        new QGroupBox(tr("Build tool arguments (used when the project defines none)"),
-                      this);
+    // A short title: QGroupBox sizes itself to its title, and the old
+    // "Build tool arguments (used when the project defines none)" made this
+    // box 360px wide on its own, pushing the whole Kits page past the
+    // dialog's viewport and clipping the fields on the right. The caveat
+    // moved to the tooltip.
+    auto* argsBox = new QGroupBox(tr("Build tool arguments"), this);
+    argsBox->setToolTip(
+        tr("Used when the project does not define these arguments itself."));
     auto* argsGrid = new QGridLayout(argsBox);
     const auto addArgsEditor = [this, argsBox, argsGrid](const char* name,
                                                          QPlainTextEdit** out,

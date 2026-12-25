@@ -1,0 +1,11 @@
+{
+    "id": "lang-less",
+    "name": "Less",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Less language: claims .less files, reports the less languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": [
+        "lang-less"
+    ]
+}

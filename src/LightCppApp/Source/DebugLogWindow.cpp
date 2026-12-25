@@ -40,7 +40,20 @@ DebugLogWindow::DebugLogWindow(QWidget* parent) : QWidget(parent)
     setWindowTitle(tr("Debug Console"));
     // A tool window: it can float beside the editor without stealing the
     // taskbar entry, which for a log you keep open all session is right.
-    setWindowFlags(Qt::Tool | Qt::WindowStaysOnTopHint);
+    // It is *not* always-on-top: a top-most tool window whose default
+    // geometry is the screen origin sits over the main window's menu bar
+    // and swallows clicks meant for it (F3). Ordinary stacking still lets
+    // the user see the log beside the editor and raise it when needed.
+    setWindowFlags(Qt::Tool);
+    // Give it a sensible size and put it beside the main window rather than
+    // at the screen origin, where it would cover the main menu bar.
+    if (parent != nullptr) {
+        resize(520, 360);
+        const QRect parentFrame = parent->frameGeometry();
+        move(parentFrame.right() - 560, parentFrame.top() + 80);
+    } else {
+        resize(520, 360);
+    }
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(4, 4, 4, 4);

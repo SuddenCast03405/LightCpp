@@ -1,0 +1,11 @@
+{
+    "id": "lang-xml",
+    "name": "XML",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "XML language: claims .xml/.xsd/.xsl/.xslt/.svg files, reports the xml languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": [
+        "lang-xml"
+    ]
+}

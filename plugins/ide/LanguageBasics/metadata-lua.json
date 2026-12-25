@@ -1,0 +1,11 @@
+{
+    "id": "lang-lua",
+    "name": "Lua",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Lua language: claims .lua files, reports the lua languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": [
+        "lang-lua"
+    ]
+}

@@ -384,6 +384,10 @@ private:
     void runNotificationAction(const QString& pluginName,
                                const LightCpp::Plugin::NotificationAction& action);
     void createActions();
+    /// Sync the View menu's activity-bar page ticks with the rail's current
+    /// page and visibility (F4). Runs on rail page changes/collapses and
+    /// after the menu itself switches a page.
+    void syncSidePanelToggles();
     /// Push the formatter plugin and the settings-derived options into the
     /// per-window formatter objects. Called after plugins load and whenever
     /// the formatting settings change, so both stay in step with the registry
@@ -987,6 +991,9 @@ private:
     /// Names of the last breadcrumb chain — rebuilding is skipped while the
     /// chain is unchanged (cursor moves fire per keystroke).
     QString breadcrumbKey_;
+    /// A plugin-supplied suffix appended to the window title (see
+    /// IdeUiExtension::setWindowTitleSuffix). Empty by default.
+    QString windowTitleSuffix_;
     QListWidget* pluginList_ = nullptr;
     /// The "this change needs a restart" banner above the plugin list plus
     /// its Restart IDE button. Shown only while a C++ plugin is disabled
@@ -1038,6 +1045,15 @@ private:
     QAction* actOpenConfigDir_ = nullptr;   // open the config folder in Explorer
     QAction* actToggleExplorer_ = nullptr;  // show/hide the explorer panel
     QAction* actToggleOutput_ = nullptr;    // show/hide the output panel
+    // View menu entries for the remaining activity-bar pages: each is
+    // checkable and checked while that page is the visible one (F4: before
+    // these the View menu only offered Explorer and Output).
+    QAction* actToggleProjectPanel_ = nullptr;
+    QAction* actToggleGitPanel_ = nullptr;
+    QAction* actToggleDebugPanel_ = nullptr;
+    QAction* actToggleTestsPanel_ = nullptr;
+    QAction* actToggleOutlinePanel_ = nullptr;
+    QAction* actTogglePluginsPanel_ = nullptr;
     QAction* actSyntaxCheck_;
     QAction* actCompile_ = nullptr;        // single-file compile (F7)
     QAction* actCompileRun_ = nullptr;     // compile, then run (F5)
@@ -1127,6 +1143,11 @@ private:
 
     // --- git panel ---
     QWidget* gitPanel_ = nullptr;
+    /// The Outline and Plugins activity-bar pages. The page wrappers
+    /// (not the inner tree/list) are what the rail holds, so the View menu
+    /// needs these handles to switch to them (F4).
+    QWidget* outlinePanel_ = nullptr;
+    QWidget* pluginPanel_ = nullptr;
     QStackedWidget* gitStack_ = nullptr;
     QWidget* gitNoFolderPage_ = nullptr;
     QWidget* gitNoRepoPage_ = nullptr;

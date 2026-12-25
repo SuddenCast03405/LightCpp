@@ -1,0 +1,11 @@
+{
+    "id": "lang-scss",
+    "name": "SCSS",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "SCSS language: claims .scss files, reports the scss languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": [
+        "lang-scss"
+    ]
+}

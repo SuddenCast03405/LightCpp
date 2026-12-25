@@ -1,0 +1,11 @@
+{
+    "id": "lang-markdown",
+    "name": "Markdown",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Markdown language: claims .md/.markdown files, reports the markdown languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": [
+        "lang-markdown"
+    ]
+}
