@@ -206,12 +206,11 @@ TEST(PtyProcess, CtrlCStopsAProgramThatIsNotReadingInput)
     command.program = shellPath();
     command.arguments = {
         QStringLiteral("-c"),
-        QStringLiteral("echo READY; sleep 30; echo DONE-$?")};
+        QStringLiteral("echo READY; exec sleep 30")};
     ASSERT_TRUE(process.start(command, 80, 24)) << qPrintable(process.lastError());
 
-    // Wait for the shell to reach `sleep` rather than sleeping for a guessed
-    // interval: signalling before the fork would hit the shell itself, and
-    // that is the one outcome this test would misread as success.
+    // `exec` replaces the shell with `sleep`, so once READY arrives there is
+    // no shell left between the echo and the program being tested.
     const QString ready = readUntil(process, QRegularExpression(QStringLiteral("READY")));
     ASSERT_TRUE(ready.contains(QStringLiteral("READY"))) << ready.toStdString();
 
@@ -219,10 +218,9 @@ TEST(PtyProcess, CtrlCStopsAProgramThatIsNotReadingInput)
     bool finished = false;
     QElapsedTimer elapsed;
     elapsed.start();
-    // READY is printed by the shell just before it starts `sleep`. Under load
-    // the byte can arrive while the shell is still between the two commands,
-    // where SIGINT is ignored; repeat it until the session ends so the test
-    // measures Ctrl+C rather than a startup race.
+    // READY is printed just before `exec sleep`. A byte that lands in that
+    // small window would hit the shell; repeat it until the session ends so
+    // the test measures Ctrl+C rather than a startup race.
     QTimer resend;
     resend.setInterval(100);
     QObject::connect(&resend, &QTimer::timeout, &resend,
@@ -233,8 +231,8 @@ TEST(PtyProcess, CtrlCStopsAProgramThatIsNotReadingInput)
                      });
     process.write(QByteArray(1, '\x03'));
     resend.start();
-    // The shell very likely prints nothing at all in response, so the wait is
-    // on the finish callback, not on a line of output.
+    // The session very likely prints nothing at all in response, so the wait
+    // is on the finish callback, not on a line of output.
     const QString after = readUntil(
         process, QRegularExpression(QStringLiteral("DONE-")), 5000, &exitCode,
         [&finished](int) { finished = true; });
