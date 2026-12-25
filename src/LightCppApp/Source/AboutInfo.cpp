@@ -61,19 +61,21 @@ QString aboutHtml(const AboutInfo& info)
 
     QString html = QStringLiteral("<h3>LightC++</h3>");
     html += QStringLiteral("<p>%1</p>")
-                .arg(tr("基于 Qt 6 Widgets 的轻量级 IDE，插件生态内核。"));
+                .arg(tr("A lightweight IDE built on Qt 6 Widgets with a "
+                        "plugin ecosystem kernel."));
 
     html += QStringLiteral("<table cellspacing='0' cellpadding='2'>");
-    html += row(tr("版本"), info.appVersion);
-    html += row(tr("Qt 版本"), info.qtVersion);
+    html += row(tr("Version"), info.appVersion);
+    html += row(tr("Qt version"), info.qtVersion);
     html += row(tr("Qt ABI"), info.qtAbi);
     html += QStringLiteral("</table>");
 
     html += QStringLiteral("<h4 style='margin-bottom:2px;'>%1</h4>")
-                .arg(tr("IDE 构建编译器"));
+                .arg(tr("IDE build compiler"));
     if (!info.hasCompiler) {
         html += QStringLiteral("<p>%1</p>")
-                    .arg(tr("无法确定编译本 IDE 的编译器。"));
+                    .arg(tr("The compiler that built this IDE could not be "
+                            "determined."));
         return html;
     }
 
@@ -84,24 +86,24 @@ QString aboutHtml(const AboutInfo& info)
             : QStringLiteral("%1 %2").arg(described, info.compilerVersion);
     }
     if (described.isEmpty()) {
-        described = tr("编译器（未提供详情）");
+        described = tr("Compiler (no details provided)");
     }
 
     html += QStringLiteral("<table cellspacing='0' cellpadding='2'>");
-    html += row(tr("编译器"), described);
-    html += row(tr("编译器 ABI"),
-                info.compilerAbi.isEmpty() ? tr("未知") : info.compilerAbi);
-    html += row(tr("编译器版本"),
-                info.compilerVersion.isEmpty() ? tr("未知")
+    html += row(tr("Compiler"), described);
+    html += row(tr("Compiler ABI"),
+                info.compilerAbi.isEmpty() ? tr("Unknown") : info.compilerAbi);
+    html += row(tr("Compiler version"),
+                info.compilerVersion.isEmpty() ? tr("Unknown")
                                                : info.compilerVersion);
-    html += row(tr("目标平台"), info.compilerTarget);
-    html += row(tr("路径"), info.compilerPath);
+    html += row(tr("Target platform"), info.compilerTarget);
+    html += row(tr("Path"), info.compilerPath);
     html += QStringLiteral("</table>");
 
     if (!info.compilerVerboseOutput.isEmpty()) {
         html += QStringLiteral("<h4 style='margin-bottom:2px;'>%1</h4>")
                     .arg((info.compilerProbeTitle.isEmpty()
-                              ? tr("编译器 -v 输出")
+                              ? tr("Compiler -v output")
                               : info.compilerProbeTitle)
                              .toHtmlEscaped());
         html += QStringLiteral(

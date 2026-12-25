@@ -144,17 +144,18 @@ public:
         , templates_(templates)
         , result_(result)
     {
-        setTitle(tr("选择模板"));
-        setSubTitle(tr("选择要创建的项目类型。列表由已加载的语言插件提供。"));
+        setTitle(tr("Choose a template"));
+        setSubTitle(tr("Choose the project type to create. The list comes "
+                       "from the loaded language plugins."));
 
         auto* layout = new QVBoxLayout(this);
 
         auto* searchRow = new QHBoxLayout;
         search_ = new QLineEdit(this);
         search_->setObjectName(QStringLiteral("projectTemplateSearch"));
-        search_->setPlaceholderText(tr("搜索模板 (Alt+S)"));
+        search_->setPlaceholderText(tr("Search templates (Alt+S)"));
         search_->setClearButtonEnabled(true);
-        clear_ = new QPushButton(tr("全部清除(C)"), this);
+        clear_ = new QPushButton(tr("Clear all (C)"), this);
         clear_->setFlat(true);
         searchRow->addWidget(search_, 1);
         searchRow->addWidget(clear_, 0);
@@ -250,11 +251,11 @@ private:
         platforms.sort(Qt::CaseInsensitive);
         types.sort(Qt::CaseInsensitive);
 
-        language_->addItem(tr("所有语言"), QString());
+        language_->addItem(tr("All languages"), QString());
         for (const QString& language : languages) {
             language_->addItem(language, language);
         }
-        platform_->addItem(tr("所有平台"), QString());
+        platform_->addItem(tr("All platforms"), QString());
         for (const QString& platform : platforms) {
             platform_->addItem(platform, platform);
         }
@@ -262,7 +263,7 @@ private:
         if (hostIndex >= 0) {
             platform_->setCurrentIndex(hostIndex);
         }
-        type_->addItem(tr("所有项目类型"), QString());
+        type_->addItem(tr("All project types"), QString());
         for (const QString& type : types) {
             type_->addItem(type, type);
         }
@@ -277,6 +278,10 @@ private:
             }
             auto* row = new QListWidgetItem(list_);
             row->setData(Qt::UserRole, i);
+            // The visible text lives in the item widget; without these roles
+            // an AT-SPI client sees an unnamed list item.
+            row->setData(Qt::AccessibleTextRole, item.name);
+            row->setData(Qt::AccessibleDescriptionRole, item.description);
             row->setIcon(templateIcon(this, item.icon));
 
             auto* widget = new QWidget(list_);
@@ -426,15 +431,15 @@ public:
         , result_(result)
         , defaultLocation_(defaultLocation)
     {
-        setTitle(tr("配置新项目"));
-        setSubTitle(tr("指定项目名称、位置和解决方案名称。"));
+        setTitle(tr("Configure the new project"));
+        setSubTitle(tr("Specify the project name, location and solution name."));
 
         auto* layout = new QVBoxLayout(this);
         auto* form = new QFormLayout;
 
         name_ = new QLineEdit(this);
         name_->setObjectName(QStringLiteral("projectWizardName"));
-        form->addRow(tr("项目名称(&J)"), name_);
+        form->addRow(tr("Project name (&J)"), name_);
 
         auto* locationRow = new QHBoxLayout;
         location_ = new QLineEdit(this);
@@ -442,14 +447,14 @@ public:
         auto* browse = new QPushButton(tr("..."), this);
         locationRow->addWidget(location_, 1);
         locationRow->addWidget(browse, 0);
-        form->addRow(tr("位置(&L)"), locationRow);
+        form->addRow(tr("Location (&L)"), locationRow);
 
         solution_ = new QLineEdit(this);
         solution_->setObjectName(QStringLiteral("projectWizardSolution"));
-        form->addRow(tr("解决方案名称(&M)"), solution_);
+        form->addRow(tr("Solution name (&M)"), solution_);
 
         sameDirectory_ = new QCheckBox(
-            tr("将解决方案和项目放在同一目录中(&D)"), this);
+            tr("Place the solution and project in the same directory (&D)"), this);
         sameDirectory_->setChecked(true);
         form->addRow(QString(), sameDirectory_);
 
@@ -479,7 +484,7 @@ public:
         });
         connect(browse, &QPushButton::clicked, this, [this] {
             const QString dir = QFileDialog::getExistingDirectory(
-                this, tr("选择项目位置"), location_->text());
+                this, tr("Choose project location"), location_->text());
             if (!dir.isEmpty()) {
                 location_->setText(nativePath(dir));
             }
@@ -529,8 +534,9 @@ public:
             || (!sameDirectory_->isChecked()
                 && !isSafeName(solution_->text().trimmed()))) {
             QMessageBox::warning(
-                this, tr("名称无效"),
-                tr("项目名称和解决方案名称不能为空，也不能包含路径分隔符。"));
+                this, tr("Invalid name"),
+                tr("Project and solution names cannot be empty or contain "
+                   "path separators."));
             return false;
         }
         const QString directory = projectDirectoryFor(*result_);
@@ -541,8 +547,9 @@ public:
         if (dir.exists()
             && !dir.entryList(QDir::NoDotAndDotDot | QDir::AllEntries).isEmpty()) {
             return QMessageBox::question(
-                       this, tr("目录不为空"),
-                       tr("目录 %1 已存在且不为空。是否继续并在其中创建项目？")
+                       this, tr("Directory is not empty"),
+                       tr("Directory %1 already exists and is not empty. "
+                          "Continue and create the project there?")
                            .arg(nativePath(directory)),
                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
                    == QMessageBox::Yes;
@@ -580,7 +587,7 @@ private:
             preview_->clear();
         } else {
             preview_->setText(
-                tr("项目将在 %1 中创建。")
+                tr("The project will be created in %1.")
                     .arg(nativePath(result_->projectDirectory)));
         }
         emit completeChanged();
@@ -605,35 +612,35 @@ public:
         , templates_(templates)
         , result_(result)
     {
-        setTitle(tr("类信息"));
-        setSubTitle(tr("指定要为哪个类生成骨架源代码文件。"));
+        setTitle(tr("Class information"));
+        setSubTitle(tr("Choose the class to generate skeleton source files for."));
 
         auto* layout = new QVBoxLayout(this);
         auto* form = new QFormLayout;
 
         className_ = new QLineEdit(this);
         className_->setObjectName(QStringLiteral("projectWizardClassName"));
-        form->addRow(tr("类名："), className_);
+        form->addRow(tr("Class name:"), className_);
 
         baseClass_ = new QComboBox(this);
         baseClass_->setObjectName(QStringLiteral("projectWizardBaseClass"));
-        form->addRow(tr("基类："), baseClass_);
+        form->addRow(tr("Base class:"), baseClass_);
 
         header_ = new QLineEdit(this);
         header_->setObjectName(QStringLiteral("projectWizardHeader"));
-        form->addRow(tr("头文件："), header_);
+        form->addRow(tr("Header file:"), header_);
 
         source_ = new QLineEdit(this);
         source_->setObjectName(QStringLiteral("projectWizardSource"));
-        form->addRow(tr("源文件："), source_);
+        form->addRow(tr("Source file:"), source_);
 
-        generateForm_ = new QCheckBox(tr("生成窗体"), this);
+        generateForm_ = new QCheckBox(tr("Generate form"), this);
         generateForm_->setChecked(true);
         form->addRow(QString(), generateForm_);
 
         formFile_ = new QLineEdit(this);
         formFile_->setObjectName(QStringLiteral("projectWizardForm"));
-        form->addRow(tr("窗体文件："), formFile_);
+        form->addRow(tr("Form file:"), formFile_);
 
         layout->addLayout(form);
         layout->addStretch(1);
@@ -757,16 +764,17 @@ public:
         , kits_(kits)
         , result_(result)
     {
-        setTitle(tr("选择构建套件"));
-        setSubTitle(tr("下列套件可用于项目。选择要使用的套件和构建配置。"));
+        setTitle(tr("Choose build kits"));
+        setSubTitle(tr("These kits are available for the project. Select the "
+                       "kits and build configurations to use."));
 
         auto* layout = new QVBoxLayout(this);
         auto* row = new QHBoxLayout;
-        hideUnsuitable_ = new QCheckBox(tr("隐藏不适用的套件"), this);
-        selectAll_ = new QCheckBox(tr("全选套件"), this);
+        hideUnsuitable_ = new QCheckBox(tr("Hide unsuitable kits"), this);
+        selectAll_ = new QCheckBox(tr("Select all kits"), this);
         filter_ = new QLineEdit(this);
         filter_->setObjectName(QStringLiteral("projectWizardKitFilter"));
-        filter_->setPlaceholderText(tr("按名称筛选套件…"));
+        filter_->setPlaceholderText(tr("Filter kits by name…"));
         row->addWidget(hideUnsuitable_);
         row->addWidget(selectAll_);
         row->addWidget(filter_, 1);
@@ -775,7 +783,8 @@ public:
         tree_ = new QTreeWidget(this);
         tree_->setObjectName(QStringLiteral("projectWizardKitTree"));
         tree_->setColumnCount(2);
-        tree_->setHeaderLabels({tr("套件 / 配置"), tr("构建目录 / 详情")});
+        tree_->setHeaderLabels({tr("Kit / configuration"),
+                                tr("Build directory / details")});
         tree_->setRootIsDecorated(true);
         tree_->setAlternatingRowColors(true);
         tree_->header()->setStretchLastSection(true);
@@ -875,7 +884,9 @@ public:
         }
         if (kits_->isEmpty()) {
             auto* empty = new QTreeWidgetItem(tree_);
-            empty->setText(0, tr("没有可用的构建套件。请在设置中配置工具链和套件。"));
+            empty->setText(0,
+                           tr("No build kits are available. Configure "
+                              "toolchains and kits in Settings."));
             empty->setFlags(Qt::NoItemFlags);
         }
         tree_->resizeColumnToContents(0);
@@ -959,28 +970,29 @@ public:
         , result_(result)
         , currentProject_(currentProject)
     {
-        setTitle(tr("项目管理"));
-        setSubTitle(tr("选择版本控制并检查将要创建的文件。"));
+        setTitle(tr("Project management"));
+        setSubTitle(tr("Choose version control and review the files that "
+                       "will be created."));
 
         auto* layout = new QVBoxLayout(this);
         auto* form = new QFormLayout;
 
         subproject_ = new QComboBox(this);
         subproject_->setObjectName(QStringLiteral("projectWizardSubproject"));
-        subproject_->addItem(tr("<无>"), QString());
+        subproject_->addItem(tr("<None>"), QString());
         if (!currentProject_.isEmpty()) {
             subproject_->addItem(nativePath(currentProject_), currentProject_);
         }
-        form->addRow(tr("作为子项目添加到项目中:"), subproject_);
+        form->addRow(tr("Add as a subproject to:"), subproject_);
 
         versionControl_ = new QComboBox(this);
         versionControl_->setObjectName(QStringLiteral("projectWizardVcs"));
-        versionControl_->addItem(tr("<无>"), QString());
+        versionControl_->addItem(tr("<None>"), QString());
         versionControl_->addItem(tr("Git"), QStringLiteral("git"));
-        form->addRow(tr("添加到版本控制系统(&V):"), versionControl_);
+        form->addRow(tr("Add to version control (&V):"), versionControl_);
 
         layout->addLayout(form);
-        layout->addWidget(new QLabel(tr("要添加的文件"), this));
+        layout->addWidget(new QLabel(tr("Files to add"), this));
         files_ = new QListWidget(this);
         files_->setObjectName(QStringLiteral("projectWizardFiles"));
         files_->setSelectionMode(QAbstractItemView::NoSelection);
@@ -1061,15 +1073,15 @@ ProjectWizard::ProjectWizard(QVector<ProjectWizardTemplate> templates,
     result_.sameDirectory = true;
     result_.generateForm = true;
 
-    setWindowTitle(tr("新建项目"));
+    setWindowTitle(tr("New Project"));
     setWizardStyle(QWizard::ModernStyle);
     setOption(QWizard::NoBackButtonOnStartPage);
     setOption(QWizard::HaveHelpButton, false);
     resize(1000, 760);
-    setButtonText(QWizard::NextButton, tr("下一步(&N)"));
-    setButtonText(QWizard::BackButton, tr("上一步(&B)"));
-    setButtonText(QWizard::FinishButton, tr("完成(&F)"));
-    setButtonText(QWizard::CancelButton, tr("取消"));
+    setButtonText(QWizard::NextButton, tr("Next (&N)"));
+    setButtonText(QWizard::BackButton, tr("Back (&B)"));
+    setButtonText(QWizard::FinishButton, tr("Finish (&F)"));
+    setButtonText(QWizard::CancelButton, tr("Cancel"));
 
     setPage(PageTemplate, new TemplatePage(&templates_, &result_, this));
     setPage(PageProject,

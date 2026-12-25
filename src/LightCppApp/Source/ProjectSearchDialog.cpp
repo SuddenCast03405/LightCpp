@@ -198,6 +198,7 @@ ProjectSearchDialog::ProjectSearchDialog(const QString& root,
     pattern_ = new QLineEdit(this);
     pattern_->setPlaceholderText(
         tr("Search text (regular expressions when enabled)"));
+    pattern_->setObjectName(QStringLiteral("projectSearchPattern"));
     topRow->addWidget(pattern_, 1);
 
     caseSensitive_ = new QCheckBox(tr("&Case sensitive"), this);
@@ -209,11 +210,15 @@ ProjectSearchDialog::ProjectSearchDialog(const QString& root,
 
     searchButton_ = new QPushButton(tr("&Search"), this);
     searchButton_->setDefault(true);
+    searchButton_->setObjectName(QStringLiteral("projectSearchRun"));
     topRow->addWidget(searchButton_);
 
     results_ = new QTreeWidget(this);
+    results_->setObjectName(QStringLiteral("projectSearchResults"));
     results_->setColumnCount(2);
     results_->setHeaderLabels({tr("Line"), tr("Match")});
+    // Only the line numbers go in column 0. File groups span both columns, so
+    // a long path never widens the "Line" column and squeezes "Match".
     results_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     results_->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     results_->setRootIsDecorated(true);
@@ -221,11 +226,19 @@ ProjectSearchDialog::ProjectSearchDialog(const QString& root,
     results_->setAlternatingRowColors(true);
 
     status_ = new QLabel(this);
+    auto* expandAll = new QPushButton(tr("Expand All"), this);
+    expandAll->setObjectName(QStringLiteral("projectSearchExpandAll"));
+    auto* collapseAll = new QPushButton(tr("Collapse All"), this);
+    collapseAll->setObjectName(QStringLiteral("projectSearchCollapseAll"));
+    auto* bottomRow = new QHBoxLayout;
+    bottomRow->addWidget(status_, 1);
+    bottomRow->addWidget(expandAll);
+    bottomRow->addWidget(collapseAll);
 
     auto* layout = new QVBoxLayout(this);
     layout->addLayout(topRow);
     layout->addWidget(results_, 1);
-    layout->addWidget(status_);
+    layout->addLayout(bottomRow);
 
     connect(pattern_, &QLineEdit::returnPressed,
             this, &ProjectSearchDialog::startSearch);
@@ -233,6 +246,10 @@ ProjectSearchDialog::ProjectSearchDialog(const QString& root,
             this, &ProjectSearchDialog::startSearch);
     connect(results_, &QTreeWidget::itemActivated,
             this, &ProjectSearchDialog::onResultActivated);
+    connect(expandAll, &QPushButton::clicked,
+            results_, &QTreeWidget::expandAll);
+    connect(collapseAll, &QPushButton::clicked,
+            results_, &QTreeWidget::collapseAll);
 
     pattern_->setFocus();
     startSearch();
@@ -322,14 +339,20 @@ void ProjectSearchDialog::onFileHits(
     ++filesScanned_;
     totalHits_ += hits.size();
 
-    // Group under the file path. The file row itself shows the hit count.
+    // Group under the file path. The group row spans both columns and shows
+    // the path plus its hit count; only the hit rows put numbers in "Line".
+    const QString relative = QDir::toNativeSeparators(
+        QDir(root_).relativeFilePath(filePath));
+    const QString displayPath =
+        relative.isEmpty() ? QDir::toNativeSeparators(filePath) : relative;
     auto* fileItem = new QTreeWidgetItem(results_);
-    fileItem->setText(0, QString::number(hits.size()));
-    fileItem->setText(1, QDir::toNativeSeparators(filePath));
-    fileItem->setFirstColumnSpanned(false);
-    QFont fileFont = fileItem->font(1);
+    fileItem->setText(
+        0, QStringLiteral("%1 (%2)").arg(displayPath).arg(hits.size()));
+    fileItem->setToolTip(0, QDir::toNativeSeparators(filePath));
+    fileItem->setFirstColumnSpanned(true);
+    QFont fileFont = fileItem->font(0);
     fileFont.setBold(true);
-    fileItem->setFont(1, fileFont);
+    fileItem->setFont(0, fileFont);
     fileItem->setData(0, Qt::UserRole, filePath);
     for (const auto& [line, text] : hits) {
         auto* hitItem = new QTreeWidgetItem(fileItem);

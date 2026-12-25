@@ -509,6 +509,10 @@ private:
     /// defaults, large-file limits, language-service gates, tool paths,
     /// shortcuts. Safe to call again whenever the settings change.
     void applyPreferences();
+    /// Tell the user that a changed language waits for the next start: Qt
+    /// cannot retranslate the widgets already built, and removing the current
+    /// translator would leave the open window half-translated.
+    void reportPendingLanguageChange();
     /// Every `Semantics::` slot a loaded plugin declares, resolved from that
     /// plugin's own settings file. The core reads these by meaning, so a
     /// plugin can rename its keys without the host knowing the names.

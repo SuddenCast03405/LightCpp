@@ -1568,20 +1568,20 @@
     </message>
 </context>
 <context>
-    <name>LightCpp::App</name>
+    <name>About</name>
     <message>
         <location filename="../Source/AboutInfo.cpp" line="+64"/>
-        <source>基于 Qt 6 Widgets 的轻量级 IDE，插件生态内核。</source>
+        <source>A lightweight IDE built on Qt 6 Widgets with a plugin ecosystem kernel.</source>
         <translation>基于 Qt 6 Widgets 的轻量级 IDE，插件生态内核。</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>版本</source>
+        <source>Version</source>
         <translation>版本</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Qt 版本</source>
+        <source>Qt version</source>
         <translation>Qt 版本</translation>
     </message>
     <message>
@@ -1591,53 +1591,53 @@
     </message>
     <message>
         <location line="+4"/>
-        <source>IDE 构建编译器</source>
+        <source>IDE build compiler</source>
         <translation>IDE 构建编译器</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>无法确定编译本 IDE 的编译器。</source>
+        <source>The compiler that built this IDE could not be determined.</source>
         <translation>无法确定编译本 IDE 的编译器。</translation>
     </message>
     <message>
         <location line="+11"/>
-        <source>编译器（未提供详情）</source>
+        <source>Compiler (no details provided)</source>
         <translation>编译器（未提供详情）</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>编译器</source>
+        <source>Compiler</source>
         <translation>编译器</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>编译器 ABI</source>
+        <source>Compiler ABI</source>
         <translation>编译器 ABI</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+2"/>
-        <source>未知</source>
+        <source>Unknown</source>
         <translation>未知</translation>
     </message>
     <message>
         <location line="-1"/>
-        <source>编译器版本</source>
+        <source>Compiler version</source>
         <translation>编译器版本</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>目标平台</source>
+        <source>Target platform</source>
         <translation>目标平台</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>路径</source>
+        <source>Path</source>
         <translation>路径</translation>
     </message>
     <message>
         <location line="+6"/>
-        <source>编译器 -v 输出</source>
+        <source>Compiler -v output</source>
         <translation>编译器 -v 输出</translation>
     </message>
 </context>
@@ -1788,42 +1788,42 @@
     <name>LightCpp::App::ClassPage</name>
     <message>
         <location filename="../Source/ProjectWizard.cpp" line="+558"/>
-        <source>类信息</source>
+        <source>Class information</source>
         <translation>类信息</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>指定要为哪个类生成骨架源代码文件。</source>
+        <source>Choose the class to generate skeleton source files for.</source>
         <translation>指定要为哪个类生成骨架源代码文件。</translation>
     </message>
     <message>
         <location line="+7"/>
-        <source>类名：</source>
+        <source>Class name:</source>
         <translation>类名：</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>基类：</source>
+        <source>Base class:</source>
         <translation>基类：</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>头文件：</source>
+        <source>Header file:</source>
         <translation>头文件：</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>源文件：</source>
+        <source>Source file:</source>
         <translation>源文件：</translation>
     </message>
     <message>
         <location line="+2"/>
-        <source>生成窗体</source>
+        <source>Generate form</source>
         <translation>生成窗体</translation>
     </message>
     <message>
         <location line="+6"/>
-        <source>窗体文件：</source>
+        <source>Form file:</source>
         <translation>窗体文件：</translation>
     </message>
 </context>
@@ -2272,42 +2272,42 @@
     <name>LightCpp::App::KitPage</name>
     <message>
         <location filename="../Source/ProjectWizard.cpp" line="+124"/>
-        <source>选择构建套件</source>
+        <source>Choose build kits</source>
         <translation>选择构建套件</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>下列套件可用于项目。选择要使用的套件和构建配置。</source>
+        <source>These kits are available for the project. Select the kits and build configurations to use.</source>
         <translation>下列套件可用于项目。选择要使用的套件和构建配置。</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>隐藏不适用的套件</source>
+        <source>Hide unsuitable kits</source>
         <translation>隐藏不适用的套件</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>全选套件</source>
+        <source>Select all kits</source>
         <translation>全选套件</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>按名称筛选套件…</source>
+        <source>Filter kits by name…</source>
         <translation>按名称筛选套件…</translation>
     </message>
     <message>
         <location line="+9"/>
-        <source>套件 / 配置</source>
+        <source>Kit / configuration</source>
         <translation>套件 / 配置</translation>
     </message>
     <message>
         <location line="+0"/>
-        <source>构建目录 / 详情</source>
+        <source>Build directory / details</source>
         <translation>构建目录 / 详情</translation>
     </message>
     <message>
         <location line="+83"/>
-        <source>没有可用的构建套件。请在设置中配置工具链和套件。</source>
+        <source>No build kits are available. Configure toolchains and kits in Settings.</source>
         <translation>没有可用的构建套件。请在设置中配置工具链和套件。</translation>
     </message>
 </context>
@@ -2387,23 +2387,23 @@
     <name>LightCpp::App::ManagementPage</name>
     <message>
         <location filename="../Source/ProjectWizard.cpp" line="+83"/>
-        <source>项目管理</source>
+        <source>Project management</source>
         <translation>项目管理</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>选择版本控制并检查将要创建的文件。</source>
+        <source>Choose version control and review the files that will be created.</source>
         <translation>选择版本控制并检查将要创建的文件。</translation>
     </message>
     <message>
         <location line="+7"/>
         <location line="+8"/>
-        <source>&lt;无&gt;</source>
+        <source>&lt;None&gt;</source>
         <translation>&lt;无&gt;</translation>
     </message>
     <message>
         <location line="-4"/>
-        <source>作为子项目添加到项目中:</source>
+        <source>Add as a subproject to:</source>
         <translation>作为子项目添加到项目中:</translation>
     </message>
     <message>
@@ -2413,12 +2413,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>添加到版本控制系统(&amp;V):</source>
+        <source>Add to version control (&amp;V):</source>
         <translation>添加到版本控制系统(&amp;V):</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>要添加的文件</source>
+        <source>Files to add</source>
         <translation>要添加的文件</translation>
     </message>
 </context>
@@ -2461,17 +2461,17 @@
     <name>LightCpp::App::ProjectPage</name>
     <message>
         <location filename="../Source/ProjectWizard.cpp" line="-536"/>
-        <source>配置新项目</source>
+        <source>Configure the new project</source>
         <translation>配置新项目</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>指定项目名称、位置和解决方案名称。</source>
+        <source>Specify the project name, location and solution name.</source>
         <translation>指定项目名称、位置和解决方案名称。</translation>
     </message>
     <message>
         <location line="+7"/>
-        <source>项目名称(&amp;J)</source>
+        <source>Project name (&amp;J)</source>
         <translation>项目名称(&amp;J)</translation>
     </message>
     <message>
@@ -2481,47 +2481,47 @@
     </message>
     <message>
         <location line="+3"/>
-        <source>位置(&amp;L)</source>
+        <source>Location (&amp;L)</source>
         <translation>位置(&amp;L)</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>解决方案名称(&amp;M)</source>
+        <source>Solution name (&amp;M)</source>
         <translation>解决方案名称(&amp;M)</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>将解决方案和项目放在同一目录中(&amp;D)</source>
+        <source>Place the solution and project in the same directory (&amp;D)</source>
         <translation>将解决方案和项目放在同一目录中(&amp;D)</translation>
     </message>
     <message>
         <location line="+30"/>
-        <source>选择项目位置</source>
+        <source>Choose project location</source>
         <translation>选择项目位置</translation>
     </message>
     <message>
         <location line="+50"/>
-        <source>名称无效</source>
+        <source>Invalid name</source>
         <translation>名称无效</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>项目名称和解决方案名称不能为空，也不能包含路径分隔符。</source>
+        <source>Project and solution names cannot be empty or contain path separators.</source>
         <translation>项目名称和解决方案名称不能为空，也不能包含路径分隔符。</translation>
     </message>
     <message>
         <location line="+11"/>
-        <source>目录不为空</source>
+        <source>Directory is not empty</source>
         <translation>目录不为空</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>目录 %1 已存在且不为空。是否继续并在其中创建项目？</source>
+        <source>Directory %1 already exists and is not empty. Continue and create the project there?</source>
         <translation>目录 %1 已存在且不为空。是否继续并在其中创建项目？</translation>
     </message>
     <message>
         <location line="+38"/>
-        <source>项目将在 %1 中创建。</source>
+        <source>The project will be created in %1.</source>
         <translation>项目将在 %1 中创建。</translation>
     </message>
 </context>
@@ -2529,27 +2529,27 @@
     <name>LightCpp::App::ProjectWizard</name>
     <message>
         <location line="+463"/>
-        <source>新建项目</source>
+        <source>New Project</source>
         <translation>新建项目</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>下一步(&amp;N)</source>
+        <source>Next (&amp;N)</source>
         <translation>下一步(&amp;N)</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>上一步(&amp;B)</source>
+        <source>Back (&amp;B)</source>
         <translation>上一步(&amp;B)</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>完成(&amp;F)</source>
+        <source>Finish (&amp;F)</source>
         <translation>完成(&amp;F)</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>取消</source>
+        <source>Cancel</source>
         <translation>取消</translation>
     </message>
 </context>
@@ -3476,37 +3476,37 @@ Program Output: its output is captured in the IDE&apos;s Program Output channel,
     <name>LightCpp::App::TemplatePage</name>
     <message>
         <location filename="../Source/ProjectWizard.cpp" line="-863"/>
-        <source>选择模板</source>
+        <source>Choose a template</source>
         <translation>选择模板</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>选择要创建的项目类型。列表由已加载的语言插件提供。</source>
+        <source>Choose the project type to create. The list comes from the loaded language plugins.</source>
         <translation>选择要创建的项目类型。列表由已加载的语言插件提供。</translation>
     </message>
     <message>
         <location line="+7"/>
-        <source>搜索模板 (Alt+S)</source>
+        <source>Search templates (Alt+S)</source>
         <translation>搜索模板 (Alt+S)</translation>
     </message>
     <message>
         <location line="+2"/>
-        <source>全部清除(C)</source>
+        <source>Clear all (C)</source>
         <translation>全部清除(C)</translation>
     </message>
     <message>
         <location line="+96"/>
-        <source>所有语言</source>
+        <source>All languages</source>
         <translation>所有语言</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>所有平台</source>
+        <source>All platforms</source>
         <translation>所有平台</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>所有项目类型</source>
+        <source>All project types</source>
         <translation>所有项目类型</translation>
     </message>
 </context>
@@ -6753,11 +6753,6 @@ Rebuild it now?</source>
         <translation>未在工具链、clangd 旁或可执行文件旁找到可加载的 libclang 共享库；补全继续使用 clangd</translation>
     </message>
     <message>
-        <location line="+36"/>
-        <source>No %1 language server is available — completion and syntax checking stay off until it is installed</source>
-        <translation>没有可用的 %1 语言服务器——安装前补全和语法检查保持关闭</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Language server: %1</source>
         <translation>语言服务器：%1</translation>
@@ -6821,6 +6816,66 @@ Rebuild it now?</source>
         <location line="+108"/>
         <source>Git was not found.</source>
         <translation>未找到 Git。</translation>
+    </message>
+    <message>
+        <source>Language change takes effect after the next restart.</source>
+        <translation>语言更改将在下次重启后生效。</translation>
+    </message>
+    <message>
+        <source>Single file: compile the active file with the selected toolchain (gcc / g++ / clang / clang++ / cl.exe)</source>
+        <translation>单文件：使用所选工具链（gcc / g++ / clang / clang++ / cl.exe）编译当前文件</translation>
+    </message>
+    <message>
+        <source>Single file: compile with the kit's toolchain (F7)</source>
+        <translation>单文件：使用套件中的工具链编译（F7）</translation>
+    </message>
+    <message>
+        <source>Single file: compile the active file, then run it</source>
+        <translation>单文件：编译当前文件，然后运行</translation>
+    </message>
+    <message>
+        <source>Single file: compile, then run its program (F5)</source>
+        <translation>单文件：编译并运行其生成的程序（F5）</translation>
+    </message>
+    <message>
+        <source>Single file: run the last build without rebuilding</source>
+        <translation>单文件：运行上次构建的结果，不重新构建</translation>
+    </message>
+    <message>
+        <source>Single file: run the program from the last build (Ctrl+F5)</source>
+        <translation>单文件：运行上次构建生成的程序（Ctrl+F5）</translation>
+    </message>
+    <message>
+        <source>Project: create or refresh the build tree for the selected configuration</source>
+        <translation>项目：为所选配置创建或刷新构建目录</translation>
+    </message>
+    <message>
+        <source>Project: create or refresh its build tree</source>
+        <translation>项目：创建或刷新其构建目录</translation>
+    </message>
+    <message>
+        <source>Project: configure if needed, then build every file</source>
+        <translation>项目：按需配置，然后构建所有文件</translation>
+    </message>
+    <message>
+        <source>Project: build every file with the project backend (Ctrl+Shift+B)</source>
+        <translation>项目：使用项目后端构建所有文件（Ctrl+Shift+B）</translation>
+    </message>
+    <message>
+        <source>Project: build, then start it as soon as the build succeeds</source>
+        <translation>项目：构建成功后立即启动</translation>
+    </message>
+    <message>
+        <source>Project: build, then run it (Shift+F6)</source>
+        <translation>项目：构建后运行（Shift+F6）</translation>
+    </message>
+    <message>
+        <source>Project: run the last build without rebuilding</source>
+        <translation>项目：运行上次构建的结果，不重新构建</translation>
+    </message>
+    <message>
+        <source>Project: run the executable from the last build (F6)</source>
+        <translation>项目：运行上次构建生成的可执行文件（F6）</translation>
     </message>
 </context>
 <context>
@@ -7209,6 +7264,14 @@ Rebuild it now?</source>
         <location line="+22"/>
         <source>Searching… %1 matches so far.</source>
         <translation>正在搜索… 目前 %1 处匹配。</translation>
+    </message>
+    <message>
+        <source>Expand All</source>
+        <translation>展开全部</translation>
+    </message>
+    <message>
+        <source>Collapse All</source>
+        <translation>折叠全部</translation>
     </message>
 </context>
 <context>
