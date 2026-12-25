@@ -83,4 +83,27 @@ struct CMakeProject {
 /// falls back to newestExecutable().
 [[nodiscard]] QString preferredExecutable(const QString& buildTree);
 
+/// Read a single entry value (e.g. "CMAKE_GENERATOR") from
+/// `<buildTree>/CMakeCache.txt`, or empty when absent.
+[[nodiscard]] QString readCacheValue(const QString& buildTree,
+                                     const QString& key);
+
+/// Executable target paths reported by the CMake File API reply under
+/// `<buildTree>/.cmake/api/v1/reply/target-*.json` that exist on disk.
+[[nodiscard]] QStringList fileApiExecutables(const QString& buildTree);
+
+/// Executable target names declared in `CMakeLists.txt` (and static
+/// `add_subdirectory()` children) under `sourceDir`. Dynamic variable names
+/// such as `${PROJECT_NAME}` are ignored.
+[[nodiscard]] QStringList declaredExecutableTargets(const QString& sourceDir);
+
+/// True when the CMake project produces at least one executable target.
+///
+/// Prefers authoritative CMake File API target metadata when present in
+/// `buildTree`, falls back to scanning `CMakeLists.txt` (and subdirectories)
+/// for `add_executable` / `add_library` calls, and finally checks whether
+/// `buildTree` already holds a built executable if the files are inconclusive.
+[[nodiscard]] bool hasExecutableTarget(const QString& sourceDir,
+                                       const QString& buildTree = {});
+
 }  // namespace LightCpp::Project
