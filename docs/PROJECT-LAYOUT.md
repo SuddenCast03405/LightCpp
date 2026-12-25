@@ -20,7 +20,7 @@
 | `tools/` | 脚本工具 | `lightcpp_pm.py`（CLI 的 Python 参考实现） |
 | `scripts/` | 构建/打包/对拍脚本 | `build_all.sh`、`package.sh`、`cli_parity.sh`、`build_msys2.ps1` |
 | `tests/` | 测试 | IDE 各模块 GTest 套件 + Python `test_pm.py` |
-| `docs/` | 文档 | 架构、追溯、开发指南、生成文档；`docs/history/` 为归档审查/交付记录 |
+| `docs/` | 文档 | 架构、追溯、开发指南、生成文档 |
 | `third_party/` | 第三方源码 | GoogleTest 随仓库提交；Lua/LuaBridge 由 `cmake/_fetch_deps.cmake` 拉取 |
 | `.github/workflows/` | CI | `ci.yml`（IDE+kernel）、`build.yml`（kernel 独立构建）、`validate.yml`（Python 校验）、`plugins.yml`（插件独立构建） |
 
@@ -52,5 +52,5 @@ IDE 与插件之间只有运行时的动态加载关系（`QPluginLoader` / `dlo
 ## 4. 文档
 
 - 面向使用者/贡献者的长期文档放 `docs/` 顶层，文件名用 `UPPER-CASE.md`。
-- 审查记录、交付说明、历史进度日志归档到 `docs/history/`，不参与构建。
+- 仓库不再保留按日期归档的审查/交付副本；历史决定从 git 历史追溯。
 - `docs/PLUGINS.md` 与 `docs/FEATURES.md` 由 `lightcpp-pm docs` 生成，禁止手改。

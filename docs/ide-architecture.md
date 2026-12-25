@@ -165,8 +165,6 @@ widget"，所以接口只能声明在 Plugin、实现放在 App。这是设计�
 | `catalog/` | **内核** | `features.json`（189 条功能条目 / 功能集）+ `invariants.json`（规划不变量，如 `devcpp-requires-make`、`cmake-pulls-ninja`）。`lightcpp-pm validate --strict` 会强制它们。 | ✔ |
 | `schemas/` | **内核** | `plugin.schema.json`：`manifests/<id>/plugin.json` 的 JSON Schema（结构层）；语义校验（依赖存在性、环、功能覆盖、不变量）在 `tools/lightcpp_pm.py`。 | ✔ |
 | `tools/` | **内核** | `lightcpp_pm.py` —— 内核 CLI 的 **Python 参考实现**（`validate` / `docs` / `resolve` / `host`）。它与 C++ 的 `lightcpp-pm` **输出必须逐字节一致**，由 `scripts/cli_parity.sh` 对拍，CI 在 POSIX 上跑。 | ✔（改一处必须改两处） |
-| `delivery/` | 文档 | 按日期归档的审查报告 / 变更说明：`2026-11-03/`（含 `patches/`）、`2026-11-04/`。 | 归档，一般不动 |
-| `bugs/` | 文档 | 按日期归档的功能检查 / 审查结论 markdown（中文）。 | 归档，一般不动 |
 | `cmake/` | 构建 | `CPM.cmake`、`_fetch_deps.cmake`、`LightCppSdk.cmake` / `LightCppConfig.cmake`。 | 谨慎 |
 | `scripts/` | 构建 | `build_all.sh` / `cli_parity.sh` / `package.sh` | 谨慎 |
 | `third_party/` | 第三方 | `googletest-1.14.0`（**已提交**，离线可用）、`lua-5.4.7` + `LuaBridge3-3.0-rc12`（**未提交**，由 `_fetch_deps.cmake` 拉取，被 `.gitignore` 忽略） | ✘ **不要动** |

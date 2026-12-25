@@ -88,7 +88,7 @@
 | `.github/workflows/build.yml` | **只构建 `core/`**（4 平台矩阵 + ASan/UBSan）+ 打包。**不碰 Qt IDE。** |
 | `.github/workflows/validate.yml` | Python 参考实现的 `validate --strict` / `docs --check` / unittest。 |
 | `.github/workflows/ci.yml` | **目标分支 = `master`** 才跑：Windows MSYS2 全量构建 + ctest + 内核清单严格校验。MSVC / Linux / macOS job 只在手动 `workflow_dispatch` + `full_validation` 时跑。 |
-| `.github/workflows/pr-ide.yml`（未提交，新增） | 所有 PR + `feat/**` push：Linux / Qt 6.8.3 / `native` preset 全量构建 + ctest。开发分支唯一的 IDE 门禁。 |
+| `.github/workflows/pr-ide.yml` | 所有 PR + `feat/**` / `review/**` push：Linux / Qt 6.8.3 / `native` preset 全量构建 + ctest。 |
 | `.github/CODEOWNERS` | 路径 → owner。与本文档分区一致。 |
 | `CONTRIBUTING.md`（未提交，新增） | 构建、分支模型、代码风格、提交规范、**能力面改动的固定几处**、已知坑。 |
 | `.editorconfig`（未提交，新增） | 4 空格 / LF / UTF-8 无 BOM / 文件末尾一个换行；JSON/YAML 2 空格。 |
@@ -198,7 +198,6 @@
 | `third_party/lua-5.4.7/`、`third_party/LuaBridge3-3.0-rc12/` | 由 `_fetch_deps.cmake` 拉取的**上游源码**，被 `.gitignore` 忽略（`third_party/*` + 白名单只放行 googletest）。改了会被下次 fetch 覆盖，也进不了提交。`LightCppLuaCore` 编译时用 `-w` / `/w` 关掉了警告 —— 上游 C 代码的警告"不归我们修"。 |
 | `docs/PLUGINS.md`、`docs/FEATURES.md` | **生成产物**（`python tools/lightcpp_pm.py docs`）。CI 跑 `docs --check`，手改会红。 |
 | `build/`、`build-*/`、`Testing/`、`config/`、`coverage*` | 本地产物 / 运行时目录，已 gitignore。 |
-| `delivery/`、`bugs/` | 按日期归档的审查报告与变更说明。是历史记录，不是活文档。 |
 | `LICENSE` | — |
 | `plugins/<id>/` 下**既不是清单也不是实现**的文件 | 插件目录只放 `plugin.json`、`CMakeLists.txt` 与实现源码。 |
 
