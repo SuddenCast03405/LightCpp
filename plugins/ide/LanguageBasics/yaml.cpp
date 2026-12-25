@@ -31,6 +31,7 @@ LanguageDescriptor yamlDescriptor()
     d.displayName = QStringLiteral("YAML");
     d.languageId = QStringLiteral("yaml");
     d.serverId = QStringLiteral("yaml");
+    d.settingsId = QStringLiteral("lang-yaml");
     d.serverProgram = QStringLiteral("yaml-language-server");
     d.serverArguments = {QStringLiteral("--stdio")};
     d.highlighter = [](QTextDocument* document)
@@ -50,7 +51,8 @@ class YamlLanguagePlugin final : public SimpleLanguage {
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata-yaml.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin
                      LightCpp::Plugin::SyntaxHighlighterProvider
-                     LightCpp::Plugin::LanguageServerProvider)
+                     LightCpp::Plugin::LanguageServerProvider
+                     LightCpp::Plugin::SettingsSchemaProvider)
 public:
     YamlLanguagePlugin() : SimpleLanguage(yamlDescriptor()) {}
 };

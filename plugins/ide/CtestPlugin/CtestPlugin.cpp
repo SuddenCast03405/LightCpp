@@ -11,7 +11,7 @@ QString CtestPlugin::name() const
 
 QString CtestPlugin::version() const
 {
-    return QStringLiteral("0.1.0");
+    return QStringLiteral("0.2.0");
 }
 
 QString CtestPlugin::publisher() const

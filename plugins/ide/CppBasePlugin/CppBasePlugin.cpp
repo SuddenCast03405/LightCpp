@@ -40,7 +40,7 @@ QString CppBasePlugin::name() const
 
 QString CppBasePlugin::version() const
 {
-    return QStringLiteral("0.1.0");
+    return QStringLiteral("0.2.0");
 }
 
 QString CppBasePlugin::publisher() const

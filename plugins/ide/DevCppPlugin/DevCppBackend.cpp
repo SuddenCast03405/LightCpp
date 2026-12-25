@@ -37,7 +37,7 @@ public:
     }
     [[nodiscard]] QString version() const override
     {
-        return QStringLiteral("1.0.0");
+        return QStringLiteral("0.2.0");
     }
 
     bool initialize(LightCpp::Plugin::IdeServices* services) override

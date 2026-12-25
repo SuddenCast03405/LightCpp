@@ -5614,7 +5614,8 @@ QList<MainWindow::ProjectStep> MainWindow::toProjectSteps(
     converted.reserve(steps.size());
     for (const LightCpp::Plugin::BuildStep& step : steps) {
         converted.append(ProjectStep{step.program, step.arguments,
-                                     step.workingDirectory, step.label});
+                                     step.workingDirectory, step.label,
+                                     step.environment});
     }
     return converted;
 }
@@ -10477,6 +10478,14 @@ void MainWindow::runNextProjectStep()
     }
     pathParts.append(env.value(QStringLiteral("PATH")));
     env.insert(QStringLiteral("PATH"), pathParts.join(QDir::listSeparator()));
+    // Backend-supplied variables (a language page's build.env, GOOS/GOARCH)
+    // are applied last so they win over inherited values.
+    for (const QString& entry : step.environment) {
+        const qsizetype equals = entry.indexOf(QLatin1Char('='));
+        if (equals > 0) {
+            env.insert(entry.left(equals), entry.mid(equals + 1));
+        }
+    }
     projectProcess_->setProcessEnvironment(env);
     projectProcess_->setWorkingDirectory(step.workingDirectory);
     projectProcess_->start(step.program, step.arguments);

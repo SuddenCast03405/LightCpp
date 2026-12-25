@@ -161,6 +161,12 @@ LightCpp::Plugin::PluginSettingsSchema settingsSchema() const override
 `toolRole` 是另一条桥：编译器/调试器/clangd/clang-format 的路径字段会被写进默认 Kit，
 下一次构建直接使用。
 
+宿主**不会**再给高亮插件自动补发 Compiler / Interpreter / Language server 占位页：
+页面上的每个值都必须有读取方。语言插件自己实现 `SettingsSchemaProvider`，声明它真正会启动的
+工具与参数（例如 `tool.compiler`、`tool.languageServer`、`build.args`、`build.target`、
+`build.optimize`、`build.env`），构建/启动时用 `PluginStorage` 从自己的 `settings.json` 读回
+（`plugins/ide/Support/LanguageToolSettings.hpp` 同时提供字段定义与读取器，键名不会两边漂移）。
+
 存储位置固定为：
 
 ```

@@ -1,7 +1,14 @@
 cmake_minimum_required(VERSION 3.24)
 
+# Product version, single source of truth: the root VERSION file is read by
+# this file, core/CMakeLists.txt, plugins/CMakeLists.txt and
+# tools/lightcpp_pm.py, so the IDE and the kernel cannot report different
+# versions again.
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/VERSION" LIGHTC_VERSION LIMIT_COUNT 1)
+string(STRIP "${LIGHTC_VERSION}" LIGHTC_VERSION)
+
 project(LightCpp
-    VERSION 0.5.1
+    VERSION ${LIGHTC_VERSION}
     DESCRIPTION "LightC++ - Lightweight C/C++ IDE"
     LANGUAGES C CXX)
 

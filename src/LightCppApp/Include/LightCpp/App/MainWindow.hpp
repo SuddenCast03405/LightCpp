@@ -662,6 +662,7 @@ private:
         QStringList arguments;
         QString workingDirectory;
         QString label;  // echoed into the Build Log before the step runs
+        QStringList environment;  // "NAME=value" entries from the backend
     };
 
     /// What is open. `Plugin` covers every format, CMake included: the IDE

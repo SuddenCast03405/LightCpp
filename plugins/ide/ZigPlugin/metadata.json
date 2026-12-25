@@ -1,6 +1,7 @@
 {
+    "id": "zig",
     "name": "ZigProject",
-    "version": "1.0.0",
+    "version": "0.2.0",
     "publisher": "LightCpp",
-    "description": "Zig support: reads build.zig, builds with the zig tool (Debug/Release optimized) and runs the artifact from zig-out/bin."
+    "description": "Zig support: reads build.zig, builds with the zig tool and runs the artifact from zig-out/bin."
 }

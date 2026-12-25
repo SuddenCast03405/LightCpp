@@ -60,6 +60,7 @@ LanguageDescriptor javaScriptDescriptor()
     d.displayName = QStringLiteral("JavaScript");
     d.languageId = QStringLiteral("javascript");
     d.serverId = QStringLiteral("javascript");
+    d.settingsId = QStringLiteral("lang-javascript");
     d.serverProgram = QStringLiteral("typescript-language-server");
     d.serverArguments = {QStringLiteral("--stdio")};
     d.languageIdForFile = [](const QString& path) {
@@ -84,7 +85,8 @@ class JavaScriptLanguagePlugin final : public SimpleLanguage {
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata-javascript.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin
                      LightCpp::Plugin::SyntaxHighlighterProvider
-                     LightCpp::Plugin::LanguageServerProvider)
+                     LightCpp::Plugin::LanguageServerProvider
+                     LightCpp::Plugin::SettingsSchemaProvider)
 public:
     JavaScriptLanguagePlugin() : SimpleLanguage(javaScriptDescriptor()) {}
 };

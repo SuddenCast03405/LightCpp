@@ -31,6 +31,7 @@ LanguageDescriptor jsonDescriptor()
     d.displayName = QStringLiteral("JSON");
     d.languageId = QStringLiteral("json");
     d.serverId = QStringLiteral("json");
+    d.settingsId = QStringLiteral("lang-json");
     d.serverProgram = QStringLiteral("vscode-json-language-server");
     d.serverArguments = {QStringLiteral("--stdio")};
     d.languageIdForFile = [](const QString& path) {
@@ -60,7 +61,8 @@ class JsonLanguagePlugin final : public SimpleLanguage {
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata-json.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin
                      LightCpp::Plugin::SyntaxHighlighterProvider
-                     LightCpp::Plugin::LanguageServerProvider)
+                     LightCpp::Plugin::LanguageServerProvider
+                     LightCpp::Plugin::SettingsSchemaProvider)
 public:
     JsonLanguagePlugin() : SimpleLanguage(jsonDescriptor()) {}
 };

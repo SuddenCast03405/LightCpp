@@ -27,7 +27,7 @@ class QtCppBackend final : public QObject,
 
 public:
     QString name() const override { return QStringLiteral("QtCppProject"); }
-    QString version() const override { return QStringLiteral("1.0.0"); }
+    QString version() const override { return QStringLiteral("0.2.0"); }
     QString publisher() const override { return QStringLiteral("LightCpp"); }
 
     bool initialize(LightCpp::Plugin::IdeServices* services) override

@@ -1170,9 +1170,18 @@ USAGE_TEXT = """lightcpp-pm —— LightCpp 插件生态工具链
 COMMANDS = ["validate", "resolve", "info", "engines", "matrix", "coverage",
             "graph", "list", "host", "docs"]
 
-# 版本只在 CMakeLists.txt 的 PROJECT_VERSION 里定义一次；这里跟随它，由
-# scripts/cli_parity.sh 与 C++ 的 `--version` 输出对拍来保证不漂。
-VERSION = "0.2.0"
+# 版本只在仓库根的 VERSION 文件里定义一次（CMake 从同一份文件注入
+# LIGHTC_PROJECT_VERSION）；这里读取同一份文件，scripts/cli_parity.sh 还会与
+# C++ 的 `--version` 输出对拍。
+def _product_version() -> str:
+    try:
+        return (Path(__file__).resolve().parent.parent / "VERSION").read_text(
+            encoding="utf-8").strip()
+    except OSError:
+        return "0.5.1"
+
+
+VERSION = _product_version()
 
 
 def print_usage(stream=None) -> None:
