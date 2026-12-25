@@ -353,6 +353,16 @@ TEST(CMakeProject, DetectsExecutableVsLibraryProjects)
                          "add_library(my_lib STATIC lib.cpp)\n"));
     EXPECT_FALSE(hasExecutableTarget(libDir.path()));
 
+    QTemporaryDir importedDir;
+    ASSERT_TRUE(importedDir.isValid());
+    writeFile(importedDir.path(), QStringLiteral("CMakeLists.txt"),
+              QByteArray("project(only_lib)\n"
+                         "#[[ add_executable(bracket_commented main.cpp) ]]\n"
+                         "add_executable(ext_tool IMPORTED)\n"
+                         "add_executable(ns::ext ALIAS ext_tool)\n"
+                         "add_library(only_lib STATIC lib.cpp)\n"));
+    EXPECT_FALSE(hasExecutableTarget(importedDir.path()));
+
     QTemporaryDir subDir;
     ASSERT_TRUE(subDir.isValid());
     writeFile(subDir.path(), QStringLiteral("CMakeLists.txt"),

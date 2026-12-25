@@ -5587,7 +5587,7 @@ void MainWindow::onNewProject()
         }
     }
     if (descriptor.isEmpty()) {
-        if (!rootExisted && QDir().rmpath(root)) {
+        if (!rootExisted && QDir().rmpath(root) && outputPanel_ != nullptr) {
             outputPanel_->appendBuildOutput(
                 tr("Removed empty directory %1 after project creation failed.")
                     .arg(nativePath(root)));
@@ -5697,16 +5697,18 @@ LightCpp::Plugin::BuildRequest MainWindow::makeBuildRequest() const
             gxx = kit->cppCompiler;
         }
         request.cmakeGenerator = kit->cmakeGenerator.trimmed();
-        const auto effective =
-            settings_->effectiveBuildConfig(*kit, currentBuildConfigurationName());
-        request.extraCmakeArgs =
-            effective.buildToolArgs.value(QStringLiteral("cmake"));
-        request.extraNinjaArgs =
-            effective.buildToolArgs.value(QStringLiteral("ninja"));
-        request.extraMakeArgs =
-            effective.buildToolArgs.value(QStringLiteral("gnuMake"));
-        request.extraMsbuildArgs =
-            effective.buildToolArgs.value(QStringLiteral("msbuild"));
+        if (settings_ != nullptr) {
+            const auto effective = settings_->effectiveBuildConfig(
+                *kit, currentBuildConfigurationName());
+            request.extraCmakeArgs =
+                effective.buildToolArgs.value(QStringLiteral("cmake"));
+            request.extraNinjaArgs =
+                effective.buildToolArgs.value(QStringLiteral("ninja"));
+            request.extraMakeArgs =
+                effective.buildToolArgs.value(QStringLiteral("gnuMake"));
+            request.extraMsbuildArgs =
+                effective.buildToolArgs.value(QStringLiteral("msbuild"));
+        }
     }
     request.make = make;
     request.compiler = gxx;
@@ -6955,6 +6957,14 @@ QString MainWindow::resolveBuildTool(const QString& role,
         if (!configured.isEmpty()) {
             if (usable(configured)) {
                 return QFileInfo(configured).absoluteFilePath();
+            }
+            if (!configured.contains(QLatin1Char('/'))
+                && !configured.contains(QLatin1Char('\\'))) {
+                const QString configuredOnPath =
+                    QStandardPaths::findExecutable(configured);
+                if (!configuredOnPath.isEmpty()) {
+                    return configuredOnPath;
+                }
             }
             for (const QString& name : executableNames()) {
                 const QString onPath = QStandardPaths::findExecutable(name);

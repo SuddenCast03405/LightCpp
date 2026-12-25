@@ -52,19 +52,41 @@ bool isInsideCMakeFiles(const QString& path)
     return path.contains(QStringLiteral("/CMakeFiles/"), Qt::CaseInsensitive);
 }
 
-/// Strip `#` line comments outside double-quoted strings so commented-out
-/// `add_executable(...)` lines never fool target detection.
+/// Strip `#` line comments and `#[[ ... ]]` bracket comments outside
+/// double-quoted strings so commented-out `add_executable(...)` lines never
+/// fool target detection.
 QString stripCMakeComments(const QString& text)
 {
     QString out;
     out.reserve(text.size());
     bool inQuote = false;
     bool escaped = false;
-    bool inComment = false;
-    for (const QChar ch : text) {
-        if (inComment) {
+    bool inLineComment = false;
+    int bracketLevel = -1;
+    const qsizetype n = text.size();
+    for (qsizetype i = 0; i < n; ++i) {
+        const QChar ch = text.at(i);
+        if (bracketLevel >= 0) {
+            if (ch == QLatin1Char(']')) {
+                qsizetype j = i + 1;
+                int eq = 0;
+                while (j < n && text.at(j) == QLatin1Char('=')) {
+                    ++eq;
+                    ++j;
+                }
+                if (eq == bracketLevel && j < n && text.at(j) == QLatin1Char(']')) {
+                    i = j;
+                    bracketLevel = -1;
+                }
+            }
             if (ch == QLatin1Char('\n')) {
-                inComment = false;
+                out.append(ch);
+            }
+            continue;
+        }
+        if (inLineComment) {
+            if (ch == QLatin1Char('\n')) {
+                inLineComment = false;
                 out.append(ch);
             }
             continue;
@@ -85,7 +107,20 @@ QString stripCMakeComments(const QString& text)
             continue;
         }
         if (ch == QLatin1Char('#') && !inQuote) {
-            inComment = true;
+            if (i + 1 < n && text.at(i + 1) == QLatin1Char('[')) {
+                qsizetype j = i + 2;
+                int eq = 0;
+                while (j < n && text.at(j) == QLatin1Char('=')) {
+                    ++eq;
+                    ++j;
+                }
+                if (j < n && text.at(j) == QLatin1Char('[')) {
+                    bracketLevel = eq;
+                    i = j;
+                    continue;
+                }
+            }
+            inLineComment = true;
             continue;
         }
         out.append(ch);
@@ -121,11 +156,30 @@ void scanCMakeListsRecursive(const QString& directory, int depth,
     file.close();
 
     static const QRegularExpression kExecCall(
-        QStringLiteral("\\b(?:qt6?_)?add_executable\\s*\\(\\s*([^\\s\\)]+)"),
+        QStringLiteral("\\b(?:qt6?_)?add_executable\\s*\\(([^\\)]*)\\)"),
         QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression kWhitespace(QStringLiteral("\\s+"));
     auto execIt = kExecCall.globalMatch(cleaned);
     while (execIt.hasNext()) {
-        const QString target = execIt.next().captured(1).trimmed();
+        const QStringList tokens = execIt.next().captured(1).trimmed().split(
+            kWhitespace, Qt::SkipEmptyParts);
+        if (tokens.isEmpty()) {
+            continue;
+        }
+        // IMPORTED / ALIAS declarations do not produce a buildable executable
+        // belonging to this project.
+        bool nonBuildable = false;
+        for (qsizetype idx = 1; idx < tokens.size(); ++idx) {
+            if (tokens.at(idx) == QLatin1String("IMPORTED")
+                || tokens.at(idx) == QLatin1String("ALIAS")) {
+                nonBuildable = true;
+                break;
+            }
+        }
+        if (nonBuildable) {
+            continue;
+        }
+        const QString target = tokens.first().trimmed();
         result->sawExecutable = true;
         if (!target.isEmpty() && !target.contains(QLatin1Char('$'))
             && !target.startsWith(QLatin1Char('"'))

@@ -87,7 +87,7 @@ bool isProjectFile(const QString& fileName,
             continue;
         }
         if (lowerName == pattern.toLower()
-            || QDir::match(pattern, fileName)) {
+            || QDir::match(pattern.toLower(), lowerName)) {
             return true;
         }
     }
@@ -97,7 +97,7 @@ bool isProjectFile(const QString& fileName,
             continue;
         }
         if (lowerName == pattern.toLower()
-            || QDir::match(pattern, fileName)) {
+            || QDir::match(pattern.toLower(), lowerName)) {
             return true;
         }
     }
