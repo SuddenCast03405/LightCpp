@@ -3463,6 +3463,14 @@ Program Output: its output is captured in the IDE&apos;s Program Output channel,
         <source>Don&apos;t Save</source>
         <translation>不保存</translation>
     </message>
+    <message>
+        <source>Inherited (not set)</source>
+        <translation>继承（未设置）</translation>
+    </message>
+    <message>
+        <source>Inherited: %1</source>
+        <translation>继承：%1</translation>
+    </message>
 </context>
 <context>
     <name>LightCpp::App::TemplatePage</name>
@@ -7758,4 +7766,39 @@ Rebuild it now?</source>
             <translation>C/C++ 工具链</translation>
         </message>
     </context>
+<context>
+    <name>PluginManager</name>
+    <message>
+        <source>%1 Toolchains</source>
+        <translation>%1 工具链</translation>
+    </message>
+    <message>
+        <source>Languages</source>
+        <translation>语言</translation>
+    </message>
+    <message>
+        <source>Toolchains</source>
+        <translation>工具链</translation>
+    </message>
+    <message>
+        <source>Executables this language's plugin uses. Empty means the plugin resolves the tool itself.</source>
+        <translation>此语言插件使用的可执行文件。留空则由插件自行解析工具。</translation>
+    </message>
+    <message>
+        <source>Compiler</source>
+        <translation>编译器</translation>
+    </message>
+    <message>
+        <source>Interpreter</source>
+        <translation>解释器</translation>
+    </message>
+    <message>
+        <source>Language server</source>
+        <translation>语言服务器</translation>
+    </message>
+    <message>
+        <source>Formatter</source>
+        <translation>格式化工具</translation>
+    </message>
+</context>
 </TS>

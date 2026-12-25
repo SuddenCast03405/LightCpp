@@ -16,6 +16,7 @@
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QEvent;
 class QFontComboBox;
 class QGroupBox;
 class QKeySequenceEdit;
@@ -112,6 +113,9 @@ public:
     void accept() override;
     void reject() override;
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 signals:
     /// Emitted after Apply wrote the config files. Apply does not close the
     /// dialog, so without this the main window would never re-read and
@@ -146,6 +150,7 @@ private:
 
     // --- page builders ------------------------------------------------------
     QWidget* buildGeneralPage();
+    QWidget* buildGeneralOptionsSection(QWidget* parent);
     QWidget* buildDefaultsSection(QWidget* parent);
     QWidget* buildPreferencesSection(QWidget* parent);
     QWidget* buildToolchainsPage();
@@ -161,6 +166,9 @@ private:
     QPlainTextEdit* makeTextEdit(const QString& objectName, int fixedHeight);
     QComboBox* makeCombo(const QString& objectName, bool editable);
     QCheckBox* makeCheck(const QString& objectName, const QString& text);
+    /// Ignore wheel events on closed combo boxes in this dialog so scrolling
+    /// a form never edits a setting by accident.
+    void installWheelGuard(QWidget* root);
 
     // --- state <-> ui -------------------------------------------------------
     ScopeState& state(Scope scope) { return states_[static_cast<int>(scope)]; }
@@ -228,13 +236,10 @@ private:
     void populateKitToolchainCombo(const QString& storedId);
     void updateDefaultsKitItems();
     void updateKitInheritanceUi();
-    /// Snapshot the kit's own tool-field values (what the widgets show right
-    /// before inheritance display takes over). Restored when the user unticks
-    /// "Inherit toolchain" so uncommitted edits survive the round trip.
-    void saveKitToolFieldsSnapshot();
-    /// Show, per tool field, what actually takes effect: the kit's own value
-    /// when set, else the referenced toolchain's value (mirrors
-    /// SettingsStore::applyToolchainInheritance). Fields stay disabled.
+    /// Show, per tool field, what actually takes effect as placeholder text
+    /// when the kit inherits: the referenced toolchain's value (mirrors
+    /// SettingsStore::applyToolchainInheritance). Fields stay editable so a
+    /// single field can still be overridden by typing a path.
     void applyKitInheritanceDisplay();
     void clearConfigWidgets(bool enabled);
 
@@ -336,8 +341,6 @@ private:
     QComboBox* kitClangFormatStyle_ = nullptr;
     QComboBox* kitClangdFallbackStyle_ = nullptr;
     int currentKitIndex_ = -1;
-    /// Tool-field texts captured while inheritance display replaces them.
-    QHash<QComboBox*, QString> kitToolFieldsBackup_;
 
     // --- kits page: build-configuration form ---------------------------------
     QGroupBox* configGroup_ = nullptr;  // needed by QGroupBox forward decl? no — include

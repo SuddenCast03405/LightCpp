@@ -550,6 +550,8 @@ private:
     /// and the index of the tab that was active (-1 when none). Empty list
     /// when there is nothing usable (first run, preference off, unreadable).
     [[nodiscard]] QPair<QStringList, int> loadSessionState() const;
+    /// Pane sizes remembered in session.json ("mainSplitter"/"outerSplitter").
+    [[nodiscard]] QList<int> storedSplitterSizes(const char* key) const;
     /// The Watch list survives restarts: it is the user's question about the
     /// program, not part of any one session.
     void saveWatchExpressions() const;

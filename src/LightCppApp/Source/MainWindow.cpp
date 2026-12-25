@@ -199,6 +199,13 @@ constexpr int kLintDebounceMs = 300;
 /// per-process cost that adds up (see App::stopProcesses).
 constexpr int kChildProcessShutdownMs = 2000;
 
+/// Width of the left activity rail + page. The rail itself is 34 px, so 320
+/// leaves ~286 px for the page: enough for project file names, the Tests
+/// controls and the Debug buttons without dragging the splitter first. The
+/// minimum keeps that content readable if the user narrows it.
+constexpr int kSidePanelDefaultWidth = 320;
+constexpr int kSidePanelMinimumWidth = 260;
+
 /// Read a config document through a scope of its own.
 ///
 /// The handle has to be gone before the replacement is written:
@@ -408,7 +415,7 @@ MainWindow::MainWindow(QWidget* parent)
     mainSplitter_->addWidget(editorArea);
     mainSplitter_->setStretchFactor(0, 0);
     mainSplitter_->setStretchFactor(1, 1);
-    mainSplitter_->setSizes({320, 960});
+    mainSplitter_->setSizes({kSidePanelDefaultWidth, 1280 - kSidePanelDefaultWidth});
 
     outerSplitter_ = new QSplitter(Qt::Vertical, this);
     outerSplitter_->setChildrenCollapsible(false);
@@ -418,7 +425,7 @@ MainWindow::MainWindow(QWidget* parent)
     outerSplitter_->setStretchFactor(1, 0);
     outerSplitter_->setSizes({600, 190});
 
-    fileExplorer_->setMinimumWidth(160);
+    fileExplorer_->setMinimumWidth(200);
     // Both dimensions on purpose: QSplitter derives its clamp from
     // qSmartMinSize(), which only honours minimumSize when width *and*
     // height are set — a width-only minimum leaves a page's size hint
@@ -428,7 +435,7 @@ MainWindow::MainWindow(QWidget* parent)
     // Debug toolbar's buttons truncate to "consol…" and the Variables/Watch
     // Value column disappears (F6). The default 320 px keeps another ~60 px
     // of comfortable room on top.
-    sideTabs_->setMinimumSize(260, 120);
+    sideTabs_->setMinimumSize(kSidePanelMinimumWidth, 120);
     outputPanel_->setMinimumHeight(80);
 
     setCentralWidget(outerSplitter_);
@@ -1260,7 +1267,18 @@ MainWindow::MainWindow(QWidget* parent)
     // their size hints, which stretched the sidebar past the intended width.
     // Applying the sizes once the layout exists keeps the default.
     QTimer::singleShot(0, this, [this] {
-        mainSplitter_->setSizes({320, 960});
+        const QList<int> mainSizes = storedSplitterSizes("mainSplitter");
+        if (mainSizes.size() == mainSplitter_->count()
+            && mainSizes.first() >= kSidePanelMinimumWidth) {
+            mainSplitter_->setSizes(mainSizes);
+        } else {
+            mainSplitter_->setSizes(
+                {kSidePanelDefaultWidth, width() - kSidePanelDefaultWidth});
+        }
+        const QList<int> outerSizes = storedSplitterSizes("outerSplitter");
+        if (outerSizes.size() == outerSplitter_->count()) {
+            outerSplitter_->setSizes(outerSizes);
+        }
     });
     updateProjectActions();  // nothing is open yet, so most of Project is greyed out
 
@@ -1612,6 +1630,19 @@ void MainWindow::saveSessionState() const
     }
     obj.insert(QStringLiteral("files"), filesArr);
     obj.insert(QStringLiteral("active"), active);
+    // Remember the pane proportions so a resized sidebar survives a restart.
+    const auto storeSizes = [&obj](const char* key, const QSplitter* splitter) {
+        if (splitter == nullptr) {
+            return;
+        }
+        QJsonArray sizes;
+        for (int size : splitter->sizes()) {
+            sizes.append(size);
+        }
+        obj.insert(QLatin1String(key), sizes);
+    };
+    storeSizes("mainSplitter", mainSplitter_);
+    storeSizes("outerSplitter", outerSplitter_);
 
     const QString sessionPath =
         LightCpp::Settings::SettingsStore::baseConfigDirectory()
@@ -1706,6 +1737,35 @@ QPair<QStringList, int> MainWindow::loadSessionState() const
         }
     }
     return {files, obj.value(QStringLiteral("active")).toInt(-1)};
+}
+
+QList<int> MainWindow::storedSplitterSizes(const char* key) const
+{
+    const QString sessionPath =
+        LightCpp::Settings::SettingsStore::baseConfigDirectory()
+        + QStringLiteral("/session.json");
+    QFile file(sessionPath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+    file.close();
+    if (!doc.isObject()) {
+        return {};
+    }
+    const QJsonObject obj = doc.object();
+    if (obj.value(QStringLiteral("type")).toString()
+        != QLatin1String("session")) {
+        return {};
+    }
+    QList<int> sizes;
+    for (const QJsonValue& value : obj.value(QLatin1String(key)).toArray()) {
+        const int size = value.toInt();
+        if (size > 0) {
+            sizes.append(size);
+        }
+    }
+    return sizes;
 }
 
 QList<StartupPage::StartupCheckItem> MainWindow::buildStartupChecks() const
@@ -6492,10 +6552,11 @@ void MainWindow::createActions()
 
     actRunProject_ = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-start")),
                                  tr("Run Pro&ject"), this);
-    // F6, not Ctrl+Shift+F5: that one is already Stop Debugging, and two
-    // actions on the same key means neither works reliably — the menu shows
-    // the same shortcut twice and which one fires depends on enable state.
-    actRunProject_->setShortcut(QKeySequence(Qt::Key_F6));
+    // Ctrl+F6, not F6: F6 belongs to Debug > Pause, and both actions can be
+    // enabled at once while debugging — sharing the key made which one fired
+    // depend on Qt's action order. Ctrl+Shift+F5 is Stop Debugging; Ctrl+F5
+    // is Run Current File, so the project variant takes Ctrl+F6.
+    actRunProject_->setShortcut(QKeySequence(QStringLiteral("Ctrl+F6")));
     actRunProject_->setStatusTip(
         tr("Run the executable the last project build produced"));
     connect(actRunProject_, &QAction::triggered, this, &MainWindow::onRunProject);

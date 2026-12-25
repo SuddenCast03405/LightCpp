@@ -369,6 +369,7 @@ ProjectManager::ProjectManager(QWidget* parent)
     titleLabel_->setContentsMargins(6, 4, 6, 4);
     tree_ = new QTreeWidget(projectPage);
     tree_->setObjectName(QStringLiteral("projectManagerTree"));
+    tree_->setMinimumWidth(200);  // keep file names readable in the sidebar
     tree_->setColumnCount(2);
     tree_->setHeaderLabels({tr("Name"), tr("Type")});
     tree_->header()->setStretchLastSection(false);

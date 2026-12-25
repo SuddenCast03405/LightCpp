@@ -4,6 +4,7 @@
 
 #include <QAbstractItemView>
 #include <QFontDatabase>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -51,29 +52,32 @@ void DebugView::buildUi()
     // is Continue/Pause, and it belongs above the tables rather than in a menu
     // at the top of the screen.
     auto* strip = new QWidget(this);
-    auto* stripLayout = new QHBoxLayout(strip);
+    auto* stripLayout = new QGridLayout(strip);
     stripLayout->setContentsMargins(2, 2, 2, 0);
     stripLayout->setSpacing(2);
     continueButton_ = new QToolButton(strip);
     continueButton_->setObjectName(QStringLiteral("debugContinue"));
     continueButton_->setText(tr("Continue"));
     continueButton_->setToolTip(tr("Resume the stopped program"));
-    stripLayout->addWidget(continueButton_);
+    stripLayout->addWidget(continueButton_, 0, 0);
     pauseButton_ = new QToolButton(strip);
     pauseButton_->setObjectName(QStringLiteral("debugPause"));
     pauseButton_->setText(tr("Pause"));
     pauseButton_->setToolTip(tr("Stop the running program where it is"));
-    stripLayout->addWidget(pauseButton_);
-    stripLayout->addStretch(1);
+    stripLayout->addWidget(pauseButton_, 0, 1);
+    // Two rows: at sidebar width one row of four text buttons clipped every
+    // label to "ontinue / Pause / ttach... / onsole".
     auto* attachButton = new QToolButton(strip);
     attachButton->setObjectName(QStringLiteral("debugAttach"));
     attachButton->setText(tr("Attach..."));
-    stripLayout->addWidget(attachButton);
+    stripLayout->addWidget(attachButton, 1, 0);
     auto* logButton = new QToolButton(strip);
     logButton->setObjectName(QStringLiteral("debugLogButton"));
     logButton->setText(tr("Console"));
     logButton->setToolTip(tr("Open the debugger's raw output"));
-    stripLayout->addWidget(logButton);
+    stripLayout->addWidget(logButton, 1, 1);
+    stripLayout->setColumnStretch(0, 1);
+    stripLayout->setColumnStretch(1, 1);
     layout->addWidget(strip);
     connect(continueButton_, &QToolButton::clicked, this,
             &DebugView::continueRequested);

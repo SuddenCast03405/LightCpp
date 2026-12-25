@@ -58,7 +58,9 @@ add_executable(LightCppAppTests
     ProjectManagerTests.cpp
     ProjectScaffoldingTests.cpp
     ProjectWizardTests.cpp
+    SettingsDialogTests.cpp
     TerminalLaunchTests.cpp
+    TranslationTests.cpp
     TestControllerTests.cpp
     TestExplorerTests.cpp
     TabTitlesTests.cpp
@@ -144,6 +146,17 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/plugins/ide/TestCorePlugin/GcovLcovProvider.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TextColumns.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ToolchainPaths.cpp
+    # SettingsDialogTests builds the real dialog: it pulls in the settings
+    # editor's helpers (theme page, language services, plugin pages) rather
+    # than a second mock of the same layout rules.
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/SettingsDialog.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/SettingsDialog.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/LegacyLanguageService.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/LegacyLanguageService.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/PluginSettingsPage.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/PluginSettingsPage.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Translation.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Translation.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CodeFormatter.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CompileDatabase.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ConsoleDecoder.hpp
@@ -186,6 +199,11 @@ target_include_directories(LightCppAppTests PRIVATE
 )
 
 target_compile_features(LightCppAppTests PRIVATE cxx_std_20)
+
+# TranslationTests reads the checked-in .ts and .qm to catch catalog drift.
+target_compile_definitions(LightCppAppTests PRIVATE
+    LIGHTCPP_TRANSLATIONS_DIR="${CMAKE_SOURCE_DIR}/src/LightCppApp/translations"
+)
 
 # GTest::gtest rather than gtest_main: the suite provides main() so it can
 # create the QCoreApplication the QProcess/QTimer machinery needs.

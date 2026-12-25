@@ -272,6 +272,7 @@ int main(int argc, char** argv)
         || filter.startsWith(QLatin1String("ProjectManagerTest."))
         || filter.startsWith(QLatin1String("ProjectWizardTests."))
         || filter.startsWith(QLatin1String("ThemeTest."))
+        || filter.startsWith(QLatin1String("SettingsDialogTest."))
         || filter.startsWith(QLatin1String("FileExplorerTest."))
         || filter.startsWith(QLatin1String("FileOperationsTest."));
 

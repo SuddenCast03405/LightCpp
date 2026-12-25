@@ -19,11 +19,14 @@
 #include "LightCpp/Settings/SettingsStore.hpp"
 #include "LightCpp/Settings/ToolchainScanner.hpp"
 
+#include <QAbstractItemView>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
+#include <QEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -48,6 +51,7 @@
 #include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QStackedWidget>
 #include <QTableWidget>
 #include <QTableWidgetItem>
@@ -333,6 +337,36 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     });
     connect(scopeCombo_, &QComboBox::currentIndexChanged, this,
             [this](int index) { handleScopeChanged(index); });
+
+    installWheelGuard(this);
+}
+
+bool SettingsDialog::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::Wheel) {
+        if (auto* combo = qobject_cast<QComboBox*>(watched)) {
+            // Only the open popup list may change the selection with the
+            // wheel. A wheel event over a closed combo — typically while
+            // scrolling the settings form — must not silently edit a value.
+            QAbstractItemView* view = combo->view();
+            if (view == nullptr || !view->isVisible()) {
+                event->ignore();
+                return true;
+            }
+        }
+    }
+    return QDialog::eventFilter(watched, event);
+}
+
+void SettingsDialog::installWheelGuard(QWidget* root)
+{
+    if (root == nullptr) {
+        return;
+    }
+    const QList<QComboBox*> combos = root->findChildren<QComboBox*>();
+    for (QComboBox* combo : combos) {
+        combo->installEventFilter(this);
+    }
 }
 
 QWidget* SettingsDialog::wrapInScroll(QWidget* page)
@@ -376,6 +410,11 @@ QComboBox* SettingsDialog::makeCombo(const QString& objectName, bool editable)
         combo->setEditable(true);
         combo->setInsertPolicy(QComboBox::NoInsert);
     }
+    // Long paths in an editable combo must not inflate the form's minimum
+    // width into a horizontal scrollbar; the popup still shows full text.
+    combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    combo->setMinimumContentsLength(10);
+    combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(combo, &QComboBox::currentTextChanged, this,
             [this](const QString&) { markDirty(); });
     return combo;
@@ -397,6 +436,9 @@ QWidget* SettingsDialog::buildGeneralPage()
 {
     auto* page = new QWidget(this);
     auto* column = new QVBoxLayout(page);
+    // Language and startup choices come first: they used to live at the
+    // very bottom of the page, below Fonts/Files/terminals.
+    column->addWidget(buildGeneralOptionsSection(page));
     column->addWidget(buildDefaultsSection(page));
     column->addWidget(buildPreferencesSection(page));
     column->addStretch(1);
@@ -406,6 +448,7 @@ QWidget* SettingsDialog::buildGeneralPage()
 QWidget* SettingsDialog::buildDefaultsSection(QWidget* parent)
 {
     auto* group = new QGroupBox(tr("Defaults"), parent);
+    group->setObjectName(QStringLiteral("settings.defaults"));
     auto* form = new QFormLayout(group);
 
     defaultsKitId_ = makeCombo(QStringLiteral("defaults.kitId"), true);
@@ -537,10 +580,18 @@ QWidget* SettingsDialog::buildToolchainsPage()
 QWidget* SettingsDialog::buildKitsPage()
 {
     auto* page = new QWidget(this);
-    auto* rowLayout = new QHBoxLayout(page);
+    auto* pageLayout = new QVBoxLayout(page);
+    pageLayout->setContentsMargins(0, 0, 0, 0);
+    // A splitter (rather than a plain row) lets the user give the form the
+    // space it needs instead of leaving a blank gutter beside the list.
+    auto* rowLayout = new QSplitter(Qt::Horizontal, page);
+    rowLayout->setObjectName(QStringLiteral("kits.splitter"));
+    rowLayout->setChildrenCollapsible(false);
 
     // --- master: the kit list ------------------------------------------------
-    auto* listPane = new QVBoxLayout;
+    auto* listContainer = new QWidget;
+    auto* listPane = new QVBoxLayout(listContainer);
+    listPane->setContentsMargins(0, 0, 0, 0);
     kitList_ = new QListWidget(this);
     kitList_->setObjectName(QStringLiteral("kits.list"));
     kitList_->setMinimumWidth(180);
@@ -560,7 +611,7 @@ QWidget* SettingsDialog::buildKitsPage()
     connect(remove, &QPushButton::clicked, this, [this] { removeKit(); });
     kitButtons->addWidget(remove);
     listPane->addLayout(kitButtons);
-    rowLayout->addLayout(listPane);
+    rowLayout->addWidget(listContainer);
 
     // --- detail: the kit form --------------------------------------------------
     auto* kitForm = new QGroupBox(tr("Kit"), this);
@@ -773,7 +824,11 @@ QWidget* SettingsDialog::buildKitsPage()
     configRowLayout->addWidget(configFormContainer, 1);
     kitLayout->addWidget(configGroup_);
 
-    rowLayout->addWidget(kitForm, 1);
+    rowLayout->addWidget(kitForm);
+    rowLayout->setStretchFactor(0, 0);
+    rowLayout->setStretchFactor(1, 1);
+    rowLayout->setSizes({200, 620});
+    pageLayout->addWidget(rowLayout);
 
     connect(kitList_, &QListWidget::currentRowChanged, this, [this](int row) {
         if (loading_ > 0) {
@@ -792,103 +847,15 @@ QWidget* SettingsDialog::buildKitsPage()
     return page;
 }
 
-QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
+QWidget* SettingsDialog::buildGeneralOptionsSection(QWidget* parent)
 {
     auto* container = new QWidget(parent);
     auto* column = new QVBoxLayout(container);
     column->setContentsMargins(0, 0, 0, 0);
 
-    // --- fonts -----------------------------------------------------------------
-    auto* fonts = new QGroupBox(tr("Fonts"), this);
-    auto* fontsForm = new QFormLayout(fonts);
-    const auto addFontRow = [this, fontsForm](const char* familyName,
-                                              const char* sizeName,
-                                              const QString& label,
-                                              QFontComboBox** familyOut,
-                                              QDoubleSpinBox** sizeOut) {
-        auto* family = new QFontComboBox(this);
-        family->setObjectName(QLatin1String(familyName));
-        family->insertItem(0, tr("(built-in default)"));
-        auto* size = new QDoubleSpinBox(this);
-        size->setObjectName(QLatin1String(sizeName));
-        size->setRange(1.0, 72.0);
-        size->setSingleStep(0.5);
-        size->setDecimals(1);
-        size->setSuffix(QStringLiteral(" pt"));
-        size->setEnabled(false);
-        connect(family, &QComboBox::currentTextChanged, this,
-                [this, size](const QString& text) {
-                    size->setEnabled(!text.isEmpty()
-                                     && text != tr("(built-in default)"));
-                    markDirty();
-                });
-        connect(size, &QDoubleSpinBox::valueChanged, this,
-                [this](double) { markDirty(); });
-        auto* row = new QHBoxLayout;
-        row->addWidget(family, 1);
-        row->addWidget(size);
-        fontsForm->addRow(label, row);
-        *familyOut = family;
-        *sizeOut = size;
-    };
-    addFontRow("prefs.toolbar.family", "prefs.toolbar.size", tr("Toolbar"),
-               &toolbarFontFamily_, &toolbarFontSize_);
-    addFontRow("prefs.editor.family", "prefs.editor.size", tr("Editor"),
-               &editorFontFamily_, &editorFontSize_);
-    addFontRow("prefs.output.family", "prefs.output.size", tr("Output"),
-               &outputFontFamily_, &outputFontSize_);
-    column->addWidget(fonts);
-
-    // --- files -------------------------------------------------------------------
-    auto* files = new QGroupBox(tr("Files"), this);
-    auto* filesForm = new QFormLayout(files);
-    encodingDefault_ = makeCombo(QStringLiteral("prefs.encoding.default"), true);
-    for (const char* name : kEncodingNames) {
-        encodingDefault_->addItem(QLatin1String(name));
-    }
-    filesForm->addRow(tr("New-file encoding"), encodingDefault_);
-    encodingPriority_ = makeTextEdit(QStringLiteral("prefs.encoding.priority"), 64);
-    encodingPriority_->setToolTip(
-        tr("Detection order, one name per line (modelled; the detector's "
-           "actual order is fixed).\nKnown names: UTF-8, GB18030, GBK, Big5, "
-           "Shift-JIS, EUC-KR, UTF-16LE, UTF-16BE, Windows-1252, ISO-8859-1"));
-    filesForm->addRow(tr("Detection priority"), encodingPriority_);
-    lineEndingDefault_ = makeCombo(QStringLiteral("prefs.lineEnding.default"), false);
-    lineEndingDefault_->addItems(
-        {QStringLiteral("auto"), QStringLiteral("LF"), QStringLiteral("CRLF")});
-    filesForm->addRow(tr("Line ending"), lineEndingDefault_);
-    fileTypeDefault_ = makeCombo(QStringLiteral("prefs.fileType.default"), false);
-    fileTypeDefault_->addItem(tr("Plain Text"), QStringLiteral("plaintext"));
-    fileTypeDefault_->setToolTip(
-        tr("The type a new Untitled file starts as. Only plain text is built "
-           "into the IDE; every other entry is contributed by a loaded "
-           "language plugin and brings its highlighting and language server."));
-    filesForm->addRow(tr("New-file type"), fileTypeDefault_);
-    longLineMode_ = makeCombo(QStringLiteral("prefs.longLineMode"), false);
-    longLineMode_->addItems(
-        {QStringLiteral("scroll"), QStringLiteral("wrap")});
-    longLineMode_->setToolTip(
-        tr("What to do with a line longer than the editor is wide.\n"
-           "scroll — keep one line per row and scroll it sideways\n"
-           "wrap   — break it at the edge of the editing area"));
-    filesForm->addRow(tr("Line longer than the editor"), longLineMode_);
-    showWhitespaces_ =
-        makeCheck(QStringLiteral("prefs.files.showWhitespaces"),
-                  tr("Show whitespace characters"));
-    showWhitespaces_->setToolTip(
-        tr("Draw spaces as middle dots and tabs as arrows in the editor."));
-    filesForm->addRow(QString(), showWhitespaces_);
-    showIndentGuides_ =
-        makeCheck(QStringLiteral("prefs.files.showIndentGuides"),
-                  tr("Show indent guides"));
-    showIndentGuides_->setToolTip(
-        tr("Draw a muted vertical line at every indent stop of a line's "
-           "leading whitespace."));
-    filesForm->addRow(QString(), showIndentGuides_);
-    column->addWidget(files);
-
     // --- general -----------------------------------------------------------------
     auto* general = new QGroupBox(tr("General"), this);
+    general->setObjectName(QStringLiteral("settings.generalOptions"));
     auto* generalForm = new QFormLayout(general);
     language_ = makeCombo(QStringLiteral("prefs.general.language"), false);
     for (const LightCpp::App::I18n::Language& language :
@@ -1043,6 +1010,105 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
     generalForm->addRow(tr("Terminals"), terminalsRow);
     column->addWidget(general);
 
+    return container;
+}
+
+QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
+{
+    auto* container = new QWidget(parent);
+    auto* column = new QVBoxLayout(container);
+    column->setContentsMargins(0, 0, 0, 0);
+
+    // --- fonts -----------------------------------------------------------------
+    auto* fonts = new QGroupBox(tr("Fonts"), this);
+    fonts->setObjectName(QStringLiteral("settings.fonts"));
+    auto* fontsForm = new QFormLayout(fonts);
+    const auto addFontRow = [this, fontsForm](const char* familyName,
+                                              const char* sizeName,
+                                              const QString& label,
+                                              QFontComboBox** familyOut,
+                                              QDoubleSpinBox** sizeOut) {
+        auto* family = new QFontComboBox(this);
+        family->setObjectName(QLatin1String(familyName));
+        family->insertItem(0, tr("(built-in default)"));
+        auto* size = new QDoubleSpinBox(this);
+        size->setObjectName(QLatin1String(sizeName));
+        size->setRange(1.0, 72.0);
+        size->setSingleStep(0.5);
+        size->setDecimals(1);
+        size->setSuffix(QStringLiteral(" pt"));
+        size->setEnabled(false);
+        connect(family, &QComboBox::currentTextChanged, this,
+                [this, size](const QString& text) {
+                    size->setEnabled(!text.isEmpty()
+                                     && text != tr("(built-in default)"));
+                    markDirty();
+                });
+        connect(size, &QDoubleSpinBox::valueChanged, this,
+                [this](double) { markDirty(); });
+        auto* row = new QHBoxLayout;
+        row->addWidget(family, 1);
+        row->addWidget(size);
+        fontsForm->addRow(label, row);
+        *familyOut = family;
+        *sizeOut = size;
+    };
+    addFontRow("prefs.toolbar.family", "prefs.toolbar.size", tr("Toolbar"),
+               &toolbarFontFamily_, &toolbarFontSize_);
+    addFontRow("prefs.editor.family", "prefs.editor.size", tr("Editor"),
+               &editorFontFamily_, &editorFontSize_);
+    addFontRow("prefs.output.family", "prefs.output.size", tr("Output"),
+               &outputFontFamily_, &outputFontSize_);
+    column->addWidget(fonts);
+
+    // --- files -------------------------------------------------------------------
+    auto* files = new QGroupBox(tr("Files"), this);
+    auto* filesForm = new QFormLayout(files);
+    encodingDefault_ = makeCombo(QStringLiteral("prefs.encoding.default"), true);
+    for (const char* name : kEncodingNames) {
+        encodingDefault_->addItem(QLatin1String(name));
+    }
+    filesForm->addRow(tr("New-file encoding"), encodingDefault_);
+    encodingPriority_ = makeTextEdit(QStringLiteral("prefs.encoding.priority"), 120);
+    encodingPriority_->setToolTip(
+        tr("Detection order, one name per line (modelled; the detector's "
+           "actual order is fixed).\nKnown names: UTF-8, GB18030, GBK, Big5, "
+           "Shift-JIS, EUC-KR, UTF-16LE, UTF-16BE, Windows-1252, ISO-8859-1"));
+    filesForm->addRow(tr("Detection priority"), encodingPriority_);
+    lineEndingDefault_ = makeCombo(QStringLiteral("prefs.lineEnding.default"), false);
+    lineEndingDefault_->addItems(
+        {QStringLiteral("auto"), QStringLiteral("LF"), QStringLiteral("CRLF")});
+    filesForm->addRow(tr("Line ending"), lineEndingDefault_);
+    fileTypeDefault_ = makeCombo(QStringLiteral("prefs.fileType.default"), false);
+    fileTypeDefault_->addItem(tr("Plain Text"), QStringLiteral("plaintext"));
+    fileTypeDefault_->setToolTip(
+        tr("The type a new Untitled file starts as. Only plain text is built "
+           "into the IDE; every other entry is contributed by a loaded "
+           "language plugin and brings its highlighting and language server."));
+    filesForm->addRow(tr("New-file type"), fileTypeDefault_);
+    longLineMode_ = makeCombo(QStringLiteral("prefs.longLineMode"), false);
+    longLineMode_->addItems(
+        {QStringLiteral("scroll"), QStringLiteral("wrap")});
+    longLineMode_->setToolTip(
+        tr("What to do with a line longer than the editor is wide.\n"
+           "scroll — keep one line per row and scroll it sideways\n"
+           "wrap   — break it at the edge of the editing area"));
+    filesForm->addRow(tr("Line longer than the editor"), longLineMode_);
+    showWhitespaces_ =
+        makeCheck(QStringLiteral("prefs.files.showWhitespaces"),
+                  tr("Show whitespace characters"));
+    showWhitespaces_->setToolTip(
+        tr("Draw spaces as middle dots and tabs as arrows in the editor."));
+    filesForm->addRow(QString(), showWhitespaces_);
+    showIndentGuides_ =
+        makeCheck(QStringLiteral("prefs.files.showIndentGuides"),
+                  tr("Show indent guides"));
+    showIndentGuides_->setToolTip(
+        tr("Draw a muted vertical line at every indent stop of a line's "
+           "leading whitespace."));
+    filesForm->addRow(QString(), showIndentGuides_);
+    column->addWidget(files);
+
     // --- shortcuts ----------------------------------------------------------------
     // Syntax Check / Format Document are C/C++ shortcuts: their plugin page
     // owns the editor now.
@@ -1195,6 +1261,7 @@ void SettingsDialog::setPluginPageProviders(
         }
         nav_->addItem(provider->title());
         pages_->addWidget(wrapInScroll(page));
+        installWheelGuard(page);
     }
 }
 
@@ -1273,6 +1340,7 @@ void SettingsDialog::setPluginSettingsSchemas(
         }
         nav_->addItem(schema.title.isEmpty() ? schema.pluginId : schema.title);
         pages_->addWidget(wrapInScroll(pageBody));
+        installWheelGuard(pageBody);
         pluginSchemaPages_.append(PluginSchemaPage{schema, page});
     }
     if (!toolchainsHosted_ && toolchainsPage_ != nullptr) {
@@ -1874,7 +1942,6 @@ void SettingsDialog::loadKitForm(int kitIndex)
     LoadGuard guard(this);
     // The inheritance display snapshot belongs to the kit being shown; drop
     // any leftover from the previously selected kit first.
-    kitToolFieldsBackup_.clear();
     currentKitIndex_ = kitIndex;
     currentConfigIndex_ = -1;
     const QList<Settings::Kit>& list = kits();
@@ -1933,9 +2000,8 @@ void SettingsDialog::loadKitForm(int kitIndex)
     kitGitArgs_->setPlainText(kit.gitArgs.join(QLatin1Char('\n')));
     kitClangFormatStyle_->setCurrentText(kit.clangFormatStyle);
     kitClangdFallbackStyle_->setCurrentText(kit.clangdFallbackStyle);
-    // The fields now show the kit's own values: that is the snapshot the
-    // inheritance display restores from and treats as "the kit's own".
-    saveKitToolFieldsSnapshot();
+    // The fields show the kit's own values; inheritance only fills the
+    // placeholder with what an empty field would resolve to.
     updateKitInheritanceUi();
 
     rebuildConfigList(-1);
@@ -1964,26 +2030,24 @@ void SettingsDialog::commitKitForm()
     // "(none)" while the value it carries is the id the kit stores.
     kit.toolchainId = kitToolchainId_->currentData().toString().trimmed();
     kit.compilerFamily = kitCompilerFamily_->currentData().toString();
-    // While inheriting, the tool widgets display the resolved toolchain
-    // paths; committing them would freeze today's toolchain into the kit's
-    // own fields and silently break the inheritance (non-empty kit fields
-    // win over the toolchain). Leave the stored fallbacks untouched.
-    if (!kit.inheritToolchain) {
-        kit.cCompiler = kitCCompiler_->currentText().trimmed();
-        kit.cppCompiler = kitCppCompiler_->currentText().trimmed();
-        kit.debugger = kitDebugger_->currentText().trimmed();
-        kit.clangd = kitClangd_->currentText().trimmed();
-        kit.clangFormat = kitClangFormat_->currentText().trimmed();
-        const QHash<QComboBox*, const char*> toolFields = {
-            {kitToolCmake_, "cmake"}, {kitToolNinja_, "ninja"},
-            {kitToolGnuMake_, "gnuMake"}, {kitToolMsbuild_, "msbuild"}};
-        for (auto it = toolFields.constBegin(); it != toolFields.constEnd(); ++it) {
-            const QString path = it.key()->currentText().trimmed();
-            if (path.isEmpty()) {
-                kit.buildTools.remove(QLatin1String(it.value()));
-            } else {
-                kit.buildTools.insert(QLatin1String(it.value()), path);
-            }
+    // The widgets hold the kit's own values only (inherited paths are
+    // placeholders, never text), so commit them even while inheriting: an
+    // empty field stays empty and inherits, a typed path overrides just that
+    // field.
+    kit.cCompiler = kitCCompiler_->currentText().trimmed();
+    kit.cppCompiler = kitCppCompiler_->currentText().trimmed();
+    kit.debugger = kitDebugger_->currentText().trimmed();
+    kit.clangd = kitClangd_->currentText().trimmed();
+    kit.clangFormat = kitClangFormat_->currentText().trimmed();
+    const QHash<QComboBox*, const char*> toolFields = {
+        {kitToolCmake_, "cmake"}, {kitToolNinja_, "ninja"},
+        {kitToolGnuMake_, "gnuMake"}, {kitToolMsbuild_, "msbuild"}};
+    for (auto it = toolFields.constBegin(); it != toolFields.constEnd(); ++it) {
+        const QString path = it.key()->currentText().trimmed();
+        if (path.isEmpty()) {
+            kit.buildTools.remove(QLatin1String(it.value()));
+        } else {
+            kit.buildTools.insert(QLatin1String(it.value()), path);
         }
     }
     kit.cmakeGenerator = kitCmakeGenerator_->currentText().trimmed();
@@ -2287,10 +2351,10 @@ void SettingsDialog::populateKitToolchainCombo(const QString& storedId)
 
 void SettingsDialog::updateKitInheritanceUi()
 {
-    // Inheriting a toolchain means the kit's tool fields show what actually
-    // takes effect — the referenced toolchain's paths wherever the kit does
-    // not name its own — and the self-selection rows are disabled so the
-    // tools actually used cannot diverge silently from the toolchain.
+    // Inheriting a toolchain no longer locks the tool fields: each field is
+    // an optional override. Empty means "take this one from the toolchain"
+    // and the placeholder shows what that resolves to; typing a path
+    // overrides just that field.
     const bool inherit = kitInheritToolchain_->isChecked();
     kitToolchainId_->setEnabled(inherit);
     const QList<QComboBox*> toolCombos = {
@@ -2298,43 +2362,31 @@ void SettingsDialog::updateKitInheritanceUi()
         kitClangFormat_, kitToolCmake_, kitToolNinja_, kitToolGnuMake_,
         kitToolMsbuild_};
     for (QComboBox* combo : toolCombos) {
-        combo->setEnabled(!inherit);
+        combo->setEnabled(true);
     }
     if (kitToolsBox_ != nullptr) {
-        kitToolsBox_->setEnabled(!inherit);
+        kitToolsBox_->setEnabled(true);
     }
-    if (inherit) {
-        if (kitToolFieldsBackup_.isEmpty()) {
-            // Manual tick: capture what the user sees right now (the kit's
-            // own values, including uncommitted edits) before display takes
-            // over. loadKitForm re-snapshots after refilling the fields.
-            saveKitToolFieldsSnapshot();
-        }
-        applyKitInheritanceDisplay();
-    } else {
-        for (auto it = kitToolFieldsBackup_.constBegin();
-             it != kitToolFieldsBackup_.constEnd(); ++it) {
-            QSignalBlocker blocker(it.key());
-            it.key()->setCurrentText(it.value());
-        }
-        kitToolFieldsBackup_.clear();
-    }
+    applyKitInheritanceDisplay();
 }
 
-void SettingsDialog::saveKitToolFieldsSnapshot()
+void SettingsDialog::applyKitInheritanceDisplay()
 {
     const QList<QComboBox*> toolCombos = {
         kitCCompiler_, kitCppCompiler_, kitDebugger_, kitClangd_,
         kitClangFormat_, kitToolCmake_, kitToolNinja_, kitToolGnuMake_,
         kitToolMsbuild_};
-    kitToolFieldsBackup_.clear();
-    for (QComboBox* combo : toolCombos) {
-        kitToolFieldsBackup_.insert(combo, combo->currentText());
+    const auto setPlaceholder = [](QComboBox* combo, const QString& text) {
+        if (combo->lineEdit() != nullptr) {
+            combo->lineEdit()->setPlaceholderText(text);
+        }
+    };
+    if (!kitInheritToolchain_->isChecked()) {
+        for (QComboBox* combo : toolCombos) {
+            setPlaceholder(combo, QString());
+        }
+        return;
     }
-}
-
-void SettingsDialog::applyKitInheritanceDisplay()
-{
     const QString toolchainId = kitToolchainId_->currentData().toString().trimmed();
     // Take a **copy** of the inherited toolchain, never a pointer into
     // visibleToolchains(): that getter returns its list by value, so a pointer
@@ -2345,19 +2397,16 @@ void SettingsDialog::applyKitInheritanceDisplay()
     const std::optional<Settings::Toolchain> inherited =
         Settings::toolchainById(visibleToolchains(currentScope_), toolchainId);
     if (!inherited.has_value()) {
-        // Nothing to inherit from: keep showing the kit's own values.
+        for (QComboBox* combo : toolCombos) {
+            setPlaceholder(combo, QString());
+        }
         return;
     }
     const Settings::Toolchain& toolchain = *inherited;
     // Mirror SettingsStore::applyToolchainInheritance — the kit's compiler
     // family picks which toolchain compilers land in the C/C++ slots, and
-    // fields the kit names itself still win, so show the kit's snapshot
-    // value when non-empty.
-    const auto show = [this](QComboBox* combo, const QString& inherited) {
-        const QString own = kitToolFieldsBackup_.value(combo);
-        QSignalBlocker blocker(combo);
-        combo->setCurrentText(own.isEmpty() ? inherited : own);
-    };
+    // fields the kit names itself still win. Those own values stay in the
+    // combo's text; the inherited value only fills the placeholder.
     const QString family = kitCompilerFamily_->currentData().toString();
     const QString empty;
     const QString cCompiler =
@@ -2386,15 +2435,22 @@ void SettingsDialog::applyKitInheritanceDisplay()
             debugger = toolchain.compilers.value(QStringLiteral("lldb"));
         }
     }
-    show(kitCCompiler_, cCompiler);
-    show(kitCppCompiler_, cppCompiler);
-    show(kitDebugger_, debugger);
-    show(kitClangd_, toolchain.clangd);
-    show(kitClangFormat_, toolchain.clangFormat);
-    show(kitToolCmake_, toolchain.buildTools.value(QStringLiteral("cmake")));
-    show(kitToolNinja_, toolchain.buildTools.value(QStringLiteral("ninja")));
-    show(kitToolGnuMake_, toolchain.buildTools.value(QStringLiteral("gnuMake")));
-    show(kitToolMsbuild_, toolchain.buildTools.value(QStringLiteral("msbuild")));
+    const auto showInherited = [this, &setPlaceholder](QComboBox* combo,
+                                                       const QString& path) {
+        setPlaceholder(combo,
+                       path.isEmpty()
+                           ? tr("Inherited (not set)")
+                           : tr("Inherited: %1").arg(QDir::toNativeSeparators(path)));
+    };
+    showInherited(kitCCompiler_, cCompiler);
+    showInherited(kitCppCompiler_, cppCompiler);
+    showInherited(kitDebugger_, debugger);
+    showInherited(kitClangd_, toolchain.clangd);
+    showInherited(kitClangFormat_, toolchain.clangFormat);
+    showInherited(kitToolCmake_, toolchain.buildTools.value(QStringLiteral("cmake")));
+    showInherited(kitToolNinja_, toolchain.buildTools.value(QStringLiteral("ninja")));
+    showInherited(kitToolGnuMake_, toolchain.buildTools.value(QStringLiteral("gnuMake")));
+    showInherited(kitToolMsbuild_, toolchain.buildTools.value(QStringLiteral("msbuild")));
 }
 
 QString SettingsDialog::uniqueKitId(const QString& base)
