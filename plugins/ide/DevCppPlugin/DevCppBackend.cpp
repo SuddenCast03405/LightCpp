@@ -37,7 +37,7 @@ public:
     }
     [[nodiscard]] QString version() const override
     {
-        return QStringLiteral("1.0.0");
+        return QStringLiteral("0.2.0");
     }
 
     bool initialize(LightCpp::Plugin::IdeServices* services) override
@@ -157,12 +157,14 @@ public:
         if (project_.useCustomMakefile) {
             // The project builds through its own makefile; the IDE-resolved
             // make (the kit's when it names one) drives it.
-            return {LightCpp::Plugin::BuildStep{
-                make,
-                LightCpp::Project::makeArguments(project_) + request.extraMakeArgs,
-                project_.projectDir,
-                tr("Running the project's own makefile: %1")
-                    .arg(project_.customMakefile)}};
+            LightCpp::Plugin::BuildStep step;
+            step.program = make;
+            step.arguments =
+                LightCpp::Project::makeArguments(project_) + request.extraMakeArgs;
+            step.workingDirectory = project_.projectDir;
+            step.label = tr("Running the project's own makefile: %1")
+                             .arg(project_.customMakefile);
+            return {step};
         }
 
         // The Dev-C++ way: regenerate the project's makefile, then let make

@@ -13,6 +13,7 @@
 #include "LightCpp/Plugin/LanguageServer.hpp"
 #include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
+#include "LightCpp/Plugin/PluginSettings.hpp"
 
 #include <QObject>
 #include <QString>
@@ -46,16 +47,22 @@ struct LanguageDescriptor {
     /// Optional per-file override, e.g. .jsonc is `jsonc`, not `json`.
     std::function<QString(const QString&)> languageIdForFile;
     HighlighterFactory highlighter;
+    /// Plugin id the IDE stores this plugin's settings page under (the
+    /// metadata `id`, e.g. "lang-json"). Empty means the plugin declares no
+    /// settings page.
+    QString settingsId;
 };
 
 class SimpleLanguage : public QObject,
                        public LightCpp::Plugin::Plugin,
                        public LightCpp::Plugin::SyntaxHighlighterProvider,
-                       public LightCpp::Plugin::LanguageServerProvider {
+                       public LightCpp::Plugin::LanguageServerProvider,
+                       public LightCpp::Plugin::SettingsSchemaProvider {
     Q_OBJECT
     Q_INTERFACES(LightCpp::Plugin::Plugin
                  LightCpp::Plugin::SyntaxHighlighterProvider
-                 LightCpp::Plugin::LanguageServerProvider)
+                 LightCpp::Plugin::LanguageServerProvider
+                 LightCpp::Plugin::SettingsSchemaProvider)
 public:
     explicit SimpleLanguage(LanguageDescriptor descriptor);
     ~SimpleLanguage() override = default;
@@ -91,7 +98,17 @@ public:
     LightCpp::Plugin::LanguageServerLaunch
     launch(const LightCpp::Plugin::LanguageServerContext& context) const override;
 
+    // --- SettingsSchemaProvider -------------------------------------------
+    /// The page only offers what this plugin really starts: the language
+    /// server and its extra arguments. Empty when the plugin has no server.
+    LightCpp::Plugin::PluginSettingsSchema settingsSchema() const override;
+
 private:
+    [[nodiscard]] QString settingsId() const
+    {
+        return descriptor_.settingsId;
+    }
+
     LanguageDescriptor descriptor_;
     LightCpp::Plugin::IdeServices* services_ = nullptr;
 };

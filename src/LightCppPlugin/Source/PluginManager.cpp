@@ -174,7 +174,6 @@ QStringList PluginManager::loadSharedPlugins(
         auto* coverage = qobject_cast<CoverageProvider*>(instance);
         if (highlighter != nullptr) {
             highlighters_.append(highlighter);
-            highlighterPluginIds_.insert(highlighter, pluginId);
         }
         if (formatter != nullptr) {
             formatters_.append(formatter);
@@ -402,12 +401,6 @@ void PluginManager::registerPlugin(std::unique_ptr<Plugin> plugin,
         if (auto* highlighter = qobject_cast<SyntaxHighlighterProvider*>(instance);
             highlighter != nullptr) {
             highlighters_.append(highlighter);
-            // Registered plugins have no manifest: the plugin's own name is
-            // the identity the settings folder can safely use.
-            highlighterPluginIds_.insert(
-                highlighter, QFileInfo(source).completeBaseName().isEmpty()
-                                 ? plugin->name()
-                                 : QFileInfo(source).completeBaseName());
         }
         if (auto* formatter = qobject_cast<DocumentFormatter*>(instance);
             formatter != nullptr) {
@@ -1022,68 +1015,13 @@ QList<PluginSettingsSchema> PluginManager::settingsSchemas() const
         add(provider->settingsSchema(), toolchainPluginIds_.value(provider));
     }
 
-    // Every language plugin gets a Toolchains page, even when it never
-    // implemented SettingsSchemaProvider: highlighting is enough to know the
-    // plugin exists, and its manifest id decides where the values land. The
-    // fields are the tool slots a language can need; the plugin reads its own
-    // settings file, so a plugin that ignores a slot simply leaves it empty.
-    for (auto it = highlighterPluginIds_.cbegin();
-         it != highlighterPluginIds_.cend(); ++it) {
-        if (it.key() == nullptr || seen.contains(it.value())) {
-            continue;
-        }
-        PluginSettingsSchema schema;
-        schema.pluginId = it.value();
-        schema.title = QCoreApplication::translate(
-            "PluginManager", "%1 Toolchains")
-                           .arg(it.key()->displayName());
-        schema.category = QCoreApplication::translate("PluginManager",
-                                                      "Languages");
-        schema.order = 200;
-        schema.fileName = QStringLiteral("settings.json");
-
-        PluginSettingGroup group;
-        group.title = QCoreApplication::translate("PluginManager", "Toolchains");
-        group.description = QCoreApplication::translate(
-            "PluginManager",
-            "Executables this language's plugin uses. Empty means the plugin "
-            "resolves the tool itself.");
-
-        const auto addField = [&group](const char* key, const QString& label,
-                                       const QString& role) {
-            PluginSettingField field;
-            field.key = QLatin1String(key);
-            field.label = label;
-            field.kind = QStringLiteral("path");
-            field.toolRole = role;
-            field.toolGroup = QStringLiteral("compiler");
-            group.fields.append(field);
-        };
-        addField("tool.compiler",
-                 QCoreApplication::translate("PluginManager", "Compiler"),
-                 QStringLiteral("compiler"));
-        addField("tool.interpreter",
-                 QCoreApplication::translate("PluginManager", "Interpreter"),
-                 QStringLiteral("interpreter"));
-        if (auto* object = dynamic_cast<QObject*>(it.key());
-            object != nullptr
-            && qobject_cast<LanguageServerProvider*>(object) != nullptr) {
-            addField("tool.languageServer",
-                     QCoreApplication::translate("PluginManager",
-                                                 "Language server"),
-                     QStringLiteral("language-server"));
-        }
-        if (auto* object = dynamic_cast<QObject*>(it.key());
-            object != nullptr
-            && qobject_cast<DocumentFormatter*>(object) != nullptr) {
-            addField("tool.formatter",
-                     QCoreApplication::translate("PluginManager", "Formatter"),
-                     QStringLiteral("formatter"));
-        }
-        schema.groups.append(group);
-        seen.insert(schema.pluginId);
-        schemas.append(schema);
-    }
+    // There is deliberately no "page for every highlighter" fallback here.
+    // A page is a promise that the plugin on the other side reads the value;
+    // auto-generated Compiler / Interpreter path boxes were written to disk
+    // and read by nobody, and the auto page for the C++ highlighter showed a
+    // second, empty C++ toolchain page next to cpp-toolchain's real one.
+    // Language plugins that need settings declare them themselves through
+    // SettingsSchemaProvider and read them back from their own settings.json.
     return schemas;
 }
 

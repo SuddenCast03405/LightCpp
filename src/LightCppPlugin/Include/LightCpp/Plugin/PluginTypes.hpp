@@ -19,6 +19,9 @@ struct BuildStep {
     QStringList arguments;
     QString workingDirectory;
     QString label;  // echoed into the Build Log before the step runs
+    /// Optional "NAME=value" entries merged into the build process
+    /// environment (a language page's build.env, GOOS/GOARCH, and so on).
+    QStringList environment;
 };
 
 /// What a project backend reports after opening a project descriptor.

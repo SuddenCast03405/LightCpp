@@ -1,7 +1,13 @@
 cmake_minimum_required(VERSION 3.16)
 
+# 产品版本只在仓库根的 VERSION 文件里定义一次；顶层 CMakeLists.txt、
+# plugins/CMakeLists.txt 与 tools/lightcpp_pm.py 读同一份文件，避免 IDE 与
+# 内核的 --version 输出漂移。
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../VERSION" LIGHTC_VERSION LIMIT_COUNT 1)
+string(STRIP "${LIGHTC_VERSION}" LIGHTC_VERSION)
+
 project(LightCpp
-    VERSION 0.5.1
+    VERSION ${LIGHTC_VERSION}
     DESCRIPTION "轻量级 C/C++ IDE 的插件生态内核"
     HOMEPAGE_URL "https://github.com/SuddenCast03405/LightCpp"
     LANGUAGES CXX)

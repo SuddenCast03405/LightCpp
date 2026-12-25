@@ -11,6 +11,8 @@
 #include "LightCpp/Plugin/ProjectBackend.hpp"
 #include "LightCpp/Plugin/UiExtensions.hpp"
 #include "KeywordHighlighter.hpp"
+#include "LanguageToolSettings.hpp"
+#include "LightCpp/Plugin/PluginSettings.hpp"
 #include "PluginSupport.hpp"
 
 #include <QDir>
@@ -26,17 +28,22 @@ class ZigBackend final : public QObject,
                          public LightCpp::Plugin::ProjectBackend,
                          public LightCpp::Plugin::SyntaxHighlighterProvider,
                          public LightCpp::Plugin::LanguageServerProvider,
-                         public LightCpp::Plugin::ProjectCreator {
+                         public LightCpp::Plugin::ProjectCreator,
+                         public LightCpp::Plugin::SettingsSchemaProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
                      LightCpp::Plugin::SyntaxHighlighterProvider
                          LightCpp::Plugin::LanguageServerProvider
-                             LightCpp::Plugin::ProjectCreator)
+                             LightCpp::Plugin::ProjectCreator
+                                 LightCpp::Plugin::SettingsSchemaProvider)
+
+    /// The id the IDE files this plugin's settings under.
+    static constexpr const char* kPluginId = "zig";
 
 public:
     QString name() const override { return QStringLiteral("ZigProject"); }
-    QString version() const override { return QStringLiteral("1.0.0"); }
+    QString version() const override { return QStringLiteral("0.2.0"); }
     QString publisher() const override { return QStringLiteral("LightCpp"); }
 
     bool initialize(LightCpp::Plugin::IdeServices* services) override
@@ -141,6 +148,60 @@ public:
         return true;
     }
 
+    // --- SettingsSchemaProvider -------------------------------------------
+    LightCpp::Plugin::PluginSettingsSchema settingsSchema() const override
+    {
+        LightCpp::Plugin::PluginSettingsSchema schema;
+        schema.title = tr("Zig Toolchains");
+        schema.category = tr("Languages");
+        schema.order = 200;
+        schema.fileName = QStringLiteral("settings.json");
+
+        LightCpp::Plugin::PluginSettingGroup tools;
+        tools.title = tr("Toolchains");
+        tools.description = tr("Executables this plugin starts. Empty means "
+                                "the plugin resolves the tool from PATH.");
+        tools.fields = {
+            Support::pathField(Support::ToolKeys::Compiler,
+                               tr("Zig compiler (zig)"),
+                               tr("zig executable used for builds; empty = PATH")),
+            Support::pathField(Support::ToolKeys::LanguageServer,
+                               tr("Language server (zls)"),
+                               tr("zls executable; empty = PATH")),
+        };
+        schema.groups.append(tools);
+
+        LightCpp::Plugin::PluginSettingGroup build;
+        build.title = tr("Build");
+        build.fields = {
+            Support::choiceField(
+                Support::ToolKeys::BuildOptimize, tr("Optimization"),
+                {QStringLiteral("auto"), QStringLiteral("Debug"),
+                 QStringLiteral("ReleaseSafe"), QStringLiteral("ReleaseFast"),
+                 QStringLiteral("ReleaseSmall")},
+                QStringLiteral("auto"),
+                tr("auto picks ReleaseFast for a Release build, Debug otherwise")),
+            Support::textField(Support::ToolKeys::BuildTarget,
+                               tr("Target platform"), QString(),
+                               tr("Passed as -Dtarget; empty = host")),
+            Support::multilineField(
+                Support::ToolKeys::BuildArgs, tr("Extra build arguments"),
+                QString(), tr("One argument per line")),
+            Support::multilineField(Support::ToolKeys::BuildEnv,
+                                    tr("Environment variables"), QString(),
+                                    tr("NAME=value per line")),
+        };
+        schema.groups.append(build);
+
+        LightCpp::Plugin::PluginSettingGroup server;
+        server.title = tr("Language server");
+        server.fields = {Support::multilineField(
+            Support::ToolKeys::ServerArgs, tr("Extra arguments"), QString(),
+            tr("One argument per line"))};
+        schema.groups.append(server);
+        return schema;
+    }
+
     QList<LightCpp::Plugin::BuildStep>
     configureSteps(const LightCpp::Plugin::BuildRequest& request) override
     {
@@ -164,22 +225,36 @@ public:
         if (!open_) {
             return {};
         }
-        const QString zig = Support::findTool({QStringLiteral("zig")});
+        const Support::LanguageToolSettings tool =
+            Support::loadLanguageToolSettings(services_,
+                                              QString::fromLatin1(kPluginId));
+        const QString zig =
+            Support::resolveTool(tool.compiler, {QStringLiteral("zig")});
         if (zig.isEmpty()) {
             log(tr("Cannot build: the Zig compiler (zig) was not found on PATH."));
             return {};
         }
 
-        const bool release = request.configuration.contains(QLatin1String("release"),
-                                                            Qt::CaseInsensitive);
+        QString optimize = tool.optimize;
+        if (optimize.isEmpty()
+            || optimize.compare(QLatin1String("auto"), Qt::CaseInsensitive) == 0) {
+            optimize = request.configuration.contains(QLatin1String("release"),
+                                                      Qt::CaseInsensitive)
+                           ? QStringLiteral("ReleaseFast")
+                           : QStringLiteral("Debug");
+        }
         QStringList arguments;
         arguments << QStringLiteral("build")
-                  << (release ? QStringLiteral("-Doptimize=ReleaseFast")
-                              : QStringLiteral("-Doptimize=Debug"));
+                  << (QStringLiteral("-Doptimize=") + optimize);
+        if (!tool.target.isEmpty()) {
+            arguments << (QStringLiteral("-Dtarget=") + tool.target);
+        }
+        arguments << tool.buildArgs;
 
         LightCpp::Plugin::BuildStep step;
         step.program = zig;
         step.arguments = arguments;
+        step.environment = tool.environment;
         step.workingDirectory = projectDir_;
         step.label = tr("zig build (%1)").arg(request.configuration);
         return {step};
@@ -237,16 +312,23 @@ public:
     int priority() const override { return 10; }
     bool isAvailable() const override
     {
-        return !Support::findTool({QStringLiteral("zls")}).isEmpty();
+        const Support::LanguageToolSettings tool = Support::loadLanguageToolSettings(
+            services_, QString::fromLatin1(kPluginId));
+        return Support::configuredToolAvailable(tool.languageServer,
+                                                {QStringLiteral("zls")});
     }
     LightCpp::Plugin::LanguageServerLaunch
     launch(const LightCpp::Plugin::LanguageServerContext& context) const override
     {
+        const Support::LanguageToolSettings tool = Support::loadLanguageToolSettings(
+            services_, QString::fromLatin1(kPluginId));
         LightCpp::Plugin::LanguageServerLaunch out;
         out.id = id();
         out.program = !context.toolPath.isEmpty()
                           ? context.toolPath
-                          : Support::findTool({QStringLiteral("zls")});
+                          : Support::resolveTool(tool.languageServer,
+                                                 {QStringLiteral("zls")});
+        out.arguments = tool.serverArgs;
         out.languageId = languageId();
         return out;
     }

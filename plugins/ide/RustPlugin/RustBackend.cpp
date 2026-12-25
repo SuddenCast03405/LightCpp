@@ -11,6 +11,8 @@
 #include "LightCpp/Plugin/ProjectBackend.hpp"
 #include "LightCpp/Plugin/UiExtensions.hpp"
 #include "KeywordHighlighter.hpp"
+#include "LanguageToolSettings.hpp"
+#include "LightCpp/Plugin/PluginSettings.hpp"
 #include "PluginSupport.hpp"
 
 #include <QDir>
@@ -27,17 +29,22 @@ class RustBackend final : public QObject,
                           public LightCpp::Plugin::ProjectBackend,
                           public LightCpp::Plugin::SyntaxHighlighterProvider,
                           public LightCpp::Plugin::LanguageServerProvider,
-                          public LightCpp::Plugin::ProjectCreator {
+                          public LightCpp::Plugin::ProjectCreator,
+                          public LightCpp::Plugin::SettingsSchemaProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
                      LightCpp::Plugin::SyntaxHighlighterProvider
                          LightCpp::Plugin::LanguageServerProvider
-                             LightCpp::Plugin::ProjectCreator)
+                             LightCpp::Plugin::ProjectCreator
+                                 LightCpp::Plugin::SettingsSchemaProvider)
+
+    /// The id the IDE files this plugin's settings under.
+    static constexpr const char* kPluginId = "rust";
 
 public:
     QString name() const override { return QStringLiteral("RustProject"); }
-    QString version() const override { return QStringLiteral("1.0.0"); }
+    QString version() const override { return QStringLiteral("0.2.0"); }
     QString publisher() const override { return QStringLiteral("LightCpp"); }
 
     bool initialize(LightCpp::Plugin::IdeServices* services) override
@@ -142,6 +149,64 @@ public:
         return true;
     }
 
+    // --- SettingsSchemaProvider -------------------------------------------
+    LightCpp::Plugin::PluginSettingsSchema settingsSchema() const override
+    {
+        LightCpp::Plugin::PluginSettingsSchema schema;
+        schema.title = tr("Rust Toolchains");
+        schema.category = tr("Languages");
+        schema.order = 200;
+        schema.fileName = QStringLiteral("settings.json");
+
+        LightCpp::Plugin::PluginSettingGroup tools;
+        tools.title = tr("Toolchains");
+        tools.description = tr("Executables this plugin starts. Empty means "
+                                "the plugin resolves the tool from PATH.");
+        tools.fields = {
+            Support::pathField(Support::ToolKeys::Compiler, tr("Cargo"),
+                               tr("cargo executable used for builds; empty = PATH")),
+            Support::pathField(Support::ToolKeys::LanguageServer,
+                               tr("Language server (rust-analyzer)"),
+                               tr("rust-analyzer executable; empty = PATH")),
+        };
+        schema.groups.append(tools);
+
+        LightCpp::Plugin::PluginSettingGroup build;
+        build.title = tr("Build");
+        build.fields = {
+            Support::choiceField(
+                Support::ToolKeys::BuildOptimize, tr("Profile"),
+                {QStringLiteral("auto"), QStringLiteral("debug"),
+                 QStringLiteral("release")},
+                QStringLiteral("auto"),
+                tr("auto follows the selected build configuration")),
+            Support::textField(Support::ToolKeys::BuildFeatures,
+                               tr("Features"), QString(),
+                               tr("Comma-separated Cargo features")),
+            Support::boolField(Support::ToolKeys::BuildNoDefaultFeatures,
+                               tr("No default features"),
+                               tr("Pass --no-default-features")),
+            Support::textField(Support::ToolKeys::BuildTarget,
+                               tr("Target triple"), QString(),
+                               tr("Passed as --target; empty = host")),
+            Support::multilineField(
+                Support::ToolKeys::BuildArgs, tr("Extra build arguments"),
+                QString(), tr("One argument per line")),
+            Support::multilineField(Support::ToolKeys::BuildEnv,
+                                    tr("Environment variables"), QString(),
+                                    tr("NAME=value per line")),
+        };
+        schema.groups.append(build);
+
+        LightCpp::Plugin::PluginSettingGroup server;
+        server.title = tr("Language server");
+        server.fields = {Support::multilineField(
+            Support::ToolKeys::ServerArgs, tr("Extra arguments"), QString(),
+            tr("One argument per line"))};
+        schema.groups.append(server);
+        return schema;
+    }
+
     QList<LightCpp::Plugin::BuildStep>
     configureSteps(const LightCpp::Plugin::BuildRequest& request) override
     {
@@ -160,14 +225,18 @@ public:
         if (!open_) {
             return {};
         }
-        const QString cargo = Support::findTool({QStringLiteral("cargo")});
+        const Support::LanguageToolSettings tool =
+            Support::loadLanguageToolSettings(services_,
+                                              QString::fromLatin1(kPluginId));
+        const QString cargo =
+            Support::resolveTool(tool.compiler, {QStringLiteral("cargo")});
         if (cargo.isEmpty()) {
             log(tr("Cannot build: cargo was not found on PATH."));
             return {};
         }
 
-        const bool release = request.configuration.contains(QLatin1String("release"),
-                                                            Qt::CaseInsensitive);
+        const bool release =
+            Support::wantsRelease(tool.optimize, request.configuration);
         QStringList arguments;
         arguments << QStringLiteral("build");
         if (release) {
@@ -176,10 +245,22 @@ public:
         if (virtualWorkspace_) {
             arguments << QStringLiteral("--workspace");
         }
+        if (!tool.features.isEmpty()) {
+            arguments << QStringLiteral("--features")
+                      << tool.features.join(QLatin1Char(','));
+        }
+        if (tool.noDefaultFeatures) {
+            arguments << QStringLiteral("--no-default-features");
+        }
+        if (!tool.target.isEmpty()) {
+            arguments << QStringLiteral("--target") << tool.target;
+        }
+        arguments << tool.buildArgs;
 
         LightCpp::Plugin::BuildStep step;
         step.program = cargo;
         step.arguments = arguments;
+        step.environment = tool.environment;
         step.workingDirectory = projectDir_;
         step.label = virtualWorkspace_
                          ? tr("cargo build --workspace (%1)").arg(request.configuration)
@@ -243,16 +324,23 @@ public:
     int priority() const override { return 10; }
     bool isAvailable() const override
     {
-        return !Support::findTool({QStringLiteral("rust-analyzer")}).isEmpty();
+        const Support::LanguageToolSettings tool = Support::loadLanguageToolSettings(
+            services_, QString::fromLatin1(kPluginId));
+        return Support::configuredToolAvailable(
+            tool.languageServer, {QStringLiteral("rust-analyzer")});
     }
     LightCpp::Plugin::LanguageServerLaunch
     launch(const LightCpp::Plugin::LanguageServerContext& context) const override
     {
+        const Support::LanguageToolSettings tool = Support::loadLanguageToolSettings(
+            services_, QString::fromLatin1(kPluginId));
         LightCpp::Plugin::LanguageServerLaunch out;
         out.id = id();
         out.program = !context.toolPath.isEmpty()
                           ? context.toolPath
-                          : Support::findTool({QStringLiteral("rust-analyzer")});
+                          : Support::resolveTool(tool.languageServer,
+                                                 {QStringLiteral("rust-analyzer")});
+        out.arguments = tool.serverArgs;
         out.languageId = languageId();
         return out;
     }
@@ -349,8 +437,9 @@ private:
 
     [[nodiscard]] QString binaryPath(const QString& configuration) const
     {
-        const bool release = configuration.contains(QLatin1String("release"),
-                                                    Qt::CaseInsensitive);
+        const Support::LanguageToolSettings tool = Support::loadLanguageToolSettings(
+            services_, QString::fromLatin1(kPluginId));
+        const bool release = Support::wantsRelease(tool.optimize, configuration);
         const QString profile = release ? QStringLiteral("release") : QStringLiteral("debug");
         return QDir(projectDir_).filePath(QStringLiteral("target/") + profile
                                           + QLatin1Char('/') + binName_

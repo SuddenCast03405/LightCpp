@@ -1,5 +1,6 @@
 #include "SimpleLanguage.hpp"
 
+#include "LanguageToolSettings.hpp"
 #include "PluginSupport.hpp"
 #include "SimpleHighlighter.hpp"
 
@@ -101,21 +102,65 @@ SimpleLanguage::createHighlighter(QTextDocument* document) const
 
 bool SimpleLanguage::isAvailable() const
 {
-    return !descriptor_.serverProgram.isEmpty()
-           && !LightCpp::Plugins::Support::findTool({descriptor_.serverProgram})
-                   .isEmpty();
+    if (descriptor_.serverProgram.isEmpty()) {
+        return false;
+    }
+    // The configured path from this plugin's page wins over PATH, exactly as
+    // launch() uses it; an unavailable configured path reports the server as
+    // missing instead of silently starting another copy.
+    const LightCpp::Plugins::Support::LanguageToolSettings tool =
+        LightCpp::Plugins::Support::loadLanguageToolSettings(services_, settingsId());
+    return LightCpp::Plugins::Support::configuredToolAvailable(
+        tool.languageServer, {descriptor_.serverProgram});
+}
+
+LightCpp::Plugin::PluginSettingsSchema SimpleLanguage::settingsSchema() const
+{
+    LightCpp::Plugin::PluginSettingsSchema schema;
+    if (descriptor_.serverProgram.isEmpty()) {
+        return schema;
+    }
+    schema.title = tr("%1 Toolchains").arg(displayName());
+    schema.category = tr("Languages");
+    schema.order = 200;
+    schema.fileName = QStringLiteral("settings.json");
+
+    LightCpp::Plugin::PluginSettingGroup tools;
+    tools.title = tr("Toolchains");
+    tools.description = tr(
+        "The language server this plugin starts. Empty means the plugin "
+        "resolves the tool from PATH.");
+    tools.fields = {Support::pathField(
+        Support::ToolKeys::LanguageServer,
+        tr("Language server (%1)").arg(descriptor_.serverProgram),
+        tr("Executable of the language server; empty = PATH"))};
+    schema.groups.append(tools);
+
+    LightCpp::Plugin::PluginSettingGroup server;
+    server.title = tr("Language server");
+    server.description = tr(
+        "Arguments appended to the language-server command line, one per "
+        "line.");
+    server.fields = {Support::multilineField(
+        Support::ToolKeys::ServerArgs, tr("Extra arguments"), QString(),
+        tr("One argument per line"), QStringLiteral("--stdio"))};
+    schema.groups.append(server);
+    return schema;
 }
 
 LightCpp::Plugin::LanguageServerLaunch SimpleLanguage::launch(
     const LightCpp::Plugin::LanguageServerContext& context) const
 {
+    const LightCpp::Plugins::Support::LanguageToolSettings tool =
+        LightCpp::Plugins::Support::loadLanguageToolSettings(services_, settingsId());
     LightCpp::Plugin::LanguageServerLaunch result;
     result.id = id();
     result.program =
-        context.toolPath.isEmpty()
-            ? LightCpp::Plugins::Support::findTool({descriptor_.serverProgram})
-            : context.toolPath;
-    result.arguments = descriptor_.serverArguments;
+        !context.toolPath.isEmpty()
+            ? context.toolPath
+            : LightCpp::Plugins::Support::resolveTool(
+                  tool.languageServer, {descriptor_.serverProgram});
+    result.arguments = descriptor_.serverArguments + tool.serverArgs;
     result.languageId = descriptor_.languageIdForFile
                             ? descriptor_.languageIdForFile(context.filePath)
                             : descriptor_.languageId;

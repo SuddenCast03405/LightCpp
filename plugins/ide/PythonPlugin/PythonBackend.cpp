@@ -12,6 +12,8 @@
 #include "LightCpp/Plugin/ProjectBackend.hpp"
 #include "LightCpp/Plugin/UiExtensions.hpp"
 #include "KeywordHighlighter.hpp"
+#include "LanguageToolSettings.hpp"
+#include "LightCpp/Plugin/PluginSettings.hpp"
 #include "PluginSupport.hpp"
 
 #include <QDir>
@@ -28,17 +30,22 @@ class PythonBackend final : public QObject,
                             public LightCpp::Plugin::ProjectBackend,
                             public LightCpp::Plugin::SyntaxHighlighterProvider,
                             public LightCpp::Plugin::LanguageServerProvider,
-                            public LightCpp::Plugin::ProjectCreator {
+                            public LightCpp::Plugin::ProjectCreator,
+                            public LightCpp::Plugin::SettingsSchemaProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
                      LightCpp::Plugin::SyntaxHighlighterProvider
                          LightCpp::Plugin::LanguageServerProvider
-                             LightCpp::Plugin::ProjectCreator)
+                             LightCpp::Plugin::ProjectCreator
+                                 LightCpp::Plugin::SettingsSchemaProvider)
+
+    /// The id the IDE files this plugin's settings under.
+    static constexpr const char* kPluginId = "python";
 
 public:
     QString name() const override { return QStringLiteral("PythonProject"); }
-    QString version() const override { return QStringLiteral("1.0.0"); }
+    QString version() const override { return QStringLiteral("0.2.0"); }
     QString publisher() const override { return QStringLiteral("LightCpp"); }
 
     bool initialize(LightCpp::Plugin::IdeServices* services) override
@@ -111,9 +118,13 @@ public:
         }
 
         const QString entry = findEntryScript(dir, projectName);
-        const QString python = Support::findTool({QStringLiteral("python"),
-                                                  QStringLiteral("python3"),
-                                                  QStringLiteral("py")});
+        const Support::LanguageToolSettings tool =
+            Support::loadLanguageToolSettings(services_,
+                                              QString::fromLatin1(kPluginId));
+        const QString python = Support::resolveTool(
+            tool.interpreter, {QStringLiteral("python"),
+                               QStringLiteral("python3"),
+                               QStringLiteral("py")});
 
         projectDir_ = dir;
         projectFile_ = absolute;
@@ -138,7 +149,7 @@ public:
             summary->producesExecutable = runnable;
             summary->runProgram = runnable ? pythonProgram_ : QString();
             if (runnable) {
-                summary->runArguments = {entryScript_};
+                summary->runArguments = QStringList{entryScript_} + tool.runArgs;
             }
         }
 
@@ -152,6 +163,55 @@ public:
                          entryScript_.isEmpty() ? tr("none found") : entryScript_));
         }
         return true;
+    }
+
+    // --- SettingsSchemaProvider -------------------------------------------
+    LightCpp::Plugin::PluginSettingsSchema settingsSchema() const override
+    {
+        LightCpp::Plugin::PluginSettingsSchema schema;
+        schema.title = tr("Python Toolchains");
+        schema.category = tr("Languages");
+        schema.order = 200;
+        schema.fileName = QStringLiteral("settings.json");
+
+        LightCpp::Plugin::PluginSettingGroup tools;
+        tools.title = tr("Toolchains");
+        tools.description = tr("Executables this plugin starts. Empty means "
+                                "the plugin resolves the tool from PATH.");
+        tools.fields = {
+            Support::pathField(Support::ToolKeys::Interpreter,
+                               tr("Python interpreter"),
+                               tr("python executable used to run and check sources; "
+                                  "empty = PATH")),
+            Support::pathField(Support::ToolKeys::LanguageServer,
+                               tr("Language server (pylsp)"),
+                               tr("pylsp executable; empty = PATH")),
+        };
+        schema.groups.append(tools);
+
+        LightCpp::Plugin::PluginSettingGroup build;
+        build.title = tr("Build and run");
+        build.fields = {
+            Support::multilineField(
+                Support::ToolKeys::BuildArgs,
+                tr("Extra compileall arguments"), QString(),
+                tr("One argument per line, for example -f")),
+            Support::multilineField(
+                Support::ToolKeys::RunArgs, tr("Run arguments"), QString(),
+                tr("Arguments appended when the project runs, one per line")),
+            Support::multilineField(Support::ToolKeys::BuildEnv,
+                                    tr("Environment variables"), QString(),
+                                    tr("NAME=value per line")),
+        };
+        schema.groups.append(build);
+
+        LightCpp::Plugin::PluginSettingGroup server;
+        server.title = tr("Language server");
+        server.fields = {Support::multilineField(
+            Support::ToolKeys::ServerArgs, tr("Extra arguments"), QString(),
+            tr("One argument per line"))};
+        schema.groups.append(server);
+        return schema;
     }
 
     QList<LightCpp::Plugin::BuildStep>
@@ -173,8 +233,14 @@ public:
         if (!open_) {
             return {};
         }
-        if (pythonProgram_.isEmpty()) {
-            log(tr("Cannot check sources: no python interpreter was found on PATH."));
+        const Support::LanguageToolSettings tool =
+            Support::loadLanguageToolSettings(services_,
+                                              QString::fromLatin1(kPluginId));
+        const QString python = !tool.interpreter.isEmpty() ? tool.interpreter
+                                                           : pythonProgram_;
+        if (python.isEmpty()) {
+            log(tr("Cannot check sources: no python interpreter was found "
+                   "on PATH (set one on the Python Toolchains page)."));
             return {};
         }
 
@@ -187,11 +253,12 @@ public:
                   << QStringLiteral("-q")
                   << QStringLiteral("-x")
                   << QStringLiteral("(.*__pycache__|.*[.]venv|.*venv|.*node_modules|.*build|.*dist)")
-                  << QStringLiteral(".");
+                  << tool.buildArgs << QStringLiteral(".");
 
         LightCpp::Plugin::BuildStep step;
-        step.program = pythonProgram_;
+        step.program = python;
         step.arguments = arguments;
+        step.environment = tool.environment;
         step.workingDirectory = projectDir_;
         step.label = tr("python -m compileall (%1)").arg(request.configuration);
         return {step};
@@ -242,20 +309,26 @@ public:
     int priority() const override { return 10; }
     bool isAvailable() const override
     {
-        return !Support::findTool({QStringLiteral("pylsp"),
-                                   QStringLiteral("pylsp.exe")})
-                    .isEmpty();
+        const Support::LanguageToolSettings tool = Support::loadLanguageToolSettings(
+            services_, QString::fromLatin1(kPluginId));
+        return Support::configuredToolAvailable(
+            tool.languageServer,
+            {QStringLiteral("pylsp"), QStringLiteral("pylsp.exe")});
     }
     LightCpp::Plugin::LanguageServerLaunch
     launch(const LightCpp::Plugin::LanguageServerContext& context) const override
     {
+        const Support::LanguageToolSettings tool = Support::loadLanguageToolSettings(
+            services_, QString::fromLatin1(kPluginId));
         LightCpp::Plugin::LanguageServerLaunch out;
         out.id = id();
         out.program =
             !context.toolPath.isEmpty()
                 ? context.toolPath
-                : Support::findTool({QStringLiteral("pylsp"),
-                                     QStringLiteral("pylsp.exe")});
+                : Support::resolveTool(tool.languageServer,
+                                       {QStringLiteral("pylsp"),
+                                        QStringLiteral("pylsp.exe")});
+        out.arguments = tool.serverArgs;
         out.languageId = languageId();
         return out;
     }

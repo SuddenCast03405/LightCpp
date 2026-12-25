@@ -12,6 +12,8 @@
 #include "LightCpp/Plugin/ProjectBackend.hpp"
 #include "LightCpp/Plugin/UiExtensions.hpp"
 #include "KeywordHighlighter.hpp"
+#include "LanguageToolSettings.hpp"
+#include "LightCpp/Plugin/PluginSettings.hpp"
 #include "PluginSupport.hpp"
 
 #include <QDir>
@@ -28,17 +30,22 @@ class GoBackend final : public QObject,
                         public LightCpp::Plugin::ProjectBackend,
                         public LightCpp::Plugin::SyntaxHighlighterProvider,
                         public LightCpp::Plugin::LanguageServerProvider,
-                        public LightCpp::Plugin::ProjectCreator {
+                        public LightCpp::Plugin::ProjectCreator,
+                        public LightCpp::Plugin::SettingsSchemaProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
                      LightCpp::Plugin::SyntaxHighlighterProvider
                          LightCpp::Plugin::LanguageServerProvider
-                             LightCpp::Plugin::ProjectCreator)
+                             LightCpp::Plugin::ProjectCreator
+                                 LightCpp::Plugin::SettingsSchemaProvider)
+
+    /// The id the IDE files this plugin's settings under.
+    static constexpr const char* kPluginId = "go";
 
 public:
     QString name() const override { return QStringLiteral("GoProject"); }
-    QString version() const override { return QStringLiteral("1.0.0"); }
+    QString version() const override { return QStringLiteral("0.2.0"); }
     QString publisher() const override { return QStringLiteral("LightCpp"); }
 
     bool initialize(LightCpp::Plugin::IdeServices* services) override
@@ -180,6 +187,61 @@ public:
         return true;
     }
 
+    // --- SettingsSchemaProvider -------------------------------------------
+    LightCpp::Plugin::PluginSettingsSchema settingsSchema() const override
+    {
+        LightCpp::Plugin::PluginSettingsSchema schema;
+        schema.title = tr("Go Toolchains");
+        schema.category = tr("Languages");
+        schema.order = 200;
+        schema.fileName = QStringLiteral("settings.json");
+
+        LightCpp::Plugin::PluginSettingGroup tools;
+        tools.title = tr("Toolchains");
+        tools.description = tr("Executables this plugin starts. Empty means "
+                                "the plugin resolves the tool from PATH.");
+        tools.fields = {
+            Support::pathField(Support::ToolKeys::Compiler,
+                               tr("Go toolchain (go)"),
+                               tr("go executable used for builds; empty = PATH")),
+            Support::pathField(Support::ToolKeys::LanguageServer,
+                               tr("Language server (gopls)"),
+                               tr("gopls executable; empty = PATH")),
+        };
+        schema.groups.append(tools);
+
+        LightCpp::Plugin::PluginSettingGroup build;
+        build.title = tr("Build");
+        build.fields = {
+            Support::choiceField(
+                Support::ToolKeys::BuildOptimize, tr("Optimization"),
+                {QStringLiteral("auto"), QStringLiteral("debug"),
+                 QStringLiteral("release")},
+                QStringLiteral("auto"),
+                tr("auto follows the selected build configuration")),
+            Support::textField(Support::ToolKeys::BuildTarget,
+                               tr("Target platform"), QString(),
+                               tr("GOOS/GOARCH, for example linux/amd64; "
+                                  "empty = host")),
+            Support::multilineField(
+                Support::ToolKeys::BuildArgs, tr("Extra build arguments"),
+                QString(),
+                tr("One argument per line, for example -tags=prod")),
+            Support::multilineField(Support::ToolKeys::BuildEnv,
+                                    tr("Environment variables"), QString(),
+                                    tr("NAME=value per line")),
+        };
+        schema.groups.append(build);
+
+        LightCpp::Plugin::PluginSettingGroup server;
+        server.title = tr("Language server");
+        server.fields = {Support::multilineField(
+            Support::ToolKeys::ServerArgs, tr("Extra arguments"), QString(),
+            tr("One argument per line"))};
+        schema.groups.append(server);
+        return schema;
+    }
+
     QList<LightCpp::Plugin::BuildStep>
     configureSteps(const LightCpp::Plugin::BuildRequest& request) override
     {
@@ -205,20 +267,25 @@ public:
         if (!open_) {
             return {};
         }
-        const QString go = Support::findTool({QStringLiteral("go")});
+        const Support::LanguageToolSettings tool =
+            Support::loadLanguageToolSettings(services_,
+                                              QString::fromLatin1(kPluginId));
+        const QString go =
+            Support::resolveTool(tool.compiler, {QStringLiteral("go")});
         if (go.isEmpty()) {
             log(tr("Cannot build: the Go toolchain (go) was not found on PATH."));
             return {};
         }
 
-        const bool release = request.configuration.contains(QLatin1String("release"),
-                                                           Qt::CaseInsensitive);
+        const bool release =
+            Support::wantsRelease(tool.optimize, request.configuration);
         QStringList arguments;
         arguments << QStringLiteral("build");
         QString output;
         if (mainPackage_.isEmpty()) {
             // Compile every package without producing one linked binary —
             // the honest equivalent of building a library module.
+            arguments << tool.buildArgs;
             arguments << QStringLiteral("./...");
         } else {
             output = QDir(projectDir_).filePath(baseName_
@@ -227,6 +294,9 @@ public:
                 arguments << QStringLiteral("-trimpath")
                           << QStringLiteral("-ldflags=-s -w");
             }
+            // Extra arguments stay before the package: go stops parsing its
+            // flags at the first non-flag argument.
+            arguments << tool.buildArgs;
             arguments << QStringLiteral("-o") << output;
             arguments << mainPackage_;
         }
@@ -234,6 +304,15 @@ public:
         LightCpp::Plugin::BuildStep step;
         step.program = go;
         step.arguments = arguments;
+        step.environment = tool.environment;
+        const QStringList targetParts =
+            tool.target.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        if (!targetParts.isEmpty()) {
+            step.environment.append(QStringLiteral("GOOS=") + targetParts.first().trimmed());
+        }
+        if (targetParts.size() > 1) {
+            step.environment.append(QStringLiteral("GOARCH=") + targetParts.at(1).trimmed());
+        }
         step.workingDirectory = projectDir_;
         step.label = mainPackage_.isEmpty()
                          ? tr("go build ./... (%1)").arg(request.configuration)
@@ -290,16 +369,23 @@ public:
     int priority() const override { return 10; }
     bool isAvailable() const override
     {
-        return !Support::findTool({QStringLiteral("gopls")}).isEmpty();
+        const Support::LanguageToolSettings tool = Support::loadLanguageToolSettings(
+            services_, QString::fromLatin1(kPluginId));
+        return Support::configuredToolAvailable(tool.languageServer,
+                                                {QStringLiteral("gopls")});
     }
     LightCpp::Plugin::LanguageServerLaunch
     launch(const LightCpp::Plugin::LanguageServerContext& context) const override
     {
+        const Support::LanguageToolSettings tool = Support::loadLanguageToolSettings(
+            services_, QString::fromLatin1(kPluginId));
         LightCpp::Plugin::LanguageServerLaunch out;
         out.id = id();
         out.program = !context.toolPath.isEmpty()
                           ? context.toolPath
-                          : Support::findTool({QStringLiteral("gopls")});
+                          : Support::resolveTool(tool.languageServer,
+                                                 {QStringLiteral("gopls")});
+        out.arguments = tool.serverArgs;
         out.languageId = languageId();
         return out;
     }

@@ -1,7 +1,11 @@
 cmake_minimum_required(VERSION 3.24)
 
+# 与顶层/内核共享同一份产品版本（仓库根 VERSION）。
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../VERSION" LIGHTC_VERSION LIMIT_COUNT 1)
+string(STRIP "${LIGHTC_VERSION}" LIGHTC_VERSION)
+
 project(LightCppPlugins
-    VERSION 0.2.0
+    VERSION ${LIGHTC_VERSION}
     DESCRIPTION "LightCpp first-party plugins (IDE project backends, Lua pack, kernel plugins)"
     LANGUAGES C CXX)
 

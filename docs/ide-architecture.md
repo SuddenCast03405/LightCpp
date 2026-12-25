@@ -184,7 +184,7 @@ widget"，所以接口只能声明在 Plugin、实现放在 App。这是设计�
 | --- | --- |
 | 构建入口 | `cmake -S core -B core/build`（独立）、`cmake -S plugins -B plugins/build`（只构建插件，但会先构建内核契约）或由顶层 `CMakeLists.txt` 的 `add_subdirectory(core)` / `add_subdirectory(plugins)`（`LIGHTCPP_BUILD_KERNEL` 默认 **ON**） |
 | C++ 标准 | **C++17**（顶层是 C++20） |
-| 自己的 `project()` | 有 —— `project(LightCpp VERSION 0.5.1 ...)`，与顶层同名 |
+| 自己的 `project()` | 有 —— `project(LightCpp VERSION ${LIGHTC_VERSION} ...)`，与顶层同名；版本来自仓库根 `VERSION` 文件（顶层、`core/`、`plugins/` 与 `tools/lightcpp_pm.py` 共用） |
 | 警告 target | 自己的 `lightcpp_warnings`（比顶层严得多：`-Wshadow -Wconversion -Wsign-conversion -Wnon-virtual-dtor -Wold-style-cast -Wcast-align -Wunused -Woverloaded-virtual -Wdouble-promotion -Wformat=2 -Wimplicit-fallthrough`；`LIGHTC_WERROR` 默认 **OFF**，顶层是 `-Werror` 硬开） |
 | 目标 | `lightcpp_core`（STATIC：json / version / fs / text / manifest / validator / resolver / docgen）、`lightcpp_host`（STATIC，dlopen/LoadLibrary）、`lightcpp-pm`（CLI 可执行文件）、`plugins/kernel/*`（原生插件库，清单在 `manifests/`）、`core/tests` |
 | 选项 | `LIGHTC_BUILD_TESTS` / `LIGHTC_BUILD_PLUGINS` / `LIGHTC_WERROR` / `LIGHTC_WITH_SANITIZERS` |

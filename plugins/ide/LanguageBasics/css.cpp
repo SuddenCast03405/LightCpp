@@ -33,6 +33,7 @@ LanguageDescriptor cssDescriptor()
     d.displayName = QStringLiteral("CSS");
     d.languageId = QStringLiteral("css");
     d.serverId = QStringLiteral("css");
+    d.settingsId = QStringLiteral("lang-css");
     d.serverProgram = QStringLiteral("vscode-css-language-server");
     d.serverArguments = {QStringLiteral("--stdio")};
     d.highlighter = [](QTextDocument* document)
@@ -52,7 +53,8 @@ class CssLanguagePlugin final : public SimpleLanguage {
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata-css.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin
                      LightCpp::Plugin::SyntaxHighlighterProvider
-                     LightCpp::Plugin::LanguageServerProvider)
+                     LightCpp::Plugin::LanguageServerProvider
+                     LightCpp::Plugin::SettingsSchemaProvider)
 public:
     CssLanguagePlugin() : SimpleLanguage(cssDescriptor()) {}
 };
