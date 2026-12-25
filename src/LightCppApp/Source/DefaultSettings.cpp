@@ -160,7 +160,9 @@ Kit gnuKit(const QString& id, const QString& name, const QString& toolchainId,
     kit.compilerFamily = compilerFamily;
     kit.cppStandard = cppStandard;
     kit.compileFlags = warningFlags;
-    kit.linkFlags = warningFlags;
+    // Compiler warning flags (-Wall, -Wextra, ...) are meaningless at link
+    // time; leave default link flags empty so users only set real linker flags.
+    kit.linkFlags.clear();
     kit.clangFormatStyle = QStringLiteral("file");
     kit.clangdFallbackStyle = QStringLiteral("file");
     kit.buildConfigurations = standardConfigurations(

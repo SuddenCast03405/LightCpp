@@ -128,6 +128,9 @@ struct Kit {
     QString clangFormat;
     /// "cmake" | "ninja" | "gnuMake" | "msbuild" -> one path ("" = unset).
     QHash<QString, QString> buildTools;
+    /// Preferred CMake generator (e.g. "Ninja", "Unix Makefiles",
+    /// "MinGW Makefiles", "NMake Makefiles"). Empty = auto-detect.
+    QString cmakeGenerator;
     QString cppStandard;         ///< e.g. "gnu++20"; empty = compiler default
     QStringList compileFlags;    ///< kit-global compile flags
     QStringList linkFlags;       ///< kit-global link flags
@@ -137,10 +140,12 @@ struct Kit {
     QString clangdFallbackStyle;
     QList<KitBuildConfiguration> buildConfigurations;
 
-    /// A kit is usable when it is identified and names both compilers.
+    /// A kit is usable when it is identified and names at least one compiler
+    /// (C-only or C++-only installations are valid kits).
     [[nodiscard]] bool isValid() const noexcept
     {
-        return !id.isEmpty() && !cCompiler.isEmpty() && !cppCompiler.isEmpty();
+        return !id.isEmpty()
+               && (!cCompiler.isEmpty() || !cppCompiler.isEmpty());
     }
 };
 
