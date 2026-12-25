@@ -7,6 +7,7 @@
 #include "LightCpp/Project/CompilerDiagnostics.hpp"
 
 #include <cctype>
+#include <limits>
 
 namespace LightCpp::Project {
 
@@ -18,18 +19,28 @@ bool isDigit(char c)
 }
 
 /// Read a run of decimal digits starting at `pos`; advances `pos` past them.
-/// Returns -1 when there are no digits at `pos` at all.
+/// Returns -1 when there are no digits at `pos` at all, or when the run
+/// exceeds INT_MAX (an overlong line or column number is not a location).
 int readNumber(const std::string& s, size_t& pos)
 {
     if (pos >= s.size() || !isDigit(s[pos])) {
         return -1;
     }
-    int value = 0;
+    constexpr long long kMax = std::numeric_limits<int>::max();
+    long long value = 0;
+    bool overflow = false;
     while (pos < s.size() && isDigit(s[pos])) {
-        value = value * 10 + (s[pos] - '0');
+        const int digit = s[pos] - '0';
+        if (!overflow) {
+            if (value > (kMax - digit) / 10) {
+                overflow = true;  // clamp: stop growing, keep consuming digits
+            } else {
+                value = value * 10 + digit;
+            }
+        }
         ++pos;
     }
-    return value;
+    return overflow ? -1 : static_cast<int>(value);
 }
 
 /// Skip spaces (and tabs) starting at `pos`.

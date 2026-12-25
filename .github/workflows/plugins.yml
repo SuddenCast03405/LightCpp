@@ -45,13 +45,30 @@ jobs:
         run: cmake -P cmake/_fetch_deps.cmake
 
       - name: Configure IDE without plugins
-        run: >
-          cmake -S . -B build/ide -G Ninja
-          -DCMAKE_BUILD_TYPE=Debug
-          -DLIGHTCPP_DEPLOY_QT=OFF
-          -DLIGHTCPP_BUILD_PLUGINS=OFF
-          -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
-          -DLLVM_ROOT=/usr/lib/llvm-18
+        run: |
+          # Do not hard-code an LLVM version or folder: ubuntu-latest ships
+          # whatever llvm/libclang-dev currently points at. Find the installed
+          # clang-c/Index.h wherever it lives and pass its include prefix.
+          LLVM_HEADER="$(find /usr/include /usr/lib /usr/local -path '*/clang-c/Index.h' -print -quit 2>/dev/null || true)"
+          LLVM_INCLUDE="${LLVM_HEADER%/clang-c/Index.h}"
+          LLVM_PREFIX="${LLVM_INCLUDE%/include}"
+          echo "Using LLVM header: '$LLVM_HEADER' prefix: '$LLVM_PREFIX'"
+          set -o pipefail
+          cmake -S . -B build/ide -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DLIGHTCPP_DEPLOY_QT=OFF \
+            -DLIGHTCPP_BUILD_PLUGINS=OFF \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
+            ${LLVM_PREFIX:+-DLLVM_ROOT="$LLVM_PREFIX"} 2>&1 | tee configure.log
+
+      - name: Upload configure log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugins-configure-log
+          path: configure.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Build IDE
         run: cmake --build build/ide --parallel "$(nproc)"
@@ -59,7 +76,21 @@ jobs:
       - name: Test IDE (plugin-dependent cases skip)
         env:
           QT_QPA_PLATFORM: offscreen
-        run: ctest --test-dir build/ide --output-on-failure --parallel 4
+        run: |
+          set -o pipefail
+          ctest --test-dir build/ide --output-on-failure --parallel 4 2>&1 | tee ctest.log
+
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugins-test-log
+          path: |
+            ctest.log
+            build/ide/Testing/Temporary/LastTest.log
+            build/ide/Testing/Temporary/LastTestsFailed.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Install SDK
         run: cmake --install build/ide --prefix "$PWD/build/sdk"

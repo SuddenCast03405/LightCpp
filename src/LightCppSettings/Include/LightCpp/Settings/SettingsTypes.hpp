@@ -294,6 +294,13 @@ struct Preferences {
     QString shortcutClangFormat; ///< Format Document; empty = built-ins
 
     LargeFileLimits largeFile;
+
+    /// build.singleFileOutputDirectory — where a single-file compile (F7 /
+    /// F5) writes its executable. Empty (the default) keeps the old
+    /// behaviour: next to the source file. A relative path is resolved
+    /// against the directory of the source file.
+    QString singleFileOutputDirectory;
+
     ClangdService clangd;
     ClangFormatService clangFormat;
     /// Code-completion engine selection + failure retry policy.

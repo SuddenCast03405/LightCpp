@@ -124,6 +124,13 @@ LIGHTC_TEST(docgen_lists_all_components) {
 LIGHTC_TEST(host_loads_built_plugins) {
     // 只有在构建器里编译过插件（提供了 LIGHTC_PLUGIN_DIR）时才可测。
 #ifdef LIGHTC_PLUGIN_DIR
+    // The directory is defined at compile time even when the build was
+    // configured with plugins turned off (-DLIGHTCPP_BUILD_PLUGINS=OFF).
+    // Without any built implementation library there is nothing to load, so
+    // this case does not apply to that build.
+    if (!fs::exists(fs::join(LIGHTC_PLUGIN_DIR, Host::libraryName("cmake")))) {
+        return;
+    }
     const Repository repo = Repository::load(LIGHTC_ROOT);
     HostOptions options;
     options.pluginsDirectory = fs::join(repo.root, "plugins");
