@@ -10,6 +10,7 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
@@ -17,10 +18,13 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QResizeEvent>
 #include <QShortcut>
+#include <QShowEvent>
 #include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QStyle>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QVBoxLayout>
@@ -298,12 +302,56 @@ private:
                 tags->setStyleSheet(
                     QStringLiteral("color: #2d5c9e; background: #edf3fb; "
                                    "border: 1px solid #d4e2f5; "
-                                   "border-radius: 6px; padding: 1px 4px;"));
+                                   "border-radius: 6px; padding: 2px 6px;"));
+                tags->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
                 rowLayout->addWidget(tags, 0, Qt::AlignLeft);
             }
             list_->setItemWidget(row, widget);
-            row->setSizeHint(QSize(0, qMax(84, widget->sizeHint().height())));
+            row->setSizeHint(QSize(0, qMax(92, widget->sizeHint().height() + 8)));
         }
+        QTimer::singleShot(0, this, [this] { updateRowHeights(); });
+    }
+
+    void showEvent(QShowEvent* event) override
+    {
+        QWizardPage::showEvent(event);
+        updateRowHeights();
+        QTimer::singleShot(0, this, [this] { updateRowHeights(); });
+    }
+
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QWizardPage::resizeEvent(event);
+        updateRowHeights();
+    }
+
+    void updateRowHeights()
+    {
+        if (list_ == nullptr) {
+            return;
+        }
+        const int viewportWidth = list_->viewport()->width();
+        const int iconPadding = list_->iconSize().isValid()
+                                    ? list_->iconSize().width() + 20
+                                    : 44;
+        const int availableWidth = qMax(180, viewportWidth - iconPadding);
+        for (int i = 0; i < list_->count(); ++i) {
+            QListWidgetItem* row = list_->item(i);
+            QWidget* widget = list_->itemWidget(row);
+            if (widget == nullptr) {
+                continue;
+            }
+            if (QLayout* layout = widget->layout()) {
+                layout->activate();
+            }
+            int height = widget->sizeHint().height();
+            if (widget->hasHeightForWidth()) {
+                height = qMax(height, widget->heightForWidth(availableWidth));
+            }
+            // Leave room for the bordered tags badge so its bottom edge never clips.
+            row->setSizeHint(QSize(0, qMax(88, height + 8)));
+        }
+        list_->doItemsLayout();
     }
 
     void applyFilters()
@@ -728,6 +776,9 @@ public:
         tree_->setHeaderLabels({tr("套件 / 配置"), tr("构建目录 / 详情")});
         tree_->setRootIsDecorated(true);
         tree_->setAlternatingRowColors(true);
+        tree_->header()->setStretchLastSection(true);
+        tree_->header()->setMinimumSectionSize(180);
+        tree_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
         layout->addWidget(tree_, 1);
 
         connect(hideUnsuitable_, &QCheckBox::toggled, this,
@@ -780,10 +831,24 @@ public:
             for (const QString& configuration : kit.configurations) {
                 auto* configItem = new QTreeWidgetItem(kitItem);
                 configItem->setText(0, configuration);
-                configItem->setText(
-                    1, nativePath(QDir(QDir(result_->projectDirectory)
-                                           .filePath(QStringLiteral("build")))
-                                      .filePath(configuration)));
+                QString dirName = kit.buildDirNames.value(configuration);
+                if (dirName.isEmpty()) {
+                    const bool isReleaseLike =
+                        configuration.compare(QLatin1String("Release"),
+                                              Qt::CaseInsensitive) == 0
+                        || configuration.compare(QLatin1String("RelWithDebInfo"),
+                                                 Qt::CaseInsensitive) == 0
+                        || configuration.compare(QLatin1String("MinSizeRel"),
+                                                 Qt::CaseInsensitive) == 0;
+                    dirName = isReleaseLike ? QStringLiteral("Release")
+                                            : QStringLiteral("Debug");
+                }
+                const QString buildDir =
+                    nativePath(QDir(QDir(result_->projectDirectory)
+                                        .filePath(QStringLiteral("build")))
+                                   .filePath(dirName));
+                configItem->setText(1, buildDir);
+                configItem->setToolTip(1, buildDir);
                 configItem->setData(0, Qt::UserRole, configuration);
                 configItem->setFlags(configItem->flags()
                                      | Qt::ItemIsUserCheckable);
@@ -811,6 +876,7 @@ public:
             empty->setText(0, tr("没有可用的构建套件。请在设置中配置工具链和套件。"));
             empty->setFlags(Qt::NoItemFlags);
         }
+        tree_->resizeColumnToContents(0);
         syncResult();
     }
 
