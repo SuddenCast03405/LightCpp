@@ -27,10 +27,10 @@ for arg in "$@"; do
     esac
 done
 
-# 版本号以 CMakeLists.txt 为准，避免两处不一致
-VERSION="$(sed -n 's/^ *VERSION  *\([0-9][0-9.]*\)$/\1/p' core/CMakeLists.txt | head -1)"
+# 版本号以仓库根 VERSION 文件为准（CMake 与 lightcpp_pm.py 读同一份）
+VERSION="$(sed -n '1{s/[[:space:]]//g;p;q;}' "$REPO_ROOT/VERSION")"
 if [ -z "$VERSION" ]; then
-    echo "无法从 core/CMakeLists.txt 读取版本号" >&2
+    echo "无法从 VERSION 读取版本号" >&2
     exit 1
 fi
 
