@@ -55,6 +55,7 @@ set(LIGHTCPP_APP_SOURCES
     Source/CodeEditor.cpp
     Source/CodeFormatter.cpp
     Source/CompileDatabase.cpp
+    Source/CompileDatabaseWatch.cpp
     Source/CompletionPopup.cpp
     Source/ConsoleDecoder.cpp
     Source/DefaultSettings.cpp

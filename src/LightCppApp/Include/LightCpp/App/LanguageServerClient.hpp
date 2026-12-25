@@ -250,6 +250,12 @@ public:
     /// Notify the server that a document was closed.
     void closeDocument(const QString& filePath);
 
+    /// Every document the server currently considers open, as local paths.
+    /// This is the server's view (what didOpen was sent for and no didClose
+    /// has revoked yet), which is what has to be cleaned up when the project
+    /// changes (G11).
+    [[nodiscard]] QStringList openDocuments() const;
+
     // --- completion -------------------------------------------------------
 
     /// Ask the server for completion items at (line, column). `triggerChar`

@@ -854,6 +854,17 @@ void LanguageServerClient::closeDocument(const QString& filePath)
     sendJsonRpc(notification);
 }
 
+QStringList LanguageServerClient::openDocuments() const
+{
+    QStringList paths;
+    paths.reserve(documentVersions_.size());
+    for (auto it = documentVersions_.constKeyValueBegin();
+         it != documentVersions_.constKeyValueEnd(); ++it) {
+        paths.append(fromFileUri(it->first));
+    }
+    return paths;
+}
+
 // ---------------------------------------------------------------------------
 // Completion
 // ---------------------------------------------------------------------------

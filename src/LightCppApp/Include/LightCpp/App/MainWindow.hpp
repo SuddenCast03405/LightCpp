@@ -12,6 +12,7 @@
 #include <QString>
 #include <QByteArray>
 
+#include "LightCpp/App/CompileDatabaseWatch.hpp"
 #include "LightCpp/App/DebugInspector.hpp"
 #include "LightCpp/App/DebugLogWindow.hpp"
 #include "LightCpp/App/IconRail.hpp"
@@ -716,6 +717,16 @@ private:
     /// Explorer is deliberately left alone: it is showing a directory the user
     /// chose, which outlives whichever project happened to be inside it.
     void clearProjectState();
+    /// After a successful build, check whether the compilation database the
+    /// running language server was launched against changed (G10). If it did,
+    /// restart the server so clangd reloads it instead of keeping the
+    /// pre-build answers.
+    void reloadLanguageServerForCompileDatabase();
+    /// When the open project changes (open/switch/close), close the documents
+    /// the language server still holds from outside the new project and
+    /// restart it against the new root, so the old project's files stop
+    /// receiving diagnostics under the new one's flags (G11).
+    void syncLanguageServerForProjectChange(const QString& previousRoot);
 
     // --- git ---------------------------------------------------------------
     /// Directory git should run in: the open project, else the active file's
@@ -1335,6 +1346,15 @@ private:
     /// Set while merged diagnostics are pushed INTO the editors, so the
     /// diagnosticsChanged echo is not stored back into diagnosticsByFile_.
     bool applyingCompilerDiagnostics_ = false;
+    /// The compilation database the running language server was launched
+    /// against. After a build writes a new one (G10), the stamp no longer
+    /// matches and the server is restarted so clangd reloads it.
+    LightCpp::App::CompileDatabaseWatch::Stamp lspDatabaseStamp_;
+    /// Documents the current language-server session has been told are open
+    /// (lint paths, including virtual paths for unsaved buffers). On a project
+    /// switch (G11) entries outside the new root get a didClose, so the
+    /// server stops answering for the old project's files.
+    QSet<QString> lspOpenDocuments_;
 
     // --- single-file compiler / runner ---
     QProcess* compiler_ = nullptr;   // lazily created; reused across builds
