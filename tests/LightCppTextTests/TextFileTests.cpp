@@ -805,6 +805,15 @@ TEST(SkippedScanDirectories, MatchesTheDirectorySegmentAtAnyDepth)
         isUnderSkippedDirectory(QStringLiteral("cmake-build-debug/x.cpp")));
     EXPECT_TRUE(isUnderSkippedDirectory(QStringLiteral(".ccls-cache/@x/y.hpp")));
     EXPECT_TRUE(isUnderSkippedDirectory(QStringLiteral(".workbuddy/memory/x.md")));
+    // Language ecosystem build/cache outputs (Rust, Zig, Python, JS/TS, etc.).
+    EXPECT_TRUE(isUnderSkippedDirectory(QStringLiteral("target/debug/app.rs")));
+    EXPECT_TRUE(isUnderSkippedDirectory(QStringLiteral("zig-out/bin/app")));
+    EXPECT_TRUE(isUnderSkippedDirectory(QStringLiteral(".zig-cache/o/abc")));
+    EXPECT_TRUE(isUnderSkippedDirectory(QStringLiteral("pkg/__pycache__/mod.py")));
+    EXPECT_TRUE(isUnderSkippedDirectory(QStringLiteral(".venv/lib/site.py")));
+    EXPECT_TRUE(isUnderSkippedDirectory(QStringLiteral("venv/lib/site.py")));
+    EXPECT_TRUE(isUnderSkippedDirectory(QStringLiteral("dist/bundle.js")));
+    EXPECT_TRUE(isUnderSkippedDirectory(QStringLiteral("out/main.js")));
 }
 
 TEST(SkippedScanDirectories, ComparesWholeSegmentsOnly)
@@ -818,6 +827,9 @@ TEST(SkippedScanDirectories, ComparesWholeSegmentsOnly)
     EXPECT_FALSE(isUnderSkippedDirectory(QStringLiteral("src/rebuild.cpp")));
     EXPECT_FALSE(isUnderSkippedDirectory(QStringLiteral("build.cpp")));
     EXPECT_FALSE(isUnderSkippedDirectory(QStringLiteral("git/HEAD")));
+    EXPECT_FALSE(isUnderSkippedDirectory(QStringLiteral("src/targets/main.rs")));
+    EXPECT_FALSE(isUnderSkippedDirectory(QStringLiteral("src/output/main.go")));
+    EXPECT_FALSE(isUnderSkippedDirectory(QStringLiteral("distribution/app.py")));
     // A *file* named like a skipped directory is still a file: only the
     // segments above the last one are directories.
     EXPECT_FALSE(isUnderSkippedDirectory(QStringLiteral("build")));
