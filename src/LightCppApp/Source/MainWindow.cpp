@@ -471,8 +471,14 @@ MainWindow::MainWindow(QWidget* parent)
     connect(lsp_, &LightCpp::App::LanguageServerClient::serverStarted, this,
             [this] {
         appendServerProcessLog(tr("language server started"));
-        // Open the documents that are already in tabs. Use lintPath so
-        // unsaved (untitled) buffers get their virtual path pushed too.
+        // A fresh server process has no documents open, so the host's record
+        // of them starts empty too. Re-open only the tabs that belong to the
+        // current project: a tab carrying the previous project's file must
+        // not be pushed back into the session that was just re-rooted for
+        // the new one (G11).
+        lspOpenDocuments_.clear();
+        // Use lintPath so unsaved (untitled) buffers get their virtual path
+        // pushed too.
         for (int i = 0; i < tabWidget_->count(); ++i) {
             if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
                 const QString lintPath = ed->lintPath();
@@ -11052,6 +11058,19 @@ void MainWindow::syncLanguageServerForProjectChange(const QString& previousRoot)
             rebuildProblems();
         }
     }
+    if (!outside.isEmpty()) {
+        // The markers are painted on the editors, not just listed in the
+        // problem panel: clear them from the tabs whose document was closed
+        // so an old file does not keep underlining errors the current
+        // project never re-reported.
+        for (int i = 0; i < tabWidget_->count(); ++i) {
+            if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+                if (outside.contains(ed->lintPath())) {
+                    ed->setDiagnostics({});
+                }
+            }
+        }
+    }
     if (lsp_->isRunning() || lsp_->isStarting()) {
         if (root != previousRoot || !outside.isEmpty()) {
             lsp_->stop();
@@ -12018,8 +12037,21 @@ bool MainWindow::usesLanguageServer(const QString& path) const
     // Ask the loaded plugins, not an extension table compiled into the IDE:
     // a Rust/Go/Zig/Python file gets an LSP session exactly when its plugin
     // registered a LanguageServerProvider for it.
-    return pluginManager_ != nullptr
-           && pluginManager_->languageServerFor(path) != nullptr;
+    if (pluginManager_ == nullptr
+        || pluginManager_->languageServerFor(path) == nullptr) {
+        return false;
+    }
+    // The server speaks for the open project: its rootUri and compilation
+    // database are the project's. A file outside that root would be analysed
+    // with another project's flags — and a tab left over from the previous
+    // project would be pulled back into the new session (G11). With no
+    // project open the server serves any file, as before.
+    const QString root = projectRootDirectory();
+    if (root.isEmpty()) {
+        return true;
+    }
+    return LightCpp::App::CompileDatabaseWatch::documentsOutsideProject(
+               QSet<QString>{path}, root).isEmpty();
 }
 
 QString MainWindow::languageIdForFile(const QString& path) const
