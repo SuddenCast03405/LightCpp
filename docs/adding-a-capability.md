@@ -2,7 +2,7 @@
 
 > 目标读者：要给 IDE 的插件能力面加一项新能力的人。
 > 能力面的**现状清单**在 [plugin-api.md](plugin-api.md)；**为什么这样分层**在
-> [architecture.md](architecture.md)；**改哪些文件、连带影响**在 [ownership.md](ownership.md)。
+> [ide-architecture.md](ide-architecture.md)；**改哪些文件、连带影响**在 [ownership.md](ownership.md)。
 > 本文档只讲**怎么做**，并用 `ide.settings` 这一项真实能力作为完整范本走一遍。
 
 ---

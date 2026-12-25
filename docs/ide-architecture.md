@@ -258,7 +258,7 @@ zh-cn.lua
 | `PLAN-TRACEABILITY.md` | 规划章节 → 插件/功能集 的归属映射 | 手写 |
 | `PLUGIN-AUTHORING.md` | **内核**插件清单（`plugins/*/plugin.json`）的写法、字段、版本约束、校验规则 | 手写，与代码一致 |
 | `README-PLUGIN-ECOSYSTEM.md` | 内核生态的概览 | 手写 |
-| `architecture.md`（本文） | **IDE 侧**模块地图与依赖方向 | 新增 |
+| `ide-architecture.md`（本文） | **IDE 侧**模块地图与依赖方向 | 手写 |
 | `ownership.md` | 路径 → 功能 → 改动含义；跨模块改动热点 | 新增 |
 | `plugin-api.md` | `IdeServices` 全虚函数 + Lua `ide.*` 全函数表 + 撤销机制 + 沙箱限制 | 新增 |
 | `adding-a-capability.md` | 新增一项插件能力的操作指南（以 `ide.settings` 为范本） | 新增 |

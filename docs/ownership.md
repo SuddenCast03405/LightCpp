@@ -1,7 +1,7 @@
 # 所有权地图：改哪块功能要碰哪些文件
 
 > 面向"我知道要改什么，但不知道该打开哪个文件"的人。
-> 想知道**为什么**这样分层，先看 [architecture.md](architecture.md)。
+> 想知道**为什么**这样分层，先看 [ide-architecture.md](ide-architecture.md)。
 > 想知道新增一项插件能力的**具体步骤**，看 [adding-a-capability.md](adding-a-capability.md)。
 >
 > 仓库根目录的 `.github/CODEOWNERS` 已经按同样的分区做了路径 → owner 映射
@@ -25,7 +25,7 @@
 | `src/LightCppPlugin/` | **插件框架**：`Plugin` 基类、**`IdeServices` 白名单接口**、`ProjectBackend` 扩展点、`PluginManager`（`QPluginLoader` + 热卸载）、`PluginPaths`、`PluginTypes` | **这是插件能力面的"宪法"。** `IdeServices` 里声明的每个虚函数就是插件被允许做的全部。改这里会同时要求改 `MainWindow`（实现）和 `LuaPluginHost`（Lua 绑定）。加纯虚函数会让所有 stub host 编译不过（见 adding-a-capability.md）。`PluginTypes` 刻意放在这里而不是 Project/App，是为了让插件 dll 只链 `LightCppPlugin` + Qt Core。 |
 | `src/LightCppLua/` | 沙箱化 Lua 5.4 宿主：`LuaSandbox`（分配器 + 预算 + 标准库白名单）、`LuaPluginHost`（`*.lua` → `Plugin` 适配、LuaBridge3 绑定 `ide.*`、**撤销日志 `UiTextUndo`**） | **插件能力面的"Lua 侧 + 撤销侧"。** 新增一项会改 IDE 状态的能力，必须在这里同时加 `addFunction` 和 `UiTextUndo` 记录，否则禁用插件后 IDE 回不到原状。`LuaPluginHost.hpp` 顶部那段 `ide.*` 清单注释是 Lua 插件作者唯一的 API 文档，**改绑定就要同步改它**。 |
 | `src/LightCppApp/` | **IDE 本体**，唯一用 Qt Widgets 的模块，唯一实现 `IdeServices` 的地方 | 见下面 1.2 的细分。 |
-| `plugins/ide/` | 随 IDE 分发的**内置插件实现**：8 个 `ProjectBackend` dll（`DevCpp` / `Msvc` 仅 Windows；`Go` / `Rust` / `Python` / `Zig` / `QtCpp` / `WxWidgets` 全平台）+ `lua/zh-cn.lua`（简体中文语言包） | 每个插件一个目录：`XxxBackend.cpp` + `metadata.json` + `CMakeLists.txt`。`metadata.json` 只有 `name` / `version` / `publisher` / `description`（`PluginManager` 从 `QPluginLoader::metaData().MetaData.publisher` 读 publisher）。**注意：仓库根的 `plugins/` 是内核的插件树（清单 + 原生实现），跟这里无关**（architecture.md 第 4 节）。 |
+| `plugins/ide/` | 随 IDE 分发的**内置插件实现**：8 个 `ProjectBackend` dll（`DevCpp` / `Msvc` 仅 Windows；`Go` / `Rust` / `Python` / `Zig` / `QtCpp` / `WxWidgets` 全平台）+ `lua/zh-cn.lua`（简体中文语言包） | 每个插件一个目录：`XxxBackend.cpp` + `metadata.json` + `CMakeLists.txt`。`metadata.json` 只有 `name` / `version` / `publisher` / `description`（`PluginManager` 从 `QPluginLoader::metaData().MetaData.publisher` 读 publisher）。**注意：仓库根的 `plugins/` 是内核的插件树（清单 + 原生实现），跟这里无关**（ide-architecture.md 第 4 节）。 |
 
 ### 1.2 `src/LightCppApp/` 内部细分
 
@@ -225,11 +225,8 @@
    现在覆盖 9 个命名空间、68 个函数。
 6. **`docs/IMPLEMENTATION-STATUS.md` 第 43 行说语法高亮是"七类"，实际是 8 个角色**
    （多了 `todo`）。
-7. **两个不相关的库共用 CMake 别名 `LightCpp::Core`**（architecture.md 问题 2）。目前靠
+7. **两个不相关的库共用 CMake 别名 `LightCpp::Core`**（ide-architecture.md 问题 2）。目前靠
    `core/CMakeLists.txt` 里的 `project()` 边界才不报错。
-8. **`docs/architecture.md` 与 `docs/ARCHITECTURE.md` 只差大小写。** 前者讲 IDE 侧模块
-   地图，后者讲内核清单层，内容完全不同 —— 但在 Windows 和 macOS 的默认大小写不敏感
-   文件系统上，**这两个文件无法共存**，checkout 会让其中一个变成"被修改"。
-   本仓库主要在 Windows/MSYS2 上构建，这是多人协作的实际障碍。
-   建议把 IDE 侧那份改名为 `docs/ide-architecture.md`（需同步改 `ownership.md` 与
-   `adding-a-capability.md` 里的 6 处链接）。**未做，因为改名会动到别人可能在用的链接。**
+8. ~~**`docs/architecture.md` 与 `docs/ARCHITECTURE.md` 只差大小写。**~~ **已修复**：
+   IDE 侧文档已改名为 `docs/ide-architecture.md`，内核清单层文档保留 `docs/ARCHITECTURE.md`，
+   相关链接已同步。Windows/macOS 默认大小写不敏感文件系统上的 checkout 冲突已消除。
