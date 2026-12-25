@@ -5,6 +5,7 @@
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QHeaderView>
@@ -120,12 +121,18 @@ void TestExplorer::buildUi()
     connect(timeoutSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this,
             [this](int) { emit setupChanged(); });
 
-    auto* setupRow = new QHBoxLayout;
-    setupRow->addWidget(frameworkCombo_, 1);
-    setupRow->addWidget(executableEdit_, 3);
-    setupRow->addWidget(browseButton_, 0);
-    setupRow->addWidget(timeoutSpin_, 0);
-    layout->addLayout(setupRow);
+    // Two rows instead of one: the panel is a sidebar (about 260 px of
+    // content), and four controls on one line clipped the executable path
+    // and timeout to unreadable fragments.
+    auto* setupRow1 = new QHBoxLayout;
+    setupRow1->addWidget(frameworkCombo_, 1);
+    setupRow1->addWidget(timeoutSpin_, 0);
+    layout->addLayout(setupRow1);
+
+    auto* setupRow2 = new QHBoxLayout;
+    setupRow2->addWidget(executableEdit_, 1);
+    setupRow2->addWidget(browseButton_, 0);
+    layout->addLayout(setupRow2);
 
     // --- action row --------------------------------------------------------
     discoverButton_ = new QPushButton(tr("Refresh"), this);
@@ -160,13 +167,18 @@ void TestExplorer::buildUi()
     stopButton_->setEnabled(false);
     connect(stopButton_, &QPushButton::clicked, this, [this] { emit stopRequested(); });
 
-    auto* actionRow = new QHBoxLayout;
-    actionRow->addWidget(discoverButton_);
-    actionRow->addWidget(runAllButton_);
-    actionRow->addWidget(runCaseButton_);
-    actionRow->addWidget(rerunButton_);
-    actionRow->addStretch(1);
-    actionRow->addWidget(stopButton_);
+    // A grid keeps every button on screen at sidebar width: five buttons on
+    // one line needed ~350 px and got cut to "Run Selec…" / "St…".
+    auto* actionRow = new QGridLayout;
+    actionRow->setHorizontalSpacing(4);
+    actionRow->setVerticalSpacing(4);
+    actionRow->addWidget(discoverButton_, 0, 0);
+    actionRow->addWidget(runAllButton_, 0, 1);
+    actionRow->addWidget(runCaseButton_, 1, 0, 1, 2);
+    actionRow->addWidget(rerunButton_, 2, 0);
+    actionRow->addWidget(stopButton_, 2, 1);
+    actionRow->setColumnStretch(0, 1);
+    actionRow->setColumnStretch(1, 1);
     layout->addLayout(actionRow);
 
     // --- tree + log --------------------------------------------------------

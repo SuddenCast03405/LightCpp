@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHeaderView>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTreeWidget>
@@ -342,4 +343,26 @@ TEST(ProjectManagerTest, RefusesOverwriteThroughPublicApi)
     EXPECT_FALSE(error.isEmpty());
     EXPECT_FALSE(manager.renameEntry(root.filePath(QStringLiteral("main.cpp")),
                                      QStringLiteral("."), nullptr, &error));
+}
+
+// Regression: the sidebar tree used to give Type a fixed wide column and
+// squeeze Name to unreadable width. Type sizes to its contents, Name takes
+// the rest, and the tree refuses to shrink below a readable minimum.
+TEST(ProjectManagerTest, TreeSizesTypeToContentsAndKeepsNameReadable)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    ASSERT_TRUE(writeFile(QDir(temp.path()).filePath(QStringLiteral("CMakeLists.txt")),
+                          QByteArrayLiteral("project(demo)\n")));
+
+    ProjectManager manager;
+    manager.setProject(QStringLiteral("Demo"), temp.path(),
+                       ProjectManager::collectProjectFiles(temp.path()));
+    auto* tree = manager.findChild<QTreeWidget*>(
+        QStringLiteral("projectManagerTree"));
+    ASSERT_NE(tree, nullptr);
+    EXPECT_GE(tree->minimumWidth(), 200);
+    EXPECT_EQ(tree->header()->sectionResizeMode(0), QHeaderView::Stretch);
+    EXPECT_EQ(tree->header()->sectionResizeMode(1),
+              QHeaderView::ResizeToContents);
 }

@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 
 #include <QApplication>
+#include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -312,4 +313,40 @@ TEST(TestExplorerTest, RestoreAcceptsAnEmptyExecutableWithoutLosingTheFramework)
     EXPECT_EQ(explorer.currentFramework(), QStringLiteral("gtest"));
     EXPECT_TRUE(explorer.executable().isEmpty());
     EXPECT_EQ(explorer.timeoutMs(), 120000);
+}
+
+// Regression: at sidebar width the five action buttons used to sit on one
+// row and were cut to "Run Selec…" / "St…", and the setup row clipped the
+// path. Two setup rows plus a two-column action grid must fit 226 px.
+TEST(TestExplorerTest, SidebarWidthFitsEveryControlWithoutClipping)
+{
+    TestExplorer explorer;
+    explorer.setFrameworks({{QStringLiteral("gtest"), QStringLiteral("GoogleTest")}});
+    explorer.setCases({makeCase(QStringLiteral("Math"),
+                                QStringLiteral("Math.Adds"))});
+    explorer.setFixedWidth(226);
+    explorer.resize(226, 600);
+    explorer.show();
+    QApplication::processEvents();
+
+    EXPECT_EQ(explorer.width(), 226);
+    for (QPushButton* button : explorer.findChildren<QPushButton*>()) {
+        if (button->objectName() == QLatin1String("testBrowseButton")) {
+            continue;  // deliberately a 32 px "..." button
+        }
+        EXPECT_TRUE(button->isVisible());
+        EXPECT_GE(button->width(), button->sizeHint().width())
+            << button->text().toStdString();
+        EXPECT_LE(button->mapTo(&explorer, QPoint(button->width(), 0)).x(),
+                  explorer.width())
+            << button->text().toStdString();
+    }
+    auto* combo = explorer.findChild<QComboBox*>(
+        QStringLiteral("testFrameworkCombo"));
+    ASSERT_NE(combo, nullptr);
+    EXPECT_GE(combo->width(), combo->sizeHint().width());
+    auto* spin = explorer.findChild<QSpinBox*>(
+        QStringLiteral("testTimeoutSpin"));
+    ASSERT_NE(spin, nullptr);
+    EXPECT_GE(spin->width(), spin->sizeHint().width());
 }

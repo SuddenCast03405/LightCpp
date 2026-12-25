@@ -21,6 +21,7 @@
 #include <QTableWidget>
 #include <QToolButton>
 #include <QTreeWidget>
+#include <QWidget>
 
 namespace {
 
@@ -222,6 +223,35 @@ TEST(DebugViewTest, ThreadsSummaryNamesTheThreads)
     EXPECT_TRUE(summary->text().contains(QLatin1String("main (stopped)")));
     // A thread with no name falls back to its number rather than an empty gap.
     EXPECT_TRUE(summary->text().contains(QLatin1String("2 (running)")));
+}
+
+
+// Regression: the four debug buttons used to be one row and were clipped to
+// "ontinue / Pause / ttach... / onsole" at sidebar width.
+TEST(DebugViewTest, SidebarWidthFitsEveryStripButtonWithoutClipping)
+{
+    requireWidgetsApplication();
+    DebugView view;
+    view.setFixedWidth(226);
+    view.resize(226, 600);
+    view.show();
+    QApplication::processEvents();
+    EXPECT_EQ(view.width(), 226);
+
+    auto* continueButton = view.findChild<QToolButton*>(
+        QStringLiteral("debugContinue"));
+    ASSERT_NE(continueButton, nullptr);
+    QWidget* strip = continueButton->parentWidget();
+    ASSERT_NE(strip, nullptr);
+    EXPECT_LE(strip->minimumSizeHint().width(), 220);
+    for (QToolButton* button : strip->findChildren<QToolButton*>()) {
+        EXPECT_TRUE(button->isVisible());
+        EXPECT_GE(button->width(), button->sizeHint().width())
+            << button->text().toStdString();
+        EXPECT_LE(button->mapTo(strip, QPoint(button->width(), 0)).x(),
+                  strip->width())
+            << button->text().toStdString();
+    }
 }
 
 }  // namespace
