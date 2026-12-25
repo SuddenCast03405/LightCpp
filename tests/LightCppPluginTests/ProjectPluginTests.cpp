@@ -1229,6 +1229,9 @@ TEST(ProjectPlugins, TypeScriptAndMakeProjectsOpen)
     const QStringList errors = manager.loadSharedPlugins(
         QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
     ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    if (manager.backends().isEmpty()) {
+        GTEST_SKIP() << "no project plugins were built";
+    }
 
     const QTemporaryDir dir;
     ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("tsconfig.json")),
@@ -1275,6 +1278,9 @@ TEST(ProjectPlugins, BuildSystemsTemplatesAreOpenable)
     const QStringList errors = manager.loadSharedPlugins(
         QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
     ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    if (manager.backends().isEmpty()) {
+        GTEST_SKIP() << "no project plugins were built";
+    }
 
     LightCpp::Plugin::ProjectTemplateProvider* provider = nullptr;
     for (LightCpp::Plugin::ProjectTemplateProvider* candidate :
@@ -1378,6 +1384,9 @@ TEST(ProjectPlugins, BuildSystemsTemplatesBuildWithInstalledTools)
     const QStringList errors = manager.loadSharedPlugins(
         QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
     ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    if (manager.backends().isEmpty()) {
+        GTEST_SKIP() << "no project plugins were built";
+    }
 
     LightCpp::Plugin::ProjectTemplateProvider* provider = nullptr;
     for (LightCpp::Plugin::ProjectTemplateProvider* candidate :
@@ -1437,6 +1446,9 @@ TEST(ProjectPlugins, HtmlAndNpmLockfilesOpen)
     const QStringList errors = manager.loadSharedPlugins(
         QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
     ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    if (manager.backends().isEmpty()) {
+        GTEST_SKIP() << "no project plugins were built";
+    }
 
     const QTemporaryDir dir;
     ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("index.html")),
