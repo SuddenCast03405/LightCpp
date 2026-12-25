@@ -27,6 +27,8 @@
 #include <pty.h>
 #elif defined(Q_OS_MACOS)
 #include <util.h>
+// unistd.h on macOS does not pull in the process environment array.
+extern char** environ;
 #endif
 
 namespace LightCpp::Workbench::Terminal {
