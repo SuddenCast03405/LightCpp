@@ -71,6 +71,13 @@ public:
     [[nodiscard]] bool hardDependsOn(const QString& dependentKey,
                                      const QString& id) const;
 
+    /// Available plugin keys in load order: every dependency is listed before
+    /// the plugins that need it. Ready keys keep the order they were added
+    /// in (alphabetical from the loader), so the result is deterministic.
+    /// Keys with a missing or disabled dependency, and keys trapped in a
+    /// cycle, are left out — the caller reports them.
+    [[nodiscard]] QStringList loadOrder() const;
+
 private:
     [[nodiscard]] bool satisfies(const QString& id) const;
     /// ids a node answers to: its own id plus its capabilities.

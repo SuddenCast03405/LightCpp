@@ -76,11 +76,12 @@ bool PluginDependencyGraph::satisfies(const QString& id) const
     if (coreProvided_.contains(id)) {
         return true;
     }
+    // Only an available plugin can satisfy a dependency; a disabled one is
+    // exactly the state the caller is asking about. Two plugins may declare
+    // the same identity, so a disabled holder must not hide an enabled one.
     for (const PluginNode& entry : nodes_) {
-        if (identitiesOf(entry).contains(id)) {
-            // Only an available plugin can satisfy a dependency; a disabled
-            // one is exactly the state the caller is asking about.
-            return entry.available;
+        if (entry.available && identitiesOf(entry).contains(id)) {
+            return true;
         }
     }
     return false;
@@ -179,6 +180,40 @@ bool PluginDependencyGraph::hardDependsOn(const QString& dependentKey,
 {
     const PluginNode* entry = node(dependentKey);
     return entry != nullptr && entry->manifest.dependencies.contains(id);
+}
+
+QStringList PluginDependencyGraph::loadOrder() const
+{
+    QStringList ordered;
+    QSet<QString> satisfied;
+    for (const QString& id : coreProvided_) {
+        satisfied.insert(id);
+    }
+    bool progress = true;
+    while (progress) {
+        progress = false;
+        for (const PluginNode& candidate : nodes_) {
+            if (!candidate.available || ordered.contains(candidate.key)) {
+                continue;
+            }
+            bool ready = true;
+            for (const QString& dependency : candidate.manifest.dependencies) {
+                if (!satisfied.contains(dependency)) {
+                    ready = false;
+                    break;
+                }
+            }
+            if (!ready) {
+                continue;
+            }
+            ordered.append(candidate.key);
+            for (const QString& identity : identitiesOf(candidate)) {
+                satisfied.insert(identity);
+            }
+            progress = true;
+        }
+    }
+    return ordered;
 }
 
 }  // namespace LightCpp::Plugin

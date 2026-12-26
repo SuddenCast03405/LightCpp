@@ -46,12 +46,19 @@ public:
         enum class Kind { Cpp, Lua };
 
         QString path;      // the dll / registration source
+        /// Stable id the plugin declared in its metadata (fallback: the file
+        /// name). Dependencies are expressed in these ids.
+        QString id;
         QString name;
         QString version;
         QString publisher; // empty when the plugin declares none
         /// Permissions the manifest asked for. Empty means the plugin only
         /// uses the IDE's document model.
         QStringList permissions;
+        /// Capabilities the IDE's own UI is gated on ("cpp-base", ...).
+        QStringList capabilities;
+        /// Hard dependencies from the plugin's own manifest.
+        QStringList dependencies;
         Kind kind = Kind::Cpp;
         bool hasBackend = false;  // also implements ProjectBackend
     };
@@ -62,9 +69,15 @@ public:
     /// A dll that does not carry the LightCpp plugin metadata is skipped
     /// with an error string, never fatal. `services` is handed to every
     /// plugin's initialize(); it must outlive the manager.
+    ///
+    /// Plugins are loaded dependency-first: a plugin whose manifest names a
+    /// hard dependency that is disabled, missing or failed to load is not
+    /// loaded, and the reason lands in lastErrors(). A dependency id listed
+    /// in `coreProvidedIds` is satisfied by the IDE itself (build-core, ...).
     QStringList loadSharedPlugins(
         const QString& directory, IdeServices* services,
-        const QStringList& disabledRelativePaths = {});
+        const QStringList& disabledRelativePaths = {},
+        const QStringList& coreProvidedIds = {});
 
     /// Register an already-constructed plugin that was not loaded from a
     /// shared library (the Lua host's script adapters). The manager takes
@@ -83,7 +96,9 @@ public:
     bool unloadRegistered(const QString& source);
 
     // --- project backends ---------------------------------------------------
-    /// The first backend that claims `filePath`, or nullptr.
+    /// The backend that claims `filePath`, or nullptr. The highest
+    /// descriptorPriority() among the claiming backends wins; ties keep load
+    /// order, so this agrees with projectDescriptorIn().
     [[nodiscard]] ProjectBackend* backendFor(const QString& filePath) const;
     [[nodiscard]] const QList<ProjectBackend*>& backends() const
     {

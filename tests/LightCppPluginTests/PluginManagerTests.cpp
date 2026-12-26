@@ -327,6 +327,74 @@ TEST(PluginManager, ARefusedPluginLosesTheCommandsItRegistered)
     EXPECT_EQ(services.removals.first(), QStringLiteral("broken-script"));
 }
 
+/// A registered plugin that is also a ProjectBackend, with a chosen rank, so
+/// backendFor() can be checked against descriptorPriority().
+class PriorityBackend final : public QObject,
+                              public LightCpp::Plugin::Plugin,
+                              public LightCpp::Plugin::ProjectBackend {
+    Q_OBJECT
+    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend)
+
+public:
+    PriorityBackend(int priority, const QString& suffix)
+        : priority_(priority), suffix_(suffix)
+    {
+    }
+    [[nodiscard]] QString name() const override
+    {
+        return QStringLiteral("PriorityBackend");
+    }
+    [[nodiscard]] QString version() const override { return "1.0"; }
+    bool initialize(LightCpp::Plugin::IdeServices*) override { return true; }
+    void shutdown() override {}
+
+    [[nodiscard]] bool canOpenProject(const QString& filePath) const override
+    {
+        return filePath.endsWith(suffix_, Qt::CaseInsensitive);
+    }
+    [[nodiscard]] QString projectFilter() const override
+    {
+        return QStringLiteral("Test (*%1)").arg(suffix_);
+    }
+    [[nodiscard]] int descriptorPriority() const override { return priority_; }
+    bool openProject(const QString&, LightCpp::Plugin::ProjectSummary*,
+                     QString*) override
+    {
+        return false;
+    }
+    [[nodiscard]] QList<LightCpp::Plugin::BuildStep>
+    buildSteps(const LightCpp::Plugin::BuildRequest&) override
+    {
+        return {};
+    }
+    [[nodiscard]] QList<LightCpp::Plugin::BuildStep>
+    configureSteps(const LightCpp::Plugin::BuildRequest&) override
+    {
+        return {};
+    }
+
+private:
+    int priority_ = 0;
+    QString suffix_;
+};
+
+TEST(PluginManager, BackendForPrefersTheHighestDescriptorPriority)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    auto low = std::make_unique<PriorityBackend>(1, QStringLiteral(".proj"));
+    auto high = std::make_unique<PriorityBackend>(10, QStringLiteral(".proj"));
+    manager.registerPlugin(std::move(low), &services,
+                           QStringLiteral("C:/plugins/low.proj"));
+    manager.registerPlugin(std::move(high), &services,
+                           QStringLiteral("C:/plugins/high.proj"));
+
+    auto* best = manager.backendFor(QStringLiteral("demo.proj"));
+    ASSERT_NE(best, nullptr);
+    EXPECT_EQ(best->descriptorPriority(), 10);
+    EXPECT_EQ(manager.backendFor(QStringLiteral("demo.other")), nullptr);
+}
+
 TEST(PluginManager, APluginThatInitializesKeepsItsCommands)
 {
     // The counterpart: a successful initialize() must not have its commands
@@ -439,3 +507,5 @@ TEST(PluginManager, AFailedReopenDropsThePreviousProject)
 }
 
 #endif  // Q_OS_WIN
+
+#include "PluginManagerTests.moc"

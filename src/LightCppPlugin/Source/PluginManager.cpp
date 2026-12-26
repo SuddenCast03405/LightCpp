@@ -2,6 +2,7 @@
 
 #include "LightCpp/Plugin/Plugin.hpp"
 #include "LightCpp/Plugin/LanguageSupport.hpp"
+#include "LightCpp/Plugin/PluginDependencyGraph.hpp"
 #include "LightCpp/Plugin/PluginManifest.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
 
@@ -61,7 +62,8 @@ PluginManager::~PluginManager()
 
 QStringList PluginManager::loadSharedPlugins(
     const QString& directory, IdeServices* services,
-    const QStringList& disabledRelativePaths)
+    const QStringList& disabledRelativePaths,
+    const QStringList& coreProvidedIds)
 {
     errors_.clear();
     services_ = services;
@@ -79,14 +81,80 @@ QStringList PluginManager::loadSharedPlugins(
         return errors_;
     }
 
+    // Read every manifest before loading anything: reading metadata runs no
+    // plugin code, so a dependency that is broken or disabled is still
+    // recognised as "present but unusable" rather than silently absent.
+    // Disabled files stay in the graph as unavailable nodes so a dependent
+    // gets a named reason instead of a mysterious missing dependency.
+    struct Pending {
+        QString file;
+        QString path;
+        PluginManifest manifest;
+    };
+    QList<Pending> pending;
+    PluginDependencyGraph graph(coreProvidedIds);
     for (const QString& file : files) {
         // The disable list holds paths relative to the plugins directory;
         // shared plugins sit directly in it, so the relative path is the
         // file name.
-        if (disabledRelativePaths.contains(file, Qt::CaseInsensitive)) {
+        const bool disabled =
+            disabledRelativePaths.contains(file, Qt::CaseInsensitive);
+        const QString path = dir.filePath(file);
+        PluginNode node;
+        node.key = file;
+        node.manifest = readPluginManifest(path);
+        node.available = !disabled;
+        graph.addNode(node);
+        if (!disabled) {
+            pending.append(Pending{file, path, node.manifest});
+        }
+    }
+
+    const auto dependencyError = [](const QString& file,
+                                    const QStringList& missing) {
+        return QStringLiteral("%1: requires %2, which is disabled, missing "
+                              "or failed to load — not loaded")
+            .arg(file, missing.join(QStringLiteral(", ")));
+    };
+
+    QSet<QString> loadedIds;
+    for (const QString& id : coreProvidedIds) {
+        loadedIds.insert(id);
+    }
+
+    // Dependency-first order from the graph; plugins that cannot be ordered
+    // (missing dependency or a cycle) are reported after the loop.
+    const QStringList order = graph.loadOrder();
+    QSet<QString> ordered;
+    for (const QString& key : order) {
+        ordered.insert(key);
+    }
+    for (const QString& file : order) {
+        const auto it = std::find_if(
+            pending.cbegin(), pending.cend(),
+            [&file](const Pending& entry) { return entry.file == file; });
+        if (it == pending.cend()) {
             continue;
         }
-        const QString path = dir.filePath(file);
+        const Pending& entry = *it;
+        const QString path = entry.path;
+        const PluginManifest manifest = entry.manifest;
+
+        QStringList missing = graph.missingDependencies(file);
+        if (missing.isEmpty()) {
+            // A dependency may be present in the graph yet failed to load a
+            // moment ago (load error or initialize() refused).
+            for (const QString& dependency : manifest.dependencies) {
+                if (!loadedIds.contains(dependency)
+                    && !missing.contains(dependency)) {
+                    missing.append(dependency);
+                }
+            }
+        }
+        if (!missing.isEmpty()) {
+            errors_.append(dependencyError(file, missing));
+            continue;
+        }
         auto loader = std::make_unique<QPluginLoader>(path);
 
         // What reaches this branch is a file that is not a plugin at all, or
@@ -141,19 +209,20 @@ QStringList PluginManager::loadSharedPlugins(
             continue;
         }
 
-        const PluginManifest manifest = manifestFromMetadata(
-            loader->metaData().value(QStringLiteral("MetaData")).toObject());
         const QString pluginId =
             manifest.id.isEmpty() ? fallbackPluginId(file) : manifest.id;
 
         Loaded record;
         record.path = path;
+        record.id = pluginId;
         record.name = plugin->name();
         record.version = plugin->version();
         record.kind = Loaded::Kind::Cpp;
         // Publisher comes straight from the plugin's metadata.json.
         record.publisher = manifest.publisher;
         record.permissions = manifest.permissions;
+        record.capabilities = manifest.capabilities;
+        record.dependencies = manifest.dependencies;
 
         if (auto* backend = qobject_cast<ProjectBackend*>(instance);
             backend != nullptr) {
@@ -308,6 +377,9 @@ QStringList PluginManager::loadSharedPlugins(
             if (creator != nullptr) {
                 projectCreators_.removeLast();
             }
+            if (templates != nullptr) {
+                projectTemplateProviders_.removeLast();
+            }
             if (settingsPage != nullptr) {
                 settingsPageProviders_.removeLast();
             }
@@ -345,6 +417,24 @@ QStringList PluginManager::loadSharedPlugins(
         }
 
         sharedEntries_.push_back(SharedEntry{std::move(loader), plugin});
+        loadedIds.insert(record.id);
+        for (const QString& capability : record.capabilities) {
+            loadedIds.insert(capability);
+        }
+    }
+
+    // Whatever never reached load order: a dependency nothing provides (or
+    // one that is disabled) and cycles. Name the culprits — "why did my
+    // plugin vanish?" is answered here, not by a silent empty panel.
+    for (const Pending& entry : pending) {
+        if (ordered.contains(entry.file)) {
+            continue;
+        }
+        const QStringList missing = graph.missingDependencies(entry.file);
+        errors_.append(missing.isEmpty()
+                           ? QStringLiteral("%1: dependency cycle, not loaded")
+                                 .arg(entry.file)
+                           : dependencyError(entry.file, missing));
     }
     return errors_;
 }
@@ -354,13 +444,17 @@ void PluginManager::registerPlugin(std::unique_ptr<Plugin> plugin,
                                    const QString& source)
 {
     services_ = services;
+    const PluginManifest manifest = readPluginManifest(source);
     Loaded record;
     record.path = source;
+    record.id = manifest.id;
     record.name = plugin->name();
     record.version = plugin->version();
     record.kind = Loaded::Kind::Lua;
     record.publisher = plugin->publisher();
-    record.permissions = readPluginManifest(source).permissions;
+    record.permissions = manifest.permissions;
+    record.capabilities = manifest.capabilities;
+    record.dependencies = manifest.dependencies;
     // Same ordering as the shared-library path: a script's onInit may call
     // runProcess(), which needs to see this record's permissions.
     loaded_.append(record);
@@ -686,12 +780,21 @@ bool PluginManager::unloadRegistered(const QString& source)
 
 ProjectBackend* PluginManager::backendFor(const QString& filePath) const
 {
+    ProjectBackend* best = nullptr;
+    int bestPriority = 0;
     for (ProjectBackend* backend : backends_) {
-        if (backend->canOpenProject(filePath)) {
-            return backend;
+        if (!backend->canOpenProject(filePath)) {
+            continue;
+        }
+        const int priority = backend->descriptorPriority();
+        // Only a strictly higher rank displaces the current pick, so a tie
+        // keeps load order — the same rule projectDescriptorIn() uses.
+        if (best == nullptr || priority > bestPriority) {
+            best = backend;
+            bestPriority = priority;
         }
     }
-    return nullptr;
+    return best;
 }
 
 QStringList PluginManager::projectFilters() const
