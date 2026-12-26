@@ -224,7 +224,6 @@ OutputPanel::OutputPanel(QWidget* parent)
     layout->addLayout(headerRow);
     layout->addWidget(stack_, 1);
 
-    setObjectName(QStringLiteral("OutputPanel"));
 
     setProblems({});                    // show the empty states
     setCompilerProblems({});

@@ -148,23 +148,25 @@ QColor SurfaceCompositor::ensureReadableScrim(const QColor& baseTint,
     const double fgLum = relativeLuminance(fg);
     const QColor scrimBase =
         fgLum > 0.5 ? QColor(16, 18, 24) : QColor(248, 249, 251);
+    const QColor worstCaseBackdrop =
+        fgLum > 0.5 ? QColor(255, 255, 255) : QColor(0, 0, 0);
     QColor blended(result.red(), result.green(), result.blue());
     double alpha = result.alphaF();
-    if (!baseTint.isValid() || alpha < 0.01) {
+    if (!baseTint.isValid() || alpha < 0.01
+        || contrastRatio(blended, fg) < minContrast) {
         blended = scrimBase;
-        alpha = 0.0;
     }
-    for (int step = 0; step < 12; ++step) {
+    for (int step = 0; step < 14; ++step) {
         const double inv = 1.0 - alpha;
         const QColor composite(
             std::clamp(static_cast<int>(std::lround(
-                           blended.red() * alpha + scrimBase.red() * inv)),
+                           blended.red() * alpha + worstCaseBackdrop.red() * inv)),
                        0, 255),
             std::clamp(static_cast<int>(std::lround(
-                           blended.green() * alpha + scrimBase.green() * inv)),
+                           blended.green() * alpha + worstCaseBackdrop.green() * inv)),
                        0, 255),
             std::clamp(static_cast<int>(std::lround(
-                           blended.blue() * alpha + scrimBase.blue() * inv)),
+                           blended.blue() * alpha + worstCaseBackdrop.blue() * inv)),
                        0, 255));
         if (contrastRatio(composite, fg) >= minContrast) {
             break;
