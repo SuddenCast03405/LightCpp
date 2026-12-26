@@ -127,8 +127,11 @@ TEST(ThemeTest, SettingsPageOffersSystemDefaultFirstAndClearsQssWhenPicked)
     resetStore(&store);
 }
 
-TEST_F(ThemeTest, SanitizesUnsafePluginQssAndFallsBackSafely)
+TEST(ThemeTest, SanitizesUnsafePluginQssAndFallsBackSafely)
 {
+    auto* application = qobject_cast<QApplication*>(QCoreApplication::instance());
+    ASSERT_NE(application, nullptr);
+
     QString reason;
     EXPECT_TRUE(LightCpp::App::Theme::sanitizeQssFragment(
                     QStringLiteral("QWidget { background: url(https://evil.test/x.png); }"),
@@ -160,7 +163,7 @@ TEST_F(ThemeTest, SanitizesUnsafePluginQssAndFallsBackSafely)
     application->setStyleSheet(QString());
 }
 
-TEST_F(ThemeTest, SurfaceCompositorInheritsGlobalBackgroundAndEnsuresContrast)
+TEST(ThemeTest, SurfaceCompositorInheritsGlobalBackgroundAndEnsuresContrast)
 {
     LightCpp::App::SurfaceCompositor compositor;
     LightCpp::App::SurfaceCompositor::Configuration cfg;
