@@ -763,7 +763,13 @@ public:
         auto* layout = new QVBoxLayout(this);
         auto* row = new QHBoxLayout;
         hideUnsuitable_ = new QCheckBox(tr("隐藏不适用的套件"), this);
+        hideUnsuitable_->setObjectName(
+            QStringLiteral("projectWizardHideUnsuitable"));
+        // The toolbar only lists usable kits, so the wizard starts from the
+        // same list instead of showing a wall of kits that cannot build.
+        hideUnsuitable_->setChecked(true);
         selectAll_ = new QCheckBox(tr("全选套件"), this);
+        selectAll_->setObjectName(QStringLiteral("projectWizardSelectAll"));
         filter_ = new QLineEdit(this);
         filter_->setObjectName(QStringLiteral("projectWizardKitFilter"));
         filter_->setPlaceholderText(tr("按名称筛选套件…"));
@@ -787,19 +793,19 @@ public:
                 [this](bool) { applyFilter(); });
         connect(filter_, &QLineEdit::textChanged, this,
                 [this](const QString&) { applyFilter(); });
+        // One project means one kit and one configuration. The kit row is the
+        // group (not directly checkable); a check lands on a single
+        // configuration row and clears every other selection. "全选套件" is
+        // kept only as a way to clear the selection or pick the first usable
+        // kit — it never ticks every kit at once.
         connect(selectAll_, &QCheckBox::toggled, this, [this](bool checked) {
             QSignalBlocker blocker(tree_);
-            for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
-                QTreeWidgetItem* kitItem = tree_->topLevelItem(i);
-                if (kitItem->isHidden()) {
-                    continue;
-                }
-                kitItem->setCheckState(0, checked ? Qt::Checked : Qt::Unchecked);
-                for (int j = 0; j < kitItem->childCount(); ++j) {
-                    kitItem->child(j)->setCheckState(
-                        0, checked ? Qt::Checked : Qt::Unchecked);
-                }
+            selectFirstVisible();
+            if (!checked) {
+                clearAllChecks();
             }
+            QSignalBlocker boxBlocker(selectAll_);
+            selectAll_->setChecked(selectedOption().configuration != nullptr);
             syncResult();
         });
         connect(tree_, &QTreeWidget::itemChanged, this,
@@ -809,11 +815,9 @@ public:
                     }
                     QSignalBlocker blocker(tree_);
                     if (item->parent() == nullptr) {
-                        for (int i = 0; i < item->childCount(); ++i) {
-                            item->child(i)->setCheckState(0, item->checkState(0));
-                        }
-                    } else if (item->checkState(0) == Qt::Checked) {
-                        item->parent()->setCheckState(0, Qt::Checked);
+                        syncKitGroupCheck(item);
+                    } else {
+                        syncConfigurationCheck(item);
                     }
                     syncResult();
                 });
@@ -821,62 +825,82 @@ public:
 
     void initializePage() override
     {
-        QSignalBlocker blocker(tree_);
-        tree_->clear();
-        for (const ProjectWizardKit& kit : *kits_) {
-            auto* kitItem = new QTreeWidgetItem(tree_);
-            kitItem->setText(0, kit.name.isEmpty() ? kit.id : kit.name);
-            kitItem->setText(1, kit.detail);
-            kitItem->setData(0, Qt::UserRole, kit.id);
-            kitItem->setFlags(kitItem->flags() | Qt::ItemIsUserCheckable);
-            kitItem->setCheckState(0, Qt::Unchecked);
-            for (const QString& configuration : kit.configurations) {
-                auto* configItem = new QTreeWidgetItem(kitItem);
-                configItem->setText(0, configuration);
-                QString dirName = kit.buildDirNames.value(configuration);
-                if (dirName.isEmpty()) {
-                    const bool isReleaseLike =
-                        configuration.compare(QLatin1String("Release"),
-                                              Qt::CaseInsensitive) == 0
-                        || configuration.compare(QLatin1String("RelWithDebInfo"),
-                                                 Qt::CaseInsensitive) == 0
-                        || configuration.compare(QLatin1String("MinSizeRel"),
-                                                 Qt::CaseInsensitive) == 0;
-                    dirName = isReleaseLike ? QStringLiteral("Release")
-                                            : QStringLiteral("Debug");
+        {
+            QSignalBlocker blocker(tree_);
+            tree_->clear();
+            for (const ProjectWizardKit& kit : *kits_) {
+                auto* kitItem = new QTreeWidgetItem(tree_);
+                kitItem->setText(0, kit.name.isEmpty() ? kit.id : kit.name);
+                kitItem->setText(1, kit.detail);
+                kitItem->setData(0, Qt::UserRole, kit.id);
+                kitItem->setFlags(kitItem->flags() & ~Qt::ItemIsUserCheckable);
+                kitItem->setCheckState(0, Qt::Unchecked);
+                for (const QString& configuration : kit.configurations) {
+                    auto* configItem = new QTreeWidgetItem(kitItem);
+                    configItem->setText(0, configuration);
+                    QString dirName = kit.buildDirNames.value(configuration);
+                    if (dirName.isEmpty()) {
+                        const bool isReleaseLike =
+                            configuration.compare(QLatin1String("Release"),
+                                                  Qt::CaseInsensitive) == 0
+                            || configuration.compare(QLatin1String("RelWithDebInfo"),
+                                                     Qt::CaseInsensitive) == 0
+                            || configuration.compare(QLatin1String("MinSizeRel"),
+                                                     Qt::CaseInsensitive) == 0;
+                        dirName = isReleaseLike ? QStringLiteral("Release")
+                                                : QStringLiteral("Debug");
+                    }
+                    const QString buildDir =
+                        nativePath(QDir(QDir(result_->projectDirectory)
+                                            .filePath(QStringLiteral("build")))
+                                       .filePath(dirName));
+                    configItem->setText(1, buildDir);
+                    configItem->setToolTip(1, buildDir);
+                    configItem->setData(0, Qt::UserRole, configuration);
+                    configItem->setFlags(configItem->flags()
+                                         | Qt::ItemIsUserCheckable);
+                    configItem->setCheckState(0, Qt::Unchecked);
                 }
-                const QString buildDir =
-                    nativePath(QDir(QDir(result_->projectDirectory)
-                                        .filePath(QStringLiteral("build")))
-                                   .filePath(dirName));
-                configItem->setText(1, buildDir);
-                configItem->setToolTip(1, buildDir);
-                configItem->setData(0, Qt::UserRole, configuration);
-                configItem->setFlags(configItem->flags()
-                                     | Qt::ItemIsUserCheckable);
-                configItem->setCheckState(0, Qt::Unchecked);
+                kitItem->setExpanded(true);
             }
-            kitItem->setExpanded(true);
+            if (kits_->isEmpty()) {
+                auto* empty = new QTreeWidgetItem(tree_);
+                empty->setText(
+                    0, tr("没有可用的构建套件。请在设置中配置工具链和套件。"));
+                empty->setFlags(Qt::NoItemFlags);
+            }
         }
-        const QString wanted = !result_->kitId.isEmpty()
-                                   ? result_->kitId
-                                   : (!kits_->isEmpty() ? kits_->first().id
-                                                        : QString());
-        for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
-            QTreeWidgetItem* item = tree_->topLevelItem(i);
-            if (item->data(0, Qt::UserRole).toString() != wanted) {
-                continue;
+        applyFilter();
+        // Prefer the previous result, else the first usable kit, else the
+        // first kit: a hidden kit must not become the default.
+        const QString wanted = preferredKitId();
+        {
+            QSignalBlocker blocker(tree_);
+            for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
+                QTreeWidgetItem* kitItem = tree_->topLevelItem(i);
+                if (kitItem->isHidden() || kitItem->childCount() == 0) {
+                    continue;
+                }
+                if (!wanted.isEmpty()
+                    && kitItem->data(0, Qt::UserRole).toString() != wanted) {
+                    continue;
+                }
+                // First visible configuration of the bookmarked (or first)
+                // visible kit.
+                QTreeWidgetItem* firstConfig = nullptr;
+                for (int j = 0; j < kitItem->childCount(); ++j) {
+                    if (!kitItem->child(j)->isHidden()) {
+                        firstConfig = kitItem->child(j);
+                        break;
+                    }
+                }
+                if (firstConfig == nullptr) {
+                    continue;
+                }
+                firstConfig->setCheckState(0, Qt::Checked);
+                kitItem->setCheckState(0, Qt::Checked);
+                break;
             }
-            item->setCheckState(0, Qt::Checked);
-            for (int j = 0; j < item->childCount(); ++j) {
-                item->child(j)->setCheckState(0, Qt::Checked);
-            }
-            break;
-        }
-        if (kits_->isEmpty()) {
-            auto* empty = new QTreeWidgetItem(tree_);
-            empty->setText(0, tr("没有可用的构建套件。请在设置中配置工具链和套件。"));
-            empty->setFlags(Qt::NoItemFlags);
         }
         tree_->resizeColumnToContents(0);
         syncResult();
@@ -887,21 +911,166 @@ public:
         if (kits_->isEmpty()) {
             return true;
         }
-        for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
-            if (tree_->topLevelItem(i)->checkState(0) == Qt::Checked) {
-                return true;
-            }
-        }
-        return false;
+        return selectedOption().configuration != nullptr;
     }
 
     [[nodiscard]] int nextId() const override { return PageManagement; }
 
 private:
+    struct Selection {
+        QString kitId;
+        QTreeWidgetItem* configuration = nullptr;
+    };
+
+    /// The one selected configuration. A checked configuration row is the
+    /// selection; its parent kit is only its group.
+    [[nodiscard]] Selection selectedOption() const
+    {
+        for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
+            QTreeWidgetItem* kitItem = tree_->topLevelItem(i);
+            for (int j = 0; j < kitItem->childCount(); ++j) {
+                QTreeWidgetItem* configItem = kitItem->child(j);
+                if (configItem->checkState(0) == Qt::Checked) {
+                    return Selection{kitItem->data(0, Qt::UserRole).toString(),
+                                     configItem};
+                }
+            }
+        }
+        return {};
+    }
+
+    [[nodiscard]] QString preferredKitId() const
+    {
+        // A kit the result already points at (a wizard reopened or a
+        // programmatic pre-selection) wins; otherwise the first usable kit.
+        // No usable kit at all means no default: selecting an unsuitable one
+        // would make the toolbar silently ignore the wizard's choice.
+        if (!result_->kitId.isEmpty()) {
+            return result_->kitId;
+        }
+        for (const ProjectWizardKit& kit : *kits_) {
+            if (kit.suitable) {
+                return kit.id;
+            }
+        }
+        return {};
+    }
+
+    void clearAllChecks()
+    {
+        for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
+            QTreeWidgetItem* kitItem = tree_->topLevelItem(i);
+            kitItem->setCheckState(0, Qt::Unchecked);
+            for (int j = 0; j < kitItem->childCount(); ++j) {
+                kitItem->child(j)->setCheckState(0, Qt::Unchecked);
+            }
+        }
+    }
+
+    /// Clearing the selection or picking the first visible kit's first
+    /// visible configuration. Checked means "the first usable kit", which is
+    /// what the checkbox's label reads as a liquid action.
+    void selectFirstVisible()
+    {
+        // Already one selection? Leave it alone — toggling "全选" on must
+        // not move the user's choice.
+        if (selectedOption().configuration != nullptr) {
+            return;
+        }
+        clearAllChecks();
+        for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
+            QTreeWidgetItem* kitItem = tree_->topLevelItem(i);
+            if (kitItem->isHidden()) {
+                continue;
+            }
+            for (int j = 0; j < kitItem->childCount(); ++j) {
+                QTreeWidgetItem* configItem = kitItem->child(j);
+                if (configItem->isHidden()) {
+                    continue;
+                }
+                configItem->setCheckState(0, Qt::Checked);
+                kitItem->setCheckState(0, Qt::Checked);
+                return;
+            }
+        }
+    }
+
+    /// A kit header changed state: keep it in step with the configuration
+    /// rows beneath it. A kit with a checked configuration is "checked"; a
+    /// kit without one is not.
+    void syncKitGroupCheck(QTreeWidgetItem* kitItem)
+    {
+        if (kitItem == nullptr) {
+            return;
+        }
+        bool anyChecked = false;
+        for (int j = 0; j < kitItem->childCount(); ++j) {
+            if (kitItem->child(j)->checkState(0) == Qt::Checked) {
+                anyChecked = true;
+                break;
+            }
+        }
+        kitItem->setCheckState(0, anyChecked ? Qt::Checked : Qt::Unchecked);
+        if (!anyChecked) {
+            for (int j = 0; j < kitItem->childCount(); ++j) {
+                kitItem->child(j)->setCheckState(0, Qt::Unchecked);
+            }
+            return;
+        }
+        // Keep exactly one configuration checked, preferring the one that
+        // is already checked.
+        QTreeWidgetItem* chosen = nullptr;
+        for (int j = 0; j < kitItem->childCount(); ++j) {
+            if (kitItem->child(j)->checkState(0) == Qt::Checked) {
+                chosen = kitItem->child(j);
+                break;
+            }
+        }
+        for (int j = 0; j < kitItem->childCount(); ++j) {
+            kitItem->child(j)->setCheckState(
+                0, kitItem->child(j) == chosen ? Qt::Checked : Qt::Unchecked);
+        }
+    }
+
+    /// A configuration row changed state. Only one configuration may be
+    /// checked at a time (within the kit and across kits), and the kit
+    /// group follows it.
+    void syncConfigurationCheck(QTreeWidgetItem* configItem)
+    {
+        if (configItem == nullptr || configItem->parent() == nullptr) {
+            return;
+        }
+        QTreeWidgetItem* kitItem = configItem->parent();
+        if (configItem->checkState(0) == Qt::Checked) {
+            for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
+                QTreeWidgetItem* other = tree_->topLevelItem(i);
+                for (int j = 0; j < other->childCount(); ++j) {
+                    if (other->child(j) != configItem) {
+                        other->child(j)->setCheckState(0, Qt::Unchecked);
+                    }
+                }
+                if (other != kitItem) {
+                    other->setCheckState(0, Qt::Unchecked);
+                }
+            }
+            kitItem->setCheckState(0, Qt::Checked);
+        } else {
+            bool anyChecked = false;
+            for (int j = 0; j < kitItem->childCount(); ++j) {
+                if (kitItem->child(j)->checkState(0) == Qt::Checked) {
+                    anyChecked = true;
+                    break;
+                }
+            }
+            kitItem->setCheckState(0, anyChecked ? Qt::Checked : Qt::Unchecked);
+        }
+    }
+
     void applyFilter()
     {
         const QString text = filter_->text().trimmed();
         const bool hideUnsuitable = hideUnsuitable_->isChecked();
+        bool selectionHidden = false;
         for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
             QTreeWidgetItem* item = tree_->topLevelItem(i);
             const QString id = item->data(0, Qt::UserRole).toString();
@@ -916,27 +1085,30 @@ private:
                                  || item->text(0).contains(text,
                                                            Qt::CaseInsensitive);
             item->setHidden(!matches || (hideUnsuitable && !suitable));
+            for (int j = 0; j < item->childCount(); ++j) {
+                if (item->child(j)->checkState(0) == Qt::Checked
+                    && item->isHidden()) {
+                    selectionHidden = true;
+                }
+            }
         }
+        if (selectionHidden) {
+            // A hidden configuration cannot stay selected: the next page must
+            // not act on a choice the user can no longer see.
+            QSignalBlocker blocker(tree_);
+            clearAllChecks();
+        }
+        syncResult();
     }
 
     void syncResult()
     {
-        result_->kitId.clear();
+        const Selection choice = selectedOption();
+        result_->kitId = choice.kitId;
         result_->configurations.clear();
-        for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
-            QTreeWidgetItem* kitItem = tree_->topLevelItem(i);
-            if (kitItem->checkState(0) != Qt::Checked
-                || !result_->kitId.isEmpty()) {
-                continue;
-            }
-            result_->kitId = kitItem->data(0, Qt::UserRole).toString();
-            for (int j = 0; j < kitItem->childCount(); ++j) {
-                QTreeWidgetItem* configItem = kitItem->child(j);
-                if (configItem->checkState(0) == Qt::Checked) {
-                    result_->configurations.append(
-                        configItem->data(0, Qt::UserRole).toString());
-                }
-            }
+        if (choice.configuration != nullptr) {
+            result_->configurations.append(
+                choice.configuration->data(0, Qt::UserRole).toString());
         }
         emit completeChanged();
     }
@@ -971,6 +1143,10 @@ public:
         if (!currentProject_.isEmpty()) {
             subproject_->addItem(nativePath(currentProject_), currentProject_);
         }
+        // Standalone is the default: registering into the open project must
+        // be a deliberate choice, not what the dialog does when the field is
+        // left alone.
+        subproject_->setCurrentIndex(0);
         form->addRow(tr("作为子项目添加到项目中:"), subproject_);
 
         versionControl_ = new QComboBox(this);
@@ -991,6 +1167,16 @@ public:
                 [this](int) {
                     result_->initGit = versionControl_->currentData().toString()
                                        == QLatin1String("git");
+                });
+        // The subproject choice is the inverse of "create a standalone
+        // project": picking the open project means the new directory is
+        // registered into it after creation, so the result must say so or
+        // the choice would be decoration again.
+        connect(subproject_,
+                QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+                [this](int) {
+                    result_->subprojectRoot =
+                        subproject_->currentData().toString();
                 });
     }
 
@@ -1023,6 +1209,7 @@ public:
         }
         result_->initGit = versionControl_->currentData().toString()
                            == QLatin1String("git");
+        result_->subprojectRoot = subproject_->currentData().toString();
     }
 
     [[nodiscard]] bool isComplete() const override { return true; }

@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QLineEdit>
@@ -152,6 +153,10 @@ TEST(ProjectWizardTests, ClassKitAndManagementPagesFeedTheResult)
     ASSERT_NE(tree, nullptr);
     EXPECT_EQ(tree->topLevelItemCount(), 2);
     EXPECT_EQ(tree->topLevelItem(0)->checkState(0), Qt::Checked);
+    // The kit page selects one kit and one configuration: only the first
+    // configuration of the first usable kit starts checked.
+    EXPECT_EQ(tree->topLevelItem(0)->child(0)->checkState(0), Qt::Checked);
+    EXPECT_EQ(tree->topLevelItem(0)->child(1)->checkState(0), Qt::Unchecked);
 
     wizard.next();  // kit -> management
     auto* vcs = wizard.findChild<QComboBox*>(QStringLiteral("projectWizardVcs"));
@@ -170,8 +175,7 @@ TEST(ProjectWizardTests, ClassKitAndManagementPagesFeedTheResult)
     EXPECT_EQ(result.headerFile, QStringLiteral("mywindow.h"));
     EXPECT_EQ(result.baseClass, QStringLiteral("QWidget"));
     EXPECT_EQ(result.kitId, QStringLiteral("gcc"));
-    EXPECT_EQ(result.configurations,
-              (QStringList{QStringLiteral("Debug"), QStringLiteral("Release")}));
+    EXPECT_EQ(result.configurations, QStringList{QStringLiteral("Debug")});
     EXPECT_TRUE(result.initGit);
 }
 
@@ -200,4 +204,138 @@ TEST(ProjectWizardTests, RejectsNamesThatEscapeTheProjectDirectory)
     EXPECT_FALSE(wizard.page(1)->isComplete());
     name->setText(QStringLiteral("Safe"));
     EXPECT_TRUE(wizard.page(1)->isComplete());
+}
+
+TEST(ProjectWizardTests, KitPageHidesUnsuitableByDefault)
+{
+    // G6: the page used to list every enabled kit (invalid ones included)
+    // while the toolbar only listed usable ones. Default is "hide
+    // unsuitable" on, matching the toolbar.
+    QTemporaryDir temporary;
+    ASSERT_TRUE(temporary.isValid());
+    QVector<ProjectWizardTemplate> templates{
+        templateFor(QStringLiteral("Console"), QStringLiteral("C++"), {},
+                    {QStringLiteral("Console")}, false, true)};
+    QVector<ProjectWizardKit> kits{kitFor(QStringLiteral("gcc"), true),
+                                   kitFor(QStringLiteral("broken"), false)};
+    ProjectWizard wizard(templates, kits, temporary.path(), QString(), nullptr);
+    wizard.restart();
+    auto* list = wizard.findChild<QListWidget*>(QStringLiteral("projectTemplateList"));
+    ASSERT_NE(list, nullptr);
+    list->setCurrentRow(0);
+    wizard.next();
+    auto* name = wizard.findChild<QLineEdit*>(QStringLiteral("projectWizardName"));
+    auto* location =
+        wizard.findChild<QLineEdit*>(QStringLiteral("projectWizardLocation"));
+    ASSERT_NE(name, nullptr);
+    ASSERT_NE(location, nullptr);
+    name->setText(QStringLiteral("Demo"));
+    location->setText(QDir::toNativeSeparators(temporary.path()));
+    wizard.next();
+
+    auto* hide = wizard.findChild<QCheckBox*>(
+        QStringLiteral("projectWizardHideUnsuitable"));
+    ASSERT_NE(hide, nullptr);
+    EXPECT_TRUE(hide->isChecked());
+
+    auto* tree = wizard.findChild<QTreeWidget*>(QStringLiteral("projectWizardKitTree"));
+    ASSERT_NE(tree, nullptr);
+    ASSERT_EQ(tree->topLevelItemCount(), 2);
+    // The unsuitable kit is hidden at once; the usable one stays.
+    EXPECT_TRUE(tree->topLevelItem(1)->isHidden());
+    EXPECT_FALSE(tree->topLevelItem(0)->isHidden());
+
+    // Turning the filter off shows it again.
+    hide->setChecked(false);
+    EXPECT_FALSE(tree->topLevelItem(1)->isHidden());
+}
+
+TEST(ProjectWizardTests, KitPageKeepsASingleSelection)
+{
+    // G6: checking a configuration in another kit must uncheck the first;
+    // checking a second configuration in the same kit must uncheck the first.
+    // The result describes the one selected pair.
+    QTemporaryDir temporary;
+    ASSERT_TRUE(temporary.isValid());
+    QVector<ProjectWizardTemplate> templates{
+        templateFor(QStringLiteral("Console"), QStringLiteral("C++"), {},
+                    {QStringLiteral("Console")}, false, true)};
+    QVector<ProjectWizardKit> kits{kitFor(QStringLiteral("gcc"), true),
+                                   kitFor(QStringLiteral("clang"), true)};
+    ProjectWizard wizard(templates, kits, temporary.path(), QString(), nullptr);
+    wizard.restart();
+    auto* list = wizard.findChild<QListWidget*>(QStringLiteral("projectTemplateList"));
+    ASSERT_NE(list, nullptr);
+    list->setCurrentRow(0);
+    wizard.next();
+    auto* name = wizard.findChild<QLineEdit*>(QStringLiteral("projectWizardName"));
+    auto* location =
+        wizard.findChild<QLineEdit*>(QStringLiteral("projectWizardLocation"));
+    ASSERT_NE(name, nullptr);
+    ASSERT_NE(location, nullptr);
+    name->setText(QStringLiteral("Demo"));
+    location->setText(QDir::toNativeSeparators(temporary.path()));
+    wizard.next();
+
+    auto* tree = wizard.findChild<QTreeWidget*>(QStringLiteral("projectWizardKitTree"));
+    ASSERT_NE(tree, nullptr);
+    ASSERT_EQ(tree->topLevelItemCount(), 2);
+
+    // Start: first kit, first config checked.
+    EXPECT_EQ(tree->topLevelItem(0)->child(0)->checkState(0), Qt::Checked);
+
+    // Pick Release in the same kit: only Release stays checked.
+    tree->topLevelItem(0)->child(1)->setCheckState(0, Qt::Checked);
+    EXPECT_EQ(tree->topLevelItem(0)->child(0)->checkState(0), Qt::Unchecked);
+    EXPECT_EQ(tree->topLevelItem(0)->child(1)->checkState(0), Qt::Checked);
+
+    // Pick a configuration in the other kit: the first kit is cleared.
+    tree->topLevelItem(1)->child(0)->setCheckState(0, Qt::Checked);
+    EXPECT_EQ(tree->topLevelItem(0)->child(1)->checkState(0), Qt::Unchecked);
+    EXPECT_EQ(tree->topLevelItem(1)->child(0)->checkState(0), Qt::Checked);
+
+    wizard.next();  // kit -> management
+    const ProjectWizardResult result = wizard.projectResult();
+    EXPECT_EQ(result.kitId, QStringLiteral("clang"));
+    EXPECT_EQ(result.configurations, QStringList{QStringLiteral("Debug")});
+}
+
+TEST(ProjectWizardTests, ManagementPageReportsTheChosenSubproject)
+{
+    // G5: the subproject combo must reach the result instead of being
+    // decoration; standalone stays the default.
+    QTemporaryDir temporary;
+    ASSERT_TRUE(temporary.isValid());
+    QVector<ProjectWizardTemplate> templates{
+        templateFor(QStringLiteral("Console"), QStringLiteral("C++"), {},
+                    {QStringLiteral("Console")}, false, true)};
+    ProjectWizard wizard(templates, {kitFor(QStringLiteral("gcc"), true)},
+                         temporary.path(), QStringLiteral("/parent"),
+                         nullptr);
+    wizard.restart();
+    auto* list = wizard.findChild<QListWidget*>(QStringLiteral("projectTemplateList"));
+    ASSERT_NE(list, nullptr);
+    list->setCurrentRow(0);
+    wizard.next();
+    auto* name = wizard.findChild<QLineEdit*>(QStringLiteral("projectWizardName"));
+    auto* location =
+        wizard.findChild<QLineEdit*>(QStringLiteral("projectWizardLocation"));
+    ASSERT_NE(name, nullptr);
+    ASSERT_NE(location, nullptr);
+    name->setText(QStringLiteral("Demo"));
+    location->setText(QDir::toNativeSeparators(temporary.path()));
+    wizard.next();  // -> kit
+    wizard.next();  // -> management
+
+    auto* subproject =
+        wizard.findChild<QComboBox*>(QStringLiteral("projectWizardSubproject"));
+    ASSERT_NE(subproject, nullptr);
+    EXPECT_EQ(subproject->currentIndex(), 0);
+    EXPECT_TRUE(wizard.projectResult().subprojectRoot.isEmpty());
+
+    subproject->setCurrentIndex(1);
+    EXPECT_EQ(wizard.projectResult().subprojectRoot, QStringLiteral("/parent"));
+
+    subproject->setCurrentIndex(0);
+    EXPECT_TRUE(wizard.projectResult().subprojectRoot.isEmpty());
 }

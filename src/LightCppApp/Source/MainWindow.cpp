@@ -10,6 +10,7 @@
 #include "LightCpp/App/CodeEditor.hpp"
 #include "LightCpp/App/CodeFormatter.hpp"
 #include "LightCpp/App/CompileDatabase.hpp"
+#include "LightCpp/App/CompileDatabaseWatch.hpp"
 #include "LightCpp/App/ConsoleDecoder.hpp"
 #include "LightCpp/App/DefaultSettings.hpp"
 #include "LightCpp/App/FileExplorer.hpp"
@@ -477,14 +478,21 @@ MainWindow::MainWindow(QWidget* parent)
     connect(lsp_, &LightCpp::App::LanguageServerClient::serverStarted, this,
             [this] {
         appendServerProcessLog(tr("language server started"));
-        // Open the documents that are already in tabs. Use lintPath so
-        // unsaved (untitled) buffers get their virtual path pushed too.
+        // A fresh server process has no documents open, so the host's record
+        // of them starts empty too. Re-open only the tabs that belong to the
+        // current project: a tab carrying the previous project's file must
+        // not be pushed back into the session that was just re-rooted for
+        // the new one (G11).
+        lspOpenDocuments_.clear();
+        // Use lintPath so unsaved (untitled) buffers get their virtual path
+        // pushed too.
         for (int i = 0; i < tabWidget_->count(); ++i) {
             if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
                 const QString lintPath = ed->lintPath();
                 if (usesLanguageServer(lintPath)) {
                     lsp_->openDocument(lintPath, languageIdForFile(lintPath),
                                        ed->toPlainText());
+                    lspOpenDocuments_.insert(lintPath);
                 }
             }
         }
@@ -5692,8 +5700,29 @@ void MainWindow::onNewProject()
         return;
     }
 
-    // The wizard's kit choice becomes the active kit for this session; the
-    // project format plugins do not persist a per-project kit yet.
+    // "Add as a subproject" registers the new directory in the open project's
+    // descriptor. Registering before opening the new project keeps the parent
+    // file consistent even if opening fails; an unsupported parent format is
+    // reported instead of leaving the choice as dead decoration.
+    if (!result.subprojectRoot.isEmpty()) {
+        QString subprojectError;
+        if (LightCpp::App::addSubproject(result.subprojectRoot, root,
+                                         &subprojectError)) {
+            outputPanel_->appendBuildOutput(
+                tr("Registered as a subproject of %1.")
+                    .arg(nativePath(result.subprojectRoot)));
+        } else {
+            QMessageBox::warning(
+                this, tr("Create Project"),
+                tr("The project was created, but it could not be added as a "
+                   "subproject:\n%1")
+                    .arg(subprojectError));
+        }
+    }
+
+    // The wizard now creates exactly one project with one kit and one
+    // configuration (KitPage keeps the selection single); apply both to the
+    // toolbar so the build that follows uses what the user picked.
     if (kitCombo_ != nullptr && !result.kitId.isEmpty()) {
         const int index = kitCombo_->findData(result.kitId);
         if (index >= 0) {
@@ -7714,10 +7743,12 @@ void MainWindow::applyFileType(CodeEditor* editor, const QString& id)
     if (lsp_->isRunning() && oldLint != newLint) {
         if (!oldLint.isEmpty()) {
             lsp_->closeDocument(oldLint);
+            lspOpenDocuments_.remove(oldLint);
         }
         if (usesLanguageServer(newLint)) {
             lsp_->openDocument(newLint, languageIdForFile(newLint),
                                editor->toPlainText());
+            lspOpenDocuments_.insert(newLint);
         }
     }
 }
@@ -8027,9 +8058,11 @@ bool MainWindow::saveEditorToDisk(CodeEditor* ed)
             && QFileInfo(oldLint).absoluteFilePath()
                    != QFileInfo(newLint).absoluteFilePath()) {
             lsp_->closeDocument(oldLint);
+            lspOpenDocuments_.remove(oldLint);
         }
         if (usesLanguageServer(newLint)) {
             lsp_->changeDocument(newLint, ed->toPlainText());
+            lspOpenDocuments_.insert(newLint);
         }
     }
     // The problem list is keyed by lint path — re-key it, otherwise the
@@ -8226,6 +8259,7 @@ void MainWindow::onCloseTab(int index)
         if (!lintPath.isEmpty() && lsp_->isRunning()
             && usesLanguageServer(lintPath)) {
             lsp_->closeDocument(lintPath);
+            lspOpenDocuments_.remove(lintPath);
         }
         // The buffer is going away — drop its Problems entries too.
         if (diagnosticsByFile_.remove(lintPath)) {
@@ -9481,6 +9515,7 @@ CodeEditor* MainWindow::openFileInTab(const QString& path)
         } else {
             lsp_->openDocument(path, languageIdForFile(path),
                                QString::fromUtf8(content.utf8));
+            lspOpenDocuments_.insert(path);
         }
     }
 
@@ -10454,6 +10489,7 @@ void MainWindow::openFolder(const QString& dir)
         if (projectKind_ != ProjectKind::None) {
             const QString previous = projectRootDirectory();
             clearProjectState();
+            syncLanguageServerForProjectChange(previous);
             outputPanel_->appendBuildOutput(
                 tr("Project closed: %1 was left behind.").arg(previous));
         }
@@ -10509,7 +10545,9 @@ void MainWindow::onCloseProject()
         return;
     }
     outputPanel_->showChannel(OutputPanel::ChannelBuild);
+    const QString previous = projectRootDirectory();
     clearProjectState();
+    syncLanguageServerForProjectChange(previous);
     // No project, no overlay: the project's config/ stops applying here.
     syncSettingsOverlays();
     outputPanel_->appendBuildOutput(tr("Project closed."));
@@ -10658,6 +10696,11 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
         return;
     }
 
+    // Where the previous project was rooted (empty if none). The language
+    // server has to be re-pointed whenever this changes: its rootUri and the
+    // compilation database it reads both belong to the project it started on.
+    const QString previousRoot = projectRootDirectory();
+
     outputPanel_->showChannel(OutputPanel::ChannelBuild);
 
     {
@@ -10738,6 +10781,10 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
     // The project's own config/ directory (if any) now overlays the
     // executable's settings.
     syncSettingsOverlays();
+    // Switching projects re-roots the language server and closes the previous
+    // project's documents on it (G11). Runs after the overlays so the
+    // effective settings belong to the new project already.
+    syncLanguageServerForProjectChange(previousRoot);
 
     emitPluginEvent(QStringLiteral("project.opened"),
                     QJsonObject{{QStringLiteral("path"), projectRootDirectory()},
@@ -10980,6 +11027,13 @@ void MainWindow::finishProjectBuild(bool succeeded, int exitCode)
         if (!runTarget.isEmpty()) {
             outputPanel_->appendBuildOutput(tr("Run Project will start: %1").arg(runTarget));
         }
+        // A successful build may have just written the project's compilation
+        // database (G10): clangd reads that once at launch, so a server that
+        // is still pointing at the previous state would keep reporting
+        // unresolved includes for a project that now has them. Only restart
+        // when the database actually appeared or changed — a plain rebuild
+        // that touched nothing relevant must not cost a re-index.
+        reloadLanguageServerForCompileDatabase();
     } else {
         outputPanel_->appendBuildOutput(
             tr("--- Project build failed (exit %1) ---").arg(exitCode));
@@ -10991,6 +11045,109 @@ void MainWindow::finishProjectBuild(bool succeeded, int exitCode)
     updateProjectActions();
     if (runAfterBuild) {
         onRunProject();
+    }
+}
+
+void MainWindow::reloadLanguageServerForCompileDatabase()
+{
+    if (lsp_ == nullptr) {
+        return;
+    }
+    const QString root = projectRootDirectory();
+    if (root.isEmpty()) {
+        return;
+    }
+    const LightCpp::App::CompileDatabaseWatch::Stamp now =
+        LightCpp::App::CompileDatabaseWatch::stampFor(root);
+    if (!LightCpp::App::CompileDatabaseWatch::databaseChanged(lspDatabaseStamp_,
+                                                              now)) {
+        return;
+    }
+    lspDatabaseStamp_ = now;
+    if (lsp_->isRunning()) {
+        appendLanguageServerLog(
+            now.directory.isEmpty()
+                ? tr("Compilation database changed; restarting the language "
+                     "server")
+                : tr("Compilation database changed (%1); restarting the "
+                     "language server")
+                      .arg(now.directory));
+        lsp_->stop();
+    }
+    // Recompute the whole launch now that the database exists: configure
+    // reads the directory freshly, so the restart carries the new flag even
+    // when nothing else about the project changed.
+    configureLanguageServer();
+    if (!lsp_->launch().isValid()) {
+        return;
+    }
+    if (actSyntaxCheck_ != nullptr && actSyntaxCheck_->isChecked()
+        && !lsp_->isRunning() && !lsp_->isStarting()) {
+        lsp_->start();
+    }
+}
+
+void MainWindow::syncLanguageServerForProjectChange(const QString& previousRoot)
+{
+    if (lsp_ == nullptr) {
+        return;
+    }
+    const QString root = projectRootDirectory();
+    // Which documents the server knows about: everything it was told to open
+    // (including a stale session's), not just the tabs that are open now.
+    // A tab that held a file from the previous project may still exist with
+    // the same path, and the server still needs to let go of anything that
+    // is outside the new root.
+    QSet<QString> known;
+    for (const QString& path : lsp_->openDocuments()) {
+        known.insert(path);
+    }
+    known.unite(lspOpenDocuments_);
+    const QSet<QString> outside =
+        LightCpp::App::CompileDatabaseWatch::documentsOutsideProject(known, root);
+    if (lsp_->isRunning()) {
+        for (const QString& path : outside) {
+            lsp_->closeDocument(path);
+        }
+    }
+    for (const QString& path : outside) {
+        lspOpenDocuments_.remove(path);
+        // The old project's diagnostics were reported against a database the
+        // server no longer speaks for; drop them with the document, or they
+        // stay glued to a tab that is now seeing another project.
+        if (diagnosticsByFile_.remove(path)) {
+            rebuildProblems();
+        }
+    }
+    if (!outside.isEmpty()) {
+        // The markers are painted on the editors, not just listed in the
+        // problem panel: clear them from the tabs whose document was closed
+        // so an old file does not keep underlining errors the current
+        // project never re-reported.
+        for (int i = 0; i < tabWidget_->count(); ++i) {
+            if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+                if (outside.contains(ed->lintPath())) {
+                    ed->setDiagnostics({});
+                }
+            }
+        }
+    }
+    if (lsp_->isRunning() || lsp_->isStarting()) {
+        if (root != previousRoot || !outside.isEmpty()) {
+            lsp_->stop();
+        }
+    }
+    if (root.isEmpty()) {
+        lspOpenDocuments_.clear();
+        return;
+    }
+    // Re-derive the server for the new root: rootUri, the workspace it walks,
+    // and the compilation database it reads all follow the project.
+    configureLanguageServer();
+    if (lsp_->launch().isValid()
+        && (actSyntaxCheck_ != nullptr && actSyntaxCheck_->isChecked())
+        && !lsp_->isRunning() && !lsp_->isStarting()) {
+        lsp_->start();
     }
 }
 
@@ -11941,8 +12098,21 @@ bool MainWindow::usesLanguageServer(const QString& path) const
     // Ask the loaded plugins, not an extension table compiled into the IDE:
     // a Rust/Go/Zig/Python file gets an LSP session exactly when its plugin
     // registered a LanguageServerProvider for it.
-    return pluginManager_ != nullptr
-           && pluginManager_->languageServerFor(path) != nullptr;
+    if (pluginManager_ == nullptr
+        || pluginManager_->languageServerFor(path) == nullptr) {
+        return false;
+    }
+    // The server speaks for the open project: its rootUri and compilation
+    // database are the project's. A file outside that root would be analysed
+    // with another project's flags — and a tab left over from the previous
+    // project would be pulled back into the new session (G11). With no
+    // project open the server serves any file, as before.
+    const QString root = projectRootDirectory();
+    if (root.isEmpty()) {
+        return true;
+    }
+    return LightCpp::App::CompileDatabaseWatch::documentsOutsideProject(
+               QSet<QString>{path}, root).isEmpty();
 }
 
 QString MainWindow::languageIdForFile(const QString& path) const
@@ -13900,6 +14070,9 @@ bool MainWindow::configureLanguageServer()
                          || previous.settings != launch.settings;
     lsp_->setLaunch(launch);
     lsp_->setRootPath(rootPath);
+    // Remember what the server is being launched against so a later build
+    // can tell whether the database it reads has changed underneath it.
+    lspDatabaseStamp_ = LightCpp::App::CompileDatabaseWatch::stampFor(rootPath);
 
     // The plugin's notes explain the launch without the host having to know
     // what a flag means: which .clang-format was found, whether tidy is on.

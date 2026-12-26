@@ -51,6 +51,10 @@ struct ProjectWizardResult {
     QString kitId;
     QStringList configurations;
     bool initGit = false;
+    /// The open project the new one is registered into as a subproject, or
+    /// empty when it is created as a standalone project. Same meaning as the
+    /// subproject combo on the management page.
+    QString subprojectRoot;
     bool classWizard = false;
     QString className;
     QString baseClass;

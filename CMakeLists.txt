@@ -55,10 +55,10 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------
-# Dependencies (spec 2: Qt 6.5 Widgets is the UI shell; this module only
+# Dependencies (spec 2: Qt 6.4+ Widgets is the UI shell; this module only
 # needs QtCore so far, which the MSYS2 toolchain provides)
 # ---------------------------------------------------------------------------
-find_package(Qt6 6.5 COMPONENTS Core Widgets Xml Network REQUIRED)
+find_package(Qt6 6.4 COMPONENTS Core Widgets Xml Network REQUIRED)
 
 # ---------------------------------------------------------------------------
 # CPM.cmake dependency management (spec 4.2: all third-party deps via CPM)

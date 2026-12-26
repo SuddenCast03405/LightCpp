@@ -18,7 +18,7 @@
 #   LightCpp::KernelWarnings kernel strict warning flags
 
 include(CMakeFindDependencyMacro)
-find_dependency(Qt6 6.5 COMPONENTS Core Xml)
+find_dependency(Qt6 6.4 COMPONENTS Core Xml)
 if(NOT WIN32)
     find_dependency(Iconv)
 endif()

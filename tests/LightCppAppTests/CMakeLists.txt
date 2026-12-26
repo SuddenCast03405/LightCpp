@@ -38,6 +38,7 @@ add_executable(LightCppAppTests
     ThemeTests.cpp
     WindowTitleTests.cpp
     CompileDatabaseTests.cpp
+    CompileDatabaseWatchTests.cpp
     ConsoleDecoderTests.cpp
     DebuggerControllerTests.cpp
     DebugInspectEndToEndTests.cpp
@@ -79,6 +80,7 @@ add_executable(LightCppAppTests
     # the real implementation as its stand-in rather than duplicating flags.
     ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangFormatFormatter.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CompileDatabase.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CompileDatabaseWatch.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ConsoleDecoder.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/DebuggerController.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/DebugInspector.cpp
@@ -159,6 +161,7 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Translation.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CodeFormatter.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CompileDatabase.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CompileDatabaseWatch.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ConsoleDecoder.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/DebuggerController.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/DebugInspector.hpp
