@@ -25,6 +25,7 @@ target_include_directories(LightCppUiTests PRIVATE
 target_link_libraries(LightCppUiTests PRIVATE
     LightCppPlugin
     Qt6::Widgets
+    $<$<PLATFORM_ID:Windows>:dwmapi>
     GTest::gtest
     LightCppWarnings
 )

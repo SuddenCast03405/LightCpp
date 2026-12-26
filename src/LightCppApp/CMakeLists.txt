@@ -279,6 +279,7 @@ target_link_libraries(lightcpp PRIVATE
     LightCppWorkbench
     Qt6::Widgets
     Qt6::Network
+    $<$<PLATFORM_ID:Windows>:dwmapi>
     LightCppWarnings
 )
 

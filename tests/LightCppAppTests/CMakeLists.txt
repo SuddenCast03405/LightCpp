@@ -222,6 +222,7 @@ target_link_libraries(LightCppAppTests PRIVATE
     # DebugView is the first widget in this suite: the debug panels are worth
     # testing without a debugger, and QtWidgets is what they are made of.
     Qt6::Widgets
+    $<$<PLATFORM_ID:Windows>:dwmapi>
     # GitClient's own header includes the status type it reports.
     LightCppProject
     # SettingsStore, read by the Theme tests.
