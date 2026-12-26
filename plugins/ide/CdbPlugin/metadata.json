@@ -1,5 +1,8 @@
 {
     "name": "Windows Debugger (CDB / WinDbg)",
+    "dependencies": [
+        "cpp-base"
+    ],
     "version": "0.2.0",
     "publisher": "LightCpp",
     "description": "cdb.exe as the MSVC debugger backend: recognised by executable name, started with -lines so source breakpoints resolve, and resolved from the Windows SDK Debuggers directory the host supplies before PATH."

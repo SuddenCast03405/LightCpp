@@ -234,8 +234,16 @@ TEST(ToolchainProviders, RealCppToolchainPluginLoadsUnderItsManifestId)
         GTEST_SKIP() << "CppToolchainPlugin was not built in "
                      << LIGHTCPP_BUILT_PLUGIN_DIR;
     }
-    const QString target = dir.filePath(candidates.first());
-    ASSERT_TRUE(QFile::copy(sourceDir.filePath(candidates.first()), target));
+    // cpp-toolchain hard-depends on cpp-base, and the loader refuses a
+    // plugin whose dependency is missing; stage the dependency too.
+    const QStringList baseCandidates =
+        sourceDir.entryList({QStringLiteral("*CppBasePlugin*")}, QDir::Files);
+    ASSERT_FALSE(baseCandidates.isEmpty())
+        << "CppBasePlugin was not built in " << LIGHTCPP_BUILT_PLUGIN_DIR;
+    for (const QString& name : candidates + baseCandidates) {
+        ASSERT_TRUE(QFile::copy(sourceDir.filePath(name),
+                                dir.filePath(name)));
+    }
 
     LightCpp::Plugin::PluginManager manager;
     SilentServices services;

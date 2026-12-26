@@ -2301,8 +2301,13 @@ void MainWindow::loadPlugins()
         }
     }
 
-    for (const QString& error :
-         pluginManager_->loadSharedPlugins(pluginDir, this, disabledCpp)) {
+    // build-core, docs-core and git are implemented by the host itself, so
+    // they satisfy a manifest dependency without a plugin file (I2).
+    const QStringList coreProvided{QStringLiteral("build-core"),
+                                   QStringLiteral("docs-core"),
+                                   QStringLiteral("git")};
+    for (const QString& error : pluginManager_->loadSharedPlugins(
+             pluginDir, this, disabledCpp, coreProvided)) {
         outputPanel_->appendPluginOutput(tr("Plugin error: %1").arg(error));
     }
     // Lua scripts live one level deeper: plugins/lua/*.lua, each in its own

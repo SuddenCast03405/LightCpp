@@ -208,3 +208,43 @@ TEST(PluginDependencyGraph, AnIdNothingProvidesIsMissing)
     EXPECT_EQ(graph.missingDependencies(QStringLiteral("a.so")),
               QStringList{QStringLiteral("nowhere")});
 }
+
+TEST(PluginDependencyGraph, LoadOrderPutsDependenciesFirst)
+{
+    PluginDependencyGraph graph({QStringLiteral("build-core")});
+    graph.addNode(node(QStringLiteral("a-probe.so"), QStringLiteral("probe"),
+                       {QStringLiteral("rust")}));
+    graph.addNode(node(QStringLiteral("b-rust.so"), QStringLiteral("rust"),
+                       {QStringLiteral("build-core")}));
+    graph.addNode(node(QStringLiteral("c-lang.so"), QStringLiteral("lang-rust"),
+                       {}));
+    graph.addNode(node(QStringLiteral("d-extra.so"), QStringLiteral("extra"),
+                       {QStringLiteral("lang-rust")}));
+
+    const QStringList order = graph.loadOrder();
+    ASSERT_EQ(order.size(), 4);
+    EXPECT_LT(order.indexOf(QStringLiteral("c-lang.so")),
+              order.indexOf(QStringLiteral("d-extra.so")));
+    EXPECT_LT(order.indexOf(QStringLiteral("b-rust.so")),
+              order.indexOf(QStringLiteral("a-probe.so")));
+    // Independent ready nodes keep insertion order.
+    EXPECT_EQ(order.indexOf(QStringLiteral("b-rust.so")),
+              order.indexOf(QStringLiteral("c-lang.so")) - 1);
+}
+
+TEST(PluginDependencyGraph, LoadOrderLeavesOutBrokenNodesAndCycles)
+{
+    PluginDependencyGraph graph;
+    graph.addNode(node(QStringLiteral("ok.so"), QStringLiteral("ok"), {}));
+    graph.addNode(node(QStringLiteral("disabled.so"), QStringLiteral("disabled"),
+                       {}, /*available=*/false));
+    graph.addNode(node(QStringLiteral("needs-disabled.so"),
+                       QStringLiteral("needs-disabled"),
+                       {QStringLiteral("disabled")}));
+    graph.addNode(node(QStringLiteral("cycle-a.so"), QStringLiteral("cycle-a"),
+                       {QStringLiteral("cycle-b")}));
+    graph.addNode(node(QStringLiteral("cycle-b.so"), QStringLiteral("cycle-b"),
+                       {QStringLiteral("cycle-a")}));
+
+    EXPECT_EQ(graph.loadOrder(), QStringList{QStringLiteral("ok.so")});
+}
