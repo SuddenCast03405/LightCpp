@@ -19,6 +19,8 @@
 | GoPlugin | `go.mod` / `go.work` | `go build` | 全平台 |
 | RustPlugin | `Cargo.toml` | `cargo build` | 全平台 |
 | PythonPlugin | `pyproject.toml` / `setup.py` / `setup.cfg` / `requirements.txt` / `Pipfile` / `poetry.lock` / `uv.lock` | `python -m compileall` | 全平台 |
+| BasicPlugin | `*.bas` / `*.fbas` | `fbc` | 全平台 |
+| PascalPlugin | `*.lpi` / `*.lpr` / `*.dpr` / `*.dpk` / `*.pas` / `*.pp` | `lazbuild`（`.lpi`）或 `fpc` | 全平台 |
 | ZigPlugin | `build.zig` / `build.zig.zon` | `zig build` | 全平台 |
 | QtCppPlugin | `*.pro` | qmake + make | 全平台 |
 | WxWidgetsPlugin | `*.cbp` | make | 全平台 |
@@ -37,7 +39,7 @@
 | BuildSystemsPlugin | `BUILD` / `BUILD.bazel` / `WORKSPACE*` / `MODULE.bazel` | `bazel build //...` | 全平台 |
 | BuildSystemsPlugin | `project.pbxproj` | xcodebuild | 全平台（工具本身仅 macOS） |
 
-新建项目由 `ProjectTemplateProvider` / `ProjectCreator` 提供：C++、Go、Python、Rust、Zig 的原有模板，加上 `BuildSystemsPlugin` 的 Maven、Gradle、Ant、npm、TypeScript、Vite、Webpack、HTML、Make、Meson 模板。其余格式可以打开和构建，但不在"新建项目"向导里。
+新建项目由 `ProjectTemplateProvider` / `ProjectCreator` 提供：C++、Go、Python、Rust、Zig 的原有模板，加上 `BasicPlugin` 的 FreeBASIC 控制台程序、`PascalPlugin` 的 Free Pascal / Object Pascal 程序，以及 `BuildSystemsPlugin` 的 Maven、Gradle、Ant、npm、TypeScript、Vite、Webpack、HTML、Make、Meson 模板。其余格式可以打开和构建，但不在"新建项目"向导里。
 
 ## 清单里已声明、但 IDE 不当作项目描述文件的条目
 

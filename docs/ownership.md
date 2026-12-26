@@ -70,7 +70,7 @@
 | `plugins/<id>/*` | 内核原生插件：`build-core`（构建系统适配器公共实现）、`cpp-base` / `clang-core` / `gdb` / `test-core`、Rust/Go/Python/Zig/Java/Html/Css/Js/Ts/Json/Yaml/Ini 语言层、`cmake` / `make` / `meson` / `ninja`，以及只注册贡献点的插件（共用 `plugins/RegistrationPlugin.cpp`） | 每个目录同时有 `plugin.json` 与实现（`CMakeLists.txt` + `*.cpp`）。整个目录可独立构建：`cmake -S plugins -B plugins/build`。目录在 `core/` 之外，内核本身不带插件源码。 |
 | `core/tests/` | 内核单测（自研 `test_framework.h`，不用 GTest） | |
 | `core/cmake/LightCppPlugins.cmake` | 内核插件的构建辅助 | |
-| `manifests/<id>/plugin.json` | **59 个清单**，只放清单，实现代码在 `plugins/` | 清单是契约，改动后必须跑 `python tools/lightcpp_pm.py docs` 重新生成 `docs/PLUGINS.md` 和 `docs/FEATURES.md`。目录里除清单之外不要放无关文件（validator 会把没有 `plugin.json` 的目录报成残缺插件）。 |
+| `manifests/<id>/plugin.json` | **61 个清单**，只放清单，实现代码在 `plugins/` | 清单是契约，改动后必须跑 `python tools/lightcpp_pm.py docs` 重新生成 `docs/PLUGINS.md` 和 `docs/FEATURES.md`。目录里除清单之外不要放无关文件（validator 会把没有 `plugin.json` 的目录报成残缺插件）。 |
 | `catalog/features.json` | 189 条功能条目 / 功能集 | **先登记功能，再写插件**（`PLUGIN-AUTHORING.md` 明确要求）。 |
 | `catalog/invariants.json` | 规划不变量（`devcpp-requires-make`、`cmake-pulls-ninja`、`cpp-pack-members` …） | 任何一条不满足 → `validate` 报 `E100`–`E105`。 |
 | `schemas/plugin.schema.json` | 清单的 JSON Schema（结构层） | 语义校验不在这里，在 `tools/lightcpp_pm.py`。 |

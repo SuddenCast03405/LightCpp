@@ -343,6 +343,7 @@ class IdePluginConsistencyTests(unittest.TestCase):
     """
 
     PAIRS = {
+        "BasicPlugin": ("basic", "BasicBackend.cpp"),
         "BoostTestPlugin": ("boost-test", "BoostTestPlugin.cpp"),
         "Catch2Plugin": ("catch2", "Catch2Plugin.cpp"),
         "CclsPlugin": ("ccls", "CclsPlugin.cpp"),
@@ -353,6 +354,7 @@ class IdePluginConsistencyTests(unittest.TestCase):
         "GdbPlugin": ("gdb", "GdbPlugin.cpp"),
         "GtestPlugin": ("gtest", "GtestPlugin.cpp"),
         "LldbPlugin": ("lldb", "LldbPlugin.cpp"),
+        "PascalPlugin": ("pascal", "PascalBackend.cpp"),
         "TestCorePlugin": ("test-core", "TestCorePlugin.cpp"),
     }
 
@@ -360,6 +362,7 @@ class IdePluginConsistencyTests(unittest.TestCase):
     # (CppToolchain, CxxLanguage, CppSupport, WxWidgets): the DLL version is
     # what the Plugins panel shows, so it must match metadata.json.
     SOURCES = {
+        "BasicPlugin": "BasicBackend.cpp",
         "BoostTestPlugin": "BoostTestPlugin.cpp",
         "BuildSystemsPlugin": "BuildSystemsBackend.cpp",
         "CMakePlugin": "CMakeProjectPlugin.cpp",
@@ -378,6 +381,7 @@ class IdePluginConsistencyTests(unittest.TestCase):
         "GtestPlugin": "GtestPlugin.cpp",
         "LldbPlugin": "LldbPlugin.cpp",
         "MsvcPlugin": "MsvcBackend.cpp",
+        "PascalPlugin": "PascalBackend.cpp",
         "PythonPlugin": "PythonBackend.cpp",
         "QtCppPlugin": "QtCppBackend.cpp",
         "RustPlugin": "RustBackend.cpp",

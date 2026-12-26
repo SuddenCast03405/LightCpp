@@ -1,0 +1,321 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "basic",
+  "name": "BASIC / FreeBASIC",
+  "nameZh": "BASIC / FreeBASIC",
+  "version": "0.2.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "language",
+  "description": "BASIC 语言生态插件：FreeBASIC / QuickBASIC 语法高亮、.bas / .bi / .fbas 项目后端与 fbc 构建运行、freebasicd 语言服务器、fbformat 格式化、fbc 诊断解析、FBCUnit 测试适配；调试复用 GDB / LLDB 调试器插件。",
+  "dependencies": {
+    "build-core": "^0.2.0"
+  },
+  "recommends": {
+    "lldb": {
+      "version": "^0.2.0",
+      "reason": "FreeBASIC 的 -g 调试信息是 DWARF，LLDB 在三大平台都可驱动",
+      "autoInstall": true
+    },
+    "gdb": {
+      "version": "^0.2.0",
+      "reason": "Linux / MinGW 下 GDB 是 FreeBASIC 最常用的调试器",
+      "autoInstall": false
+    }
+  },
+  "activation": [
+    "onLanguage:basic",
+    "workspaceContains:*.bas"
+  ],
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "basic",
+        "aliases": [
+          "BASIC",
+          "FreeBASIC",
+          "QuickBASIC"
+        ],
+        "extensions": [
+          ".bas",
+          ".bi",
+          ".fbas"
+        ]
+      }
+    ],
+    "syntaxHighlighters": [
+      {
+        "id": "basic",
+        "language": "basic",
+        "patterns": [
+          "*.bas",
+          "*.bi",
+          "*.fbas"
+        ],
+        "implementation": "BasicPlugin"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "fbc",
+        "label": "FreeBASIC Compiler",
+        "kind": "toolchain"
+      }
+    ],
+    "projectBackends": [
+      {
+        "id": "freebasic",
+        "label": "FreeBASIC",
+        "descriptors": [
+          "*.bas",
+          "*.fbas"
+        ],
+        "priority": 55,
+        "implementation": "BasicPlugin"
+      }
+    ],
+    "buildSystems": [
+      {
+        "id": "freebasic",
+        "label": "FreeBASIC",
+        "buildFile": "*.bas",
+        "buildTool": "fbc"
+      }
+    ],
+    "lsp": {
+      "engine": "freebasicd",
+      "executable": "freebasicd",
+      "languageScope": [
+        "basic"
+      ]
+    },
+    "languageServers": [
+      {
+        "id": "freebasicd",
+        "language": "basic",
+        "executable": "freebasicd",
+        "arguments": [],
+        "patterns": [
+          "*.bas",
+          "*.bi",
+          "*.fbas"
+        ],
+        "priority": 10,
+        "implementation": "BasicPlugin"
+      }
+    ],
+    "formatters": [
+      {
+        "id": "fbformat",
+        "language": "basic",
+        "executable": "fbformat",
+        "patterns": [
+          "*.bas",
+          "*.bi",
+          "*.fbas"
+        ],
+        "bufferCommand": [
+          "--stdin-filepath",
+          "<file>",
+          "-"
+        ],
+        "fileCommand": [
+          "-i",
+          "<file>"
+        ],
+        "checkCommand": [
+          "--check",
+          "<file>"
+        ],
+        "implementation": "BasicPlugin"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "basic",
+        "language": "basic",
+        "grammars": [
+          "fbc",
+          "freebasicd",
+          "gcc"
+        ],
+        "implementation": "BasicPlugin"
+      }
+    ],
+    "testFramework": {
+      "id": "fbcunit",
+      "label": "FBCUnit"
+    },
+    "debuggers": [
+      {
+        "id": "lldb",
+        "type": "lldb",
+        "label": "LLDB",
+        "platforms": [
+          "linux",
+          "darwin",
+          "win32"
+        ],
+        "executables": [
+          "lldb",
+          "lldb.exe"
+        ],
+        "arguments": [
+          "--batch"
+        ],
+        "priority": 90,
+        "implementation": "BasicPlugin"
+      },
+      {
+        "id": "gdb",
+        "type": "gdb",
+        "label": "GDB",
+        "platforms": [
+          "linux",
+          "win32"
+        ],
+        "executables": [
+          "gdb",
+          "gdb.exe"
+        ],
+        "arguments": [
+          "--interpreter=mi2"
+        ],
+        "priority": 100,
+        "implementation": "BasicPlugin"
+      }
+    ],
+    "toolchain": [
+      "fbc",
+      "fbcunit",
+      "freebasicd",
+      "fbformat",
+      "gdb",
+      "lldb"
+    ],
+    "commands": [
+      {
+        "id": "basic.build",
+        "title": "fbc 构建当前程序"
+      },
+      {
+        "id": "basic.build.release",
+        "title": "fbc 发布构建 (-O 2)"
+      },
+      {
+        "id": "basic.run",
+        "title": "fbc 构建并运行"
+      },
+      {
+        "id": "basic.check",
+        "title": "fbc 语法与警告检查"
+      },
+      {
+        "id": "basic.test",
+        "title": "运行 FBCUnit 测试"
+      },
+      {
+        "id": "basic.fmt",
+        "title": "fbformat 格式化"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.basic.fbc.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 fbc 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.basic.freebasicd.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 freebasicd 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.basic.fbformat.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 fbformat 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.basic.dialect",
+        "type": "string",
+        "default": "default",
+        "enum": [
+          "default",
+          "fb",
+          "fblite",
+          "qb",
+          "deprecated"
+        ],
+        "description": "fbc -lang 方言（default 跟随 #lang 指令或 fb）"
+      },
+      {
+        "key": "lightcpp.basic.optimize",
+        "type": "string",
+        "default": "auto",
+        "enum": [
+          "auto",
+          "debug",
+          "release"
+        ],
+        "description": "优化级别（auto 跟随构建配置）"
+      },
+      {
+        "key": "lightcpp.basic.target",
+        "type": "string",
+        "default": "",
+        "description": "fbc -target 目标平台（留空表示宿主）"
+      },
+      {
+        "key": "lightcpp.basic.extraArgs",
+        "type": "string",
+        "default": "",
+        "description": "追加到 fbc 命令行的额外参数（空格分隔）"
+      },
+      {
+        "key": "lightcpp.basic.runArgs",
+        "type": "string",
+        "default": "",
+        "description": "运行程序时追加的参数（空格分隔）"
+      },
+      {
+        "key": "lightcpp.basic.testFlags",
+        "type": "string",
+        "default": "",
+        "description": "追加到 FBCUnit 测试程序的参数（空格分隔）"
+      },
+      {
+        "key": "lightcpp.basic.format.onSave",
+        "type": "boolean",
+        "default": false,
+        "description": "保存时运行 fbformat"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "*.bas",
+        "language": "basic"
+      },
+      {
+        "pattern": "*.bi",
+        "language": "basic"
+      },
+      {
+        "pattern": "*.fbas",
+        "language": "basic"
+      }
+    ]
+  },
+  "tags": [
+    "language",
+    "basic",
+    "freebasic"
+  ]
+}

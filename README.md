@@ -10,7 +10,7 @@
 |------|------|
 | `src/` | IDE 本体的静态库与 Qt 应用层（含 `LightCppPlugin` 插件框架、`LightCppLua` 宿主） |
 | `core/` | 插件生态内核：清单加载/校验/解析、原生宿主、`lightcpp-pm`，可独立构建（无 Qt） |
-| `manifests/<id>/plugin.json` | 插件清单（SSOT），共 59 个组件 |
+| `manifests/<id>/plugin.json` | 插件清单（SSOT），共 61 个组件 |
 | `plugins/ide/` | IDE 插件实现（C++ 动态库 + Lua 语言包） |
 | `plugins/kernel/` | 内核原生插件实现（MODULE 动态库） |
 | `plugins/cmake/` | 内核插件构建辅助（`KernelPlugins.cmake`） |
@@ -25,12 +25,14 @@
 
 A working Qt6 Widgets IDE:
 editing (syntax highlighting, code folding, bracket matching), project
-management (CMake; Go, Rust, Python, Zig, Qt and wxWidgets backends;
-Windows-only MSVC/Dev-C++; Maven, Gradle, Ant, npm/pnpm/Yarn/Bun, Vite,
+management (CMake; Go, Rust, Python, Zig, BASIC/FreeBASIC, Pascal/Object
+Pascal, Qt and wxWidgets backends; Windows-only MSVC/Dev-C++;
+Maven, Gradle, Ant, npm/pnpm/Yarn/Bun, Vite,
 Webpack, TypeScript, SWC, HTML, Make, Meson, Ninja, Bazel and Xcode
 descriptors),
 building and running, a pluggable completion/syntax-check backend (clangd /
-libclang / ccls over LSP), debugging (GDB-MI / LLDB / cdb), Git status, Lua
+libclang / ccls, freebasicd, pasls and other language servers over LSP),
+debugging (GDB-MI / LLDB / cdb), Git status, Lua
 5.4 plugins, and a settings system with per-project overlays. The exact
 descriptor list, and the distinction between kernel manifests and IDE
 backends, is in [docs/PROJECT-FORMATS.md](docs/PROJECT-FORMATS.md).
