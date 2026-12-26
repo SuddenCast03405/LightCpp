@@ -27,7 +27,7 @@ AboutInfo completeInfo()
     info.compilerAbi = QStringLiteral("Itanium C++ ABI");
     info.compilerTarget = QStringLiteral("x86_64-linux-gnu");
     info.compilerPath = QStringLiteral("/usr/bin/g++");
-    info.compilerProbeTitle = QStringLiteral("编译器 -v 输出");
+    info.compilerProbeTitle = QStringLiteral("Compiler -v output");
     info.compilerVerboseOutput =
         QStringLiteral("gcc version 13.2.0\nConfigured with: ...");
     return info;
@@ -44,7 +44,7 @@ TEST(AboutInfo, QtAbiIsCompiledIn)
     EXPECT_TRUE(abi.contains(QStringLiteral("Itanium"))
                 || abi.contains(QStringLiteral("MSVC")))
         << abi.toStdString();
-    EXPECT_TRUE(abi.contains(QStringLiteral("位"))) << abi.toStdString();
+    EXPECT_TRUE(abi.contains(QStringLiteral("-bit"))) << abi.toStdString();
     EXPECT_TRUE(abi.contains(QStringLiteral("64"))
                 || abi.contains(QStringLiteral("32")))
         << abi.toStdString();
@@ -66,7 +66,7 @@ TEST(AboutInfo, TheBoxShowsEveryRequiredRow)
     EXPECT_TRUE(html.contains(QStringLiteral("x86_64-linux-gnu")));
     // The compiler's own probe output is part of the answer.
     EXPECT_TRUE(html.contains(QStringLiteral("Configured with")));
-    EXPECT_TRUE(html.contains(QStringLiteral("IDE 构建编译器")));
+    EXPECT_TRUE(html.contains(QStringLiteral("IDE build compiler")));
 }
 
 TEST(AboutInfo, TheAboutFactsAreCompiledIn)
@@ -102,12 +102,14 @@ TEST(AboutInfo, WithoutACompilerTheBoxSaysSo)
     info.compilerVerboseOutput.clear();
 
     const QString html = LightCpp::App::aboutHtml(info);
-    EXPECT_TRUE(html.contains(QStringLiteral("无法确定编译本 IDE 的编译器")));
+    EXPECT_TRUE(html.contains(
+        QStringLiteral("The compiler that built this IDE could not be "
+                       "determined.")));
     // Qt rows stay: they describe the running binary, not the ecosystem.
     EXPECT_TRUE(html.contains(QStringLiteral("6.4.2")));
     EXPECT_TRUE(html.contains(QStringLiteral("Qt ABI")));
     // And it must not claim a compiler it does not have.
-    EXPECT_FALSE(html.contains(QStringLiteral("编译器 ABI")));
+    EXPECT_FALSE(html.contains(QStringLiteral("Compiler ABI")));
     EXPECT_FALSE(html.contains(QStringLiteral("/usr/bin/g++")));
 }
 

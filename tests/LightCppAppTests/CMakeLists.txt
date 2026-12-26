@@ -58,6 +58,7 @@ add_executable(LightCppAppTests
     ProjectFileFiltersTests.cpp
     ProjectManagerTests.cpp
     ProjectScaffoldingTests.cpp
+    ProjectSearchDialogTests.cpp
     ProjectWizardTests.cpp
     SettingsDialogTests.cpp
     TerminalLaunchTests.cpp
@@ -118,6 +119,8 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectManager.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectFileFilters.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectManager.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectSearchDialog.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectSearchDialog.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/FileOperations.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/FileOperations.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/FileExplorer.hpp
@@ -222,6 +225,8 @@ target_link_libraries(LightCppAppTests PRIVATE
     # DocumentFormatter lives in the plugin framework.
     LightCppPlugin
     LightCppCore
+    # ProjectSearchDialog reads files through the shared text policy.
+    LightCppText
     # The Git dialogs read through Workbench's parsers and command builders.
     LightCppWorkbench
     GTest::gtest

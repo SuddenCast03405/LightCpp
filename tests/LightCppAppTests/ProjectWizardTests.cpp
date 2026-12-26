@@ -103,6 +103,30 @@ TEST(ProjectWizardTests, TemplateFiltersUsePluginMetadata)
     EXPECT_EQ(visibleRows(list), 1);
 }
 
+TEST(ProjectWizardTests, TemplateRowsExposeAccessibleNames)
+{
+    const QVector<ProjectWizardTemplate> templates{
+        templateFor(QStringLiteral("Console"), QStringLiteral("C++"), {},
+                    {QStringLiteral("Console")}, false, true),
+        templateFor(QStringLiteral("Rust binary"), QStringLiteral("Rust"), {},
+                    {QStringLiteral("Console")}, false, false)};
+
+    ProjectWizard wizard(templates, {}, QStringLiteral("/tmp"), QString(), nullptr);
+    auto* list =
+        wizard.findChild<QListWidget*>(QStringLiteral("projectTemplateList"));
+    ASSERT_NE(list, nullptr);
+    ASSERT_EQ(list->count(), templates.size());
+
+    // The visible text is in a child widget; AT-SPI reads the item roles.
+    for (int i = 0; i < list->count(); ++i) {
+        const QListWidgetItem* item = list->item(i);
+        EXPECT_EQ(item->data(Qt::AccessibleTextRole).toString(),
+                  templates.at(i).name);
+        EXPECT_EQ(item->data(Qt::AccessibleDescriptionRole).toString(),
+                  templates.at(i).description);
+    }
+}
+
 TEST(ProjectWizardTests, ClassKitAndManagementPagesFeedTheResult)
 {
     QTemporaryDir temporary;

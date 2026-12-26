@@ -17,7 +17,7 @@
 namespace LightCpp::App {
 
 /// The ABI recorded for the Qt build, e.g.
-/// "Itanium C++ ABI (libstdc++) · 64 位".
+/// "Itanium C++ ABI (libstdc++) · 64-bit".
 [[nodiscard]] QString qtAbiDescription();
 
 /// The ABI recorded for the compiler that compiled this executable.
@@ -38,8 +38,8 @@ struct AboutInfo {
     QString compilerAbi;
     QString compilerTarget;
     QString compilerPath;
-    /// Heading for the captured probe output ("编译器 -v 输出" or
-    /// "编译器输出" for MSVC).
+    /// Heading for the captured probe output ("Compiler -v output", or
+    /// "Compiler output" for MSVC).
     QString compilerProbeTitle;
     /// Complete output of the build compiler's version probe, captured at
     /// configure time.

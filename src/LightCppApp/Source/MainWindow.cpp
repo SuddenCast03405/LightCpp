@@ -2663,8 +2663,12 @@ void MainWindow::refreshPluginPanel()
         if (!c.lua && c.disabled && entry.has_value()) {
             needsRestart = true;
         }
-        auto* nameLabel =
-            new QLabel(entry.has_value() ? entry->name : c.fileName, row);
+        const QString accessibleName =
+            entry.has_value() ? entry->name : c.fileName;
+        // The card's text is a child widget, so the list item itself would be
+        // unnamed to AT-SPI clients without this role.
+        item->setData(Qt::AccessibleTextRole, accessibleName);
+        auto* nameLabel = new QLabel(accessibleName, row);
         nameLabel->setStyleSheet(QStringLiteral("font-weight: bold;"));
         nameLabel->setWordWrap(true);
         nameLabel->setMinimumWidth(0);
@@ -5089,12 +5093,15 @@ bool MainWindow::updateSettingsDocument(const QString& type, const QString& id,
     if (settings_ != nullptr) {
         settings_->reload();
         applyPreferences();
-        // Language and theme changes are read from the freshly written
-        // documents; the theme applies at once, the language is installed for
-        // the next window build (Qt cannot retranslate live widgets).
-        LightCpp::App::I18n::install(settings_->preferences().language);
+        // The theme repaints at once. The translator is left alone: removing
+        // it here would leave the open window half-translated, because Qt
+        // cannot retranslate widgets that are already built. A new language
+        // is installed by main() on the next start.
         LightCpp::App::Theme::applyStored(qobject_cast<QApplication*>(
             QApplication::instance()));
+        if (type == QLatin1String("preferences")) {
+            reportPendingLanguageChange();
+        }
     }
     updateWindowTitle();
     return true;
@@ -6076,8 +6083,11 @@ void MainWindow::createActions()
     // --- single-file compile -------------------------------------------
     actCompile_ = new QAction(tr("Compil&e Current File"), this);
     actCompile_->setShortcut(QKeySequence(Qt::Key_F7));
-    actCompile_->setStatusTip(tr("Compile the active file with the selected "
-                                  "toolchain (gcc / g++ / clang / clang++ / cl.exe)"));
+    actCompile_->setStatusTip(tr("Single file: compile the active file with "
+                                  "the selected toolchain "
+                                  "(gcc / g++ / clang / clang++ / cl.exe)"));
+    actCompile_->setToolTip(
+        tr("Single file: compile with the kit's toolchain (F7)"));
     connect(actCompile_, &QAction::triggered,
             this, &MainWindow::onCompileCurrentFile);
 
@@ -6085,16 +6095,20 @@ void MainWindow::createActions()
     actCompileRun_ = new QAction(QIcon::fromTheme(QStringLiteral("run-build")),
                                  tr("Compile && &Run"), this);
     actCompileRun_->setShortcut(QKeySequence(Qt::Key_F5));
-    actCompileRun_->setStatusTip(tr("Compile the active file, then run the "
-                                     "program it produces"));
+    actCompileRun_->setStatusTip(
+        tr("Single file: compile the active file, then run it"));
+    actCompileRun_->setToolTip(
+        tr("Single file: compile, then run its program (F5)"));
     connect(actCompileRun_, &QAction::triggered,
             this, &MainWindow::onCompileAndRun);
 
     actRun_ = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-start")),
                           tr("&Run"), this);
     actRun_->setShortcut(QKeySequence(QStringLiteral("Ctrl+F5")));
-    actRun_->setStatusTip(tr("Run the program from the last build "
-                              "(without rebuilding)"));
+    actRun_->setStatusTip(
+        tr("Single file: run the last build without rebuilding"));
+    actRun_->setToolTip(
+        tr("Single file: run the program from the last build (Ctrl+F5)"));
     connect(actRun_, &QAction::triggered,
             this, &MainWindow::onRunCurrentFile);
 
@@ -6560,7 +6574,10 @@ void MainWindow::createActions()
 
     actConfigureProject_ = new QAction(tr("&Configure Project"), this);
     actConfigureProject_->setStatusTip(
-        tr("Create the build tree for the selected configuration with CMake"));
+        tr("Project: create or refresh the build tree for the selected "
+           "configuration"));
+    actConfigureProject_->setToolTip(
+        tr("Project: create or refresh its build tree"));
     connect(actConfigureProject_, &QAction::triggered, this,
             &MainWindow::onConfigureProject);
 
@@ -6568,14 +6585,19 @@ void MainWindow::createActions()
                                    tr("&Build Project"), this);
     actBuildProject_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+B")));
     actBuildProject_->setStatusTip(
-        tr("Configure if needed, then build the whole project"));
+        tr("Project: configure if needed, then build every file"));
+    actBuildProject_->setToolTip(
+        tr("Project: build every file with the project backend "
+           "(Ctrl+Shift+B)"));
     connect(actBuildProject_, &QAction::triggered, this, &MainWindow::onBuildProject);
 
     actBuildRunProject_ = new QAction(QIcon::fromTheme(QStringLiteral("run-build")),
                                       tr("Build and &Run Project"), this);
     actBuildRunProject_->setShortcut(QKeySequence(QStringLiteral("Shift+F6")));
     actBuildRunProject_->setStatusTip(
-        tr("Build the project and start it as soon as the build succeeds"));
+        tr("Project: build, then start it as soon as the build succeeds"));
+    actBuildRunProject_->setToolTip(
+        tr("Project: build, then run it (Shift+F6)"));
     connect(actBuildRunProject_, &QAction::triggered,
             this, &MainWindow::onBuildAndRunProject);
 
@@ -6587,7 +6609,9 @@ void MainWindow::createActions()
     // is Run Current File, so the project variant takes Ctrl+F6.
     actRunProject_->setShortcut(QKeySequence(QStringLiteral("Ctrl+F6")));
     actRunProject_->setStatusTip(
-        tr("Run the executable the last project build produced"));
+        tr("Project: run the last build without rebuilding"));
+    actRunProject_->setToolTip(
+        tr("Project: run the executable from the last build (F6)"));
     connect(actRunProject_, &QAction::triggered, this, &MainWindow::onRunProject);
 
     actCloseProject_ = new QAction(tr("&Close Project"), this);
@@ -14620,13 +14644,15 @@ void MainWindow::applyPreferences()
         }
         if (serverChanged && hasServerTarget) {
             const QString program = lsp_->launch().program;
-            appendServerProcessLog(
-                program.isEmpty()
-                    ? tr("No %1 language server is available — completion "
-                         "and syntax checking stay off until it is installed")
-                          .arg(completionBackend_)
-                    : tr("Language server: %1")
-                          .arg(QDir::toNativeSeparators(program)));
+            if (!program.isEmpty()) {
+                appendServerProcessLog(tr("Language server: %1")
+                                           .arg(QDir::toNativeSeparators(
+                                               program)));
+            }
+            // No "unavailable" line here: this also runs while the plugin set
+            // is still being wired up, and the next refresh after a file gets
+            // focus can still find the server. A genuine miss is reported by
+            // configureLanguageServer()'s notification and by start().
         }
     }
 
@@ -14699,15 +14725,30 @@ QString MainWindow::resolvedGitPath() const
     return path;
 }
 
+void MainWindow::reportPendingLanguageChange()
+{
+    if (settings_ == nullptr) {
+        return;
+    }
+    QString wanted = settings_->preferences().language;
+    if (wanted.isEmpty()) {
+        wanted = QStringLiteral("system");
+    }
+    if (wanted != LightCpp::App::I18n::current()) {
+        statusBar()->showMessage(
+            tr("Language change takes effect after the next restart."), 8000);
+    }
+}
+
 void MainWindow::onReloadSettings()
 {
     settings_->reload();
     applyPreferences();
-    // Re-read the appearance and language choices: the theme repaints
-    // immediately, the language installs for the next window build.
-    LightCpp::App::I18n::install(settings_->preferences().language);
+    // The theme repaints immediately; the language waits for the next start
+    // so the open window is never left half-translated.
     LightCpp::App::Theme::applyStored(
         qobject_cast<QApplication*>(QApplication::instance()));
+    reportPendingLanguageChange();
     syncKitUi();
     applyToolchainHeaders();
     outputPanel_->appendBuildOutput(
