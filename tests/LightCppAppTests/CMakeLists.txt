@@ -303,4 +303,5 @@ gtest_discover_tests(LightCppAppTests
         # and this is the same platform the headless smoke run of the IDE uses.
         ENVIRONMENT "${LIGHTCPP_TEST_ENVIRONMENT}"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${LIGHTCPP_TOOLCHAIN_BIN}"
+        RESOURCE_LOCK lightcpp_app_config
 )
