@@ -9,6 +9,7 @@
 #include "PascalFormatter.hpp"
 #include "PascalProject.hpp"
 #include "PascalTokenScan.hpp"
+#include "PluginSupport.hpp"
 
 using LightCpp::Plugin::FormatOptions;
 using LightCpp::Plugin::Pascal::PascalDiagnosticsParser;
@@ -214,7 +215,9 @@ TEST(PascalProject, LpiFindsTheMainSourceAndTarget)
     EXPECT_EQ(project.name, QStringLiteral("demo"));
     EXPECT_EQ(project.entryFile, QDir(dir.path()).filePath(QStringLiteral("demo.lpr")));
     EXPECT_EQ(project.outputFile,
-              QDir::cleanPath(QDir(dir.path()).filePath(QStringLiteral("bin/demo"))));
+              QDir::cleanPath(QDir(dir.path()).filePath(
+                  QStringLiteral("bin/demo")
+                  + LightCpp::Plugins::Support::hostExecutableSuffix())));
     EXPECT_TRUE(project.executable);
 }
 
