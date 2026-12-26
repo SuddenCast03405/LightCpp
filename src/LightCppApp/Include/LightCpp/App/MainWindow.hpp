@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QMainWindow>
+
+class QPaintEvent;
 #include <QFont>
 #include <QElapsedTimer>
 #include <QHash>
@@ -15,7 +17,9 @@
 #include "LightCpp/App/CompileDatabaseWatch.hpp"
 #include "LightCpp/App/DebugInspector.hpp"
 #include "LightCpp/App/DebugLogWindow.hpp"
+#include "LightCpp/App/CustomTitleBar.hpp"
 #include "LightCpp/App/IconRail.hpp"
+#include "LightCpp/App/SurfaceCompositor.hpp"
 #include "LightCpp/App/DebugView.hpp"
 #include "LightCpp/App/DebuggerController.hpp"
 #include "LightCpp/App/ConsoleDecoder.hpp"
@@ -146,6 +150,16 @@ public:
                          const QString& title, const QString& html) override;
     void closePluginPanel(const QString& pluginName,
                           const QString& panelId) override;
+    [[nodiscard]] double windowOpacity() const override;
+    void setWindowOpacity(double opacity) override;
+    [[nodiscard]] LightCpp::Plugin::SurfaceRoleStyle
+    surfaceStyle(LightCpp::Plugin::SurfaceRole role) const override;
+    void setSurfaceStyle(
+        LightCpp::Plugin::SurfaceRole role,
+        const LightCpp::Plugin::SurfaceRoleStyle& style) override;
+    [[nodiscard]] QString themeToken(const QString& key) const override;
+    [[nodiscard]] QJsonObject themeTokens() const override;
+    void repaintSurface(LightCpp::Plugin::SurfaceRole role) override;
     [[nodiscard]] QJsonObject
     settingsDocument(const QString& type) const override;
     bool updateSettingsDocument(const QString& type, const QString& id,
@@ -1023,6 +1037,15 @@ private:
     FileExplorer* fileExplorer_;
     ProjectManager* projectManager_ = nullptr;
     OutputPanel* outputPanel_;
+    LightCpp::App::SurfaceCompositor* surfaceCompositor_ = nullptr;
+    LightCpp::App::CustomTitleBar* customTitleBar_ = nullptr;
+    bool framelessModeActive_ = false;
+    double hostWindowOpacity_ = 1.0;
+    LightCpp::Plugin::WindowRenderMode windowRenderMode_ =
+        LightCpp::Plugin::WindowRenderMode::Opaque;
+    void applySurfaceVisuals();
+    void updateCustomTitleBarChrome(bool enableFrameless);
+    void notifyIdeUiExtensionsSurfaceChanged();
     /// Variables / Watch / Call Stack / Registers. A table, not a transcript:
     /// see DebugView's header for why this is not part of the Output panel.
     LightCpp::App::DebugView* debugView_ = nullptr;
@@ -1632,6 +1655,7 @@ private:
     void onNewProject();
     /// Rebuild the window title as "<file or project> - LightC++ IDE".
     void updateWindowTitle();
+    void paintEvent(QPaintEvent* event) override;
 
     /// Wrap the host's file dialogs through the highest-priority active
     /// FileDialogProvider. Each returns what QFileDialog would.

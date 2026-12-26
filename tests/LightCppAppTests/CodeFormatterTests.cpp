@@ -19,6 +19,8 @@
 #include "LightCpp/Plugin/LanguageSupport.hpp"
 
 #include <gtest/gtest.h>
+#include <QFile>
+#include <QTemporaryDir>
 
 #include <QApplication>
 #include <QCoreApplication>
@@ -240,6 +242,63 @@ TEST(CodeFormatterProcess, RefusesClearlyWhenNoFormatterPluginIsLoaded)
     // The message must name the missing capability, not a missing binary: the
     // user has to know that installing the plugin is the fix.
     EXPECT_NE(message.indexOf(QStringLiteral("plugin")), -1) << message.toStdString();
+}
+
+TEST(CodeFormatter, ForwardsRangeAndDiscoversConfig)
+{
+    struct StubRangeFormatter final : LightCpp::Plugin::DocumentFormatter {
+        mutable LightCpp::Plugin::FormatRange lastRange{};
+        mutable bool usedRange = false;
+        QString languageId() const override { return QStringLiteral("cpp"); }
+        QStringList filePatterns() const override
+        {
+            return {QStringLiteral("*.cpp")};
+        }
+        bool isAvailable(const LightCpp::Plugin::FormatOptions&) const override
+        {
+            return true;
+        }
+        LightCpp::Plugin::FormatCommand
+        commandForBuffer(const QString&,
+                         const LightCpp::Plugin::FormatOptions&) const override
+        {
+            return {};
+        }
+        LightCpp::Plugin::FormatCommand
+        commandForFile(const QString&,
+                       const LightCpp::Plugin::FormatOptions&) const override
+        {
+            return {};
+        }
+        LightCpp::Plugin::FormatCommand
+        commandForRange(const QString&,
+                        const LightCpp::Plugin::FormatRange& range,
+                        const LightCpp::Plugin::FormatOptions&) const override
+        {
+            usedRange = true;
+            lastRange = range;
+            return {};
+        }
+        LightCpp::Plugin::FormatConfigInfo
+        discoverConfig(const QString& filePath) const override
+        {
+            LightCpp::Plugin::FormatConfigInfo info;
+            info.found = filePath.endsWith(QLatin1String(".cpp"));
+            info.styleName = QStringLiteral("file");
+            return info;
+        }
+        bool supportsFormatOnSave() const override { return true; }
+    };
+
+    StubRangeFormatter stub;
+    LightCpp::App::CodeFormatter formatter;
+    formatter.setCommandProvider(&stub);
+    EXPECT_TRUE(formatter.discoverConfig(QStringLiteral("main.cpp")).found);
+    formatter.formatRange(QStringLiteral("int x;"), QStringLiteral("main.cpp"),
+                          LightCpp::Plugin::FormatRange{2, 5});
+    EXPECT_TRUE(stub.usedRange);
+    EXPECT_EQ(stub.lastRange.startLine, 2);
+    EXPECT_EQ(stub.lastRange.endLine, 5);
 }
 
 int main(int argc, char** argv)

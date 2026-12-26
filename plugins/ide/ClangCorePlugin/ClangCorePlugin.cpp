@@ -78,6 +78,25 @@ ClangCorePlugin::commandForFile(const QString& filePath,
     return formatter_.commandForFile(filePath, options);
 }
 
+FormatCommand
+ClangCorePlugin::commandForRange(const QString& filePath,
+                                 const FormatRange& range,
+                                 const FormatOptions& options) const
+{
+    return formatter_.commandForRange(filePath, range, options);
+}
+
+FormatConfigInfo
+ClangCorePlugin::discoverConfig(const QString& filePath) const
+{
+    return formatter_.discoverConfig(filePath);
+}
+
+bool ClangCorePlugin::supportsFormatOnSave() const
+{
+    return formatter_.supportsFormatOnSave();
+}
+
 QString ClangCorePlugin::id() const
 {
     return server_.id();

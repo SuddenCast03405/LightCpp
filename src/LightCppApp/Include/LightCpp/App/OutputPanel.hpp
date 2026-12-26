@@ -10,6 +10,7 @@
 
 class QComboBox;
 class QLabel;
+class QPaintEvent;
 class QLineEdit;
 class QStackedWidget;
 class QToolButton;
@@ -143,6 +144,14 @@ public:
     /// session is live).
     void setDebuggerInputEnabled(bool enabled);
 
+    /// Apply surface backdrop/translucency configuration (UI-03).
+    void setSurfaceConfiguration(bool translucent, const QColor& tintColor,
+                                 const QString& backgroundImage = {},
+                                 double opacity = 1.0);
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+
 signals:
     /// The user activated an entry in the Problems list. Line/column are
     /// 0-based. `compilerColumn` marks a column that came from a compiler,
@@ -209,4 +218,8 @@ private:
     /// fixed channels; the stack index equals the drop-down index.
     QHash<QString, QPlainTextEdit*> pluginChannels_;
     QTreeWidget* compilerProblems_;
+    bool translucentSurface_ = false;
+    QColor surfaceTint_;
+    QString surfaceImagePath_;
+    double surfaceOpacity_ = 1.0;
 };

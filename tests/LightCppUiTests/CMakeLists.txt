@@ -10,6 +10,8 @@ add_executable(LightCppUiTests
     PluginSettingsPageTests.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/OutputPanel.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/OutputPanel.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/SurfaceCompositor.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/SurfaceCompositor.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/PluginSettingsPage.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/PluginSettingsPage.hpp
 )
@@ -23,6 +25,7 @@ target_include_directories(LightCppUiTests PRIVATE
 target_link_libraries(LightCppUiTests PRIVATE
     LightCppPlugin
     Qt6::Widgets
+    $<$<PLATFORM_ID:Windows>:dwmapi>
     GTest::gtest
     LightCppWarnings
 )

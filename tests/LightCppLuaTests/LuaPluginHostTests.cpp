@@ -225,12 +225,40 @@ public:
     {
         pendingHttp = std::move(done);
     }
+    double opacity = 1.0;
+    QMap<LightCpp::Plugin::SurfaceRole, LightCpp::Plugin::SurfaceRoleStyle>
+        surfaces;
+    QList<LightCpp::Plugin::SurfaceRole> repaintedRoles;
+    QJsonObject tokens{{QStringLiteral("accent"), QStringLiteral("#3b82f6")}};
+
     void runProcess(const QString&,
                     const LightCpp::Plugin::ProcessRequest&,
                     std::function<void(const LightCpp::Plugin::ProcessResult&)>
                         done) override
     {
         pendingProcess = std::move(done);
+    }
+    double windowOpacity() const override { return opacity; }
+    void setWindowOpacity(double value) override { opacity = value; }
+    LightCpp::Plugin::SurfaceRoleStyle
+    surfaceStyle(LightCpp::Plugin::SurfaceRole role) const override
+    {
+        return surfaces.value(role);
+    }
+    void setSurfaceStyle(
+        LightCpp::Plugin::SurfaceRole role,
+        const LightCpp::Plugin::SurfaceRoleStyle& style) override
+    {
+        surfaces.insert(role, style);
+    }
+    QString themeToken(const QString& key) const override
+    {
+        return tokens.value(key).toString();
+    }
+    QJsonObject themeTokens() const override { return tokens; }
+    void repaintSurface(LightCpp::Plugin::SurfaceRole role) override
+    {
+        repaintedRoles.append(role);
     }
 };
 
@@ -960,4 +988,39 @@ end)
     QCoreApplication::processEvents();
     EXPECT_TRUE(services.logs.contains(QStringLiteral("proc:0:v::")))
         << services.logs.join(QLatin1Char('\n')).toStdString();
+}
+
+TEST(LuaPluginHost, VisualApisRoundTripAndRestoreOnUnload)
+{
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString script = writeScript(
+        dir, QStringLiteral("visual_test.lua"),
+        QStringLiteral(
+            "plugin = { name = 'VisualTest', version = '1.0' }\n"
+            "ide.ui.setWindowOpacity(0.75)\n"
+            "ide.ui.setSurfaceStyle('outputText', { opacity = 0.6, tintColor = '#112233' })\n"
+            "local st = ide.ui.surfaceStyle('outputText')\n"
+            "assert(st.tintColor == '#112233')\n"
+            "assert(ide.ui.themeToken('accent') == '#3b82f6')\n"
+            "local all = ide.ui.themeTokens()\n"
+            "assert(all.accent == '#3b82f6')\n"
+            "ide.ui.repaintSurface('outputText')\n"));
+    ASSERT_FALSE(script.isEmpty());
+    StubServices services;
+    auto loaded = LightCpp::Lua::LuaPluginHost::loadPlugin(
+        script, &services, tightLimits());
+    ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
+    ASSERT_NE(loaded.plugin, nullptr);
+    EXPECT_DOUBLE_EQ(services.opacity, 0.75);
+    EXPECT_EQ(services.surfaces
+                  .value(LightCpp::Plugin::SurfaceRole::OutputText)
+                  .tintColor,
+              QStringLiteral("#112233"));
+    EXPECT_FALSE(services.repaintedRoles.isEmpty());
+    loaded.plugin->shutdown();
+    EXPECT_DOUBLE_EQ(services.opacity, 1.0);
+    EXPECT_TRUE(services.surfaces
+                    .value(LightCpp::Plugin::SurfaceRole::OutputText)
+                    .tintColor.isEmpty());
 }

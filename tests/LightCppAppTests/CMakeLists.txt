@@ -127,9 +127,13 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/FileExplorer.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/WindowTitle.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/WindowTitle.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CustomTitleBar.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/SurfaceCompositor.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Theme.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TabTitles.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/TabTitles.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CustomTitleBar.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/SurfaceCompositor.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Theme.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectScaffolding.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectScaffolding.cpp
@@ -218,6 +222,7 @@ target_link_libraries(LightCppAppTests PRIVATE
     # DebugView is the first widget in this suite: the debug panels are worth
     # testing without a debugger, and QtWidgets is what they are made of.
     Qt6::Widgets
+    $<$<PLATFORM_ID:Windows>:dwmapi>
     # GitClient's own header includes the status type it reports.
     LightCppProject
     # SettingsStore, read by the Theme tests.
@@ -299,4 +304,5 @@ gtest_discover_tests(LightCppAppTests
         # and this is the same platform the headless smoke run of the IDE uses.
         ENVIRONMENT "${LIGHTCPP_TEST_ENVIRONMENT}"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${LIGHTCPP_TOOLCHAIN_BIN}"
+        RESOURCE_LOCK lightcpp_app_config
 )

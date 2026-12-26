@@ -115,4 +115,31 @@ struct FormatOptions {
     QString fallbackStyle;
 };
 
+/// 1-based inclusive line range for partial / selection formatting (API-06).
+struct FormatRange {
+    int startLine = 1;
+    int endLine = 1;
+
+    [[nodiscard]] bool isValid() const
+    {
+        return startLine >= 1 && endLine >= startLine;
+    }
+};
+
+/// Discovered formatter configuration metadata (API-06).
+struct FormatConfigInfo {
+    bool found = false;
+    QString configPath;
+    QString styleName;
+};
+
+/// Diagnostic produced while checking or applying formatting (API-06).
+struct FormatDiagnostic {
+    QString filePath;
+    int line = 0;
+    int column = 0;
+    QString severity;  // "error" / "warning" / "note"
+    QString message;
+};
+
 }  // namespace LightCpp::Plugin

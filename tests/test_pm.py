@@ -371,10 +371,8 @@ class IdePluginConsistencyTests(unittest.TestCase):
         "CdbPlugin": "CdbPlugin.cpp",
         "ClangCorePlugin": "ClangCorePlugin.cpp",
         "CppBasePlugin": "CppBasePlugin.cpp",
-        "CppSupportPlugin": "CppSupportPlugin.cpp",
         "CppToolchainPlugin": "CppToolchainPlugin.cpp",
         "CtestPlugin": "CtestPlugin.cpp",
-        "CxxLanguagePlugin": "CxxLanguagePlugin.cpp",
         "DevCppPlugin": "DevCppBackend.cpp",
         "GdbPlugin": "GdbPlugin.cpp",
         "GoPlugin": "GoBackend.cpp",
@@ -430,6 +428,42 @@ class IdePluginConsistencyTests(unittest.TestCase):
                     .read_text(encoding="utf-8"))
                 self.assertEqual(match.group(1), meta["version"],
                                  f"{source} version() vs metadata.json")
+
+    def test_no_unbuilt_orphan_ide_plugin_directories(self):
+        cmake = (ROOT / "plugins" / "ide" / "CMakeLists.txt").read_text(
+            encoding="utf-8")
+        built = set(re.findall(r"add_subdirectory\(\s*([A-Za-z0-9_.-]+)\s*\)", cmake))
+        non_plugin_dirs = {"Support", "lua"}
+        actual = {
+            p.name for p in (ROOT / "plugins" / "ide").iterdir()
+            if p.is_dir() and p.name not in non_plugin_dirs
+        }
+        orphans = sorted(actual - built)
+        self.assertEqual(orphans, [],
+                         f"Unbuilt orphan plugins/ide directories: {orphans}")
+
+    def test_no_unbuilt_orphan_kernel_plugin_directories(self):
+        cmake = (ROOT / "plugins" / "kernel" / "CMakeLists.txt").read_text(
+            encoding="utf-8")
+        built = set(re.findall(r"add_subdirectory\(\s*([A-Za-z0-9_.-]+)\s*\)", cmake))
+        for block in re.findall(r"foreach\([^)]*\bIN\s+ITEMS\s+([^)]*)\)", cmake):
+            for token in block.split():
+                if not token.startswith("$") and token != "IN":
+                    built.add(token)
+        actual = {
+            p.name for p in (ROOT / "plugins" / "kernel").iterdir()
+            if p.is_dir()
+        }
+        orphans = sorted(actual - built)
+        self.assertEqual(orphans, [],
+                         f"Unbuilt orphan plugins/kernel directories: {orphans}")
+
+    def test_capability_matrix_doc_is_present(self):
+        doc = ROOT / "docs" / "PLUGIN-CAPABILITY-MATRIX.md"
+        self.assertTrue(doc.is_file(), "docs/PLUGIN-CAPABILITY-MATRIX.md missing")
+        text = doc.read_text(encoding="utf-8")
+        for heading in ("manifests/", "plugins/ide/", "plugins/kernel/"):
+            self.assertIn(heading, text)
 
 
 if __name__ == "__main__":

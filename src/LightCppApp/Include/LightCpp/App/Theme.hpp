@@ -13,7 +13,10 @@
 
 #pragma once
 
+#include "LightCpp/Plugin/SurfaceRole.hpp"
+
 #include <QColor>
+#include <QJsonObject>
 #include <QList>
 #include <QMap>
 #include <QString>
@@ -41,6 +44,31 @@ struct ThemeEntry {
 struct Store {
     QList<ThemeEntry> themes;
     QString currentId;
+    /// Window compositing mode; Opaque keeps legacy behavior (UI-02).
+    LightCpp::Plugin::WindowRenderMode renderMode =
+        LightCpp::Plugin::WindowRenderMode::Opaque;
+    double windowOpacity = 1.0;
+    /// Optional frameless custom title bar; native OS frame is default (UI-06).
+    bool useCustomTitleBar = false;
+    /// Best-effort native OS blur hint (Windows DWM Mica/Acrylic) (UI-02).
+    bool enableOsBlur = false;
+    /// Per-surface background/opacity/tint overrides (UI-04).
+    QMap<LightCpp::Plugin::SurfaceRole, LightCpp::Plugin::SurfaceRoleStyle>
+        surfaceStyles;
+
+    [[nodiscard]] bool hasVisualOverrides() const
+    {
+        if (renderMode != LightCpp::Plugin::WindowRenderMode::Opaque
+            || windowOpacity < 0.999 || useCustomTitleBar || enableOsBlur) {
+            return true;
+        }
+        for (const auto& style : surfaceStyles) {
+            if (style.hasCustomVisuals()) {
+                return true;
+            }
+        }
+        return false;
+    }
 };
 
 /// Every colour token, in the order the settings page shows them.
@@ -81,8 +109,31 @@ void save(const Tokens& tokens);
 /// The generated stylesheet for `tokens`.
 [[nodiscard]] QString styleSheet(const Tokens& tokens);
 
+/// Return all active semantic color tokens as a JSON object (API-05).
+[[nodiscard]] QJsonObject tokenJson(const Tokens& tokens);
+
+/// Validate and sanitize an untrusted plugin QSS fragment (UI-08 / API-03).
+/// Returns empty string (and sets `reason` when provided) if rejected.
+[[nodiscard]] QString sanitizeQssFragment(const QString& qss,
+                                          QString* reason = nullptr);
+
+/// Overlay QSS targeting standardized surface objectNames for translucent or
+/// themed visual overrides. Empty when store has no visual overrides.
+[[nodiscard]] QString surfaceOverlayStyleSheet(const Store& store);
+
+/// Merge base theme QSS, host surface overlay QSS, and sanitized plugin QSS.
+[[nodiscard]] QString composeStyleSheet(const QString& baseQss,
+                                        const QString& overlayQss,
+                                        const QStringList& pluginQssFragments);
+
 /// Apply colours and per-action icon overrides to the running application.
 void apply(QApplication* app, const Tokens& tokens);
+
+/// Apply `store`/`id` with optional plugin QSS fragments and safe fallback.
+bool applyStoreWithFallback(QApplication* app, const Store& store,
+                            const QString& id,
+                            const QStringList& pluginQssFragments = {},
+                            QString* errorOut = nullptr);
 
 /// Load, apply and return the stored theme. Call once at start-up.
 Tokens applyStored(QApplication* app);

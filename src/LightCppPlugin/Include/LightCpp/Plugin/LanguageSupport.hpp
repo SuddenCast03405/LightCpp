@@ -101,6 +101,36 @@ public:
     [[nodiscard]] virtual FormatCommand
     commandForFile(const QString& filePath,
                    const FormatOptions& options) const = 0;
+
+    /// Optional command for formatting only `range` of an in-memory buffer.
+    /// Defaults to full-buffer formatting so older plugins stay compatible.
+    [[nodiscard]] virtual FormatCommand
+    commandForRange(const QString& filePath, const FormatRange& range,
+                    const FormatOptions& options) const
+    {
+        (void)range;
+        return commandForBuffer(filePath, options);
+    }
+
+    /// Optional discovery of project-local formatter config (e.g. .clang-format).
+    [[nodiscard]] virtual FormatConfigInfo
+    discoverConfig(const QString& filePath) const
+    {
+        (void)filePath;
+        return {};
+    }
+
+    /// Whether this formatter opts into automatic format-on-save by default.
+    [[nodiscard]] virtual bool supportsFormatOnSave() const { return false; }
+
+    /// Optional parser converting formatter stderr lines into diagnostics.
+    [[nodiscard]] virtual QList<FormatDiagnostic>
+    parseDiagnostics(const QString& filePath, const QString& stderrText) const
+    {
+        (void)filePath;
+        (void)stderrText;
+        return {};
+    }
 };
 
 /// Parses one line of build output into a diagnostic.

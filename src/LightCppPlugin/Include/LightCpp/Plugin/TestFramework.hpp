@@ -19,11 +19,16 @@
 
 #pragma once
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QList>
+#include <QMap>
 #include <QMetaType>  // Q_DECLARE_INTERFACE / qRegisterMetaType
 #include <QObject>    // Q_DECLARE_INTERFACE
 #include <QString>
 #include <QStringList>
+#include <QXmlStreamReader>
 
 namespace LightCpp::Plugin {
 
@@ -135,7 +140,175 @@ public:
     /// synthesises one row so the run is still visible.
     [[nodiscard]] virtual QList<TestOutcome>
     parseRun(const TestRunOutput& output) const = 0;
+
+    /// Optional structured output format emitted when requested by the host.
+    [[nodiscard]] virtual QString structuredOutputFormat() const { return {}; }
+    /// Optional parser for structured output (JUnit XML / GTest JSON).
+    [[nodiscard]] virtual QList<TestOutcome>
+    parseStructuredOutput(const QString& text) const
+    {
+        (void)text;
+        return {};
+    }
 };
+
+/// Structured failure diff attached to an assertion failure (API-08).
+struct TestFailureDiff {
+    QString expected;
+    QString actual;
+    QString rawMessage;
+
+    [[nodiscard]] bool hasDiff() const
+    {
+        return !expected.isEmpty() || !actual.isEmpty();
+    }
+};
+
+/// Preferred structured output encoding for test runs (API-08).
+enum class StructuredTestOutputFormat {
+    PlainText,
+    JUnitXml,
+    GTestJson,
+};
+
+/// Structured event parsed from JUnit XML or GoogleTest JSON (API-08).
+struct StructuredTestEvent {
+    QString suite;
+    QString name;
+    TestStatus status = TestStatus::Passed;
+    qint64 durationMs = -1;
+    QString message;
+    QString file;
+    int line = 0;
+    TestFailureDiff diff;
+
+    [[nodiscard]] bool isValid() const { return !name.isEmpty(); }
+};
+
+/// Parse JUnit XML test report into structured events (API-08).
+[[nodiscard]] inline QList<StructuredTestEvent>
+parseJUnitXmlTestEvents(const QString& xmlText)
+{
+    QList<StructuredTestEvent> events;
+    QXmlStreamReader reader(xmlText);
+    QString currentSuite;
+    StructuredTestEvent current;
+    bool inTestCase = false;
+
+    while (!reader.atEnd()) {
+        const auto token = reader.readNext();
+        if (token == QXmlStreamReader::StartElement) {
+            const auto tag = reader.name();
+            const auto attrs = reader.attributes();
+            if (tag == QLatin1String("testsuite")) {
+                currentSuite = attrs.value(QLatin1String("name")).toString();
+            } else if (tag == QLatin1String("testcase")) {
+                inTestCase = true;
+                current = StructuredTestEvent{};
+                current.suite = attrs.hasAttribute(QLatin1String("classname"))
+                                    ? attrs.value(QLatin1String("classname")).toString()
+                                    : currentSuite;
+                current.name = attrs.value(QLatin1String("name")).toString();
+                if (attrs.hasAttribute(QLatin1String("time"))) {
+                    bool ok = false;
+                    const double secs =
+                        attrs.value(QLatin1String("time")).toDouble(&ok);
+                    if (ok) {
+                        current.durationMs = static_cast<qint64>(secs * 1000.0);
+                    }
+                }
+                current.file = attrs.value(QLatin1String("file")).toString();
+                if (attrs.hasAttribute(QLatin1String("line"))) {
+                    current.line = attrs.value(QLatin1String("line")).toInt();
+                }
+                current.status = TestStatus::Passed;
+            } else if (inTestCase
+                       && (tag == QLatin1String("failure")
+                           || tag == QLatin1String("error"))) {
+                current.status = (tag == QLatin1String("failure"))
+                                     ? TestStatus::Failed
+                                     : TestStatus::Error;
+                const QString msg =
+                    attrs.value(QLatin1String("message")).toString();
+                const QString body =
+                    reader.readElementText(QXmlStreamReader::IncludeChildElements);
+                current.message = msg.isEmpty() ? body.trimmed() : msg;
+                current.diff.rawMessage = body.trimmed();
+            } else if (inTestCase && tag == QLatin1String("skipped")) {
+                current.status = TestStatus::Skipped;
+                current.message =
+                    attrs.value(QLatin1String("message")).toString();
+            }
+        } else if (token == QXmlStreamReader::EndElement
+                   && reader.name() == QLatin1String("testcase")
+                   && inTestCase) {
+            if (current.isValid()) {
+                events.append(current);
+            }
+            inTestCase = false;
+        }
+    }
+    return events;
+}
+
+/// Parse GoogleTest JSON report into structured events (API-08).
+[[nodiscard]] inline QList<StructuredTestEvent>
+parseGTestJsonTestEvents(const QString& jsonText)
+{
+    QList<StructuredTestEvent> events;
+    QJsonParseError error{};
+    const QJsonDocument doc = QJsonDocument::fromJson(jsonText.toUtf8(), &error);
+    if (error.error != QJsonParseError::NoError || !doc.isObject()) {
+        return events;
+    }
+    const QJsonArray suites =
+        doc.object().value(QStringLiteral("testsuites")).toArray();
+    for (const auto& suiteVal : suites) {
+        const QJsonObject suiteObj = suiteVal.toObject();
+        const QString suiteName =
+            suiteObj.value(QStringLiteral("name")).toString();
+        const QJsonArray cases =
+            suiteObj.value(QStringLiteral("testsuite")).toArray();
+        for (const auto& caseVal : cases) {
+            const QJsonObject caseObj = caseVal.toObject();
+            StructuredTestEvent ev;
+            ev.suite = suiteName;
+            ev.name = caseObj.value(QStringLiteral("name")).toString();
+            const QString timeStr =
+                caseObj.value(QStringLiteral("time")).toString();
+            if (timeStr.endsWith(QLatin1Char('s'))) {
+                bool ok = false;
+                const double secs =
+                    timeStr.left(timeStr.size() - 1).toDouble(&ok);
+                if (ok) {
+                    ev.durationMs = static_cast<qint64>(secs * 1000.0);
+                }
+            }
+            ev.file = caseObj.value(QStringLiteral("file")).toString();
+            ev.line = caseObj.value(QStringLiteral("line")).toInt();
+            const QString statusStr =
+                caseObj.value(QStringLiteral("status")).toString().toUpper();
+            const QJsonArray failures =
+                caseObj.value(QStringLiteral("failures")).toArray();
+            if (statusStr == QLatin1String("NOTRUN")
+                || statusStr == QLatin1String("SKIPPED")) {
+                ev.status = TestStatus::Skipped;
+            } else if (!failures.isEmpty()) {
+                ev.status = TestStatus::Failed;
+                const QString failMsg =
+                    failures.first().toObject().value(QStringLiteral("failure")).toString();
+                ev.message = failMsg.section(QLatin1Char('\n'), 0, 0).trimmed();
+                ev.diff.rawMessage = failMsg.trimmed();
+            } else {
+                ev.status = TestStatus::Passed;
+            }
+            if (ev.isValid()) {
+                events.append(ev);
+            }
+        }
+    }
+    return events;
+}
 
 /// Per-file line coverage, as read from a coverage report.
 struct FileCoverage {
@@ -173,6 +346,34 @@ struct CoverageReport {
     }
 };
 
+/// Line hit record for structured coverage overlays (API-08).
+struct LineCoveragePoint {
+    int line = 0;
+    int hitCount = 0;
+};
+
+/// Branch hit record for structured coverage overlays (API-08).
+struct BranchCoveragePoint {
+    int line = 0;
+    int block = 0;
+    int branch = 0;
+    int hitCount = -1;  // -1 indicates not executed / "-" in lcov
+};
+
+/// Rich coverage map containing line and branch points (API-08).
+struct StructuredCoverageMap {
+    QString format;
+    QList<FileCoverage> files;
+    QMap<QString, QList<LineCoveragePoint>> lineHitsByFile;
+    QMap<QString, QList<BranchCoveragePoint>> branchHitsByFile;
+
+    [[nodiscard]] bool isEmpty() const
+    {
+        return files.isEmpty() && lineHitsByFile.isEmpty()
+               && branchHitsByFile.isEmpty();
+    }
+};
+
 /// Reads coverage reports. `test-core` ships the one that matters for a
 /// gcc/clang build (lcov's .info and gcov's .gcov text); a plugin may add
 /// another format without the host learning it.
@@ -186,6 +387,44 @@ public:
     /// Cheap sniff so the host can hand one file to several providers.
     [[nodiscard]] virtual bool canParse(const QString& text) const = 0;
     [[nodiscard]] virtual CoverageReport parse(const QString& text) const = 0;
+
+    /// Optional structured line+branch parser; default builds line entries from
+    /// parse(text) and extracts lcov BRDA branch hits when format is lcov.
+    [[nodiscard]] virtual StructuredCoverageMap
+    parseStructured(const QString& text) const
+    {
+        StructuredCoverageMap out;
+        const CoverageReport report = parse(text);
+        out.format = report.format;
+        out.files = report.files;
+        QString currentFile;
+        const QStringList lines = text.split(QLatin1Char('\n'));
+        for (const QString& raw : lines) {
+            const QString line = raw.trimmed();
+            if (line.startsWith(QLatin1String("SF:"))) {
+                currentFile = line.mid(3).trimmed();
+            } else if (line.startsWith(QLatin1String("DA:")) && !currentFile.isEmpty()) {
+                const QStringList parts = line.mid(3).split(QLatin1Char(','));
+                if (parts.size() >= 2) {
+                    out.lineHitsByFile[currentFile].append(
+                        LineCoveragePoint{parts[0].toInt(), parts[1].toInt()});
+                }
+            } else if (line.startsWith(QLatin1String("BRDA:")) && !currentFile.isEmpty()) {
+                const QStringList parts = line.mid(5).split(QLatin1Char(','));
+                if (parts.size() >= 4) {
+                    const int count = (parts[3] == QLatin1String("-"))
+                                          ? -1
+                                          : parts[3].toInt();
+                    out.branchHitsByFile[currentFile].append(
+                        BranchCoveragePoint{parts[0].toInt(), parts[1].toInt(),
+                                            parts[2].toInt(), count});
+                }
+            } else if (line == QLatin1String("end_of_record")) {
+                currentFile.clear();
+            }
+        }
+        return out;
+    }
 };
 
 }  // namespace LightCpp::Plugin

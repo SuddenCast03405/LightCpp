@@ -18,6 +18,8 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QRegularExpression>
+#include <algorithm>
 #include <QIcon>
 #include <QInputDialog>
 #include <QJsonArray>
@@ -214,14 +216,7 @@ void applyThemeId(QApplication* app, const Store& store, const QString& id)
     if (app == nullptr) {
         return;
     }
-    if (isSystemThemeId(id)) {
-        app->setStyleSheet(QString());
-        app->setPalette(initialPalette());
-        app->setFont(initialFont());
-        applyActionIcons(app, Tokens{});
-        return;
-    }
-    apply(app, tokensFor(store, id));
+    applyStoreWithFallback(app, store, id);
 }
 
 /// Apply the theme `id` of `store` to the running application. Default
@@ -381,6 +376,37 @@ Store loadStore()
         return store;
     }
 
+    if (root.contains(QStringLiteral("renderMode"))) {
+        store.renderMode = LightCpp::Plugin::windowRenderModeFromId(
+            root.value(QStringLiteral("renderMode")).toString());
+    }
+    if (root.contains(QStringLiteral("windowOpacity"))) {
+        store.windowOpacity = std::clamp(
+            root.value(QStringLiteral("windowOpacity")).toDouble(1.0),
+            0.1, 1.0);
+    }
+    if (root.contains(QStringLiteral("useCustomTitleBar"))) {
+        store.useCustomTitleBar =
+            root.value(QStringLiteral("useCustomTitleBar")).toBool(false);
+    }
+    if (root.contains(QStringLiteral("enableOsBlur"))) {
+        store.enableOsBlur =
+            root.value(QStringLiteral("enableOsBlur")).toBool(false);
+    }
+    if (root.value(QStringLiteral("surfaceStyles")).isObject()) {
+        const QJsonObject surfaces =
+            root.value(QStringLiteral("surfaceStyles")).toObject();
+        for (auto it = surfaces.constBegin(); it != surfaces.constEnd(); ++it) {
+            bool ok = false;
+            const auto role =
+                LightCpp::Plugin::surfaceRoleFromId(it.key(), &ok);
+            if (ok && it.value().isObject()) {
+                store.surfaceStyles.insert(
+                    role, LightCpp::Plugin::SurfaceRoleStyle::fromJson(
+                              it.value().toObject()));
+            }
+        }
+    }
     if (loaded.isEmpty()) {
         return store;
     }
@@ -446,6 +472,27 @@ void saveStore(const Store& store)
     root.insert(QStringLiteral("current"),
                 store.currentId.isEmpty() ? kDefaultThemeId : store.currentId);
     root.insert(QStringLiteral("themes"), themes);
+    if (store.hasVisualOverrides()) {
+        root.insert(QStringLiteral("renderMode"),
+                    LightCpp::Plugin::windowRenderModeToId(store.renderMode));
+        root.insert(QStringLiteral("windowOpacity"),
+                    std::clamp(store.windowOpacity, 0.1, 1.0));
+        root.insert(QStringLiteral("useCustomTitleBar"),
+                    store.useCustomTitleBar);
+        root.insert(QStringLiteral("enableOsBlur"), store.enableOsBlur);
+        QJsonObject surfaces;
+        for (auto it = store.surfaceStyles.constBegin();
+             it != store.surfaceStyles.constEnd(); ++it) {
+            if (it.value().hasCustomVisuals()) {
+                surfaces.insert(
+                    LightCpp::Plugin::surfaceRoleToId(it.key()),
+                    it.value().toJson());
+            }
+        }
+        if (!surfaces.isEmpty()) {
+            root.insert(QStringLiteral("surfaceStyles"), surfaces);
+        }
+    }
     LightCpp::Settings::SettingsStore::writeDocument(
         themePath(), QJsonDocument(root));
 }
@@ -559,6 +606,181 @@ QString styleSheet(const Tokens& tokens)
     return qss;
 }
 
+QJsonObject tokenJson(const Tokens& tokens)
+{
+    QJsonObject out;
+    for (auto it = tokens.colors.constBegin();
+         it != tokens.colors.constEnd(); ++it) {
+        if (it.value().isValid()) {
+            out.insert(it.key(), it.value().name(QColor::HexArgb));
+        }
+    }
+    return out;
+}
+
+QString sanitizeQssFragment(const QString& qss, QString* reason)
+{
+    const QString trimmed = qss.trimmed();
+    if (trimmed.isEmpty()) {
+        return {};
+    }
+    if (trimmed.size() > 64 * 1024) {
+        if (reason != nullptr) {
+            *reason = QStringLiteral("QSS fragment exceeds 64 KiB limit");
+        }
+        return {};
+    }
+    // Reject remote or arbitrary file:// URL references.
+    static const QRegularExpression kUnsafeUrl(
+        QStringLiteral(R"(url\s*\(\s*['"]?\s*(?:https?|ftp|file):)"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (kUnsafeUrl.match(trimmed).hasMatch()) {
+        if (reason != nullptr) {
+            *reason = QStringLiteral("Disallowed URL scheme in QSS fragment");
+        }
+        return {};
+    }
+    // Reject @import directives and unbalanced braces / unclosed comments.
+    if (trimmed.contains(QStringLiteral("@import"), Qt::CaseInsensitive)) {
+        if (reason != nullptr) {
+            *reason = QStringLiteral("@import is not allowed in QSS fragments");
+        }
+        return {};
+    }
+    int braceDepth = 0;
+    bool inComment = false;
+    for (qsizetype i = 0; i < trimmed.size(); ++i) {
+        const QChar c = trimmed.at(i);
+        const QChar next = (i + 1 < trimmed.size()) ? trimmed.at(i + 1) : QChar();
+        if (inComment) {
+            if (c == QLatin1Char('*') && next == QLatin1Char('/')) {
+                inComment = false;
+                ++i;
+            }
+            continue;
+        }
+        if (c == QLatin1Char('/') && next == QLatin1Char('*')) {
+            inComment = true;
+            ++i;
+            continue;
+        }
+        if (c == QLatin1Char('{')) {
+            ++braceDepth;
+        } else if (c == QLatin1Char('}')) {
+            --braceDepth;
+            if (braceDepth < 0) {
+                if (reason != nullptr) {
+                    *reason = QStringLiteral("Unbalanced '}' in QSS fragment");
+                }
+                return {};
+            }
+        }
+    }
+    if (inComment || braceDepth != 0) {
+        if (reason != nullptr) {
+            *reason = inComment
+                          ? QStringLiteral("Unclosed comment in QSS fragment")
+                          : QStringLiteral("Unbalanced '{' in QSS fragment");
+        }
+        return {};
+    }
+    return trimmed;
+}
+
+QString surfaceOverlayStyleSheet(const Store& store)
+{
+    if (!store.hasVisualOverrides()) {
+        return {};
+    }
+    QStringList rules;
+    // Standardized role selectors (UI-04 / UI-07)
+    rules << QStringLiteral(
+        "QLabel#gitHintLabel { color: palette(placeholder-text); }");
+    rules << QStringLiteral(
+        "QLabel#gitSectionLabel, QLabel#gitBranchLabel { font-weight: 600; }");
+    rules << QStringLiteral(
+        "QLabel#pluginCardTitle { font-weight: bold; }");
+    rules << QStringLiteral(
+        "QLabel#pluginChipLabel { color: white; border-radius: 7px; "
+        "padding: 1px 8px; font-size: 11px; }");
+    rules << QStringLiteral(
+        "QFrame[toastCard=\"true\"] { background: palette(window); "
+        "border: 1px solid palette(mid); border-radius: 6px; }");
+
+    if (store.renderMode
+        == LightCpp::Plugin::WindowRenderMode::BackdropTranslucentContentOpaque) {
+        rules << QStringLiteral(
+            "QMainWindow, QSplitter, QStackedWidget#outputStack, "
+            "QWidget#outputPanel, QPlainTextEdit#outputText, "
+            "QWidget#customTitleBar { background: transparent; }");
+    }
+
+    for (auto it = store.surfaceStyles.constBegin();
+         it != store.surfaceStyles.constEnd(); ++it) {
+        const auto& st = it.value();
+        if (st.tintColor.isEmpty()) {
+            continue;
+        }
+        const QColor color(st.tintColor);
+        if (!color.isValid()) {
+            continue;
+        }
+        const int alpha = qBound(0, static_cast<int>(st.clampedOpacity() * 255.0), 255);
+        const QString rgba = QStringLiteral("rgba(%1, %2, %3, %4)")
+                                 .arg(color.red())
+                                 .arg(color.green())
+                                 .arg(color.blue())
+                                 .arg(alpha);
+        switch (it.key()) {
+        case LightCpp::Plugin::SurfaceRole::OutputText:
+            rules << QStringLiteral("QPlainTextEdit#outputText { background: %1; }")
+                         .arg(rgba);
+            break;
+        case LightCpp::Plugin::SurfaceRole::BottomPanel:
+            rules << QStringLiteral("QWidget#outputPanel { background: %1; }")
+                         .arg(rgba);
+            break;
+        case LightCpp::Plugin::SurfaceRole::TitleBar:
+            rules << QStringLiteral("QWidget#customTitleBar { background: %1; }")
+                         .arg(rgba);
+            break;
+        case LightCpp::Plugin::SurfaceRole::StatusBar:
+            rules << QStringLiteral("QStatusBar { background: %1; }").arg(rgba);
+            break;
+        case LightCpp::Plugin::SurfaceRole::MenuBar:
+            rules << QStringLiteral("QMenuBar { background: %1; }").arg(rgba);
+            break;
+        case LightCpp::Plugin::SurfaceRole::IconRail:
+            rules << QStringLiteral("QWidget#sideTabs { background: %1; }")
+                         .arg(rgba);
+            break;
+        default:
+            break;
+        }
+    }
+    return rules.join(QLatin1Char('\n'));
+}
+
+QString composeStyleSheet(const QString& baseQss,
+                          const QString& overlayQss,
+                          const QStringList& pluginQssFragments)
+{
+    QStringList parts;
+    if (!baseQss.trimmed().isEmpty()) {
+        parts.append(baseQss.trimmed());
+    }
+    if (!overlayQss.trimmed().isEmpty()) {
+        parts.append(overlayQss.trimmed());
+    }
+    for (const QString& raw : pluginQssFragments) {
+        const QString clean = sanitizeQssFragment(raw);
+        if (!clean.isEmpty()) {
+            parts.append(clean);
+        }
+    }
+    return parts.join(QStringLiteral("\n\n"));
+}
+
 void apply(QApplication* app, const Tokens& tokens)
 {
     if (app == nullptr) {
@@ -566,6 +788,51 @@ void apply(QApplication* app, const Tokens& tokens)
     }
     app->setStyleSheet(styleSheet(tokens));
     applyActionIcons(app, tokens);
+}
+
+bool applyStoreWithFallback(QApplication* app, const Store& store,
+                            const QString& id,
+                            const QStringList& pluginQssFragments,
+                            QString* errorOut)
+{
+    if (app == nullptr) {
+        return false;
+    }
+    QStringList rejected;
+    QStringList accepted;
+    for (const QString& raw : pluginQssFragments) {
+        if (raw.trimmed().isEmpty()) {
+            continue;
+        }
+        QString reason;
+        const QString clean = sanitizeQssFragment(raw, &reason);
+        if (clean.isEmpty()) {
+            rejected.append(reason);
+        } else {
+            accepted.append(clean);
+        }
+    }
+    const QString overlay = surfaceOverlayStyleSheet(store);
+    if (isSystemThemeId(id)) {
+        app->setPalette(initialPalette());
+        app->setFont(initialFont());
+        applyActionIcons(app, Tokens{});
+        const QString merged = composeStyleSheet(QString(), overlay, accepted);
+        app->setStyleSheet(merged);
+    } else {
+        const Tokens tokens = tokensFor(store, id);
+        const QString base = styleSheet(tokens);
+        const QString merged = composeStyleSheet(base, overlay, accepted);
+        app->setStyleSheet(merged);
+        applyActionIcons(app, tokens);
+    }
+    if (!rejected.isEmpty()) {
+        if (errorOut != nullptr) {
+            *errorOut = rejected.join(QStringLiteral("; "));
+        }
+        return false;
+    }
+    return true;
 }
 
 Tokens applyStored(QApplication* app)

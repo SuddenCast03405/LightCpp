@@ -1,5 +1,6 @@
 #include "ClangFormatFormatter.hpp"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
 
@@ -105,6 +106,53 @@ ClangFormatFormatter::commandForFile(const QString& filePath,
     command.arguments.append(QStringLiteral("-i"));
     command.arguments.append(filePath);
     return command;
+}
+
+FormatCommand
+ClangFormatFormatter::commandForRange(const QString& filePath,
+                                      const FormatRange& range,
+                                      const FormatOptions& options) const
+{
+    FormatCommand command = commandForBuffer(filePath, options);
+    if (range.isValid()) {
+        command.arguments.append(
+            QStringLiteral("--lines=%1:%2")
+                .arg(range.startLine)
+                .arg(range.endLine));
+    }
+    return command;
+}
+
+FormatConfigInfo
+ClangFormatFormatter::discoverConfig(const QString& filePath) const
+{
+    FormatConfigInfo info;
+    if (filePath.isEmpty()) {
+        return info;
+    }
+    QDir dir = QFileInfo(filePath).absoluteDir();
+    while (dir.exists()) {
+        for (const QString& name :
+             {QStringLiteral(".clang-format"),
+              QStringLiteral("_clang-format")}) {
+            const QString candidate = dir.filePath(name);
+            if (QFileInfo::exists(candidate)) {
+                info.found = true;
+                info.configPath = candidate;
+                info.styleName = QStringLiteral("file");
+                return info;
+            }
+        }
+        if (!dir.cdUp()) {
+            break;
+        }
+    }
+    return info;
+}
+
+bool ClangFormatFormatter::supportsFormatOnSave() const
+{
+    return true;
 }
 
 }  // namespace LightCpp::Plugin::ClangCore

@@ -10,6 +10,8 @@
 #include <QHash>
 #include <QHeaderView>
 #include <QLabel>
+#include <QPaintEvent>
+#include <QPainter>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QScrollBar>
@@ -40,6 +42,7 @@ QPlainTextEdit* makeLogView(QWidget* parent)
     view->setMaximumBlockCount(10000);
     view->setFont(QFont(QStringLiteral("Cascadia Code"), 9));
     view->setLineWrapMode(QPlainTextEdit::NoWrap);
+    view->setObjectName(QStringLiteral("outputText"));
     return view;
 }
 
@@ -98,6 +101,15 @@ OutputPanel::OutputPanel(QWidget* parent)
     , problems_(new QTreeWidget(this))
     , compilerProblems_(new QTreeWidget(this))
 {
+    setObjectName(QStringLiteral("outputPanel"));
+    header_->setObjectName(QStringLiteral("outputHeaderLabel"));
+    channelCombo_->setObjectName(QStringLiteral("outputChannelCombo"));
+    clearButton_->setObjectName(QStringLiteral("outputClearButton"));
+    stack_->setObjectName(QStringLiteral("outputStack"));
+    problems_->setObjectName(QStringLiteral("outputProblemsTree"));
+    compilerProblems_->setObjectName(
+        QStringLiteral("outputCompilerProblemsTree"));
+
     // --- header row: title, channel drop-down, clear ----------------------
     QFont headerFont = header_->font();
     headerFont.setBold(true);
@@ -212,7 +224,6 @@ OutputPanel::OutputPanel(QWidget* parent)
     layout->addLayout(headerRow);
     layout->addWidget(stack_, 1);
 
-    setObjectName(QStringLiteral("OutputPanel"));
 
     setProblems({});                    // show the empty states
     setCompilerProblems({});
@@ -641,4 +652,46 @@ QWidget* OutputPanel::makeInputLogPage(QPlainTextEdit* log, QLineEdit** inputOut
         *rowOut = rowWidget;
     }
     return page;
+}
+
+void OutputPanel::setSurfaceConfiguration(bool translucent,
+                                          const QColor& tintColor,
+                                          const QString& backgroundImage,
+                                          double opacity)
+{
+    translucentSurface_ = translucent;
+    surfaceTint_ = tintColor;
+    surfaceImagePath_ = backgroundImage;
+    surfaceOpacity_ = opacity;
+    const QList<QPlainTextEdit*> views{
+        serverLog_, cclsLog_, libClangLog_, buildLog_,
+        programOutput_, gitLog_, debugLog_, pluginLog_, terminalLog_};
+    for (QPlainTextEdit* view : views) {
+        if (view != nullptr && view->viewport() != nullptr) {
+            view->setAutoFillBackground(!translucent);
+            view->viewport()->setAutoFillBackground(!translucent);
+        }
+    }
+    if (problems_ != nullptr && problems_->viewport() != nullptr) {
+        problems_->viewport()->setAutoFillBackground(!translucent);
+    }
+    if (compilerProblems_ != nullptr
+        && compilerProblems_->viewport() != nullptr) {
+        compilerProblems_->viewport()->setAutoFillBackground(!translucent);
+    }
+    update();
+}
+
+void OutputPanel::paintEvent(QPaintEvent* event)
+{
+    if (translucentSurface_) {
+        QPainter painter(this);
+        QColor fill = surfaceTint_.isValid()
+                          ? surfaceTint_
+                          : palette().color(QPalette::Window);
+        fill.setAlphaF(qBound(0.0, surfaceOpacity_, 1.0));
+        painter.fillRect(event->rect(), fill);
+        return;
+    }
+    QWidget::paintEvent(event);
 }

@@ -58,6 +58,12 @@ public:
     [[nodiscard]] FormatCommand
     commandForFile(const QString& filePath,
                    const FormatOptions& options) const override;
+    [[nodiscard]] FormatCommand
+    commandForRange(const QString& filePath, const FormatRange& range,
+                    const FormatOptions& options) const override;
+    [[nodiscard]] FormatConfigInfo
+    discoverConfig(const QString& filePath) const override;
+    [[nodiscard]] bool supportsFormatOnSave() const override;
 
     // --- LanguageServerProvider -------------------------------------------
     // languageId() and filePatterns() above are shared: one plugin, one

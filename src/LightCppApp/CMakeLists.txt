@@ -33,7 +33,9 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/LspLocationsDialog.hpp
     Include/LightCpp/App/MsvcToolchain.hpp
     Include/LightCpp/App/AboutInfo.hpp
+    Include/LightCpp/App/CustomTitleBar.hpp
     Include/LightCpp/App/IconRail.hpp
+    Include/LightCpp/App/SurfaceCompositor.hpp
     Include/LightCpp/App/OutputPanel.hpp
     Include/LightCpp/App/PluginSettingsPage.hpp
     Include/LightCpp/App/MainWindow.hpp
@@ -58,6 +60,8 @@ set(LIGHTCPP_APP_SOURCES
     Source/CompileDatabaseWatch.cpp
     Source/CompletionPopup.cpp
     Source/ConsoleDecoder.cpp
+    Source/CustomTitleBar.cpp
+    Source/SurfaceCompositor.cpp
     Source/DefaultSettings.cpp
     Source/DebuggerController.cpp
     Source/AttachDialog.cpp
@@ -224,28 +228,29 @@ else()
     set(LIGHTCPP_ABOUT_QT_VERSION "${Qt6_VERSION}")
 endif()
 
+function(_lightcpp_append_about_define out_var macro_name raw_value)
+    set(_escaped "${raw_value}")
+    string(REPLACE "\\" "\\\\" _escaped "${_escaped}")
+    string(REPLACE "\"" "\\\"" _escaped "${_escaped}")
+    string(REPLACE "\r\n" "\\n" _escaped "${_escaped}")
+    string(REPLACE "\r" "\\n" _escaped "${_escaped}")
+    string(REPLACE "\n" "\\n" _escaped "${_escaped}")
+    set(_content "${${out_var}}#define ${macro_name} \"${_escaped}\"\n")
+    set(${out_var} "${_content}" PARENT_SCOPE)
+endfunction()
+
 set(LIGHTCPP_ABOUT_HEADER
     "#pragma once\n\n// Generated at configure time. Do not edit.\n")
-string(APPEND LIGHTCPP_ABOUT_HEADER
-    "#define LIGHTCPP_ABOUT_APP_VERSION R\"LIGHTCPP(${PROJECT_VERSION})LIGHTCPP\"\n")
-string(APPEND LIGHTCPP_ABOUT_HEADER
-    "#define LIGHTCPP_ABOUT_QT_VERSION R\"LIGHTCPP(${LIGHTCPP_ABOUT_QT_VERSION})LIGHTCPP\"\n")
-string(APPEND LIGHTCPP_ABOUT_HEADER
-    "#define LIGHTCPP_ABOUT_QT_ABI R\"LIGHTCPP(${LIGHTCPP_ABOUT_QT_ABI})LIGHTCPP\"\n")
-string(APPEND LIGHTCPP_ABOUT_HEADER
-    "#define LIGHTCPP_ABOUT_COMPILER_NAME R\"LIGHTCPP(${LIGHTCPP_ABOUT_COMPILER_NAME})LIGHTCPP\"\n")
-string(APPEND LIGHTCPP_ABOUT_HEADER
-    "#define LIGHTCPP_ABOUT_COMPILER_VERSION R\"LIGHTCPP(${CMAKE_CXX_COMPILER_VERSION})LIGHTCPP\"\n")
-string(APPEND LIGHTCPP_ABOUT_HEADER
-    "#define LIGHTCPP_ABOUT_COMPILER_ABI R\"LIGHTCPP(${LIGHTCPP_ABOUT_COMPILER_ABI})LIGHTCPP\"\n")
-string(APPEND LIGHTCPP_ABOUT_HEADER
-    "#define LIGHTCPP_ABOUT_COMPILER_TARGET R\"LIGHTCPP(${LIGHTCPP_ABOUT_TARGET})LIGHTCPP\"\n")
-string(APPEND LIGHTCPP_ABOUT_HEADER
-    "#define LIGHTCPP_ABOUT_COMPILER_PATH R\"LIGHTCPP(${CMAKE_CXX_COMPILER})LIGHTCPP\"\n")
-string(APPEND LIGHTCPP_ABOUT_HEADER
-    "#define LIGHTCPP_ABOUT_PROBE_TITLE R\"LIGHTCPP(${LIGHTCPP_ABOUT_PROBE_TITLE})LIGHTCPP\"\n")
-string(APPEND LIGHTCPP_ABOUT_HEADER
-    "#define LIGHTCPP_ABOUT_COMPILER_PROBE R\"LIGHTCPP(${LIGHTCPP_ABOUT_COMPILER_PROBE})LIGHTCPP\"\n")
+_lightcpp_append_about_define(LIGHTCPP_ABOUT_HEADER LIGHTCPP_ABOUT_APP_VERSION "${PROJECT_VERSION}")
+_lightcpp_append_about_define(LIGHTCPP_ABOUT_HEADER LIGHTCPP_ABOUT_QT_VERSION "${LIGHTCPP_ABOUT_QT_VERSION}")
+_lightcpp_append_about_define(LIGHTCPP_ABOUT_HEADER LIGHTCPP_ABOUT_QT_ABI "${LIGHTCPP_ABOUT_QT_ABI}")
+_lightcpp_append_about_define(LIGHTCPP_ABOUT_HEADER LIGHTCPP_ABOUT_COMPILER_NAME "${LIGHTCPP_ABOUT_COMPILER_NAME}")
+_lightcpp_append_about_define(LIGHTCPP_ABOUT_HEADER LIGHTCPP_ABOUT_COMPILER_VERSION "${CMAKE_CXX_COMPILER_VERSION}")
+_lightcpp_append_about_define(LIGHTCPP_ABOUT_HEADER LIGHTCPP_ABOUT_COMPILER_ABI "${LIGHTCPP_ABOUT_COMPILER_ABI}")
+_lightcpp_append_about_define(LIGHTCPP_ABOUT_HEADER LIGHTCPP_ABOUT_COMPILER_TARGET "${LIGHTCPP_ABOUT_TARGET}")
+_lightcpp_append_about_define(LIGHTCPP_ABOUT_HEADER LIGHTCPP_ABOUT_COMPILER_PATH "${CMAKE_CXX_COMPILER}")
+_lightcpp_append_about_define(LIGHTCPP_ABOUT_HEADER LIGHTCPP_ABOUT_PROBE_TITLE "${LIGHTCPP_ABOUT_PROBE_TITLE}")
+_lightcpp_append_about_define(LIGHTCPP_ABOUT_HEADER LIGHTCPP_ABOUT_COMPILER_PROBE "${LIGHTCPP_ABOUT_COMPILER_PROBE}")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/LightCppBuildInfo.hpp"
      "${LIGHTCPP_ABOUT_HEADER}")
 
@@ -274,6 +279,7 @@ target_link_libraries(lightcpp PRIVATE
     LightCppWorkbench
     Qt6::Widgets
     Qt6::Network
+    $<$<PLATFORM_ID:Windows>:dwmapi>
     LightCppWarnings
 )
 
@@ -324,7 +330,6 @@ if(LIGHTCPP_LUPDATE_EXECUTABLE)
                 ${CMAKE_CURRENT_SOURCE_DIR}/Source
                 ${CMAKE_CURRENT_SOURCE_DIR}/Include
                 ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin
-                ${CMAKE_SOURCE_DIR}/plugins/ide/CxxLanguagePlugin
                 ${CMAKE_SOURCE_DIR}/plugins/ide/LanguageBasics
                 -ts ${LIGHTCPP_TRANSLATION_TS}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}

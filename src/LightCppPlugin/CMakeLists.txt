@@ -8,7 +8,12 @@ add_library(LightCppPlugin STATIC
     Include/LightCpp/Plugin/Plugin.hpp
     Include/LightCpp/Plugin/PluginManager.hpp
     Include/LightCpp/Plugin/PluginPaths.hpp
+    Include/LightCpp/Plugin/IdeUiExtension.hpp
     Include/LightCpp/Plugin/PluginTypes.hpp
+    Include/LightCpp/Plugin/SurfaceBackgroundProvider.hpp
+    Include/LightCpp/Plugin/SurfaceRole.hpp
+    Include/LightCpp/Plugin/ThemeProvider.hpp
+    Include/LightCpp/Plugin/TitleBarContent.hpp
     Include/LightCpp/Plugin/ProjectBackend.hpp
     Include/LightCpp/Plugin/PluginDependencyGraph.hpp
     Include/LightCpp/Plugin/PluginManifest.hpp
