@@ -758,8 +758,7 @@ QString surfaceOverlayStyleSheet(const Store& store)
             break;
         }
     }
-    return rules.join(QLatin1Char('
-'));
+    return rules.join(QLatin1Char('\n'));
 }
 
 QString composeStyleSheet(const QString& baseQss,
@@ -779,9 +778,7 @@ QString composeStyleSheet(const QString& baseQss,
             parts.append(clean);
         }
     }
-    return parts.join(QStringLiteral("
-
-"));
+    return parts.join(QStringLiteral("\n\n"));
 }
 
 void apply(QApplication* app, const Tokens& tokens)

@@ -297,8 +297,7 @@ parseGTestJsonTestEvents(const QString& jsonText)
                 ev.status = TestStatus::Failed;
                 const QString failMsg =
                     failures.first().toObject().value(QStringLiteral("failure")).toString();
-                ev.message = failMsg.section(QLatin1Char('
-'), 0, 0).trimmed();
+                ev.message = failMsg.section(QLatin1Char('\n'), 0, 0).trimmed();
                 ev.diff.rawMessage = failMsg.trimmed();
             } else {
                 ev.status = TestStatus::Passed;
@@ -310,34 +309,6 @@ parseGTestJsonTestEvents(const QString& jsonText)
     }
     return events;
 }
-
-/// Line hit record for structured coverage overlays (API-08).
-struct LineCoveragePoint {
-    int line = 0;
-    int hitCount = 0;
-};
-
-/// Branch hit record for structured coverage overlays (API-08).
-struct BranchCoveragePoint {
-    int line = 0;
-    int block = 0;
-    int branch = 0;
-    int hitCount = -1;  // -1 indicates not executed / "-" in lcov
-};
-
-/// Rich coverage map containing line and branch points (API-08).
-struct StructuredCoverageMap {
-    QString format;
-    QList<FileCoverage> files;
-    QMap<QString, QList<LineCoveragePoint>> lineHitsByFile;
-    QMap<QString, QList<BranchCoveragePoint>> branchHitsByFile;
-
-    [[nodiscard]] bool isEmpty() const
-    {
-        return files.isEmpty() && lineHitsByFile.isEmpty()
-               && branchHitsByFile.isEmpty();
-    }
-};
 
 /// Per-file line coverage, as read from a coverage report.
 struct FileCoverage {
@@ -375,6 +346,34 @@ struct CoverageReport {
     }
 };
 
+/// Line hit record for structured coverage overlays (API-08).
+struct LineCoveragePoint {
+    int line = 0;
+    int hitCount = 0;
+};
+
+/// Branch hit record for structured coverage overlays (API-08).
+struct BranchCoveragePoint {
+    int line = 0;
+    int block = 0;
+    int branch = 0;
+    int hitCount = -1;  // -1 indicates not executed / "-" in lcov
+};
+
+/// Rich coverage map containing line and branch points (API-08).
+struct StructuredCoverageMap {
+    QString format;
+    QList<FileCoverage> files;
+    QMap<QString, QList<LineCoveragePoint>> lineHitsByFile;
+    QMap<QString, QList<BranchCoveragePoint>> branchHitsByFile;
+
+    [[nodiscard]] bool isEmpty() const
+    {
+        return files.isEmpty() && lineHitsByFile.isEmpty()
+               && branchHitsByFile.isEmpty();
+    }
+};
+
 /// Reads coverage reports. `test-core` ships the one that matters for a
 /// gcc/clang build (lcov's .info and gcov's .gcov text); a plugin may add
 /// another format without the host learning it.
@@ -399,8 +398,7 @@ public:
         out.format = report.format;
         out.files = report.files;
         QString currentFile;
-        const QStringList lines = text.split(QLatin1Char('
-'));
+        const QStringList lines = text.split(QLatin1Char('\n'));
         for (const QString& raw : lines) {
             const QString line = raw.trimmed();
             if (line.startsWith(QLatin1String("SF:"))) {
