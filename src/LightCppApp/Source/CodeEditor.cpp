@@ -137,7 +137,8 @@ CodeEditor::CodeEditor(QWidget* parent)
 
     // Force the line-number gutter to be visible and opaque: creating it
     // as a child of an un-shown widget can leave it hidden by default.
-    lineNumberArea_->setAutoFillBackground(true);
+    lineNumberArea_->setObjectName(QStringLiteral("lineNumberGutter"));
+    lineNumberArea_->setAutoFillBackground(false);
     lineNumberArea_->setAttribute(Qt::WA_ShowWithoutActivating, true);
     lineNumberArea_->setMinimumWidth(lineNumberAreaWidth());
     lineNumberArea_->show();
@@ -276,6 +277,25 @@ void CodeEditor::setShowIndentGuides(bool show)
     }
     showIndentGuides_ = show;
     viewport()->update();
+}
+
+void CodeEditor::setSurfaceConfiguration(bool translucent,
+                                         const QColor& gutterTint,
+                                         double gutterOpacity,
+                                         bool boostDiagnostics)
+{
+    translucentSurface_ = translucent;
+    gutterTint_ = gutterTint;
+    gutterOpacity_ = gutterOpacity;
+    boostDiagnostics_ = boostDiagnostics;
+    if (viewport() != nullptr) {
+        viewport()->setAutoFillBackground(!translucent);
+    }
+    if (lineNumberArea_ != nullptr) {
+        lineNumberArea_->setAutoFillBackground(!translucent);
+        lineNumberArea_->update();
+    }
+    update();
 }
 
 void CodeEditor::paintEvent(QPaintEvent* event)
@@ -634,8 +654,13 @@ void CodeEditor::updateExtraSelections()
         sel.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
         QColor color;
         switch (d.severity) {
-        case 1:  color = QColor(Qt::red); break;                       // Error
-        case 2:  color = QColor(0xE0, 0xA0, 0x00); break;               // Warning
+        case 1:
+            color = boostDiagnostics_ ? QColor(255, 76, 76) : QColor(Qt::red);
+            break;                                                      // Error
+        case 2:
+            color = boostDiagnostics_ ? QColor(255, 196, 61)
+                                      : QColor(0xE0, 0xA0, 0x00);
+            break;                                                      // Warning
         default: color = palette().color(QPalette::Text); break;        // Info/Hint
         }
         sel.format.setUnderlineColor(color);
@@ -2195,7 +2220,13 @@ void CodeEditor::paintFoldMarker(QPainter* painter, int top, int bottom, int reg
 void CodeEditor::lineNumberAreaPaintEvent(QPaintEvent* event)
 {
     QPainter painter(lineNumberArea_);
-    painter.fillRect(event->rect(), palette().color(QPalette::Window));
+    QColor gutterBg = gutterTint_.isValid()
+                          ? gutterTint_
+                          : palette().color(QPalette::Window);
+    if (translucentSurface_) {
+        gutterBg.setAlphaF(qBound(0.0, gutterOpacity_, 1.0));
+    }
+    painter.fillRect(event->rect(), gutterBg);
 
     QTextBlock block = firstVisibleBlock();
     int blockNumber = block.blockNumber();

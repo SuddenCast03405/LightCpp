@@ -64,7 +64,32 @@ void CodeFormatter::discardProcess()
     process_ = nullptr;
 }
 
+LightCpp::Plugin::FormatConfigInfo
+CodeFormatter::discoverConfig(const QString& filePath) const
+{
+    if (provider_ == nullptr) {
+        return {};
+    }
+    return provider_->discoverConfig(filePath);
+}
+
+int CodeFormatter::formatBeforeSave(const QString& text,
+                                    const QString& assumeFileName)
+{
+    if (provider_ == nullptr || !provider_->supportsFormatOnSave()) {
+        return 0;
+    }
+    return format(text, assumeFileName);
+}
+
 int CodeFormatter::format(const QString& text, const QString& assumeFileName)
+{
+    return formatRange(text, assumeFileName, LightCpp::Plugin::FormatRange{0, 0});
+}
+
+int CodeFormatter::formatRange(const QString& text,
+                               const QString& assumeFileName,
+                               const LightCpp::Plugin::FormatRange& range)
 {
     const int id = nextId_++;
 
@@ -86,7 +111,9 @@ int CodeFormatter::format(const QString& text, const QString& assumeFileName)
         return id;
     }
     const LightCpp::Plugin::FormatCommand command =
-        provider_->commandForBuffer(assumeFileName, options_);
+        range.isValid()
+            ? provider_->commandForRange(assumeFileName, range, options_)
+            : provider_->commandForBuffer(assumeFileName, options_);
     if (command.program.isEmpty()) {
         QMetaObject::invokeMethod(
             this,
@@ -128,6 +155,7 @@ int CodeFormatter::format(const QString& text, const QString& assumeFileName)
     }
 
     inFlightId_ = id;
+    inFlightFileName_ = assumeFileName;
     process_->setProgram(command.program);
     process_->setArguments(command.arguments);
     process_->start();
@@ -160,6 +188,14 @@ void CodeFormatter::onFinished(int exitCode, QProcess::ExitStatus status)
 
     const QByteArray stdoutBytes = process_->readAllStandardOutput();
     const QByteArray stderrBytes = process_->readAllStandardError();
+    const QString stderrText = QString::fromUtf8(stderrBytes).trimmed();
+    if (provider_ != nullptr && !stderrText.isEmpty()) {
+        const auto diagnostics =
+            provider_->parseDiagnostics(inFlightFileName_, stderrText);
+        if (!diagnostics.isEmpty()) {
+            emit diagnosticsReported(id, diagnostics);
+        }
+    }
     if (status != QProcess::NormalExit || exitCode != 0) {
         const QString detail = QString::fromUtf8(stderrBytes).trimmed();
         emit failed(id, detail.isEmpty()

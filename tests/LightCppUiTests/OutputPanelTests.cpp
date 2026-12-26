@@ -58,3 +58,12 @@ TEST(OutputPanel, ClearOutputClearsThePluginChannelOnScreen)
     ASSERT_NE(log, nullptr);
     EXPECT_TRUE(log->toPlainText().isEmpty());
 }
+
+TEST(OutputPanel, ExposesStandardizedSurfaceObjectNames)
+{
+    OutputPanel panel;
+    EXPECT_EQ(panel.objectName(), QStringLiteral("outputPanel"));
+    EXPECT_NE(panel.findChild<QPlainTextEdit*>(QStringLiteral("outputText")),
+              nullptr);
+    panel.setSurfaceConfiguration(true, QColor(20, 24, 32), QString(), 0.75);
+}

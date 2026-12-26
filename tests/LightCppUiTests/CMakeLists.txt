@@ -10,6 +10,8 @@ add_executable(LightCppUiTests
     PluginSettingsPageTests.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/OutputPanel.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/OutputPanel.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/SurfaceCompositor.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/SurfaceCompositor.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/PluginSettingsPage.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/PluginSettingsPage.hpp
 )

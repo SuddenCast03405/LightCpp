@@ -74,6 +74,11 @@ public:
     void setShowIndentGuides(bool show);
 
     void paintEvent(QPaintEvent* event) override;
+    /// Configure translucent gutter/editor rendering and readability hints (UI-05).
+    void setSurfaceConfiguration(bool translucent,
+                                 const QColor& gutterTint = {},
+                                 double gutterOpacity = 1.0,
+                                 bool boostDiagnostics = false);
 
     /// Builds this editor's syntax highlighter. The host passes one that
     /// asks the plugin registry; passing an empty factory leaves the editor
@@ -362,6 +367,10 @@ private:
     void rebuildHighlighter();
 
     LineNumberArea* lineNumberArea_;
+    bool translucentSurface_ = false;
+    QColor gutterTint_;
+    double gutterOpacity_ = 1.0;
+    bool boostDiagnostics_ = false;
     QSyntaxHighlighter* highlighter_ = nullptr;
     HighlighterFactory highlighterFactory_;
     bool syntaxHighlightEnabled_ = true;

@@ -5,6 +5,8 @@
 // The suite has a QApplication (see CodeFormatterTests.cpp main()), so the
 // application stylesheet can be inspected directly.
 
+#include "LightCpp/App/CustomTitleBar.hpp"
+#include "LightCpp/App/SurfaceCompositor.hpp"
 #include "LightCpp/App/Theme.hpp"
 
 #include <QApplication>
@@ -123,4 +125,72 @@ TEST(ThemeTest, SettingsPageOffersSystemDefaultFirstAndClearsQssWhenPicked)
 
     delete page;
     resetStore(&store);
+}
+
+TEST_F(ThemeTest, SanitizesUnsafePluginQssAndFallsBackSafely)
+{
+    QString reason;
+    EXPECT_TRUE(LightCpp::App::Theme::sanitizeQssFragment(
+                    QStringLiteral("QWidget { background: url(https://evil.test/x.png); }"),
+                    &reason)
+                    .isEmpty());
+    EXPECT_FALSE(reason.isEmpty());
+
+    reason.clear();
+    EXPECT_TRUE(LightCpp::App::Theme::sanitizeQssFragment(
+                    QStringLiteral("@import \"foo.qss\";"), &reason)
+                    .isEmpty());
+
+    reason.clear();
+    EXPECT_TRUE(LightCpp::App::Theme::sanitizeQssFragment(
+                    QStringLiteral("QWidget { color: red;"), &reason)
+                    .isEmpty());
+
+    const QString safe = LightCpp::App::Theme::sanitizeQssFragment(
+        QStringLiteral("QWidget#outputPanel { border: 1px solid #444; }"));
+    EXPECT_FALSE(safe.isEmpty());
+
+    LightCpp::App::Theme::Store store = LightCpp::App::Theme::loadStore();
+    QString error;
+    EXPECT_FALSE(LightCpp::App::Theme::applyStoreWithFallback(
+        application, store, QStringLiteral("default"),
+        {QStringLiteral("QWidget { color: "), safe}, &error));
+    EXPECT_TRUE(application->styleSheet().contains(
+        QStringLiteral("QWidget#outputPanel")));
+    application->setStyleSheet(QString());
+}
+
+TEST_F(ThemeTest, SurfaceCompositorInheritsGlobalBackgroundAndEnsuresContrast)
+{
+    LightCpp::App::SurfaceCompositor compositor;
+    LightCpp::App::SurfaceCompositor::Configuration cfg;
+    cfg.renderMode =
+        LightCpp::Plugin::WindowRenderMode::BackdropTranslucentContentOpaque;
+    cfg.windowOpacity = 0.85;
+    LightCpp::Plugin::SurfaceRoleStyle global;
+    global.backgroundImage = QStringLiteral("/nonexistent/backdrop.png");
+    global.tintColor = QStringLiteral("#1e2028");
+    global.opacity = 0.7;
+    global.blurRadius = 12;
+    cfg.styles.insert(LightCpp::Plugin::SurfaceRole::Window, global);
+    compositor.setConfiguration(cfg);
+
+    const auto effective = compositor.effectiveStyle(
+        LightCpp::Plugin::SurfaceRole::OutputText);
+    EXPECT_EQ(effective.backgroundImage, global.backgroundImage);
+    EXPECT_EQ(effective.tintColor, global.tintColor);
+    EXPECT_EQ(effective.blurRadius, 12);
+
+    const QColor scrim =
+        LightCpp::App::SurfaceCompositor::ensureReadableScrim(
+            QColor(120, 120, 120, 30), QColor(Qt::white), 4.5);
+    EXPECT_GT(scrim.alpha(), 30);
+    EXPECT_GE(LightCpp::App::SurfaceCompositor::contrastRatio(
+                  QColor(Qt::black), QColor(Qt::white)),
+              20.0);
+
+    LightCpp::App::CustomTitleBar bar;
+    bar.setTitleText(QStringLiteral("My IDE"), QStringLiteral("master"));
+    EXPECT_EQ(bar.titleText(), QStringLiteral("My IDE"));
+    EXPECT_EQ(bar.subtitleText(), QStringLiteral("master"));
 }

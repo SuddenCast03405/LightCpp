@@ -16,6 +16,10 @@
 #include "LightCpp/App/FileExplorer.hpp"
 #include "LightCpp/App/ProjectManager.hpp"
 #include "LightCpp/App/WindowTitle.hpp"
+#include <QPaintEvent>
+#include <QPainter>
+#include "LightCpp/Plugin/IdeUiExtension.hpp"
+#include "LightCpp/Plugin/TitleBarContent.hpp"
 #include "LightCpp/App/FindBar.hpp"
 #include "LightCpp/App/GitBranchDialog.hpp"
 #include "LightCpp/App/GitClient.hpp"
@@ -379,7 +383,11 @@ MainWindow::MainWindow(QWidget* parent)
     sideTabs_->addPage(QIcon::fromTheme(QStringLiteral("preferences-plugin")),
                        tr("Plugins"), pluginPanel_);
 
+    surfaceCompositor_ = new LightCpp::App::SurfaceCompositor(this);
+    surfaceCompositor_->setPluginManager(pluginManager_);
+
     mainSplitter_ = new QSplitter(Qt::Horizontal, this);
+    mainSplitter_->setObjectName(QStringLiteral("mainSplitter"));
     mainSplitter_->setChildrenCollapsible(false);  // panels can't be dragged shut
 
     // The editor area wraps the tab pages plus the find/replace bar, so the
@@ -419,6 +427,7 @@ MainWindow::MainWindow(QWidget* parent)
     mainSplitter_->setSizes({kSidePanelDefaultWidth, 1280 - kSidePanelDefaultWidth});
 
     outerSplitter_ = new QSplitter(Qt::Vertical, this);
+    outerSplitter_->setObjectName(QStringLiteral("outerSplitter"));
     outerSplitter_->setChildrenCollapsible(false);
     outerSplitter_->addWidget(mainSplitter_);
     outerSplitter_->addWidget(outputPanel_);
@@ -445,6 +454,7 @@ MainWindow::MainWindow(QWidget* parent)
     createMenuBar();
     createToolBar();
     createStatusBar();
+    applySurfaceVisuals();
 
     // --- syntax check wiring ---
     lintDebounceTimer_->setSingleShot(true);
@@ -2369,7 +2379,7 @@ QWidget* MainWindow::createGitPanel()
                    gitNoFolderPage_);
     noFolderHint->setAlignment(Qt::AlignHCenter);
     noFolderHint->setWordWrap(true);
-    noFolderHint->setStyleSheet(QStringLiteral("color: gray;"));
+    noFolderHint->setObjectName(QStringLiteral("gitHintLabel"));
     auto* openFolderButton = new QPushButton(
         style()->standardIcon(QStyle::SP_DirOpenIcon), tr("Open Folder"),
         gitNoFolderPage_);
@@ -2398,7 +2408,7 @@ QWidget* MainWindow::createGitPanel()
                    gitNoRepoPage_);
     noRepoHint->setAlignment(Qt::AlignHCenter);
     noRepoHint->setWordWrap(true);
-    noRepoHint->setStyleSheet(QStringLiteral("color: gray;"));
+    noRepoHint->setObjectName(QStringLiteral("gitHintLabel"));
     gitCreateRepositoryButton_ = new QPushButton(
         style()->standardIcon(QStyle::SP_FileDialogNewFolder),
         tr("Create Repository..."), gitNoRepoPage_);
@@ -2428,7 +2438,11 @@ QWidget* MainWindow::createGitPanel()
                               .pixmap(16, 16));
     gitBranchLabel_ = new QLabel(tr("No branch"), gitRepoPage_);
     gitBranchLabel_->setObjectName(QStringLiteral("gitBranchLabel"));
-    gitBranchLabel_->setStyleSheet(QStringLiteral("font-weight: 600;"));
+    {
+        QFont branchFont = gitBranchLabel_->font();
+        branchFont.setWeight(QFont::DemiBold);
+        gitBranchLabel_->setFont(branchFont);
+    }
     gitBranchLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     gitSyncButton_ = new QToolButton(gitRepoPage_);
     gitSyncButton_->setObjectName(QStringLiteral("gitSyncButton"));
@@ -2517,7 +2531,12 @@ QWidget* MainWindow::createGitPanel()
     auto* changesRow = new QHBoxLayout;
     changesRow->setSpacing(4);
     auto* changesLabel = new QLabel(tr("Changes"), gitRepoPage_);
-    changesLabel->setStyleSheet(QStringLiteral("font-weight: 600;"));
+    changesLabel->setObjectName(QStringLiteral("gitSectionLabel"));
+    {
+        QFont changesFont = changesLabel->font();
+        changesFont.setWeight(QFont::DemiBold);
+        changesLabel->setFont(changesFont);
+    }
     gitStageAllButton_ = new QToolButton(gitRepoPage_);
     gitStageAllButton_->setObjectName(QStringLiteral("gitStageAllButton"));
     gitStageAllButton_->setIcon(
@@ -2674,7 +2693,12 @@ void MainWindow::refreshPluginPanel()
         // unnamed to AT-SPI clients without this role.
         item->setData(Qt::AccessibleTextRole, accessibleName);
         auto* nameLabel = new QLabel(accessibleName, row);
-        nameLabel->setStyleSheet(QStringLiteral("font-weight: bold;"));
+        nameLabel->setObjectName(QStringLiteral("pluginCardTitle"));
+        {
+            QFont nameFont = nameLabel->font();
+            nameFont.setBold(true);
+            nameLabel->setFont(nameFont);
+        }
         nameLabel->setWordWrap(true);
         nameLabel->setMinimumWidth(0);
         nameLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -2701,11 +2725,16 @@ void MainWindow::refreshPluginPanel()
             auto* chip = new QLabel(label, row);
             chip->setToolTip(text);
             chip->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-            chip->setStyleSheet(
-                QStringLiteral("background: %1; color: white;"
-                               "border-radius: 7px; padding: 1px 8px;"
-                               "font-size: 11px;")
-                    .arg(background.name()));
+            chip->setObjectName(QStringLiteral("pluginChipLabel"));
+            chip->setAutoFillBackground(true);
+            QPalette chipPal = chip->palette();
+            chipPal.setColor(QPalette::Window, background);
+            chipPal.setColor(QPalette::WindowText, Qt::white);
+            chip->setPalette(chipPal);
+            QFont chipFont = chip->font();
+            chipFont.setPointSizeF(qMax(8.0, chipFont.pointSizeF() - 1.0));
+            chip->setFont(chipFont);
+            chip->setContentsMargins(6, 1, 6, 1);
             tags->addWidget(chip);
         };
         if (entry.has_value() && !entry->publisher.isEmpty()) {
@@ -3576,7 +3605,9 @@ int MainWindow::subscribe(const QString& pluginName, const QString& event,
         QStringLiteral("file.saved"),   QStringLiteral("file.opened"),
         QStringLiteral("file.closed"),  QStringLiteral("project.opened"),
         QStringLiteral("build.finished"), QStringLiteral("run.finished"),
-        QStringLiteral("editor.activeChanged")};
+        QStringLiteral("editor.activeChanged"),
+        QStringLiteral("theme.changed"),
+        QStringLiteral("surface.backgroundChanged")};
     if (!knownEvents.contains(event) || !callback) {
         return 0;
     }
@@ -3648,6 +3679,230 @@ void MainWindow::showPluginPanel(const QString& pluginName,
         browser->setHtml(html);
     }
     rightTabs_->setCurrentWidget(panel);
+}
+
+double MainWindow::windowOpacity() const
+{
+    return hostWindowOpacity_;
+}
+
+void MainWindow::setWindowOpacity(double opacity)
+{
+    const double clamped = qBound(0.1, opacity, 1.0);
+    hostWindowOpacity_ = clamped;
+    QMainWindow::setWindowOpacity(clamped);
+    if (surfaceCompositor_ != nullptr) {
+        auto cfg = surfaceCompositor_->configuration();
+        cfg.windowOpacity = clamped;
+        surfaceCompositor_->setConfiguration(cfg);
+    }
+    notifyIdeUiExtensionsSurfaceChanged();
+    emitPluginEvent(
+        QStringLiteral("theme.changed"),
+        QJsonObject{
+            {QStringLiteral("themeId"),
+             LightCpp::App::Theme::loadStore().currentId},
+            {QStringLiteral("windowOpacity"), clamped},
+            {QStringLiteral("renderMode"),
+             LightCpp::Plugin::windowRenderModeToId(windowRenderMode_)},
+        });
+    update();
+}
+
+LightCpp::Plugin::SurfaceRoleStyle
+MainWindow::surfaceStyle(LightCpp::Plugin::SurfaceRole role) const
+{
+    if (surfaceCompositor_ == nullptr) {
+        return {};
+    }
+    return surfaceCompositor_->surfaceStyle(role);
+}
+
+void MainWindow::setSurfaceStyle(
+    LightCpp::Plugin::SurfaceRole role,
+    const LightCpp::Plugin::SurfaceRoleStyle& style)
+{
+    if (surfaceCompositor_ != nullptr) {
+        surfaceCompositor_->setSurfaceStyle(role, style);
+    }
+    applySurfaceVisuals();
+    notifyIdeUiExtensionsSurfaceChanged();
+    emitPluginEvent(
+        QStringLiteral("surface.backgroundChanged"),
+        QJsonObject{
+            {QStringLiteral("role"), LightCpp::Plugin::surfaceRoleToId(role)},
+            {QStringLiteral("hasCustomBackground"), style.hasCustomVisuals()},
+        });
+}
+
+QString MainWindow::themeToken(const QString& key) const
+{
+    const QJsonObject tokens = themeTokens();
+    return tokens.value(key).toString();
+}
+
+QJsonObject MainWindow::themeTokens() const
+{
+    const auto store = LightCpp::App::Theme::loadStore();
+    return LightCpp::App::Theme::tokenJson(
+        LightCpp::App::Theme::tokensFor(store, store.currentId));
+}
+
+void MainWindow::repaintSurface(LightCpp::Plugin::SurfaceRole role)
+{
+    switch (role) {
+    case LightCpp::Plugin::SurfaceRole::BottomPanel:
+    case LightCpp::Plugin::SurfaceRole::OutputText:
+        if (outputPanel_ != nullptr) {
+            outputPanel_->update();
+        }
+        break;
+    case LightCpp::Plugin::SurfaceRole::TitleBar:
+        if (customTitleBar_ != nullptr) {
+            customTitleBar_->update();
+        }
+        break;
+    case LightCpp::Plugin::SurfaceRole::Editor:
+    case LightCpp::Plugin::SurfaceRole::LineNumberGutter:
+        if (CodeEditor* ed = currentEditor()) {
+            ed->update();
+        }
+        break;
+    case LightCpp::Plugin::SurfaceRole::StatusBar:
+        if (statusBar() != nullptr) {
+            statusBar()->update();
+        }
+        break;
+    default:
+        update();
+        break;
+    }
+}
+
+void MainWindow::applySurfaceVisuals()
+{
+    if (surfaceCompositor_ == nullptr) {
+        return;
+    }
+    const auto store = LightCpp::App::Theme::loadStore();
+    windowRenderMode_ = store.renderMode;
+    auto cfg = surfaceCompositor_->configuration();
+    cfg.renderMode = store.renderMode;
+    cfg.windowOpacity = hostWindowOpacity_;
+    cfg.enableOsBlur = store.enableOsBlur;
+    for (auto it = store.surfaceStyles.constBegin();
+         it != store.surfaceStyles.constEnd(); ++it) {
+        if (!cfg.styles.contains(it.key())) {
+            cfg.styles.insert(it.key(), it.value());
+        }
+    }
+    surfaceCompositor_->setConfiguration(cfg);
+
+    const bool backdropTranslucent =
+        (store.renderMode
+         == LightCpp::Plugin::WindowRenderMode::BackdropTranslucentContentOpaque);
+    setAttribute(Qt::WA_TranslucentBackground, backdropTranslucent);
+
+    if (store.enableOsBlur) {
+        const QColor winColor = palette().color(QPalette::Window);
+        const bool isDark =
+            LightCpp::App::SurfaceCompositor::relativeLuminance(winColor) < 0.4;
+        LightCpp::App::SurfaceCompositor::applyOsBlurHint(this, true, isDark);
+    }
+
+    if (outputPanel_ != nullptr) {
+        const auto outStyle = surfaceCompositor_->effectiveStyle(
+            LightCpp::Plugin::SurfaceRole::OutputText);
+        outputPanel_->setSurfaceConfiguration(
+            backdropTranslucent || outStyle.hasCustomVisuals(),
+            LightCpp::App::SurfaceCompositor::parseColorOr(
+                outStyle.tintColor, palette().color(QPalette::Base)),
+            outStyle.backgroundImage, outStyle.clampedOpacity());
+    }
+    if (CodeEditor* ed = currentEditor()) {
+        const auto gutterStyle = surfaceCompositor_->effectiveStyle(
+            LightCpp::Plugin::SurfaceRole::LineNumberGutter);
+        ed->setSurfaceConfiguration(
+            backdropTranslucent || gutterStyle.hasCustomVisuals(),
+            LightCpp::App::SurfaceCompositor::parseColorOr(
+                gutterStyle.tintColor, palette().color(QPalette::Window)),
+            gutterStyle.clampedOpacity(),
+            backdropTranslucent || gutterStyle.hasCustomVisuals());
+    }
+    update();
+}
+
+void MainWindow::updateCustomTitleBarChrome(bool enableFrameless)
+{
+    if (enableFrameless == framelessModeActive_) {
+        return;
+    }
+    framelessModeActive_ = enableFrameless;
+    if (enableFrameless) {
+        if (customTitleBar_ == nullptr) {
+            customTitleBar_ = new LightCpp::App::CustomTitleBar(this);
+            connect(customTitleBar_,
+                    &LightCpp::App::CustomTitleBar::minimizeRequested,
+                    this, &MainWindow::showMinimized);
+            connect(customTitleBar_,
+                    &LightCpp::App::CustomTitleBar::maximizeRestoreRequested,
+                    this, [this] {
+                        isMaximized() ? showNormal() : showMaximized();
+                    });
+            connect(customTitleBar_,
+                    &LightCpp::App::CustomTitleBar::closeRequested,
+                    this, &MainWindow::close);
+            auto* chrome = new QWidget(this);
+            chrome->setObjectName(QStringLiteral("framelessChromeWidget"));
+            auto* chromeLayout = new QVBoxLayout(chrome);
+            chromeLayout->setContentsMargins(0, 0, 0, 0);
+            chromeLayout->setSpacing(0);
+            chromeLayout->addWidget(customTitleBar_);
+            if (QMenuBar* mb = menuBar()) {
+                chromeLayout->addWidget(mb);
+            }
+            setMenuWidget(chrome);
+        }
+        customTitleBar_->show();
+        setWindowFlag(Qt::FramelessWindowHint, true);
+    } else {
+        if (customTitleBar_ != nullptr) {
+            customTitleBar_->hide();
+        }
+        setWindowFlag(Qt::FramelessWindowHint, false);
+    }
+}
+
+void MainWindow::notifyIdeUiExtensionsSurfaceChanged()
+{
+    if (pluginManager_ == nullptr) {
+        return;
+    }
+    const auto store = LightCpp::App::Theme::loadStore();
+    LightCpp::Plugin::IdeUiExtension::SurfaceContext ctx;
+    ctx.themeId = store.currentId;
+    ctx.renderMode = windowRenderMode_;
+    ctx.windowOpacity = hostWindowOpacity_;
+    for (auto* ext : pluginManager_->ideUiExtensions()) {
+        if (ext != nullptr) {
+            ext->onSurfaceContextChanged(ctx);
+        }
+    }
+}
+
+void MainWindow::paintEvent(QPaintEvent* event)
+{
+    if (surfaceCompositor_ != nullptr
+        && surfaceCompositor_->hasCustomVisuals(
+            LightCpp::Plugin::SurfaceRole::Window)) {
+        QPainter painter(this);
+        surfaceCompositor_->paintSurface(
+            painter, event->rect(), LightCpp::Plugin::SurfaceRole::Window,
+            palette().color(QPalette::Window),
+            palette().color(QPalette::WindowText));
+        return;
+    }
+    QMainWindow::paintEvent(event);
 }
 
 void MainWindow::closePluginPanel(const QString& pluginName,
@@ -4816,9 +5071,7 @@ void MainWindow::showNotification(
     auto* toast = new QFrame(notificationLayer_);
     toast->setObjectName(objectName);
     toast->setFrameShape(QFrame::StyledPanel);
-    toast->setStyleSheet(QStringLiteral(
-        "QFrame#%1 { background: palette(window); border: 1px solid "
-        "palette(mid); border-radius: 6px; }").arg(objectName));
+    toast->setProperty("toastCard", true);
     toast->setMinimumWidth(320);
     toast->setMaximumWidth(420);
     auto* toastLayout = new QVBoxLayout(toast);
@@ -5324,9 +5577,26 @@ void MainWindow::updateWindowTitle()
     const bool belongs = isSavedFile && !root.isEmpty()
                          && LightCpp::App::WindowTitle::isInsideProject(
                              filePath, root);
-    setWindowTitle(LightCpp::App::WindowTitle::compose(
-        fileName, project, belongs, isSavedFile, tr("LightC++ IDE"),
-        windowTitleSuffix_));
+    QString appName = tr("LightC++ IDE");
+    QString titleSubtitle;
+    if (pluginManager_ != nullptr) {
+        if (auto* titleProvider = pluginManager_->titleBarContent()) {
+            const QString pluginTitle = titleProvider->title();
+            if (!pluginTitle.isEmpty()) {
+                appName = pluginTitle;
+            }
+            titleSubtitle = titleProvider->currentSubtitle();
+        }
+    }
+    const QString fullSuffix = !windowTitleSuffix_.isEmpty()
+                                   ? windowTitleSuffix_
+                                   : titleSubtitle;
+    const QString composed = LightCpp::App::WindowTitle::compose(
+        fileName, project, belongs, isSavedFile, appName, fullSuffix);
+    setWindowTitle(composed);
+    if (customTitleBar_ != nullptr) {
+        customTitleBar_->setTitleText(appName, titleSubtitle);
+    }
 }
 
 void MainWindow::installPluginUiExtensions()
@@ -5497,6 +5767,73 @@ void MainWindow::installPluginUiExtensions()
             statusBar()->addPermanentWidget(widget);
         }
     }
+
+    // --- unified IdeUiExtension contributions (API-04 / UI-06) ------------
+    const auto themeStore = LightCpp::App::Theme::loadStore();
+    bool wantsFrameless = themeStore.useCustomTitleBar;
+    if (auto* titleProvider = pluginManager_->titleBarContent()) {
+        if (titleProvider->prefersFramelessTitleBar()) {
+            wantsFrameless = true;
+        }
+    }
+    updateCustomTitleBarChrome(wantsFrameless);
+    if (customTitleBar_ != nullptr) {
+        customTitleBar_->clearExtensionWidgets();
+        if (auto* titleProvider = pluginManager_->titleBarContent()) {
+            customTitleBar_->setAccessoryWidget(
+                titleProvider->createAccessoryWidget(customTitleBar_));
+        }
+    }
+    LightCpp::Plugin::IdeUiExtension::SurfaceContext surfaceCtx;
+    surfaceCtx.themeId = themeStore.currentId;
+    surfaceCtx.renderMode = windowRenderMode_;
+    surfaceCtx.windowOpacity = hostWindowOpacity_;
+    for (auto* ext : pluginManager_->ideUiExtensions()) {
+        if (ext == nullptr) {
+            continue;
+        }
+        switch (ext->area()) {
+        case LightCpp::Plugin::IdeUiExtension::Area::TitleBar:
+            if (customTitleBar_ != nullptr) {
+                surfaceCtx.role = LightCpp::Plugin::SurfaceRole::TitleBar;
+                surfaceCtx.surfaceStyle = surfaceStyle(surfaceCtx.role);
+                if (QWidget* w = ext->createWidgetForSurface(customTitleBar_,
+                                                             surfaceCtx)) {
+                    customTitleBar_->addExtensionWidget(w);
+                }
+            }
+            break;
+        case LightCpp::Plugin::IdeUiExtension::Area::BottomBar:
+            if (bottomTabs_ == nullptr) {
+                bottomTabs_ = new QTabWidget(this);
+                bottomTabs_->setObjectName(QStringLiteral("bottomTabs"));
+                bottomTabs_->setDocumentMode(true);
+                if (outerSplitter_ != nullptr) {
+                    outerSplitter_->addWidget(bottomTabs_);
+                }
+            }
+            surfaceCtx.role = LightCpp::Plugin::SurfaceRole::BottomPanel;
+            surfaceCtx.surfaceStyle = surfaceStyle(surfaceCtx.role);
+            if (QWidget* w = ext->createWidgetForSurface(bottomTabs_,
+                                                         surfaceCtx)) {
+                bottomTabs_->addTab(w, ext->label());
+            }
+            break;
+        case LightCpp::Plugin::IdeUiExtension::Area::StatusBar:
+            if (statusBar() != nullptr) {
+                surfaceCtx.role = LightCpp::Plugin::SurfaceRole::StatusBar;
+                surfaceCtx.surfaceStyle = surfaceStyle(surfaceCtx.role);
+                if (QWidget* w = ext->createWidgetForSurface(statusBar(),
+                                                             surfaceCtx)) {
+                    statusBar()->addPermanentWidget(w);
+                }
+            }
+            break;
+        default:
+            break;
+        }
+    }
+    applySurfaceVisuals();
 }
 
 void MainWindow::onNewProject()
@@ -10202,8 +10539,19 @@ void MainWindow::formatWithClangFormat(CodeEditor* ed)
     // The buffer's own file names the style search; an untitled buffer has
     // none, and clang-format then falls back to the default style, which is
     // what it would do anyway for a file that does not exist yet.
-    latestFormatRequest_ =
-        formatter_->format(ed->toPlainText(), ed->filePath());
+    const QTextCursor sel = ed->textCursor();
+    if (sel.hasSelection()) {
+        const int startLine =
+            ed->document()->findBlock(sel.selectionStart()).blockNumber() + 1;
+        const int endLine =
+            ed->document()->findBlock(sel.selectionEnd()).blockNumber() + 1;
+        latestFormatRequest_ = formatter_->formatRange(
+            ed->toPlainText(), ed->filePath(),
+            LightCpp::Plugin::FormatRange{startLine, endLine});
+    } else {
+        latestFormatRequest_ =
+            formatter_->format(ed->toPlainText(), ed->filePath());
+    }
     formatTarget_ = ed;
     statusBar()->showMessage(tr("Formatting %1...").arg(tabTitleFor(ed)), 2000);
 }

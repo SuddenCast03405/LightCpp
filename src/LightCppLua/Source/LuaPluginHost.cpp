@@ -128,8 +128,15 @@ struct UiTextUndo {
         QString id;
         QString text;
     };
+    struct SurfaceEntry {
+        ::LightCpp::Plugin::SurfaceRole role;
+        ::LightCpp::Plugin::SurfaceRoleStyle style;
+    };
     QList<Entry> menuTitles;
     QList<Entry> actionTexts;
+    bool hasOriginalOpacity = false;
+    double originalOpacity = 1.0;
+    QList<SurfaceEntry> surfaceStyles;
 
     void noteMenuTitle(const QString& id, const QString& original)
     {
@@ -138,6 +145,18 @@ struct UiTextUndo {
     void noteActionText(const QString& id, const QString& original)
     {
         actionTexts.append(Entry{id, original});
+    }
+    void noteWindowOpacity(double original)
+    {
+        if (!hasOriginalOpacity) {
+            hasOriginalOpacity = true;
+            originalOpacity = original;
+        }
+    }
+    void noteSurfaceStyle(::LightCpp::Plugin::SurfaceRole role,
+                          const ::LightCpp::Plugin::SurfaceRoleStyle& original)
+    {
+        surfaceStyles.append(SurfaceEntry{role, original});
     }
 };
 
@@ -860,6 +879,13 @@ public:
         for (auto it = uiUndo.actionTexts.crbegin();
              it != uiUndo.actionTexts.crend(); ++it) {
             services->setActionText(it->id, it->text);
+        }
+        for (auto it = uiUndo.surfaceStyles.crbegin();
+             it != uiUndo.surfaceStyles.crend(); ++it) {
+            services->setSurfaceStyle(it->role, it->style);
+        }
+        if (uiUndo.hasOriginalOpacity) {
+            services->setWindowOpacity(uiUndo.originalOpacity);
         }
         uiUndo = UiTextUndo();
     }
@@ -2207,6 +2233,60 @@ int luaUiMenuBar(lua_State* L)
     return 1;
 }
 
+int luaUiSurfaceStyle(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    const char* rawRole = luaL_optstring(L, 1, "window");
+    const auto role =
+        ::LightCpp::Plugin::surfaceRoleFromId(QString::fromUtf8(rawRole));
+    const QJsonObject obj =
+        (impl != nullptr && impl->services != nullptr)
+            ? impl->services->surfaceStyle(role).toJson()
+            : ::LightCpp::Plugin::SurfaceRoleStyle{}.toJson();
+    pushJsonValue(L, obj);
+    return 1;
+}
+
+int luaUiSetSurfaceStyle(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    if (impl == nullptr || impl->services == nullptr) {
+        return 0;
+    }
+    const char* rawRole = luaL_checkstring(L, 1);
+    if (!lua_istable(L, 2)) {
+        return luaL_error(L, "ide.ui.setSurfaceStyle expects (role, table)");
+    }
+    QJsonValue jsonVal;
+    if (!luaValueToJson(L, 2, jsonVal) || !jsonVal.isObject()) {
+        return luaL_error(
+            L, "ide.ui.setSurfaceStyle expects a plain table of style keys");
+    }
+    const auto role =
+        ::LightCpp::Plugin::surfaceRoleFromId(QString::fromUtf8(rawRole));
+    const auto prev = impl->services->surfaceStyle(role);
+    impl->uiUndo.noteSurfaceStyle(role, prev);
+    QJsonObject merged = prev.toJson();
+    const QJsonObject patch = jsonVal.toObject();
+    for (auto it = patch.constBegin(); it != patch.constEnd(); ++it) {
+        merged.insert(it.key(), it.value());
+    }
+    impl->services->setSurfaceStyle(
+        role, ::LightCpp::Plugin::SurfaceRoleStyle::fromJson(merged));
+    return 0;
+}
+
+int luaUiThemeTokens(lua_State* L)
+{
+    LuaPlugin::Impl* impl = implOf(L);
+    const QJsonObject tokens =
+        (impl != nullptr && impl->services != nullptr)
+            ? impl->services->themeTokens()
+            : QJsonObject{};
+    pushJsonValue(L, tokens);
+    return 1;
+}
+
 /// Builds the whitelisted `ide` table for one state. The lambdas capture the
 /// plugin's Impl: it is heap-allocated and outlives the Lua state (the state
 /// is closed in releaseState(), before Impl itself goes away), so the pointer
@@ -2364,6 +2444,44 @@ void registerIdeApi(lua_State* L, LuaPlugin::Impl* impl)
                     }
                     impl->closePanel(id);
                 })
+                .addFunction("windowOpacity", [impl] {
+                    return impl->services != nullptr
+                               ? impl->services->windowOpacity()
+                               : 1.0;
+                })
+                .addFunction("setWindowOpacity", [impl](double opacity) {
+                    if (impl->services == nullptr) {
+                        return;
+                    }
+                    impl->uiUndo.noteWindowOpacity(
+                        impl->services->windowOpacity());
+                    impl->services->setWindowOpacity(opacity);
+                })
+                .addFunction("surfaceStyle",
+                             static_cast<lua_CFunction>(&luaUiSurfaceStyle))
+                .addFunction("setSurfaceStyle",
+                             static_cast<lua_CFunction>(&luaUiSetSurfaceStyle))
+                .addFunction("themeToken",
+                             [impl](const std::string& key) -> std::string {
+                                 if (impl->services == nullptr) {
+                                     return {};
+                                 }
+                                 return impl->services
+                                     ->themeToken(QString::fromStdString(key))
+                                     .toStdString();
+                             })
+                .addFunction("themeTokens",
+                             static_cast<lua_CFunction>(&luaUiThemeTokens))
+                .addFunction("repaintSurface",
+                             [impl](const std::string& roleName) {
+                                 if (impl->services == nullptr) {
+                                     return;
+                                 }
+                                 const auto role =
+                                     ::LightCpp::Plugin::surfaceRoleFromId(
+                                         QString::fromStdString(roleName));
+                                 impl->services->repaintSurface(role);
+                             })
             .endNamespace()
             .beginNamespace("output")
                 .addFunction("append",

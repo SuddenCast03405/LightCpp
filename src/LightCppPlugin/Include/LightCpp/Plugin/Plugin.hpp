@@ -23,6 +23,7 @@
 #include <functional>
 
 #include "LightCpp/Plugin/Notification.hpp"
+#include "LightCpp/Plugin/SurfaceRole.hpp"
 
 class QAction;
 
@@ -747,6 +748,8 @@ public:
     ///   "build.finished"       { success, exitCode, executable }
     ///   "run.finished"         { exitCode, crashed }
     ///   "editor.activeChanged" { path }
+    ///   "theme.changed"        { themeId, isDark, renderMode, windowOpacity }
+    ///   "surface.backgroundChanged" { role, hasCustomBackground }
     /// The callback runs on the UI thread; it must not block.
     virtual int subscribe(const QString& pluginName, const QString& event,
                           std::function<void(const QJsonObject&)> callback)
@@ -777,6 +780,37 @@ public:
         (void)pluginName;
         (void)panelId;
     }
+
+    // ---- Visual / surface theming hooks (UI-02 / UI-04 / API-01..04) ----
+
+    /// Current host window opacity in [0.1, 1.0].
+    [[nodiscard]] virtual double windowOpacity() const { return 1.0; }
+    /// Set host window opacity (clamped by host policy).
+    virtual void setWindowOpacity(double opacity) { (void)opacity; }
+
+    /// Query the effective style configured for a surface role.
+    [[nodiscard]] virtual SurfaceRoleStyle surfaceStyle(SurfaceRole role) const
+    {
+        (void)role;
+        return {};
+    }
+    /// Update the surface style override for a role and repaint affected surfaces.
+    virtual void setSurfaceStyle(SurfaceRole role, const SurfaceRoleStyle& style)
+    {
+        (void)role;
+        (void)style;
+    }
+
+    /// Resolve a semantic theme color/font token by key (empty if unknown).
+    [[nodiscard]] virtual QString themeToken(const QString& key) const
+    {
+        (void)key;
+        return {};
+    }
+    /// Return all active semantic theme tokens.
+    [[nodiscard]] virtual QJsonObject themeTokens() const { return {}; }
+    /// Request repaint of a specific surface role (or all surfaces for Window).
+    virtual void repaintSurface(SurfaceRole role) { (void)role; }
 };
 
 }  // namespace LightCpp::Plugin

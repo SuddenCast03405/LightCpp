@@ -65,11 +65,23 @@ public:
     /// Format `text`. The answer arrives as formatted() or failed(), carrying
     /// the returned id. A second call supersedes the first.
     int format(const QString& text, const QString& assumeFileName);
+    /// Format only `range` (1-based inclusive line numbers) of `text`.
+    int formatRange(const QString& text, const QString& assumeFileName,
+                    const LightCpp::Plugin::FormatRange& range);
+    /// Format before saving if the provider supports format-on-save.
+    /// Returns 0 when skipped.
+    int formatBeforeSave(const QString& text, const QString& assumeFileName);
+    /// Discover project-local formatter config for `filePath`.
+    [[nodiscard]] LightCpp::Plugin::FormatConfigInfo
+    discoverConfig(const QString& filePath) const;
 
 signals:
     /// `text` is the whole file as clang-format would write it.
     void formatted(int requestId, const QString& text);
     void failed(int requestId, const QString& message);
+    void diagnosticsReported(
+        int requestId,
+        const QList<LightCpp::Plugin::FormatDiagnostic>& diagnostics);
 
 private:
     void onFinished(int exitCode, QProcess::ExitStatus status);
@@ -94,6 +106,7 @@ private:
     LightCpp::Plugin::FormatOptions options_;
     /// Id of the run currently in progress, or 0 when the process is idle.
     int inFlightId_ = 0;
+    QString inFlightFileName_;
     int nextId_ = 1;
 };
 

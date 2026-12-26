@@ -16,12 +16,61 @@
 
 #pragma once
 
+#include <QByteArray>
+#include <QJsonObject>
 #include <QList>
 #include <QObject>  // Q_DECLARE_INTERFACE
 #include <QString>
 #include <QStringList>
 
 namespace LightCpp::Plugin {
+
+/// Wire protocol family spoken by a debugger backend (API-07).
+enum class DebugProtocolKind {
+    GdbMi,
+    Dap,
+    Console,
+};
+
+/// Capability flags advertised by a debugger profile/adapter (API-07).
+struct DebugSessionCapabilities {
+    bool supportsConditionalBreakpoints = true;
+    bool supportsFunctionBreakpoints = false;
+    bool supportsWatchpoints = false;
+    bool supportsEvaluateHover = true;
+    bool supportsDisassembly = false;
+    bool supportsMemoryRead = false;
+    bool supportsPrettyPrinters = false;
+};
+
+/// Declarative rule describing how to display a complex variable type (API-07).
+struct DataVisualizerRule {
+    QString typePattern;
+    QString summaryExpression;
+    QString childrenExpression;
+};
+
+/// Structured event decoded from a debugger protocol stream (API-07).
+struct DebugProtocolEvent {
+    QString event;
+    QJsonObject body;
+    qint64 sequence = 0;
+
+    [[nodiscard]] bool isValid() const { return !event.isEmpty(); }
+};
+
+/// Optional protocol framing adapter (e.g., DAP Content-Length packets).
+class DebugProtocolAdapter {
+public:
+    virtual ~DebugProtocolAdapter() = default;
+
+    [[nodiscard]] virtual DebugProtocolKind protocolKind() const = 0;
+    [[nodiscard]] virtual QByteArray
+    encodeRequest(const QString& command, const QJsonObject& arguments,
+                  qint64 sequence) const = 0;
+    [[nodiscard]] virtual QList<DebugProtocolEvent>
+    decodeStream(const QByteArray& chunk) = 0;
+};
 
 /// One debugger engine a plugin knows how to drive.
 struct DebuggerProfile {
@@ -61,6 +110,38 @@ public:
     [[nodiscard]] virtual QString
     resolveExecutable(const QString& profileId,
                       const QStringList& searchDirectories) const = 0;
+
+    /// Protocol family spoken by `profileId` (defaults to GDB/MI).
+    [[nodiscard]] virtual DebugProtocolKind
+    protocolKind(const QString& profileId) const
+    {
+        (void)profileId;
+        return DebugProtocolKind::GdbMi;
+    }
+
+    /// Capabilities advertised for `profileId`.
+    [[nodiscard]] virtual DebugSessionCapabilities
+    sessionCapabilities(const QString& profileId) const
+    {
+        (void)profileId;
+        return {};
+    }
+
+    /// Optional type visualizers (natvis / pretty-printer hints) for `profileId`.
+    [[nodiscard]] virtual QList<DataVisualizerRule>
+    dataVisualizers(const QString& profileId) const
+    {
+        (void)profileId;
+        return {};
+    }
+
+    /// Optional custom protocol adapter instance (caller owns if non-null).
+    [[nodiscard]] virtual DebugProtocolAdapter*
+    createProtocolAdapter(const QString& profileId) const
+    {
+        (void)profileId;
+        return nullptr;
+    }
 };
 
 }  // namespace LightCpp::Plugin

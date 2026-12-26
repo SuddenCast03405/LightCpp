@@ -16,6 +16,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <exception>
 
 namespace LightCpp::Plugin {
 
@@ -280,6 +281,9 @@ QStringList PluginManager::loadSharedPlugins(
         auto* statusBar = qobject_cast<StatusBarProvider*>(instance);
         auto* menuBarAction = qobject_cast<MenuBarActionProvider*>(instance);
         auto* titleBar = qobject_cast<TitleBarContent*>(instance);
+        auto* themeProvider = qobject_cast<ThemeProvider*>(instance);
+        auto* bgProvider = qobject_cast<SurfaceBackgroundProvider*>(instance);
+        auto* ideUiExt = qobject_cast<IdeUiExtension*>(instance);
         auto* toolchain = qobject_cast<ToolchainProvider*>(instance);
         auto* schemaProvider = qobject_cast<SettingsSchemaProvider*>(instance);
         if (startupPage != nullptr) {
@@ -317,6 +321,20 @@ QStringList PluginManager::loadSharedPlugins(
         }
         if (titleBar != nullptr) {
             titleBarContents_.append(titleBar);
+        }
+        if (themeProvider != nullptr) {
+            themeProviders_.append(themeProvider);
+            for (const auto& desc : themeProvider->themes()) {
+                if (desc.isValid()) {
+                    upsertThemeSnapshot(desc);
+                }
+            }
+        }
+        if (bgProvider != nullptr) {
+            surfaceBackgroundProviders_.append(bgProvider);
+        }
+        if (ideUiExt != nullptr) {
+            ideUiExtensions_.append(ideUiExt);
         }
         if (toolchain != nullptr) {
             toolchainProviders_.append(toolchain);
@@ -400,6 +418,15 @@ QStringList PluginManager::loadSharedPlugins(
             }
             if (titleBar != nullptr) {
                 titleBarContents_.removeLast();
+            }
+            if (themeProvider != nullptr) {
+                themeProviders_.removeLast();
+            }
+            if (bgProvider != nullptr) {
+                surfaceBackgroundProviders_.removeLast();
+            }
+            if (ideUiExt != nullptr) {
+                ideUiExtensions_.removeLast();
             }
             if (toolchain != nullptr) {
                 toolchainProviders_.removeLast();
@@ -574,6 +601,23 @@ void PluginManager::registerPlugin(std::unique_ptr<Plugin> plugin,
             titleBar != nullptr) {
             titleBarContents_.append(titleBar);
         }
+        if (auto* themeProvider = qobject_cast<ThemeProvider*>(instance);
+            themeProvider != nullptr) {
+            themeProviders_.append(themeProvider);
+            for (const auto& desc : themeProvider->themes()) {
+                if (desc.isValid()) {
+                    upsertThemeSnapshot(desc);
+                }
+            }
+        }
+        if (auto* bgProvider = qobject_cast<SurfaceBackgroundProvider*>(instance);
+            bgProvider != nullptr) {
+            surfaceBackgroundProviders_.append(bgProvider);
+        }
+        if (auto* ideUiExt = qobject_cast<IdeUiExtension*>(instance);
+            ideUiExt != nullptr) {
+            ideUiExtensions_.append(ideUiExt);
+        }
         if (auto* toolchain = qobject_cast<ToolchainProvider*>(instance);
             toolchain != nullptr) {
             toolchainProviders_.append(toolchain);
@@ -634,6 +678,10 @@ void PluginManager::shutdownPlugins()
     statusBarProviders_.clear();
     menuBarActionProviders_.clear();
     titleBarContents_.clear();
+    themeProviders_.clear();
+    surfaceBackgroundProviders_.clear();
+    ideUiExtensions_.clear();
+    quarantinedBackgroundProviders_.clear();
     toolchainProviders_.clear();
     toolchainPluginIds_.clear();
     settingsSchemaProviders_.clear();
@@ -752,6 +800,18 @@ bool PluginManager::unloadRegistered(const QString& source)
             if (auto* titleBar = qobject_cast<TitleBarContent*>(instance);
                 titleBar != nullptr) {
                 titleBarContents_.removeAll(titleBar);
+            }
+            if (auto* themeProvider = qobject_cast<ThemeProvider*>(instance);
+                themeProvider != nullptr) {
+                themeProviders_.removeAll(themeProvider);
+            }
+            if (auto* bgProvider = qobject_cast<SurfaceBackgroundProvider*>(instance);
+                bgProvider != nullptr) {
+                surfaceBackgroundProviders_.removeAll(bgProvider);
+            }
+            if (auto* ideUiExt = qobject_cast<IdeUiExtension*>(instance);
+                ideUiExt != nullptr) {
+                ideUiExtensions_.removeAll(ideUiExt);
             }
             if (auto* toolchain = qobject_cast<ToolchainProvider*>(instance);
                 toolchain != nullptr) {
@@ -1075,6 +1135,196 @@ FileDialogProvider* PluginManager::fileDialogProvider() const
 TitleBarContent* PluginManager::titleBarContent() const
 {
     return titleBarContents_.isEmpty() ? nullptr : titleBarContents_.first();
+}
+
+QList<ThemeProvider*> PluginManager::themeProviders() const
+{
+    return themeProviders_;
+}
+
+QList<PluginThemeDescriptor> PluginManager::pluginThemes() const
+{
+    QList<ThemeProvider*> ordered = themeProviders_;
+    std::stable_sort(ordered.begin(), ordered.end(),
+                     [](const ThemeProvider* a, const ThemeProvider* b) {
+                         return a->priority() > b->priority();
+                     });
+    QList<PluginThemeDescriptor> result;
+    QSet<QString> seen;
+    for (const auto* provider : ordered) {
+        if (provider == nullptr) {
+            continue;
+        }
+        for (const auto& desc : provider->themes()) {
+            if (!desc.isValid() || seen.contains(desc.id)) {
+                continue;
+            }
+            seen.insert(desc.id);
+            result.append(desc);
+        }
+    }
+    return result;
+}
+
+QList<SurfaceBackgroundProvider*>
+PluginManager::surfaceBackgroundProviders() const
+{
+    return surfaceBackgroundProviders_;
+}
+
+QList<IdeUiExtension*> PluginManager::ideUiExtensions() const
+{
+    return ideUiExtensions_;
+}
+
+QList<IdeUiExtension*>
+PluginManager::ideUiExtensionsFor(IdeUiExtension::Area area) const
+{
+    QList<IdeUiExtension*> matching;
+    for (auto* ext : ideUiExtensions_) {
+        if (ext != nullptr && ext->area() == area) {
+            matching.append(ext);
+        }
+    }
+    return matching;
+}
+
+QList<PluginThemeDescriptor> PluginManager::themeSnapshots() const
+{
+    return themeSnapshots_;
+}
+
+void PluginManager::upsertThemeSnapshot(const PluginThemeDescriptor& descriptor)
+{
+    if (!descriptor.isValid()) {
+        return;
+    }
+    for (auto& existing : themeSnapshots_) {
+        if (existing.id == descriptor.id) {
+            existing = descriptor;
+            return;
+        }
+    }
+    themeSnapshots_.append(descriptor);
+}
+
+void PluginManager::removeThemeSnapshot(const QString& themeId)
+{
+    themeSnapshots_.erase(
+        std::remove_if(themeSnapshots_.begin(), themeSnapshots_.end(),
+                       [&themeId](const PluginThemeDescriptor& d) {
+                           return d.id == themeId;
+                       }),
+        themeSnapshots_.end());
+}
+
+bool PluginManager::findThemeSnapshot(const QString& themeId,
+                                      PluginThemeDescriptor* out) const
+{
+    for (const auto& d : themeSnapshots_) {
+        if (d.id == themeId) {
+            if (out != nullptr) {
+                *out = d;
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+SurfaceBackdropSpec
+PluginManager::activeSurfaceBackdrop(SurfaceRole role,
+                                     QString* providerId) const
+{
+    QList<SurfaceBackgroundProvider*> ordered = surfaceBackgroundProviders_;
+    std::stable_sort(
+        ordered.begin(), ordered.end(),
+        [](const SurfaceBackgroundProvider* a,
+           const SurfaceBackgroundProvider* b) {
+            return a->priority() > b->priority();
+        });
+    for (auto* provider : ordered) {
+        if (provider == nullptr) {
+            continue;
+        }
+        const QString id = provider->id();
+        if (isBackgroundProviderQuarantined(id)) {
+            continue;
+        }
+        if (!provider->hasBackdropFor(role)) {
+            continue;
+        }
+        const SurfaceBackdropSpec spec = provider->backdropFor(role);
+        if (!spec.isEmpty()) {
+            if (providerId != nullptr) {
+                *providerId = id;
+            }
+            return spec;
+        }
+    }
+    if (providerId != nullptr) {
+        providerId->clear();
+    }
+    return {};
+}
+
+bool PluginManager::safePaintSurfaceBackdrop(QPainter& painter,
+                                             const QRect& rect,
+                                             SurfaceRole role,
+                                             QString* errorOut)
+{
+    QList<SurfaceBackgroundProvider*> ordered = surfaceBackgroundProviders_;
+    std::stable_sort(
+        ordered.begin(), ordered.end(),
+        [](const SurfaceBackgroundProvider* a,
+           const SurfaceBackgroundProvider* b) {
+            return a->priority() > b->priority();
+        });
+    for (auto* provider : ordered) {
+        if (provider == nullptr) {
+            continue;
+        }
+        const QString id = provider->id();
+        if (isBackgroundProviderQuarantined(id)) {
+            continue;
+        }
+        try {
+            if (provider->paintBackdrop(painter, rect, role)) {
+                return true;
+            }
+        } catch (const std::exception& ex) {
+            quarantineBackgroundProvider(id);
+            if (errorOut != nullptr) {
+                *errorOut = QString::fromUtf8(ex.what());
+            }
+        } catch (...) {
+            quarantineBackgroundProvider(id);
+            if (errorOut != nullptr) {
+                *errorOut = QStringLiteral(
+                    "Unknown exception in SurfaceBackgroundProvider");
+            }
+        }
+    }
+    return false;
+}
+
+bool PluginManager::isBackgroundProviderQuarantined(
+    const QString& providerId) const
+{
+    return quarantinedBackgroundProviders_.contains(providerId);
+}
+
+void PluginManager::quarantineBackgroundProvider(const QString& providerId)
+{
+    if (!providerId.isEmpty()
+        && !quarantinedBackgroundProviders_.contains(providerId)) {
+        quarantinedBackgroundProviders_.append(providerId);
+    }
+}
+
+void PluginManager::clearQuarantinedBackgroundProviders()
+{
+    quarantinedBackgroundProviders_.clear();
 }
 
 QList<PluginSettingsSchema> PluginManager::settingsSchemas() const

@@ -21,6 +21,9 @@
 #include "LightCpp/Plugin/PluginSettings.hpp"
 #include "LightCpp/Plugin/ProjectTemplateProvider.hpp"
 #include "LightCpp/Plugin/TestFramework.hpp"
+#include "LightCpp/Plugin/IdeUiExtension.hpp"
+#include "LightCpp/Plugin/SurfaceBackgroundProvider.hpp"
+#include "LightCpp/Plugin/ThemeProvider.hpp"
 #include "LightCpp/Plugin/TitleBarContent.hpp"
 #include "LightCpp/Plugin/ToolchainProvider.hpp"
 #include "LightCpp/Plugin/UiExtensions.hpp"
@@ -303,6 +306,34 @@ public:
     /// The first plugin that supplies window title text, or nullptr.
     [[nodiscard]] TitleBarContent* titleBarContent() const;
 
+    // ---- Visual / unified UI extension registries (API-01..API-04) ----
+    [[nodiscard]] QList<ThemeProvider*> themeProviders() const;
+    [[nodiscard]] QList<PluginThemeDescriptor> pluginThemes() const;
+    [[nodiscard]] QList<SurfaceBackgroundProvider*>
+    surfaceBackgroundProviders() const;
+    [[nodiscard]] QList<IdeUiExtension*> ideUiExtensions() const;
+    [[nodiscard]] QList<IdeUiExtension*>
+    ideUiExtensionsFor(IdeUiExtension::Area area) const;
+
+    /// Decoupled host-owned snapshots of theme descriptors (safe even if a
+    /// plugin is later unloaded).
+    [[nodiscard]] QList<PluginThemeDescriptor> themeSnapshots() const;
+    void upsertThemeSnapshot(const PluginThemeDescriptor& descriptor);
+    void removeThemeSnapshot(const QString& themeId);
+    [[nodiscard]] bool findThemeSnapshot(const QString& themeId,
+                                         PluginThemeDescriptor* out) const;
+
+    /// Fault-isolated background provider lookup and paint helper (API-02).
+    [[nodiscard]] SurfaceBackdropSpec
+    activeSurfaceBackdrop(SurfaceRole role, QString* providerId = nullptr) const;
+    bool safePaintSurfaceBackdrop(class QPainter& painter, const QRect& rect,
+                                  SurfaceRole role,
+                                  QString* errorOut = nullptr);
+    [[nodiscard]] bool
+    isBackgroundProviderQuarantined(const QString& providerId) const;
+    void quarantineBackgroundProvider(const QString& providerId);
+    void clearQuarantinedBackgroundProviders();
+
     /// Whether the plugin named `pluginName` (its manifest id, its display
     /// name or its file stem) declared `permission`. Unknown plugins and
     /// undeclared permissions both answer false: a plugin cannot claim a
@@ -372,6 +403,11 @@ private:
     QList<StatusBarProvider*> statusBarProviders_;
     QList<MenuBarActionProvider*> menuBarActionProviders_;
     QList<TitleBarContent*> titleBarContents_;
+    QList<ThemeProvider*> themeProviders_;
+    QList<SurfaceBackgroundProvider*> surfaceBackgroundProviders_;
+    QList<IdeUiExtension*> ideUiExtensions_;
+    QList<PluginThemeDescriptor> themeSnapshots_;
+    QStringList quarantinedBackgroundProviders_;
     QList<ToolchainProvider*> toolchainProviders_;
     QList<SettingsSchemaProvider*> settingsSchemaProviders_;
     /// Manifest id per provider, so a settings page lands in the folder the

@@ -7,7 +7,15 @@
 // just to exercise the wiring.
 
 #include "LightCpp/Plugin/Plugin.hpp"
+#include "LightCpp/Plugin/Debugger.hpp"
+#include "LightCpp/Plugin/IdeUiExtension.hpp"
 #include "LightCpp/Plugin/PluginManager.hpp"
+#include "LightCpp/Plugin/SurfaceBackgroundProvider.hpp"
+#include "LightCpp/Plugin/TestFramework.hpp"
+#include "LightCpp/Plugin/ThemeProvider.hpp"
+#include <QPainter>
+#include <QImage>
+#include <stdexcept>
 #include "LightCpp/Plugin/UiExtensions.hpp"
 
 #include <gtest/gtest.h>
@@ -160,6 +168,126 @@ TEST(PluginShellContributions, ProvidersAndPermissionsReachTheManager)
     EXPECT_TRUE(manager.menuBarActionProviders().isEmpty());
     EXPECT_FALSE(manager.hasPermission(QStringLiteral("ShellProbe"),
                                        QStringLiteral("process.execute")));
+}
+
+
+class ThrowingBgProvider final : public QObject,
+                                 public LightCpp::Plugin::Plugin,
+                                 public LightCpp::Plugin::SurfaceBackgroundProvider,
+                                 public LightCpp::Plugin::ThemeProvider,
+                                 public LightCpp::Plugin::IdeUiExtension {
+    Q_OBJECT
+    Q_INTERFACES(LightCpp::Plugin::Plugin
+                     LightCpp::Plugin::SurfaceBackgroundProvider
+                     LightCpp::Plugin::ThemeProvider
+                     LightCpp::Plugin::IdeUiExtension)
+public:
+    QString name() const override { return QStringLiteral("VisualProbe"); }
+    QString version() const override { return QStringLiteral("1.0.0"); }
+    QString publisher() const override { return QStringLiteral("Test"); }
+    bool initialize(LightCpp::Plugin::IdeServices*) override { return true; }
+    void shutdown() override {}
+
+    QString id() const override { return QStringLiteral("throwing-bg"); }
+    bool hasBackdropFor(LightCpp::Plugin::SurfaceRole) const override { return true; }
+    LightCpp::Plugin::SurfaceBackdropSpec
+    backdropFor(LightCpp::Plugin::SurfaceRole) const override
+    {
+        LightCpp::Plugin::SurfaceBackdropSpec spec;
+        spec.style.tintColor = QStringLiteral("#223344");
+        spec.style.opacity = 0.8;
+        return spec;
+    }
+    bool paintBackdrop(QPainter&, const QRect&,
+                       LightCpp::Plugin::SurfaceRole) override
+    {
+        throw std::runtime_error("boom");
+    }
+
+    QList<LightCpp::Plugin::PluginThemeDescriptor> themes() const override
+    {
+        LightCpp::Plugin::PluginThemeDescriptor d;
+        d.id = QStringLiteral("probe-dark");
+        d.displayName = QStringLiteral("Probe Dark");
+        d.isDark = true;
+        return {d};
+    }
+
+    Area area() const override { return Area::BottomBar; }
+    Slot slot() const override { return Slot::Append; }
+    QString label() const override { return QStringLiteral("Probe"); }
+    QWidget* createWidget(QWidget*, const QString&) override { return nullptr; }
+};
+
+TEST(PluginShellContribution, ThemeSnapshotsAndBackgroundQuarantineWork)
+{
+    LightCpp::Plugin::PluginManager manager;
+    auto probe = std::make_unique<ThrowingBgProvider>();
+    manager.registerPlugin(std::move(probe), nullptr,
+                           QStringLiteral("test://visual-probe"));
+
+    // Theme snapshot survives even after unload.
+    LightCpp::Plugin::PluginThemeDescriptor snap;
+    ASSERT_TRUE(manager.findThemeSnapshot(QStringLiteral("probe-dark"), &snap));
+    EXPECT_TRUE(snap.isDark);
+    EXPECT_EQ(manager.ideUiExtensionsFor(
+                  LightCpp::Plugin::IdeUiExtension::Area::BottomBar)
+                  .size(),
+              1);
+
+    QImage img(16, 16, QImage::Format_ARGB32);
+    QPainter painter(&img);
+    QString err;
+    EXPECT_FALSE(manager.safePaintSurfaceBackdrop(
+        painter, QRect(0, 0, 16, 16), LightCpp::Plugin::SurfaceRole::Window,
+        &err));
+    EXPECT_EQ(err, QStringLiteral("boom"));
+    EXPECT_TRUE(
+        manager.isBackgroundProviderQuarantined(QStringLiteral("throwing-bg")));
+    EXPECT_TRUE(
+        manager.activeSurfaceBackdrop(LightCpp::Plugin::SurfaceRole::Window)
+            .isEmpty());
+
+    manager.unloadRegistered(QStringLiteral("test://visual-probe"));
+    EXPECT_TRUE(manager.findThemeSnapshot(QStringLiteral("probe-dark"), &snap));
+}
+
+TEST(PluginShellContribution, StructuredTestParsersAndBranchCoverageWork)
+{
+    const QString junit = QStringLiteral(
+        "<testsuite name=\"Math\">"
+        "<testcase classname=\"Math\" name=\"Adds\" time=\"0.012\"/>"
+        "<testcase classname=\"Math\" name=\"Div\" time=\"0.004\">"
+        "<failure message=\"bad\">expected 2 got 3</failure>"
+        "</testcase></testsuite>");
+    const auto junitEvents = LightCpp::Plugin::parseJUnitXmlTestEvents(junit);
+    ASSERT_EQ(junitEvents.size(), 2);
+    EXPECT_EQ(junitEvents[0].status, LightCpp::Plugin::TestStatus::Passed);
+    EXPECT_EQ(junitEvents[1].status, LightCpp::Plugin::TestStatus::Failed);
+
+    const QString gtestJson = QStringLiteral(
+        "{\"testsuites\":[{\"name\":\"Suite\","
+        "\"testsuite\":[{\"name\":\"Ok\",\"time\":\"0.002s\","
+        "\"status\":\"RUN\",\"failures\":[]}]}]}");
+    const auto gtestEvents = LightCpp::Plugin::parseGTestJsonTestEvents(gtestJson);
+    ASSERT_EQ(gtestEvents.size(), 1);
+    EXPECT_EQ(gtestEvents[0].status, LightCpp::Plugin::TestStatus::Passed);
+
+    struct StubCov final : LightCpp::Plugin::CoverageProvider {
+        QString id() const override { return QStringLiteral("lcov"); }
+        QStringList formats() const override { return {QStringLiteral("lcov")}; }
+        bool canParse(const QString&) const override { return true; }
+        LightCpp::Plugin::CoverageReport parse(const QString&) const override
+        {
+            return {};
+        }
+    };
+    StubCov cov;
+    const auto structured = cov.parseStructured(QStringLiteral(
+        "SF:main.cpp\nDA:1,3\nBRDA:2,0,0,-\nBRDA:2,0,1,4\nend_of_record\n"));
+    EXPECT_EQ(structured.lineHitsByFile.value(QStringLiteral("main.cpp")).size(), 1);
+    EXPECT_EQ(structured.branchHitsByFile.value(QStringLiteral("main.cpp")).size(), 2);
+    EXPECT_EQ(structured.branchHitsByFile.value(QStringLiteral("main.cpp"))[0].hitCount, -1);
 }
 
 #include "PluginShellContributionTests.moc"

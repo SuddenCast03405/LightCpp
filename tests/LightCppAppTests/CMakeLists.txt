@@ -127,9 +127,13 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/FileExplorer.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/WindowTitle.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/WindowTitle.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/CustomTitleBar.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/SurfaceCompositor.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Theme.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TabTitles.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/TabTitles.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CustomTitleBar.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/SurfaceCompositor.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Theme.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectScaffolding.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectScaffolding.cpp
