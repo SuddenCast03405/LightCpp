@@ -704,7 +704,7 @@ QString surfaceOverlayStyleSheet(const Store& store)
         "QLabel#pluginChipLabel { color: white; border-radius: 7px; "
         "padding: 1px 8px; font-size: 11px; }");
     rules << QStringLiteral(
-        "QFrame[toastCard="true"] { background: palette(window); "
+        "QFrame[toastCard=\"true\"] { background: palette(window); "
         "border: 1px solid palette(mid); border-radius: 6px; }");
 
     if (store.renderMode
