@@ -5,6 +5,14 @@
 #include "LightCpp/App/AboutInfo.hpp"
 #include "LightCpp/App/AttachDialog.hpp"
 #include "LightCpp/App/DebugLogWindow.hpp"
+#include "LightCpp/App/AnalysisPanel.hpp"
+#include "LightCpp/App/CommandPalette.hpp"
+#include "LightCpp/App/Debug/DebugBreakpoints.hpp"
+#include "LightCpp/App/Debug/DebugViewsModel.hpp"
+#include "LightCpp/App/DebugViewsPanel.hpp"
+#include "LightCpp/App/MarkdownPreviewDialog.hpp"
+#include "LightCpp/App/TerminalWidget.hpp"
+#include "LightCpp/App/TestExplorerPanel.hpp"
 #include "LightCpp/App/MainWindow.hpp"
 #include "LightCpp/App/BatchFormatter.hpp"
 #include "LightCpp/App/CodeEditor.hpp"
@@ -96,6 +104,7 @@
 #include <QHash>
 #include <QHBoxLayout>
 #include <QMenu>
+#include <QPalette>
 #include <QUrl>
 #include <QInputDialog>
 #include <QLabel>
@@ -826,12 +835,29 @@ MainWindow::MainWindow(QWidget* parent)
         outputPanel_->showChannel(OutputPanel::ChannelDebug);
         outputPanel_->setDebuggerInputEnabled(true);
         updateRunActionStates();
+        if (debugViewsModel_ != nullptr) {
+            const auto b = debugger_->backend();
+            debugViewsModel_->setBackend(
+                b == LightCpp::App::DebuggerController::Backend::Gdb
+                    ? LightCpp::App::Debug::Backend::Gdb
+                : b == LightCpp::App::DebuggerController::Backend::Lldb
+                    ? LightCpp::App::Debug::Backend::Lldb
+                : b == LightCpp::App::DebuggerController::Backend::Cdb
+                    ? LightCpp::App::Debug::Backend::Cdb
+                    : LightCpp::App::Debug::Backend::Unknown);
+        }
+        if (debugViewsPanel_ != nullptr) {
+            debugViewsPanel_->sessionStarted();
+        }
     });
     connect(debugger_, &LightCpp::App::DebuggerController::paused,
             this, &MainWindow::onDebugPaused);
     connect(debugger_, &LightCpp::App::DebuggerController::stopped, this, [this] {
         outputPanel_->setDebuggerInputEnabled(false);
         onDebuggerStopped();
+        if (debugViewsPanel_ != nullptr) {
+            debugViewsPanel_->sessionEnded();
+        }
     });
 
     // Inspection (locals, registers, stack, threads, evaluate) is a Q&A
@@ -851,6 +877,9 @@ MainWindow::MainWindow(QWidget* parent)
                     debugView_->setPaused(true);
                 }
                 refreshDebugInspection();
+                if (debugViewsPanel_ != nullptr) {
+                    debugViewsPanel_->sessionStoppedAt(QString(), 0);
+                }
             });
     connect(debugger_, &LightCpp::App::DebuggerController::resumed, this, [this] {
         // Running again: Pause comes back, Continue goes away.
@@ -1470,6 +1499,15 @@ MainWindow::~MainWindow()
     if (pluginManager_ != nullptr) {
         pluginManager_->shutdownPlugins();
     }
+    if (terminalProcess_ != nullptr
+        && terminalProcess_->state() != QProcess::NotRunning) {
+        terminalProcess_->terminate();
+        if (!terminalProcess_->waitForFinished(500)) {
+            terminalProcess_->kill();
+        }
+    }
+    delete debugBreakpointModel_;
+    debugBreakpointModel_ = nullptr;
 }
 
 // ---------------------------------------------------------------------------
@@ -6641,6 +6679,42 @@ void MainWindow::createActions()
         QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
     });
 
+    actCommandPalette_ = new QAction(tr("Command &Palette..."), this);
+    actCommandPalette_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+P")));
+    actCommandPalette_->setStatusTip(tr("Search and run any IDE command"));
+    connect(actCommandPalette_, &QAction::triggered,
+            this, &MainWindow::showCommandPalette);
+
+    actMarkdownPreview_ = new QAction(tr("&Markdown Preview..."), this);
+    actMarkdownPreview_->setStatusTip(
+        tr("Open a rendered preview of the current Markdown document"));
+    connect(actMarkdownPreview_, &QAction::triggered,
+            this, &MainWindow::showMarkdownPreview);
+
+    actOpenAnalysisPanel_ = new QAction(tr("Static &Analysis..."), this);
+    actOpenAnalysisPanel_->setStatusTip(
+        tr("Run cppcheck, clang-tidy, scan-build and complexity analysis"));
+    connect(actOpenAnalysisPanel_, &QAction::triggered,
+            this, &MainWindow::showAnalysisPanel);
+
+    actOpenTerminalPanel_ = new QAction(tr("Embedded &Terminal..."), this);
+    actOpenTerminalPanel_->setStatusTip(
+        tr("Open the built-in interactive terminal emulator"));
+    connect(actOpenTerminalPanel_, &QAction::triggered,
+            this, &MainWindow::showTerminalPanel);
+
+    actOpenTestRunnerPanel_ = new QAction(tr("Test Runner && Co&verage..."), this);
+    actOpenTestRunnerPanel_->setStatusTip(
+        tr("Open the standalone test runner and coverage explorer panel"));
+    connect(actOpenTestRunnerPanel_, &QAction::triggered,
+            this, &MainWindow::showTestRunnerPanel);
+
+    actOpenDebugViewsPanel_ = new QAction(tr("Inspection &Views..."), this);
+    actOpenDebugViewsPanel_->setStatusTip(
+        tr("Open locals, watches, stack, threads, registers, memory and disassembly"));
+    connect(actOpenDebugViewsPanel_, &QAction::triggered,
+            this, &MainWindow::showDebugViewsPanel);
+
     actAbout_ = new QAction(tr("&About LightC++..."), this);
     connect(actAbout_, &QAction::triggered, this, &MainWindow::onAbout);
 
@@ -7053,6 +7127,12 @@ void MainWindow::createActions()
         {actSettings_, "actionSettings"},
         {actReloadSettings_, "actionReloadSettings"},
         {actOpenConfigDir_, "actionOpenConfigDir"},
+        {actCommandPalette_, "actionCommandPalette"},
+        {actMarkdownPreview_, "actionMarkdownPreview"},
+        {actOpenAnalysisPanel_, "actionOpenAnalysisPanel"},
+        {actOpenTerminalPanel_, "actionOpenTerminalPanel"},
+        {actOpenTestRunnerPanel_, "actionOpenTestRunnerPanel"},
+        {actOpenDebugViewsPanel_, "actionOpenDebugViewsPanel"},
         {actAbout_, "actionAbout"},
         {actFold_, "actionFold"},
         {actUnfold_, "actionUnfold"},
@@ -7217,6 +7297,9 @@ void MainWindow::createMenuBar()
     toolsMenu->addAction(actCompileRun_);
     toolsMenu->addAction(actRun_);
     toolsMenu->addAction(actStopRun_);
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(actOpenAnalysisPanel_);
+    toolsMenu->addAction(actOpenTerminalPanel_);
 
     auto* debugMenu = menuBar()->addMenu(tr("&Debug"));
     debugMenu->setObjectName(QStringLiteral("menuDebug"));
@@ -7239,6 +7322,7 @@ void MainWindow::createMenuBar()
     if (actDebugLogWindow_ != nullptr) {
         debugMenu->addAction(actDebugLogWindow_);
     }
+    debugMenu->addAction(actOpenDebugViewsPanel_);
 
     // Mnemonic collision: "&Tests" and "&Tools" both want Alt+T, and Tools is
     // created first, so Alt+T always opened Tools and the Tests menu had no
@@ -7254,6 +7338,7 @@ void MainWindow::createMenuBar()
     testMenu->addAction(actTestStop_);
     testMenu->addSeparator();
     testMenu->addAction(actTestCoverage_);
+    testMenu->addAction(actOpenTestRunnerPanel_);
 
     auto* viewMenu = menuBar()->addMenu(tr("&View"));
     viewMenu->setObjectName(QStringLiteral("menuView"));
@@ -7278,6 +7363,9 @@ void MainWindow::createMenuBar()
     }
     viewMenu->addSeparator();
     viewMenu->addAction(actToggleOutput_);
+    viewMenu->addSeparator();
+    viewMenu->addAction(actCommandPalette_);
+    viewMenu->addAction(actMarkdownPreview_);
 
     auto* gitMenu = menuBar()->addMenu(tr("&Git"));
     gitMenu->setObjectName(QStringLiteral("menuGit"));
@@ -15303,4 +15391,280 @@ void MainWindow::noteLargeFile(const QString& path, const QString& feature)
     appendLanguageServerLog(
         tr("Large file: %1 — %2 disabled by settings.")
             .arg(QFileInfo(path).fileName(), feature));
+}
+
+void MainWindow::showCommandPalette()
+{
+    QList<QAction*> collected;
+    QSet<QAction*> seen;
+    const auto visit = [&](auto&& self, QMenu* menu) -> void {
+        if (menu == nullptr) {
+            return;
+        }
+        for (QAction* act : menu->actions()) {
+            if (act == nullptr || act->isSeparator()) {
+                continue;
+            }
+            if (QMenu* sub = act->menu()) {
+                self(self, sub);
+            } else if (!act->text().isEmpty() && !seen.contains(act)) {
+                seen.insert(act);
+                collected.append(act);
+            }
+        }
+    };
+    if (menuBar() != nullptr) {
+        for (QAction* top : menuBar()->actions()) {
+            visit(visit, top->menu());
+        }
+    }
+    CommandPalette palette(collected, this);
+    if (palette.exec() == QDialog::Accepted) {
+        if (QAction* chosen = palette.chosenAction()) {
+            chosen->trigger();
+        }
+    }
+}
+
+void MainWindow::showMarkdownPreview()
+{
+    CodeEditor* editor = currentEditor();
+    if (editor == nullptr) {
+        return;
+    }
+    const bool darkBackground = palette().color(QPalette::Window).lightnessF() < 0.5;
+    if (markdownPreviewDialog_ != nullptr) {
+        markdownPreviewDialog_->close();
+        markdownPreviewDialog_->deleteLater();
+        markdownPreviewDialog_ = nullptr;
+    }
+    markdownPreviewDialog_ = new MarkdownPreviewDialog(
+        editor->filePath(), editor->toPlainText(), darkBackground, this);
+    markdownPreviewDialog_->setAttribute(Qt::WA_DeleteOnClose);
+    connect(markdownPreviewDialog_, &QObject::destroyed, this, [this] {
+        markdownPreviewDialog_ = nullptr;
+    });
+    markdownPreviewDialog_->show();
+    markdownPreviewDialog_->raise();
+    markdownPreviewDialog_->activateWindow();
+}
+
+void MainWindow::showAnalysisPanel()
+{
+    if (analysisDialog_ == nullptr) {
+        analysisDialog_ = new QDialog(this);
+        analysisDialog_->setWindowTitle(tr("Static Analysis"));
+        analysisDialog_->resize(920, 620);
+        auto* layout = new QVBoxLayout(analysisDialog_);
+        layout->setContentsMargins(0, 0, 0, 0);
+        analysisPanel_ = new AnalysisPanel(analysisDialog_);
+        layout->addWidget(analysisPanel_);
+        connect(analysisPanel_, &AnalysisPanel::findingActivated, this,
+                [this](const QString& file, int line) {
+                    jumpToLocation(file, qMax(0, line - 1), 0, false);
+                });
+        connect(analysisPanel_, &AnalysisPanel::message, this,
+                [this](const QString& text) {
+                    if (outputPanel_ != nullptr) {
+                        outputPanel_->appendProgramOutput(text);
+                    }
+                });
+    }
+    const QString root = projectRootDirectory();
+    QStringList files;
+    if (tabWidget_ != nullptr) {
+        for (int i = 0; i < tabWidget_->count(); ++i) {
+            if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
+                if (!ed->filePath().isEmpty()) {
+                    files.append(ed->filePath());
+                }
+            }
+        }
+    }
+    const QString buildDir =
+        root.isEmpty() ? QString() : QDir(root).filePath(QStringLiteral("build"));
+    analysisPanel_->setProject(root, buildDir, files);
+    analysisDialog_->show();
+    analysisDialog_->raise();
+    analysisDialog_->activateWindow();
+}
+
+void MainWindow::showTerminalPanel()
+{
+    if (terminalDialog_ == nullptr) {
+        terminalDialog_ = new QDialog(this);
+        terminalDialog_->setWindowTitle(tr("Embedded Terminal"));
+        terminalDialog_->resize(860, 500);
+        auto* layout = new QVBoxLayout(terminalDialog_);
+        layout->setContentsMargins(0, 0, 0, 0);
+        terminalWidget_ = new TerminalWidget(tr("Terminal"), terminalDialog_);
+        layout->addWidget(terminalWidget_);
+        terminalProcess_ = new QProcess(terminalDialog_);
+
+        connect(terminalWidget_, &TerminalWidget::bytesTyped, this,
+                [this](const QByteArray& bytes) {
+                    if (terminalProcess_ != nullptr
+                        && terminalProcess_->state() == QProcess::Running) {
+                        terminalProcess_->write(bytes);
+                    }
+                });
+        connect(terminalProcess_, &QProcess::readyReadStandardOutput, this, [this] {
+            if (terminalWidget_ != nullptr && terminalProcess_ != nullptr) {
+                terminalWidget_->feed(terminalProcess_->readAllStandardOutput());
+            }
+        });
+        connect(terminalProcess_, &QProcess::readyReadStandardError, this, [this] {
+            if (terminalWidget_ != nullptr && terminalProcess_ != nullptr) {
+                terminalWidget_->feed(terminalProcess_->readAllStandardError());
+            }
+        });
+        connect(terminalProcess_,
+                qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+                [this](int exitCode, QProcess::ExitStatus) {
+                    if (terminalWidget_ != nullptr) {
+                        terminalWidget_->setExited(exitCode);
+                    }
+                });
+        connect(terminalProcess_, &QProcess::errorOccurred, this,
+                [this](QProcess::ProcessError) {
+                    if (terminalWidget_ != nullptr && terminalProcess_ != nullptr) {
+                        terminalWidget_->setExitedWithError(
+                            terminalProcess_->errorString());
+                    }
+                });
+        connect(terminalDialog_, &QDialog::finished, this, [this] {
+            if (terminalProcess_ != nullptr
+                && terminalProcess_->state() != QProcess::NotRunning) {
+                terminalProcess_->terminate();
+                if (!terminalProcess_->waitForFinished(300)) {
+                    terminalProcess_->kill();
+                }
+            }
+        });
+    }
+    if (terminalProcess_ != nullptr
+        && terminalProcess_->state() == QProcess::NotRunning) {
+        const QString workDir = projectRootDirectory().isEmpty()
+                                    ? QDir::homePath()
+                                    : projectRootDirectory();
+        terminalProcess_->setWorkingDirectory(workDir);
+#ifdef Q_OS_WIN
+        const QString shell =
+            QStandardPaths::findExecutable(QStringLiteral("powershell.exe"));
+        if (!shell.isEmpty()) {
+            terminalProcess_->start(shell, {QStringLiteral("-NoLogo")});
+        } else {
+            terminalProcess_->start(QStringLiteral("cmd.exe"), {});
+        }
+#else
+        QString shell = qEnvironmentVariable("SHELL");
+        if (shell.isEmpty() || !QFileInfo::exists(shell)) {
+            shell = QStandardPaths::findExecutable(QStringLiteral("bash"));
+        }
+        if (shell.isEmpty()) {
+            shell = QStringLiteral("/bin/sh");
+        }
+        terminalProcess_->start(shell, {});
+#endif
+    }
+    terminalDialog_->show();
+    terminalDialog_->raise();
+    terminalDialog_->activateWindow();
+}
+
+void MainWindow::showTestRunnerPanel()
+{
+    if (testRunnerDialog_ == nullptr) {
+        testRunnerDialog_ = new QDialog(this);
+        testRunnerDialog_->setWindowTitle(tr("Test Runner & Coverage"));
+        testRunnerDialog_->resize(920, 620);
+        auto* layout = new QVBoxLayout(testRunnerDialog_);
+        layout->setContentsMargins(0, 0, 0, 0);
+        testRunnerPanel_ = new TestExplorerPanel(testRunnerDialog_);
+        layout->addWidget(testRunnerPanel_);
+        connect(testRunnerPanel_, &TestExplorerPanel::failureActivated, this,
+                [this](const QString& file, int line) {
+                    jumpToLocation(file, qMax(0, line - 1), 0, false);
+                });
+        connect(testRunnerPanel_, &TestExplorerPanel::logLine, this,
+                [this](const QString& text) {
+                    if (outputPanel_ != nullptr) {
+                        outputPanel_->appendProgramOutput(text);
+                    }
+                });
+    }
+    const QString root = projectRootDirectory();
+    const QString buildDir =
+        root.isEmpty() ? QString() : QDir(root).filePath(QStringLiteral("build"));
+    testRunnerPanel_->setProject(projectPath_, buildDir);
+    testRunnerDialog_->show();
+    testRunnerDialog_->raise();
+    testRunnerDialog_->activateWindow();
+}
+
+void MainWindow::showDebugViewsPanel()
+{
+    if (debugViewsDialog_ == nullptr) {
+        debugViewsModel_ = new LightCpp::App::Debug::DebugViewsModel(this);
+        debugBreakpointModel_ = new LightCpp::App::Debug::BreakpointModel();
+        debugViewsModel_->setCommandSink([this](const QString& cmd) {
+            if (debugger_ != nullptr && debugger_->isRunning()) {
+                debugger_->writeCommand(cmd);
+            }
+        });
+        if (debugger_ != nullptr) {
+            connect(debugger_, &LightCpp::App::DebuggerController::rawLine, this,
+                    [this](const QString& line) {
+                        if (debugViewsModel_ != nullptr
+                            && debugger_->backend()
+                                   == LightCpp::App::DebuggerController::Backend::Gdb) {
+                            debugViewsModel_->observeLine(line);
+                        }
+                    });
+            connect(debugger_, &LightCpp::App::DebuggerController::logLine, this,
+                    [this](const QString& line) {
+                        if (debugViewsModel_ != nullptr
+                            && debugger_->backend()
+                                   != LightCpp::App::DebuggerController::Backend::Gdb) {
+                            debugViewsModel_->observeLine(line);
+                        }
+                    });
+        }
+        debugViewsDialog_ = new QDialog(this);
+        debugViewsDialog_->setWindowTitle(tr("Debug Inspection Views"));
+        debugViewsDialog_->resize(960, 620);
+        auto* layout = new QVBoxLayout(debugViewsDialog_);
+        layout->setContentsMargins(0, 0, 0, 0);
+        debugViewsPanel_ = new DebugViewsPanel(
+            debugger_, debugViewsModel_, debugBreakpointModel_, debugViewsDialog_);
+        layout->addWidget(debugViewsPanel_);
+        connect(debugViewsPanel_, &DebugViewsPanel::locationActivated, this,
+                [this](const QString& file, int line) {
+                    jumpToLocation(file, qMax(0, line - 1), 0, false);
+                });
+        connect(debugViewsPanel_, &DebugViewsPanel::message, this,
+                [this](const QString& text) {
+                    if (outputPanel_ != nullptr) {
+                        outputPanel_->appendDebugOutput(text);
+                    }
+                });
+    }
+    if (debugger_ != nullptr) {
+        const auto b = debugger_->backend();
+        debugViewsModel_->setBackend(
+            b == LightCpp::App::DebuggerController::Backend::Gdb
+                ? LightCpp::App::Debug::Backend::Gdb
+            : b == LightCpp::App::DebuggerController::Backend::Lldb
+                ? LightCpp::App::Debug::Backend::Lldb
+            : b == LightCpp::App::DebuggerController::Backend::Cdb
+                ? LightCpp::App::Debug::Backend::Cdb
+                : LightCpp::App::Debug::Backend::Unknown);
+        if (debugger_->isRunning()) {
+            debugViewsPanel_->sessionStarted();
+        }
+    }
+    debugViewsPanel_->refreshBreakpoints();
+    debugViewsDialog_->show();
+    debugViewsDialog_->raise();
+    debugViewsDialog_->activateWindow();
 }
