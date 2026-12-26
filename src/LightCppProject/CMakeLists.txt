@@ -14,6 +14,7 @@
 add_library(LightCppProject STATIC
     Source/BuildConfiguration.cpp
     Source/CMakeProject.cpp
+    Source/CompilerDiagnostics.cpp
     Source/DevCppProject.cpp
     Source/DspProject.cpp
     Source/FolderContents.cpp
