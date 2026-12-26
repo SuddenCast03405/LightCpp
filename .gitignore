@@ -15,6 +15,7 @@ Build/
 .workbuddy/
 .trae/
 .trae-*/
+.uploads/
 
 # Local temp files used for build/test output capture
 _*.txt
