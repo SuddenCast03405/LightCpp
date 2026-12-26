@@ -274,7 +274,7 @@ LIGHTC_TEST(cli_json_output_is_parseable) {
     CHECK_EQ(0, std::system(shellCommand(command).c_str()));
     const json::Value report = json::parseFile(path);
     CHECK_TRUE(report.isObject());
-    CHECK_EQ(59, static_cast<int>(report["plugins"].asNumber(0)));
+    CHECK_EQ(61, static_cast<int>(report["plugins"].asNumber(0)));
     CHECK_EQ(189, static_cast<int>(report["features"].asNumber(0)));
     CHECK_EQ(0, static_cast<int>(report["errors"].asNumber(-1)));
     CHECK_TRUE(report["problems"].isArray());

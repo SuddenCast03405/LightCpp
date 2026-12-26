@@ -9944,19 +9944,32 @@ void MainWindow::processCompilerLogLine(const QString& line)
         return;
     }
     // The grammar belongs to the toolchain, so the plugin that wraps the
-    // compiler owns it: cpp-base answers "is this line a diagnostic?". With
-    // no parser installed (cpp-base disabled) the line stays plain output —
+    // compiler owns it. With no parser installed the line stays plain output —
     // the same honest degradation as losing syntax highlighting.
     using LightCpp::Plugin::DiagnosticsParser;
-    DiagnosticsParser* parser = pluginManager_ != nullptr
-                                    ? pluginManager_->diagnosticsParserFor(
-                                          QStringLiteral("cpp"))
-                                    : nullptr;
-    if (parser == nullptr) {
+    if (pluginManager_ == nullptr) {
         return;
     }
+    // The build log does not carry a language id. Try every installed grammar
+    // instead of hard-coding "cpp": a BASIC/Pascal project starts fbc/fpc,
+    // whose diagnostics belong to those plugins. C/C++ keeps the first slot so
+    // the existing compiler grammar is not displaced by a newer plugin.
+    QList<DiagnosticsParser*> parsers = pluginManager_->diagnosticsParsers();
+    if (DiagnosticsParser* cpp =
+            pluginManager_->diagnosticsParserFor(QStringLiteral("cpp"));
+        cpp != nullptr) {
+        parsers.removeAll(cpp);
+        parsers.prepend(cpp);
+    }
     LightCpp::Plugin::PluginDiagnostic parsed;
-    if (!parser->parseLine(text, &parsed)) {
+    bool matched = false;
+    for (DiagnosticsParser* parser : parsers) {
+        if (parser != nullptr && parser->parseLine(text, &parsed)) {
+            matched = true;
+            break;
+        }
+    }
+    if (!matched) {
         return;
     }
 

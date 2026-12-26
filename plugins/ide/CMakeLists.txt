@@ -237,5 +237,10 @@ add_subdirectory(GoPlugin)
 add_subdirectory(RustPlugin)
 add_subdirectory(PythonPlugin)
 add_subdirectory(ZigPlugin)
+# BASIC/FreeBASIC and Pascal/Object Pascal are full language plugins: a
+# project backend, highlighting, language server, formatter and diagnostic
+# grammar, matching the shape of the C/C++ and Rust/Zig plugins.
+add_subdirectory(BasicPlugin)
+add_subdirectory(PascalPlugin)
 add_subdirectory(QtCppPlugin)
 add_subdirectory(WxWidgetsPlugin)

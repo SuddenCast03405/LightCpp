@@ -1,0 +1,7 @@
+{
+    "id": "basic",
+    "name": "BasicProject",
+    "version": "0.2.0",
+    "publisher": "LightCpp",
+    "description": "BASIC/FreeBASIC support: .bas/.bi/.fbas syntax highlighting, fbc project build and run, freebasicd language server, fbformat formatting, fbc diagnostic parsing and GDB/LLDB debugging through the debugger plugins."
+}

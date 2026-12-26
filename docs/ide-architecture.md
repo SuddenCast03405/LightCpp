@@ -161,7 +161,7 @@ widget"，所以接口只能声明在 Plugin、实现放在 App。这是设计�
 | `tests/` | IDE + 内核 | 9 个 GTest 目录（`LightCppCoreTests` / `TextTests` / `ProjectTests` / `TestingTests` / `WorkbenchTests` / `SettingsTests` / `PluginTests` / `LuaTests` / `AppTests`）+ `tests/test_pm.py`（内核的 Python 单测） | ✔ |
 | `core/` | **内核** | 见第 5 节 | ✔（但和 IDE 完全独立） |
 | `plugins/` | **内核 + IDE** | `plugins/kernel/` = 内核原生插件实现（MODULE），`plugins/ide/` = IDE 插件实现（Qt MODULE + `lua/`），`plugins/cmake/` = 内核插件构建辅助。可以完全独立构建：先安装 IDE SDK，再 `cmake -S plugins -B plugins/build`。 | ✔（实现代码） |
-| `manifests/` | **内核** | **59 个组件清单**：每个组件一个 `<id>/plugin.json`，只放清单。`lightcpp-pm validate --strict` 把它当作唯一事实源。 | ✔（清单） |
+| `manifests/` | **内核** | **61 个组件清单**：每个组件一个 `<id>/plugin.json`，只放清单。`lightcpp-pm validate --strict` 把它当作唯一事实源。 | ✔（清单） |
 | `catalog/` | **内核** | `features.json`（189 条功能条目 / 功能集）+ `invariants.json`（规划不变量，如 `devcpp-requires-make`、`cmake-pulls-ninja`）。`lightcpp-pm validate --strict` 会强制它们。 | ✔ |
 | `schemas/` | **内核** | `plugin.schema.json`：`manifests/<id>/plugin.json` 的 JSON Schema（结构层）；语义校验（依赖存在性、环、功能覆盖、不变量）在 `tools/lightcpp_pm.py`。 | ✔ |
 | `tools/` | **内核** | `lightcpp_pm.py` —— 内核 CLI 的 **Python 参考实现**（`validate` / `docs` / `resolve` / `host`）。它与 C++ 的 `lightcpp-pm` **输出必须逐字节一致**，由 `scripts/cli_parity.sh` 对拍，CI 在 POSIX 上跑。 | ✔（改一处必须改两处） |
@@ -251,7 +251,7 @@ zh-cn.lua
 | --- | --- | --- |
 | `ARCHITECTURE.md` | **内核（清单层）**的分层与硬性规则、核心层/语言层/构建系统层/调试器层/工具层、扩展包、校验规则 ID | 手写，与代码一致 |
 | `FEATURES.md` | 189 条功能条目 → 归属插件 | **生成产物**（`python tools/lightcpp_pm.py docs`），**不要手改** |
-| `PLUGINS.md` | 59 个组件清单 | **生成产物**，**不要手改** |
+| `PLUGINS.md` | 61 个组件清单 | **生成产物**，**不要手改** |
 | `IMPLEMENTATION-STATUS.md` | `lightcpp.1.md` 188 项的 实现/骨架/声明 逐项表 + 代码证据 | 手写，**已发现与代码不符之处**（第 8 节问题 5） |
 | `PLAN-TRACEABILITY.md` | 规划章节 → 插件/功能集 的归属映射 | 手写 |
 | `PLUGIN-AUTHORING.md` | **内核**插件清单（`plugins/*/plugin.json`）的写法、字段、版本约束、校验规则 | 手写，与代码一致 |

@@ -1,0 +1,7 @@
+{
+    "id": "pascal",
+    "name": "PascalProject",
+    "version": "0.2.0",
+    "publisher": "LightCpp",
+    "description": "Pascal/Object Pascal support: .pas/.pp/.lpr/.dpr/.lpi/.dpk syntax highlighting, fpc and lazbuild project backends, pasls language server, ptop/JCF/pasfmt formatting, fpc diagnostic parsing and GDB/LLDB debugging through the debugger plugins."
+}

@@ -1,0 +1,417 @@
+{
+  "$schema": "../../schemas/plugin.schema.json",
+  "id": "pascal",
+  "name": "Pascal / Object Pascal",
+  "nameZh": "Pascal / Object Pascal",
+  "version": "0.2.0",
+  "publisher": "lightcpp",
+  "kind": "plugin",
+  "layer": "language",
+  "description": "Pascal 语言生态插件：Free Pascal / Delphi / Object Pascal 语法高亮、.lpi / .lpr / .dpr / .pas / .pp / .dpk 项目后端与 fpc/lazbuild 构建运行、pasls 语言服务器、ptop/JCF/pasfmt 格式化、fpc/lazbuild 诊断解析、FPCUnit 测试适配；调试复用 GDB / LLDB 调试器插件。",
+  "dependencies": {
+    "build-core": "^0.2.0"
+  },
+  "recommends": {
+    "lldb": {
+      "version": "^0.2.0",
+      "reason": "FPC 生成 DWARF 调试信息，LLDB 在三大平台都可驱动",
+      "autoInstall": true
+    },
+    "gdb": {
+      "version": "^0.2.0",
+      "reason": "Linux / MinGW 下 GDB 是 FPC 最常用的调试器",
+      "autoInstall": false
+    }
+  },
+  "activation": [
+    "onLanguage:pascal",
+    "workspaceContains:*.lpi",
+    "workspaceContains:*.lpr",
+    "workspaceContains:*.dpr"
+  ],
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "pascal",
+        "aliases": [
+          "Pascal",
+          "Object Pascal",
+          "Free Pascal",
+          "Delphi"
+        ],
+        "extensions": [
+          ".pas",
+          ".pp",
+          ".p",
+          ".lpr",
+          ".dpr",
+          ".dpk",
+          ".inc"
+        ]
+      }
+    ],
+    "syntaxHighlighters": [
+      {
+        "id": "pascal",
+        "language": "pascal",
+        "patterns": [
+          "*.pas",
+          "*.pp",
+          "*.p",
+          "*.lpr",
+          "*.dpr",
+          "*.dpk",
+          "*.inc"
+        ],
+        "implementation": "PascalPlugin"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "fpc",
+        "label": "Free Pascal Compiler",
+        "kind": "toolchain"
+      },
+      {
+        "id": "lazbuild",
+        "label": "Lazarus Build",
+        "kind": "build-tool"
+      }
+    ],
+    "projectBackends": [
+      {
+        "id": "pascal",
+        "label": "Pascal",
+        "descriptors": [
+          "*.lpi",
+          "*.lpr",
+          "*.dpr",
+          "*.dpk",
+          "*.pas",
+          "*.pp"
+        ],
+        "priority": 75,
+        "implementation": "PascalPlugin"
+      }
+    ],
+    "buildSystems": [
+      {
+        "id": "fpc",
+        "label": "Free Pascal",
+        "buildFile": "*.lpr",
+        "buildTool": "fpc"
+      },
+      {
+        "id": "lazbuild",
+        "label": "Lazarus Build",
+        "buildFile": "*.lpi",
+        "buildTool": "lazbuild"
+      }
+    ],
+    "lsp": {
+      "engine": "pasls",
+      "executable": "pasls",
+      "languageScope": [
+        "pascal"
+      ]
+    },
+    "languageServers": [
+      {
+        "id": "pasls",
+        "language": "pascal",
+        "executable": "pasls",
+        "arguments": [],
+        "patterns": [
+          "*.pas",
+          "*.pp",
+          "*.p",
+          "*.lpr",
+          "*.dpr",
+          "*.dpk",
+          "*.inc"
+        ],
+        "priority": 10,
+        "implementation": "PascalPlugin"
+      }
+    ],
+    "formatters": [
+      {
+        "id": "ptop",
+        "language": "pascal",
+        "executable": "ptop",
+        "patterns": [
+          "*.pas",
+          "*.pp",
+          "*.p",
+          "*.lpr",
+          "*.dpr"
+        ],
+        "bufferCommand": [
+          "-i",
+          "2",
+          "/dev/stdin",
+          "/dev/stdout"
+        ],
+        "implementation": "PascalPlugin"
+      },
+      {
+        "id": "jcf",
+        "language": "pascal",
+        "executable": "jcf",
+        "patterns": [
+          "*.pas",
+          "*.pp",
+          "*.p",
+          "*.lpr",
+          "*.dpr",
+          "*.dpk"
+        ],
+        "fileCommand": [
+          "<file>",
+          "-clarify",
+          "-inplace",
+          "-y"
+        ],
+        "implementation": "PascalPlugin"
+      },
+      {
+        "id": "pasfmt",
+        "language": "pascal",
+        "executable": "pasfmt",
+        "patterns": [
+          "*.pas",
+          "*.pp",
+          "*.p",
+          "*.lpr",
+          "*.dpr",
+          "*.dpk"
+        ],
+        "fileCommand": [
+          "<file>"
+        ],
+        "implementation": "PascalPlugin"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "pascal",
+        "language": "pascal",
+        "grammars": [
+          "fpc",
+          "lazbuild",
+          "delphi"
+        ],
+        "implementation": "PascalPlugin"
+      }
+    ],
+    "testFramework": {
+      "id": "fpcunit",
+      "label": "FPCUnit"
+    },
+    "debuggers": [
+      {
+        "id": "lldb",
+        "type": "lldb",
+        "label": "LLDB",
+        "platforms": [
+          "linux",
+          "darwin",
+          "win32"
+        ],
+        "executables": [
+          "lldb",
+          "lldb.exe"
+        ],
+        "arguments": [
+          "--batch"
+        ],
+        "priority": 90,
+        "implementation": "PascalPlugin"
+      },
+      {
+        "id": "gdb",
+        "type": "gdb",
+        "label": "GDB",
+        "platforms": [
+          "linux",
+          "win32"
+        ],
+        "executables": [
+          "gdb",
+          "gdb.exe"
+        ],
+        "arguments": [
+          "--interpreter=mi2"
+        ],
+        "priority": 100,
+        "implementation": "PascalPlugin"
+      }
+    ],
+    "toolchain": [
+      "fpc",
+      "lazbuild",
+      "pasls",
+      "ptop",
+      "jcf",
+      "pasfmt",
+      "gdb",
+      "lldb"
+    ],
+    "commands": [
+      {
+        "id": "pascal.build",
+        "title": "fpc / lazbuild 构建项目"
+      },
+      {
+        "id": "pascal.build.release",
+        "title": "发布构建 (-O2)"
+      },
+      {
+        "id": "pascal.run",
+        "title": "构建并运行"
+      },
+      {
+        "id": "pascal.check",
+        "title": "fpc 语法与警告检查"
+      },
+      {
+        "id": "pascal.test",
+        "title": "运行 FPCUnit 测试"
+      },
+      {
+        "id": "pascal.fmt",
+        "title": "ptop / JCF / pasfmt 格式化"
+      },
+      {
+        "id": "pascal.lazbuild",
+        "title": "lazbuild 构建 Lazarus 项目"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.pascal.fpc.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 fpc 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.pascal.lazbuild.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 lazbuild 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.pascal.pasls.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义 pasls 路径（留空则查 PATH）"
+      },
+      {
+        "key": "lightcpp.pascal.formatter.executable",
+        "type": "string",
+        "default": "",
+        "description": "自定义格式化器路径（ptop / JCF / pasfmt）"
+      },
+      {
+        "key": "lightcpp.pascal.mode",
+        "type": "string",
+        "default": "default",
+        "enum": [
+          "default",
+          "fpc",
+          "objfpc",
+          "delphi",
+          "tp"
+        ],
+        "description": "fpc -M 编译模式（default 对 .dpr 使用 delphi，其余 objfpc）"
+      },
+      {
+        "key": "lightcpp.pascal.optimize",
+        "type": "string",
+        "default": "auto",
+        "enum": [
+          "auto",
+          "debug",
+          "release"
+        ],
+        "description": "优化级别（auto 跟随构建配置）"
+      },
+      {
+        "key": "lightcpp.pascal.target",
+        "type": "string",
+        "default": "",
+        "description": "交叉编译目标 OS/CPU（如 linux/x86_64；留空表示宿主）"
+      },
+      {
+        "key": "lightcpp.pascal.extraArgs",
+        "type": "string",
+        "default": "",
+        "description": "追加到 fpc / lazbuild 的额外参数（空格分隔）"
+      },
+      {
+        "key": "lightcpp.pascal.runArgs",
+        "type": "string",
+        "default": "",
+        "description": "运行程序时追加的参数（空格分隔）"
+      },
+      {
+        "key": "lightcpp.pascal.testFlags",
+        "type": "string",
+        "default": "",
+        "description": "追加到 FPCUnit 测试程序的参数（空格分隔）"
+      },
+      {
+        "key": "lightcpp.pascal.format.onSave",
+        "type": "boolean",
+        "default": false,
+        "description": "保存时运行格式化器"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "*.pas",
+        "language": "pascal"
+      },
+      {
+        "pattern": "*.pp",
+        "language": "pascal"
+      },
+      {
+        "pattern": "*.p",
+        "language": "pascal"
+      },
+      {
+        "pattern": "*.lpr",
+        "language": "pascal"
+      },
+      {
+        "pattern": "*.dpr",
+        "language": "pascal"
+      },
+      {
+        "pattern": "*.dpk",
+        "language": "pascal"
+      },
+      {
+        "pattern": "*.lpi",
+        "language": "xml"
+      },
+      {
+        "pattern": "*.inc",
+        "language": "pascal"
+      }
+    ]
+  },
+  "tags": [
+    "language",
+    "pascal",
+    "object-pascal",
+    "delphi",
+    "lazarus"
+  ]
+}

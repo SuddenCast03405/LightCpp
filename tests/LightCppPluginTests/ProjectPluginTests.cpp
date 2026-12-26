@@ -1498,3 +1498,236 @@ TEST(ProjectPlugins, HtmlAndNpmLockfilesOpen)
         EXPECT_EQ(summary.formatName, lock.second);
     }
 }
+
+// ---------------------------------------------------------------------------
+// BASIC / FreeBASIC
+// ---------------------------------------------------------------------------
+
+TEST(ProjectPlugins, BasicProgramOpensWithFbcOutput)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    auto* backend = backendFor(manager, QStringLiteral("main.bas"));
+    if (backend == nullptr) {
+        GTEST_SKIP() << "the BASIC plugin was not built for this platform";
+    }
+
+    EXPECT_TRUE(backend->canOpenProject(QStringLiteral("C:/p/main.bas")));
+    EXPECT_TRUE(backend->canOpenProject(QStringLiteral("C:/p/main.fbas")));
+    EXPECT_FALSE(backend->canOpenProject(QStringLiteral("C:/p/main.bi")));
+
+    const QTemporaryDir dir;
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("main.bas")),
+                          QStringLiteral("#lang \"fb\"\nprint \"hi\"\n")));
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("util.bi")),
+                          QStringLiteral("declare sub helper()\n")));
+
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(backend->openProject(dir.filePath(QStringLiteral("main.bas")),
+                                     &summary, &error))
+        << error.toStdString();
+    EXPECT_EQ(summary.name, QStringLiteral("main"));
+    EXPECT_EQ(summary.formatName, QStringLiteral("FreeBASIC"));
+    EXPECT_EQ(summary.projectDir, dir.path());
+    EXPECT_TRUE(summary.producesExecutable);
+    EXPECT_EQ(summary.outputPath,
+              dir.filePath(QStringLiteral("main") + hostExeSuffix()));
+    EXPECT_EQ(backend->outputPath(QStringLiteral("Debug")),
+              summary.outputPath);
+    EXPECT_EQ(backend->outputPath(QStringLiteral("Release")),
+              summary.outputPath);
+
+    const QList<LightCpp::Plugin::BuildStep> steps =
+        backend->buildSteps(makeRequest(QStringLiteral("Release")));
+    if (!steps.isEmpty()) {
+        ASSERT_EQ(steps.size(), 1);
+        EXPECT_TRUE(steps.first().arguments.contains(QStringLiteral("-x")));
+        EXPECT_TRUE(steps.first().arguments.contains(summary.outputPath));
+        EXPECT_EQ(steps.first().workingDirectory, dir.path());
+    } else {
+        EXPECT_FALSE(anyToolInstalled(
+            {QStringLiteral("fbc"), QStringLiteral("fbc64"),
+             QStringLiteral("fbc32")}));
+    }
+    EXPECT_TRUE(backend->configureSteps(makeRequest(QStringLiteral("Debug")))
+                    .isEmpty());
+}
+
+// ---------------------------------------------------------------------------
+// Pascal / Object Pascal
+// ---------------------------------------------------------------------------
+
+TEST(ProjectPlugins, PascalLpiOpensAndNamesItsProgram)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    auto* backend = backendFor(manager, QStringLiteral("demo.lpi"));
+    if (backend == nullptr) {
+        GTEST_SKIP() << "the Pascal plugin was not built for this platform";
+    }
+
+    EXPECT_TRUE(backend->canOpenProject(QStringLiteral("C:/p/demo.lpi")));
+    EXPECT_TRUE(backend->canOpenProject(QStringLiteral("C:/p/demo.lpr")));
+    EXPECT_TRUE(backend->canOpenProject(QStringLiteral("C:/p/demo.dpr")));
+    EXPECT_TRUE(backend->canOpenProject(QStringLiteral("C:/p/demo.pas")));
+
+    const QTemporaryDir dir;
+    ASSERT_TRUE(QDir(dir.path()).mkpath(QStringLiteral("bin")));
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("demo.lpr")),
+                          QStringLiteral("program demo;\nbegin\nend.\n")));
+    ASSERT_TRUE(writeFile(
+        dir.filePath(QStringLiteral("demo.lpi")),
+        QStringLiteral("<CONFIG>\n"
+                       "  <General><Title Value=\"Demo App\"/></General>\n"
+                       "  <Target><Filename Value=\"bin/demo\"/></Target>\n"
+                       "  <Units><Unit><Filename Value=\"demo.lpr\"/></Unit></Units>\n"
+                       "</CONFIG>\n")));
+
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(backend->openProject(dir.filePath(QStringLiteral("demo.lpi")),
+                                     &summary, &error))
+        << error.toStdString();
+    EXPECT_EQ(summary.name, QStringLiteral("demo"));
+    EXPECT_TRUE(summary.formatName.contains(QStringLiteral("Pascal")));
+    EXPECT_EQ(summary.projectDir, dir.path());
+    EXPECT_TRUE(summary.producesExecutable);
+    EXPECT_EQ(summary.outputPath,
+              QDir::cleanPath(
+                  dir.filePath(QStringLiteral("bin/demo") + hostExeSuffix())));
+
+    const QList<LightCpp::Plugin::BuildStep> steps =
+        backend->buildSteps(makeRequest(QStringLiteral("Debug")));
+    if (!steps.isEmpty()) {
+        ASSERT_EQ(steps.size(), 1);
+        EXPECT_TRUE(steps.first().workingDirectory == dir.path());
+        EXPECT_FALSE(steps.first().program.isEmpty());
+    } else {
+        EXPECT_FALSE(anyToolInstalled({QStringLiteral("fpc"),
+                                       QStringLiteral("lazbuild")}));
+    }
+}
+
+TEST(ProjectPlugins, PascalUnitIsNotRunnable)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    auto* backend = backendFor(manager, QStringLiteral("unit1.pas"));
+    if (backend == nullptr) {
+        GTEST_SKIP() << "the Pascal plugin was not built for this platform";
+    }
+
+    const QTemporaryDir dir;
+    ASSERT_TRUE(writeFile(
+        dir.filePath(QStringLiteral("unit1.pas")),
+        QStringLiteral("unit Unit1;\ninterface\nimplementation\nend.\n")));
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(backend->openProject(dir.filePath(QStringLiteral("unit1.pas")),
+                                     &summary, &error))
+        << error.toStdString();
+    EXPECT_EQ(summary.name, QStringLiteral("Unit1"));
+    EXPECT_FALSE(summary.producesExecutable);
+    EXPECT_TRUE(summary.outputPath.isEmpty());
+
+    const QList<LightCpp::Plugin::BuildStep> steps =
+        backend->buildSteps(makeRequest(QStringLiteral("Debug")));
+    if (steps.isEmpty()) {
+        EXPECT_FALSE(toolOnPath(QStringLiteral("fpc")));
+    } else {
+        ASSERT_EQ(steps.size(), 1);
+        EXPECT_TRUE(steps.first().arguments.contains(QStringLiteral("-Mobjfpc")));
+        EXPECT_FALSE(steps.first().arguments.contains(QStringLiteral("-o")));
+    }
+}
+
+TEST(ProjectPlugins, PascalProgramBuildsAndRunsWhenFpcIsInstalled)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    auto* backend = backendFor(manager, QStringLiteral("demo.lpr"));
+    if (backend == nullptr) {
+        GTEST_SKIP() << "the Pascal plugin was not built for this platform";
+    }
+
+    const QTemporaryDir dir;
+    ASSERT_TRUE(writeFile(
+        dir.filePath(QStringLiteral("demo.lpr")),
+        QStringLiteral("program demo;\nbegin\n  writeln('built');\nend.\n")));
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(backend->openProject(dir.filePath(QStringLiteral("demo.lpr")),
+                                     &summary, &error))
+        << error.toStdString();
+    const QList<LightCpp::Plugin::BuildStep> steps =
+        backend->buildSteps(makeRequest(QStringLiteral("Release")));
+    if (steps.isEmpty()) {
+        GTEST_SKIP() << "fpc is not installed on this host";
+    }
+    ASSERT_EQ(steps.size(), 1);
+    QString output;
+    ASSERT_TRUE(runTool(steps.first().program, steps.first().arguments,
+                        steps.first().workingDirectory, &output))
+        << output.toStdString();
+    ASSERT_TRUE(QFileInfo::exists(summary.outputPath))
+        << summary.outputPath.toStdString();
+
+    QString runOutput;
+    ASSERT_TRUE(runTool(summary.outputPath, summary.runArguments, dir.path(),
+                        &runOutput))
+        << runOutput.toStdString();
+    EXPECT_TRUE(runOutput.contains(QStringLiteral("built")));
+}
+
+TEST(ProjectPlugins, BasicProgramBuildsAndRunsWhenFbcIsInstalled)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    const QStringList errors = manager.loadSharedPlugins(
+        QStringLiteral(LIGHTCPP_BUILT_PLUGIN_DIR), &services);
+    ASSERT_TRUE(errors.isEmpty()) << errors.join(QStringLiteral("; ")).toStdString();
+    auto* backend = backendFor(manager, QStringLiteral("demo.bas"));
+    if (backend == nullptr) {
+        GTEST_SKIP() << "the BASIC plugin was not built for this platform";
+    }
+
+    const QTemporaryDir dir;
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("demo.bas")),
+                          QStringLiteral("print \"built\"\n")));
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(backend->openProject(dir.filePath(QStringLiteral("demo.bas")),
+                                     &summary, &error))
+        << error.toStdString();
+    const QList<LightCpp::Plugin::BuildStep> steps =
+        backend->buildSteps(makeRequest(QStringLiteral("Debug")));
+    if (steps.isEmpty()) {
+        GTEST_SKIP() << "fbc is not installed on this host";
+    }
+    ASSERT_EQ(steps.size(), 1);
+    QString output;
+    ASSERT_TRUE(runTool(steps.first().program, steps.first().arguments,
+                        steps.first().workingDirectory, &output))
+        << output.toStdString();
+    ASSERT_TRUE(QFileInfo::exists(summary.outputPath))
+        << summary.outputPath.toStdString();
+
+    QString runOutput;
+    ASSERT_TRUE(runTool(summary.outputPath, summary.runArguments, dir.path(),
+                        &runOutput))
+        << runOutput.toStdString();
+    EXPECT_TRUE(runOutput.contains(QStringLiteral("built")));
+}

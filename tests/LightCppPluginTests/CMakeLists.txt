@@ -40,6 +40,8 @@ foreach(plugin_target IN ITEMS
         RustPlugin
         PythonPlugin
         ZigPlugin
+        BasicPlugin
+        PascalPlugin
         QtCppPlugin
         WxWidgetsPlugin
         # The two engines the routing tests distinguish between.

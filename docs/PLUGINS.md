@@ -2,7 +2,7 @@
 
 # 插件清单
 
-共 **59** 个组件：54 个插件，5 个扩展包。
+共 **61** 个组件：56 个插件，5 个扩展包。
 
 ## 核心基础层
 
@@ -23,6 +23,14 @@
 - 依赖：无
 - 功能集：`lang.asm`
 - 平台：全平台
+
+### `basic` — BASIC / FreeBASIC
+
+BASIC 语言生态插件：FreeBASIC / QuickBASIC 语法高亮、.bas / .bi / .fbas 项目后端与 fbc 构建运行、freebasicd 语言服务器、fbformat 格式化、fbc 诊断解析、FBCUnit 测试适配；调试复用 GDB / LLDB 调试器插件。
+
+- 依赖：`build-core`
+- 平台：linux, darwin, win32
+- 推荐：`gdb`（建议安装）；`lldb`（自动安装）
 
 ### `ccls` — ccls
 
@@ -93,6 +101,14 @@ JSON 配置文件插件：JSON / JSONC / JSONL 高亮、JSON Schema 校验、Pre
 - 依赖：`build-core`
 - 平台：linux, darwin, win32
 - 推荐：`git`（建议安装）；`terminal`（建议安装）
+
+### `pascal` — Pascal / Object Pascal
+
+Pascal 语言生态插件：Free Pascal / Delphi / Object Pascal 语法高亮、.lpi / .lpr / .dpr / .pas / .pp / .dpk 项目后端与 fpc/lazbuild 构建运行、pasls 语言服务器、ptop/JCF/pasfmt 格式化、fpc/lazbuild 诊断解析、FPCUnit 测试适配；调试复用 GDB / LLDB 调试器插件。
+
+- 依赖：`build-core`
+- 平台：linux, darwin, win32
+- 推荐：`gdb`（建议安装）；`lldb`（自动安装）
 
 ### `python` — Python
 
