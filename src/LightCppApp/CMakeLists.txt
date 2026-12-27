@@ -9,6 +9,16 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/ConsoleDecoder.hpp
     Include/LightCpp/App/DefaultSettings.hpp
     Include/LightCpp/App/DebuggerController.hpp
+    Include/LightCpp/App/AnalysisPanel.hpp
+    Include/LightCpp/App/CommandPalette.hpp
+    Include/LightCpp/App/Debug/DebugBreakpoints.hpp
+    Include/LightCpp/App/Debug/DebugViews.hpp
+    Include/LightCpp/App/Debug/DebugViewsModel.hpp
+    Include/LightCpp/App/Debug/GdbMi.hpp
+    Include/LightCpp/App/DebugViewsPanel.hpp
+    Include/LightCpp/App/MarkdownPreviewDialog.hpp
+    Include/LightCpp/App/TerminalWidget.hpp
+    Include/LightCpp/App/TestExplorerPanel.hpp
     Include/LightCpp/App/AttachDialog.hpp
     Include/LightCpp/App/DebugInspector.hpp
     Include/LightCpp/App/DebugLogWindow.hpp
@@ -64,6 +74,16 @@ set(LIGHTCPP_APP_SOURCES
     Source/SurfaceCompositor.cpp
     Source/DefaultSettings.cpp
     Source/DebuggerController.cpp
+    Source/AnalysisPanel.cpp
+    Source/CommandPalette.cpp
+    Source/Debug/DebugBreakpoints.cpp
+    Source/Debug/DebugViews.cpp
+    Source/Debug/DebugViewsModel.cpp
+    Source/Debug/GdbMi.cpp
+    Source/DebugViewsPanel.cpp
+    Source/MarkdownPreviewDialog.cpp
+    Source/TerminalWidget.cpp
+    Source/TestExplorerPanel.cpp
     Source/AttachDialog.cpp
     Source/DebugInspector.cpp
     Source/DebugLogWindow.cpp
@@ -276,6 +296,7 @@ target_link_libraries(lightcpp PRIVATE
     LightCppProject
     LightCppSettings
     LightCppText
+    LightCppTesting
     LightCppWorkbench
     Qt6::Widgets
     Qt6::Network

@@ -751,8 +751,23 @@ void DebugViewsPanel::onBreakpointCommanded()
     if (controller_ == nullptr || !controller_->isRunning()) {
         return;
     }
-    controller_->clearAllBreakpoints();
+    const auto backend = controller_->backend();
+    switch (backend) {
+    case LightCpp::App::DebuggerController::Backend::Gdb:
+        controller_->writeCommand(QStringLiteral("-break-delete"));
+        break;
+    case LightCpp::App::DebuggerController::Backend::Lldb:
+        controller_->writeCommand(QStringLiteral("breakpoint delete -f"));
+        break;
+    case LightCpp::App::DebuggerController::Backend::Cdb:
+        controller_->writeCommand(QStringLiteral("bc *"));
+        break;
+    case LightCpp::App::DebuggerController::Backend::Unknown:
+        break;
+    }
     for (const Debug::Breakpoint& bp : breakpoints_->enabledItems()) {
-        controller_->sendCommands(Debug::armCommands(controller_->backend(), bp));
+        for (const QString& cmd : Debug::armCommands(backend, bp)) {
+            controller_->writeCommand(cmd);
+        }
     }
 }

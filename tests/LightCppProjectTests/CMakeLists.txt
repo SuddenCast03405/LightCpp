@@ -3,6 +3,7 @@
 set(LIGHTCPP_PROJECT_TEST_SOURCES
     BuildConfigurationTests.cpp
     CMakeProjectTests.cpp
+    CompilerDiagnosticsTests.cpp
     DevCppProjectTests.cpp
     DspProjectTests.cpp
     FolderContentsTests.cpp

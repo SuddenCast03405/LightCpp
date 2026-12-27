@@ -50,6 +50,12 @@ class GitBranchDialog;
 class GitHistoryDialog;
 class ProjectManager;
 class FindBar;
+class AnalysisPanel;
+class DebugViewsPanel;
+class MarkdownPreviewDialog;
+class QDialog;
+class TerminalWidget;
+class TestExplorerPanel;
 class QFileSystemWatcher;
 class QHBoxLayout;
 class OutputPanel;
@@ -72,6 +78,10 @@ class QNetworkAccessManager;
 class QSplitter;
 namespace LightCpp::App {
 class BatchFormatter;
+namespace Debug {
+class BreakpointModel;
+class DebugViewsModel;
+}
 class CodeFormatter;
 class GitClient;
 class LanguageServerClient;
@@ -285,6 +295,12 @@ private slots:
     void onAttachDebugging();
     /// Show (or raise) the debug console window, creating it on first use.
     void showDebugLogWindow();
+    void showCommandPalette();
+    void showMarkdownPreview();
+    void showAnalysisPanel();
+    void showTerminalPanel();
+    void showTestRunnerPanel();
+    void showDebugViewsPanel();
     /// The target hit a breakpoint or signal: jump to the reported position.
     void onDebugPaused(const QString& file, int line);
     /// Ask the debugger plugin's dialect for the state of the paused target
@@ -1057,6 +1073,18 @@ private:
     /// Created on first use, kept afterwards so closing and reopening it does
     /// not throw the transcript away.
     LightCpp::App::DebugLogWindow* debugLogWindow_ = nullptr;
+    QDialog* analysisDialog_ = nullptr;
+    AnalysisPanel* analysisPanel_ = nullptr;
+    QDialog* terminalDialog_ = nullptr;
+    TerminalWidget* terminalWidget_ = nullptr;
+    QProcess* terminalProcess_ = nullptr;
+    QDialog* testRunnerDialog_ = nullptr;
+    TestExplorerPanel* testRunnerPanel_ = nullptr;
+    QDialog* debugViewsDialog_ = nullptr;
+    DebugViewsPanel* debugViewsPanel_ = nullptr;
+    LightCpp::App::Debug::DebugViewsModel* debugViewsModel_ = nullptr;
+    LightCpp::App::Debug::BreakpointModel* debugBreakpointModel_ = nullptr;
+    MarkdownPreviewDialog* markdownPreviewDialog_ = nullptr;
     /// Find/replace bar docked under the editor tabs; hidden until Ctrl+F.
     FindBar* findBar_ = nullptr;
     QComboBox* encodingCombo_;
@@ -1086,6 +1114,12 @@ private:
     QAction* actReloadSettings_ = nullptr;  // re-read config/*.json
     QAction* actSettings_ = nullptr;        // edit config/*.json in a dialog
     QAction* actOpenConfigDir_ = nullptr;   // open the config folder in Explorer
+    QAction* actCommandPalette_ = nullptr;
+    QAction* actMarkdownPreview_ = nullptr;
+    QAction* actOpenAnalysisPanel_ = nullptr;
+    QAction* actOpenTerminalPanel_ = nullptr;
+    QAction* actOpenTestRunnerPanel_ = nullptr;
+    QAction* actOpenDebugViewsPanel_ = nullptr;
     QAction* actToggleExplorer_ = nullptr;  // show/hide the explorer panel
     QAction* actToggleOutput_ = nullptr;    // show/hide the output panel
     // View menu entries for the remaining activity-bar pages: each is

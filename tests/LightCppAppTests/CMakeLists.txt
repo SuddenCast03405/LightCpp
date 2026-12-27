@@ -45,6 +45,12 @@ add_executable(LightCppAppTests
     DebuggerDialectTests.cpp
     DebugLogWindowTests.cpp
     DebugViewTests.cpp
+    DebugBreakpointsTests.cpp
+    DebugMiTests.cpp
+    DebugViewsModelTests.cpp
+    DebugViewsTests.cpp
+    LegacyLanguageServiceTests.cpp
+    SemanticTokensFlowTests.cpp
     FindScanTests.cpp
     GitClientTests.cpp
     GitDialogsTests.cpp
@@ -92,6 +98,14 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/DebugLogWindow.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/DebugLogWindow.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/DebugView.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/DebugBreakpoints.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/DebugBreakpoints.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/DebugViews.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/DebugViews.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/DebugViewsModel.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/DebugViewsModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/GdbMi.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/GdbMi.cpp
     # One real dialect, compiled from the plugin's own source: the end-to-end
     # suite drives gdb through it, so a change in GdbDialect cannot pass here.
     ${CMAKE_SOURCE_DIR}/plugins/ide/GdbPlugin/GdbDialect.cpp
