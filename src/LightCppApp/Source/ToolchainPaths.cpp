@@ -184,4 +184,42 @@ QString gitPath()
     return resolved;
 }
 
+
+QString cppcheckPath()
+{
+    static const QString resolved = toolPath(
+        {QStringLiteral("cppcheck"), QStringLiteral("cppcheck.exe")});
+    return resolved;
+}
+
+QString clangTidyPath()
+{
+    static const QString resolved = toolPath(
+        {QStringLiteral("clang-tidy"), QStringLiteral("clang-tidy.exe")});
+    return resolved;
+}
+
+QString scanBuildPath()
+{
+    static const QString resolved = toolPath(
+        {QStringLiteral("scan-build"), QStringLiteral("scan-build.exe"),
+         QStringLiteral("scan-build.bat")});
+    return resolved;
+}
+
+QString pvsStudioPath()
+{
+    static const QString resolved = toolPath(
+        {QStringLiteral("pvs-studio-analyzer"),
+         QStringLiteral("pvs-studio-analyzer.exe")});
+    return resolved;
+}
+
+QString coverityPath()
+{
+    static const QString resolved = toolPath(
+        {QStringLiteral("cov-build"), QStringLiteral("cov-build.exe")});
+    return resolved;
+}
+
 }  // namespace LightCpp::App::ToolchainPaths

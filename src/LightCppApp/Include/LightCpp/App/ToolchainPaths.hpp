@@ -50,4 +50,12 @@ namespace LightCpp::App::ToolchainPaths {
 [[nodiscard]] QString clangFormatPath();
 [[nodiscard]] QString gitPath();
 
+/// Static-analysis tool fallbacks: the copy inside `mingwBin()` when
+/// present, else the one on PATH, else empty.
+[[nodiscard]] QString cppcheckPath();
+[[nodiscard]] QString clangTidyPath();
+[[nodiscard]] QString scanBuildPath();
+[[nodiscard]] QString pvsStudioPath();
+[[nodiscard]] QString coverityPath();
+
 }  // namespace LightCpp::App::ToolchainPaths
