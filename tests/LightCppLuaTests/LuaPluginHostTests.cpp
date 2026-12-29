@@ -802,7 +802,7 @@ TEST(LuaPluginHost, LanguagePackContractRenamesMenusAndActions)
     // and menu/action renaming by objectName.
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
-    const QString script = QStringLiteral(R"(
+    const QString script = QStringLiteral(R"lua(
 plugin = { name = "sample-lang-pack", version = "1.0.0" }
 function plugin.onInit()
     local ui = ide.ui
@@ -816,7 +816,7 @@ function plugin.onInit()
     end
     ide.log("language pack loaded: " .. tostring(ui.menuTitle("menuFile")))
 end
-)");
+)lua");
     const QString path = writeScript(dir, "sample-lang-pack.lua", script);
     ASSERT_FALSE(path.isEmpty());
 
