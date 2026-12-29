@@ -791,22 +791,34 @@ ide.notARealMember = 1
         << loaded.error.toStdString();
 }
 
-// --- the language pack that ships with the IDE -----------------------------
+// --- language-pack contract (inline; IDE now uses Qt .ts/.qm) --------------
 
-TEST(LuaPluginHost, TheShippedLanguagePackLoadsAndRenamesTheUi)
+TEST(LuaPluginHost, LanguagePackContractRenamesMenusAndActions)
 {
-    // Everything else in this file writes its own toy script, so nothing
-    // proved that the file the build actually stages into dist/plugins/lua
-    // loads at all — `zh-cn.lua` was only audited by reading it and by
-    // running an equivalent script. It is the one plugin every user of the
-    // Chinese build runs, and it is the only caller of the contract this
-    // suite pins (the `local ui = ide.ui` alias, feature-detected
-    // `type(ui.setWidgetTexts) ~= "function"`, menu/action ids by objectName).
-    const QDir pluginDir(QStringLiteral(LIGHTCPP_LUA_PLUGIN_DIR));
-    const QString path = pluginDir.filePath(QStringLiteral("zh-cn.lua"));
-    ASSERT_TRUE(QFileInfo::exists(path))
-        << "the language pack is missing from the source tree: "
-        << path.toStdString();
+    // The IDE now ships native Qt translations (`lightcpp_zh_CN.ts/.qm`)
+    // instead of `plugins/ide/lua/zh-cn.lua`. Keep this inline regression test
+    // to pin the Lua contract used by third-party language packs: the
+    // `local ui = ide.ui` alias, feature-detected `ide.ui.setWidgetTexts`,
+    // and menu/action renaming by objectName.
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString script = QStringLiteral(R"lua(
+plugin = { name = "sample-lang-pack", version = "1.0.0" }
+function plugin.onInit()
+    local ui = ide.ui
+    ui.setMenuTitle("menuFile", "文件(&F)")
+    ui.setActionText("actionNew", "新建(&N)")
+    if type(ui.setWidgetTexts) ~= "function" then
+        ide.log("setWidgetTexts skipped")
+    else
+        ui.setWidgetTexts({ ["General"] = "常规" })
+        ide.log("setWidgetTexts submitted")
+    end
+    ide.log("language pack loaded: " .. tostring(ui.menuTitle("menuFile")))
+end
+)lua");
+    const QString path = writeScript(dir, "sample-lang-pack.lua", script);
+    ASSERT_FALSE(path.isEmpty());
 
     StubServices services;
     auto loaded =
@@ -814,21 +826,15 @@ TEST(LuaPluginHost, TheShippedLanguagePackLoadsAndRenamesTheUi)
                                                  tightLimits());
     ASSERT_TRUE(loaded.error.isEmpty()) << loaded.error.toStdString();
     ASSERT_NE(loaded.plugin, nullptr);
-    EXPECT_EQ(loaded.plugin->name(), QStringLiteral("zh-CN 简体中文"));
-    EXPECT_EQ(loaded.plugin->version(), QStringLiteral("1.1.0"));
+    EXPECT_EQ(loaded.plugin->name(), QStringLiteral("sample-lang-pack"));
 
     ASSERT_TRUE(loaded.plugin->initialize(&services));
 
-    // The two ids the stub knows about: an untranslated title here means
-    // onInit ran but its writes went nowhere.
     EXPECT_EQ(services.menuFileTitle, QStringLiteral("文件(&F)"));
     EXPECT_EQ(services.actionNewText, QStringLiteral("新建(&N)"));
     EXPECT_TRUE(services.logs.join(QLatin1Char('\n'))
-                    .contains(QStringLiteral("简体中文语言包已加载")))
+                    .contains(QStringLiteral("language pack loaded")))
         << services.logs.join(QLatin1Char('\n')).toStdString();
-
-    // The settings-dialog table must be skipped, not fatal: this build has no
-    // `ide.ui.setWidgetTexts`, which is exactly what the pack feature-detects.
     EXPECT_TRUE(services.logs.join(QLatin1Char('\n'))
                     .contains(QStringLiteral("setWidgetTexts")))
         << services.logs.join(QLatin1Char('\n')).toStdString();

@@ -3471,6 +3471,14 @@ Program Output: its output is captured in the IDE&apos;s Program Output channel,
         <source>Inherited: %1</source>
         <translation>继承：%1</translation>
     </message>
+    <message>
+        <source>CMake generator</source>
+        <translation>CMake 生成器</translation>
+    </message>
+    <message>
+        <source>Preferred CMake generator. Leave empty to reuse the existing CMakeCache.txt generator or auto-detect (Ninja if available, otherwise CMake&apos;s default).</source>
+        <translation>首选的 CMake 生成器。留空则复用现有 CMakeCache.txt 中的生成器或自动检测（优先使用 Ninja，否则使用 CMake 默认值）。</translation>
+    </message>
 </context>
 <context>
     <name>LightCpp::App::TemplatePage</name>
@@ -6877,6 +6885,132 @@ Rebuild it now?</source>
         <source>Project: run the executable from the last build (F6)</source>
         <translation>项目：运行上次构建生成的可执行文件（F6）</translation>
     </message>
+    <message>
+        <source>&amp;Markdown Preview...</source>
+        <translation>Markdown 预览(&amp;M)...</translation>
+    </message>
+    <message>
+        <source>Command &amp;Palette...</source>
+        <translation>命令面板(&amp;P)...</translation>
+    </message>
+    <message>
+        <source>Compilation database changed (%1); restarting the language server</source>
+        <translation>编译数据库已更改（%1）；正在重启语言服务器</translation>
+    </message>
+    <message>
+        <source>Compilation database changed; restarting the language server</source>
+        <translation>编译数据库已更改；正在重启语言服务器</translation>
+    </message>
+    <message>
+        <source>Debug Inspection Views</source>
+        <translation>调试检查视图</translation>
+    </message>
+    <message>
+        <source>Embedded &amp;Terminal...</source>
+        <translation>内置终端(&amp;T)...</translation>
+    </message>
+    <message>
+        <source>Embedded Terminal</source>
+        <translation>内置终端</translation>
+    </message>
+    <message>
+        <source>Inspection &amp;Views...</source>
+        <translation>检查视图(&amp;V)...</translation>
+    </message>
+    <message>
+        <source>Kit tool &apos;%1&apos; path is invalid (%2); falling back to %3.</source>
+        <translation>Kit 工具“%1”的路径无效（%2）；正在回退到 %3。</translation>
+    </message>
+    <message>
+        <source>Kit tool &apos;%1&apos; path is invalid (%2); no fallback found.</source>
+        <translation>Kit 工具“%1”的路径无效（%2）；未找到回退项。</translation>
+    </message>
+    <message>
+        <source>Open a rendered preview of the current Markdown document</source>
+        <translation>打开当前 Markdown 文档的渲染预览</translation>
+    </message>
+    <message>
+        <source>Open locals, watches, stack, threads, registers, memory and disassembly</source>
+        <translation>打开局部变量、监视、调用栈、线程、寄存器、内存和反汇编视图</translation>
+    </message>
+    <message>
+        <source>Open the built-in interactive terminal emulator</source>
+        <translation>打开内置交互式终端</translation>
+    </message>
+    <message>
+        <source>Open the standalone test runner and coverage explorer panel</source>
+        <translation>打开独立的测试运行器与覆盖率浏览面板</translation>
+    </message>
+    <message>
+        <source>Registered as a subproject of %1.</source>
+        <translation>已注册为 %1 的子项目。</translation>
+    </message>
+    <message>
+        <source>Removed empty directory %1 after project creation failed.</source>
+        <translation>项目创建失败后已移除空目录 %1。</translation>
+    </message>
+    <message>
+        <source>Run cppcheck, clang-tidy, scan-build and complexity analysis</source>
+        <translation>运行 cppcheck、clang-tidy、scan-build 与复杂度分析</translation>
+    </message>
+    <message>
+        <source>Search and run any IDE command</source>
+        <translation>搜索并运行任意 IDE 命令</translation>
+    </message>
+    <message>
+        <source>Static &amp;Analysis...</source>
+        <translation>静态分析(&amp;A)...</translation>
+    </message>
+    <message>
+        <source>Static Analysis</source>
+        <translation>静态分析</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>终端</translation>
+    </message>
+    <message>
+        <source>Test Runner &amp; Coverage</source>
+        <translation>测试运行器与覆盖率</translation>
+    </message>
+    <message>
+        <source>Test Runner &amp;&amp; Co&amp;verage...</source>
+        <translation>测试运行器与覆盖率(&amp;V)...</translation>
+    </message>
+    <message>
+        <source>The project was created, but it could not be added as a subproject:
+%1</source>
+        <translation>项目已创建，但无法添加为子项目：
+%1</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>警告：%1</translation>
+    </message>
+    <message>
+        <source>git init</source>
+        <translation>git init</translation>
+    </message>
+    <message>
+        <source>Only CMake parent projects can take a subproject: %1 has no CMakeLists.txt.</source>
+        <translation>只有 CMake 父项目可以添加子项目：%1 中没有 CMakeLists.txt。</translation>
+    </message>
+    <message>
+        <source>Cannot read %1.</source>
+        <translation>无法读取 %1。</translation>
+    </message>
+    <message>
+        <source>Parent and subproject directories are required.</source>
+        <translation>必须指定父项目和子项目目录。</translation>
+    </message>
+    <message>
+        <source>A project cannot be added as its own subproject.</source>
+        <translation>不能将项目添加为自身的子项目。</translation>
+    </message>
+    <message>
+        <source>The subproject directory %1 is not inside the parent project %2.</source>
+        <translation>子项目目录 %1 不在父项目 %2 目录内。</translation>
+    </message>
 </context>
 <context>
     <name>MarkdownPreviewDialog</name>
@@ -7191,6 +7325,38 @@ Rebuild it now?</source>
         <location line="+10"/>
         <source>Could not delete &quot;%1&quot;: %2</source>
         <translation>无法删除“%1”：%2</translation>
+    </message>
+    <message>
+        <source>Config</source>
+        <translation>配置</translation>
+    </message>
+    <message>
+        <source>Go Source</source>
+        <translation>Go 源码</translation>
+    </message>
+    <message>
+        <source>Java Source</source>
+        <translation>Java 源码</translation>
+    </message>
+    <message>
+        <source>JavaScript Source</source>
+        <translation>JavaScript 源码</translation>
+    </message>
+    <message>
+        <source>Python Source</source>
+        <translation>Python 源码</translation>
+    </message>
+    <message>
+        <source>Rust Source</source>
+        <translation>Rust 源码</translation>
+    </message>
+    <message>
+        <source>TypeScript Source</source>
+        <translation>TypeScript 源码</translation>
+    </message>
+    <message>
+        <source>Zig Source</source>
+        <translation>Zig 源码</translation>
     </message>
 </context>
 <context>
@@ -7862,6 +8028,56 @@ Rebuild it now?</source>
     <message>
         <source>Formatter</source>
         <translation>格式化工具</translation>
+    </message>
+</context>
+<context>
+    <name>LightCpp::App::CustomTitleBar</name>
+    <message>
+        <source>LightC++ IDE</source>
+        <translation>LightC++ IDE</translation>
+    </message>
+    <message>
+        <source>Minimize</source>
+        <translation>最小化</translation>
+    </message>
+    <message>
+        <source>Maximize / Restore</source>
+        <translation>最大化 / 还原</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+</context>
+<context>
+    <name>LightCpp::Plugin::Markdown::MarkdownPlugin</name>
+    <message>
+        <source>Markdown</source>
+        <translation>Markdown</translation>
+    </message>
+    <message>
+        <source>Markdown Document</source>
+        <translation>Markdown 文档</translation>
+    </message>
+    <message>
+        <source>Preview Markdown</source>
+        <translation>预览 Markdown</translation>
+    </message>
+    <message>
+        <source>Markdown Outline</source>
+        <translation>Markdown 大纲</translation>
+    </message>
+    <message>
+        <source>Markdown Statistics</source>
+        <translation>Markdown 统计</translation>
+    </message>
+    <message>
+        <source>Markdown Preview</source>
+        <translation>Markdown 预览</translation>
+    </message>
+    <message>
+        <source>Markdown plugin ready (highlighting, preview, outline, stats, markdownlint, marksman).</source>
+        <translation>Markdown 插件已就绪（高亮、预览、大纲、统计、markdownlint、marksman）。</translation>
     </message>
 </context>
 </TS>

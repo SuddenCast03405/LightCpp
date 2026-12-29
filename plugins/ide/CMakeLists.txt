@@ -170,6 +170,9 @@ add_subdirectory(CppBasePlugin)
 # highlighter and the LSP server to launch. They used to sit in this tree
 # without an add_subdirectory() call, so their DLLs were never produced.
 add_subdirectory(LanguageBasics)
+
+# Dedicated Markdown C++ plugin (replaces the minimal LanguageBasics stub).
+add_subdirectory(MarkdownPlugin)
 # cpp-toolchain owns the tool vocabulary, the default GCC/Clang presets and
 # the VS Code style C/C++ settings page (compiler path, ABI, standards, flags,
 # clangd, clang-format, clang-tidy). The core reads it through

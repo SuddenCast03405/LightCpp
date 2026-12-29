@@ -25,7 +25,7 @@
 | `src/LightCppPlugin/` | **插件框架**：`Plugin` 基类、**`IdeServices` 白名单接口**、`ProjectBackend` 扩展点、`PluginManager`（`QPluginLoader` + 热卸载）、`PluginPaths`、`PluginTypes` | **这是插件能力面的"宪法"。** `IdeServices` 里声明的每个虚函数就是插件被允许做的全部。改这里会同时要求改 `MainWindow`（实现）和 `LuaPluginHost`（Lua 绑定）。加纯虚函数会让所有 stub host 编译不过（见 adding-a-capability.md）。`PluginTypes` 刻意放在这里而不是 Project/App，是为了让插件 dll 只链 `LightCppPlugin` + Qt Core。 |
 | `src/LightCppLua/` | 沙箱化 Lua 5.4 宿主：`LuaSandbox`（分配器 + 预算 + 标准库白名单）、`LuaPluginHost`（`*.lua` → `Plugin` 适配、LuaBridge3 绑定 `ide.*`、**撤销日志 `UiTextUndo`**） | **插件能力面的"Lua 侧 + 撤销侧"。** 新增一项会改 IDE 状态的能力，必须在这里同时加 `addFunction` 和 `UiTextUndo` 记录，否则禁用插件后 IDE 回不到原状。`LuaPluginHost.hpp` 顶部那段 `ide.*` 清单注释是 Lua 插件作者唯一的 API 文档，**改绑定就要同步改它**。 |
 | `src/LightCppApp/` | **IDE 本体**，唯一用 Qt Widgets 的模块，唯一实现 `IdeServices` 的地方 | 见下面 1.2 的细分。 |
-| `plugins/ide/` | 随 IDE 分发的**内置插件实现**：10 个 `ProjectBackend` dll（`DevCpp` / `Msvc` 仅 Windows；`CMake` / `Go` / `Rust` / `Python` / `Zig` / `QtCpp` / `WxWidgets` / `BuildSystems` 全平台；`BuildSystems` 覆盖 Maven、Gradle、Ant、npm 系、Vite、Webpack、TypeScript、SWC、HTML、Make、Meson、Ninja、Bazel、Xcode）+ `lua/zh-cn.lua`（简体中文语言包） | 每个插件一个目录：`XxxBackend.cpp` + `metadata.json` + `CMakeLists.txt`。`metadata.json` 只有 `name` / `version` / `publisher` / `description`（`PluginManager` 从 `QPluginLoader::metaData().MetaData.publisher` 读 publisher）。**注意：仓库根的 `plugins/` 是内核的插件树（清单 + 原生实现），跟这里无关**（ide-architecture.md 第 4 节）。 |
+| `plugins/ide/` | 随 IDE 分发的**内置插件实现**：10 个 `ProjectBackend` dll（`DevCpp` / `Msvc` 仅 Windows；`CMake` / `Go` / `Rust` / `Python` / `Zig` / `QtCpp` / `WxWidgets` / `BuildSystems` 全平台；`BuildSystems` 覆盖 Maven、Gradle、Ant、npm 系、Vite、Webpack、TypeScript、SWC、HTML、Make、Meson、Ninja、Bazel、Xcode）（简体中文界面翻译现已统一使用 `src/LightCppApp/translations/lightcpp_zh_CN.{ts,qm}`） | 每个插件一个目录：`XxxBackend.cpp` + `metadata.json` + `CMakeLists.txt`。`metadata.json` 只有 `name` / `version` / `publisher` / `description`（`PluginManager` 从 `QPluginLoader::metaData().MetaData.publisher` 读 publisher）。**注意：仓库根的 `plugins/` 是内核的插件树（清单 + 原生实现），跟这里无关**（ide-architecture.md 第 4 节）。 |
 
 ### 1.2 `src/LightCppApp/` 内部细分
 
@@ -40,7 +40,7 @@
 | `Source/GitClient.cpp` / `GitCommandPolicy.cpp` / `GitBranchDialog.cpp` / `Source/Git*.cpp` | Git 面板、分支/标签/远程/stash 对话框、命令队列与策略 | `GitClient` 是"没有工作目录就拒绝跑 git"的队列；`GitCommandPolicy` 是命令白名单。两者 Qt Core only，有单测。 |
 | `Source/CodeFormatter.cpp` / `BatchFormatter.cpp` / `Source/CompileDatabase.cpp` | clang-format 单文件/批量格式化、compile_commands 解析 | `CodeFormatter` 是 QProcess 上的状态机，有单测。 |
 | `Source/OutputPanel.cpp` | 输出面板（Build / Plugins / Server / Ccls / LibClang 等通道） | **`IdeServices::log()` 的落点就是 `outputPanel_->appendPluginOutput()`。** |
-| `Source/SettingsDialog.cpp` + `DefaultSettings.cpp` | 设置对话框、默认值 | **`plugins/ide/lua/zh-cn.lua` 里那张"设置对话框汉化表"的 key 就是这个文件里 `tr()` 的英文原文** —— 改这里的文案要同步改语言包，否则汉化会漏。`ide.ui.setWidgetTexts(map)` 已在 `LuaPluginHost.cpp` 实现并被语言包使用。 |
+| `Source/SettingsDialog.cpp` + `DefaultSettings.cpp` | 设置对话框、默认值 | 简体中文翻译现由 `src/LightCppApp/translations/lightcpp_zh_CN.{ts,qm}` 统一维护（原 `plugins/ide/lua/zh-cn.lua` 已移除；`ide.ui.setWidgetTexts(map)` 仍保留供第三方 Lua 语言包使用）。 |
 | `Source/TestExplorerPanel.cpp` / `AnalysisPanel.cpp` / `FileExplorer.cpp` / `StartupPage.cpp` / `CommandPalette.cpp` / `MarkdownPreviewDialog.cpp` / `TerminalWidget.cpp` / `TerminalLaunch.cpp` | 测试浏览器、静态分析面板、文件浏览器、启动页、命令面板、Markdown/RST 预览、终端 | `TerminalLaunch` 是"往内嵌终端里打哪一行"的小逻辑，被单独拆出来单测。 |
 | `Source/ProcessTree*.cpp` / `ProcessShutdown.cpp` | 进程树（Windows / POSIX 双后端）与关闭策略 | 平台源文件由顶层 `CMakeLists.txt` 的 `LIGHTCPP_PROCESS_TREE_PLATFORM_SOURCE` 统一选择，**App 和它的测试编译的是同一份实现**。 |
 | `Source/ToolchainPaths.cpp` / `MsvcToolchain.cpp` / `MsvcNames.cpp` / `KitToolchainOptions.cpp` | 工具链路径、MSVC 探测、kit 选项 | MSVC 相关只对 MSVC kit 生效。 |
@@ -165,7 +165,7 @@
 `src/LightCppSettings/Source/SettingsJson.cpp`（`toJson` / 反序列化）→
 `src/LightCppApp/Source/MainWindow.cpp` 的 `applyPreferences()`（应用）→
 `src/LightCppApp/Source/SettingsDialog.cpp`（UI）→
-**`plugins/ide/lua/zh-cn.lua` 的 `settingsTexts` 汉化表**（key 是
+**`src/LightCppApp/translations/lightcpp_zh_CN.ts` 的 `SettingsDialog` 上下文**（source 是
 `SettingsDialog.cpp` 里 `tr()` 的英文原文，改文案要同步）→
 `tests/LightCppSettingsTests/`。
 
@@ -177,9 +177,9 @@
 
 - id 在 `MainWindow.cpp` `createActions()` 末尾的 `actionNames` 哈希表（88 条）和
   `createMenuBar()` 里的 `setObjectName(QStringLiteral("menuXxx"))`（10 个固定顶层/子菜单；含动态插件菜单）。**这是插件
-  寻址的契约** —— 改 id 等于破坏所有按 id 寻址的插件（`zh-cn.lua` 里就有 60+ 条按 id
+  寻址的契约** —— 改 id 等于破坏所有按 id 寻址的插件（第三方 Lua 插件可按 id
   的映射）。
-- 文案是 `tr("...")`，`zh-cn.lua` 的 `actions` / `menus` 表按 id 映射到译文。改英文文案
+- 文案是 `tr("...")`，由 `src/LightCppApp/translations/lightcpp_zh_CN.{ts,qm}` 翻译。改英文文案
   不会破坏语言包（它按 id 映射），但改 id 会。
 
 ### 2.6 热点六：C++ 与 Python 两份内核实现
@@ -216,8 +216,8 @@
    三个公开头都已跟踪。
 3. **`plugins/ide/` 与 `plugins/kernel/` 都位于 `plugins/` 下但互不共用代码**（前者是 IDE 的
    Qt 动态库/Lua 插件，后者是内核的 C ABI 原生插件；清单统一在 `manifests/`）。
-4. ~~**`zh-cn.lua` 在等一个不存在的 `ide.ui.setWidgetTexts(map)`。**~~ **已实现**：
-   `ide.ui.setWidgetTexts(map)` 已在 `LuaPluginHost.cpp` 注册，`zh-cn.lua` 可直接驱动设置对话框汉化。
+4. ~~**`zh-cn.lua` 在等一个不存在的 `ide.ui.setWidgetTexts(map)`。**~~ **已实现并迁移**：
+   `ide.ui.setWidgetTexts(map)` 已在 `LuaPluginHost.cpp` 注册供第三方 Lua 插件使用；内置简体中文翻译已统一迁至原生 Qt `lightcpp_zh_CN.{ts,qm}`，不再随包分发 `plugins/ide/lua/zh-cn.lua`。
 5. ~~**`LuaPluginHost.hpp` 顶部的 `ide.*` 清单注释漏了 3 个命名空间。**~~ **已修复**：
    当前 `LuaPluginHost.cpp` 已注册 **16 个命名空间、93 个函数**（以源码 `beginNamespace` / `addFunction` / `addCFunction` 为准）。
 6. ~~**`docs/IMPLEMENTATION-STATUS.md` 说语法高亮是"七类"，实际是 8 个角色。**~~ **已修复**：

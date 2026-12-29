@@ -792,7 +792,7 @@ ide.status.removeItem(mine)   -- host 去删 "myplugin.myplugin.build"，什么�
 
 ## 6. 现成的练手目标
 
-`plugins/ide/lua/zh-cn.lua` 在等一个**尚不存在**的能力：
+历史案例：原 `plugins/ide/lua/zh-cn.lua`（现已移除，内置中文改用 Qt `.ts/.qm`）曾依赖以下能力（现已实现供第三方 Lua 插件使用）：
 
 ```lua
 local function applySettingsTexts(ui)

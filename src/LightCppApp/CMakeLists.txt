@@ -352,6 +352,7 @@ if(LIGHTCPP_LUPDATE_EXECUTABLE)
                 ${CMAKE_CURRENT_SOURCE_DIR}/Include
                 ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin
                 ${CMAKE_SOURCE_DIR}/plugins/ide/LanguageBasics
+                ${CMAKE_SOURCE_DIR}/plugins/ide/MarkdownPlugin
                 -ts ${LIGHTCPP_TRANSLATION_TS}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         COMMENT "Updating translations/lightcpp_zh_CN.ts"

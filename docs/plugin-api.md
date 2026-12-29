@@ -998,7 +998,7 @@ message shifts it by one every time, and the caller's own pops then read the wro
 
 ## 7. 现成的完整 Lua 插件范例
 
-`plugins/ide/lua/zh-cn.lua` —— 简体中文语言包。它：
+原 `plugins/ide/lua/zh-cn.lua` 已移除（内置简体中文现已统一迁至原生 Qt `src/LightCppApp/translations/lightcpp_zh_CN.{ts,qm}`）；下面保留它所演示的典型 Lua 语言包写法供第三方插件参考：
 
 - 用 `plugin = { name, version, publisher, description }` 声明元数据；
 - 在 `plugin.onInit()` 里遍历 `ide.ui.menuIds()` / `ide.ui.actionIds()` 能对上的 id，
