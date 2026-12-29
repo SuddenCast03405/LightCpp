@@ -99,7 +99,7 @@
 | **LightCppPlugin** | STATIC 库（AUTOMOC） | 7 文件 / 893 行 | **插件框架**：`Plugin` 基类、`IdeServices` 纯虚接口、`ProjectBackend` 扩展点、`PluginManager`（`QPluginLoader`）、`PluginPaths`（插件目录解析）、`PluginTypes`（`BuildStep` / `ProjectSummary` / `BuildRequest`）。**Qt Core + Qt Gui**（Gui 只为 `QColor`），不创建任何 widget。 | `PUBLIC Qt6::Core` + `Qt6::Gui` | Lua、plugins/ide、App |
 | **LightCppLua** | STATIC 库 | 4 文件 / 2418 行 | **沙箱化 Lua 5.4 插件宿主**：`LuaSandbox`（自定义分配器 + 指令/时间预算 + 标准库白名单）与 `LuaPluginHost`（把 `*.lua` 适配成 `Plugin`，用 LuaBridge3 绑定 `ide.*`）。 | `PUBLIC` LightCppLuaCore（vendored Lua 5.4.7）+ LightCppLuaBridge（LuaBridge3，INTERFACE）+ LightCppPlugin + `Qt6::Core` | App（只有 `MainWindow.cpp` 一处 include） |
 | **LightCppApp** | 可执行文件 `lightcpp`（AUTOMOC） | `LIGHTCPP_APP_SOURCES` 128 项（含头文件，见 `src/LightCppApp/CMakeLists.txt`） | **IDE 本体。** 菜单/工具栏/标签编辑器/状态栏、LSP 客户端、libclang 补全、调试器控制器与 8 页签视图、测试浏览器、分析面板、Git 面板与对话框、Markdown 预览、终端、设置对话框、命令面板，以及 **`IdeServices` 的唯一实现（`MainWindow`）**。 | 全部 8 个库 + `Qt6::Widgets` | —（顶层） |
-| **plugins/ide** | 一组 `MODULE`（dll/so） | 随 IDE 分发的**内置插件实现**：项目后端（DevCpp/Msvc 仅 Windows，Go/Rust/Python/Zig/QtCpp/WxWidgets/CMake 全平台）、语言与调试器插件、测试框架适配器，外加 `lua/zh-cn.lua`（简体中文语言包）。 | `LightCppPlugin` + `Qt6::Core`（部分加 `Qt6::Gui`，DevCpp/Msvc/CMake 另加 `LightCppProject`） | 运行时由 `lightcpp` 加载 |
+| **plugins/ide** | 一组 `MODULE`（dll/so） | 随 IDE 分发的**内置插件实现**：项目后端（DevCpp/Msvc 仅 Windows，Go/Rust/Python/Zig/QtCpp/WxWidgets/CMake 全平台）、语言与调试器插件、测试框架适配器，简体中文界面翻译现已统一迁移到原生 Qt `src/LightCppApp/translations/lightcpp_zh_CN.{ts,qm}`（原 `lua/zh-cn.lua` 已移除）。 | `LightCppPlugin` + `Qt6::Core`（部分加 `Qt6::Gui`，DevCpp/Msvc/CMake 另加 `LightCppProject`） | 运行时由 `lightcpp` 加载 |
 | **apps/LightCppEncodingCli** | 可执行文件 `lightcpp-enc` | 2 文件 | 编码探测 / UTF-8 转换的命令行工具。 | `Qt6::Core` + Text + Core | — |
 
 ### 2.3 分层结论
@@ -222,7 +222,7 @@ IDE 的 Lua 插件 API 见 [plugin-api.md](plugin-api.md)。
 以 `ide.ui.setMenuTitle("menuFile", "文件")` 为例：
 
 ```
-zh-cn.lua
+sample-plugin.lua
   └─ ide.ui.setMenuTitle(...)                       Lua 脚本
        └─ LuaBridge3 命名空间成员（点号调用）
             └─ LuaPluginHost.cpp  registerIdeApi() 里的 lambda，捕获 LuaPlugin::Impl*

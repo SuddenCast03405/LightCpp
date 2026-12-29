@@ -1392,7 +1392,7 @@ MainWindow::MainWindow(QWidget* parent)
     }
 
     // Load C++ plugins and Lua scripts once, before the window shows: they
-    // may customize menus (the zh-cn language pack does) and they fill the
+    // may customize menus and they fill the
     // plugin management panel.
     loadPlugins();
     // Mount everything the plugins contribute to the shell (side panels,
