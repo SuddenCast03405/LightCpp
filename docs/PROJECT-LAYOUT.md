@@ -8,7 +8,7 @@
 | 路径 | 职责 | 备注 |
 | --- | --- | --- |
 | `CMakeLists.txt` | 顶层构建入口 | 选项：`LIGHTCPP_BUILD_PLUGINS` / `LIGHTCPP_BUILD_KERNEL` / `BUILD_TESTING` |
-| `CMakePresets.json` | 构建预设 | `native` / `msys2-ucrt64` / `msvc2022` / `msvc2026` |
+| `CMakePresets.json` | 构建预设 | `msys2-ucrt64` / `msys2-ucrt64-coverage` / `ci` / `native` / `msvc2022` / `msvc2026` |
 | `cmake/` | CMake 辅助脚本 | `CPM.cmake`、`LightCppSdk.cmake`、`LightCppConfig.cmake`、`_fetch_deps.cmake` |
 | `src/` | **IDE 本体**（含插件系统） | 每个模块一个子目录，公共头在 `<Module>/Include/LightCpp/...` |
 | `plugins/` | **所有插件实现**（独立 CMake 工程） | `ide/` = IDE 插件，`kernel/` = 内核原生插件 |
@@ -22,7 +22,7 @@
 | `tests/` | 测试 | IDE 各模块 GTest 套件 + Python `test_pm.py` |
 | `docs/` | 文档 | 架构、追溯、开发指南、生成文档 |
 | `third_party/` | 第三方源码 | GoogleTest 随仓库提交；Lua/LuaBridge 由 `cmake/_fetch_deps.cmake` 拉取 |
-| `.github/workflows/` | CI | `ci.yml`（IDE+kernel）、`build.yml`（kernel 独立构建）、`validate.yml`（Python 校验）、`plugins.yml`（插件独立构建） |
+| `.github/workflows/` | CI | `ci.yml`（Windows MSYS2 IDE+kernel）、`pr-ide.yml`（Linux Qt 6 IDE+ctest）、`build.yml`（kernel 跨平台独立构建）、`validate.yml`（Python 校验）、`plugins.yml`（插件独立构建）、`msvc-artifacts.yml`（MSVC 2022 Release 打包） |
 
 ## 2. 插件系统 vs 插件
 
@@ -51,6 +51,6 @@ IDE 与插件之间只有运行时的动态加载关系（`QPluginLoader` / `dlo
 
 ## 4. 文档
 
-- 面向使用者/贡献者的长期文档放 `docs/` 顶层，文件名用 `UPPER-CASE.md`。
+- 面向使用者/贡献者的长期文档放 `docs/` 顶层，内核与规划文档用 `UPPER-CASE.md`，IDE 侧专题指南用 `lower-kebab-case.md`（如 `ide-architecture.md`、`plugin-api.md`、`ownership.md`、`adding-a-capability.md`）。
 - 仓库不再保留按日期归档的审查/交付副本；历史决定从 git 历史追溯。
 - `docs/PLUGINS.md` 与 `docs/FEATURES.md` 由 `lightcpp-pm docs` 生成，禁止手改。

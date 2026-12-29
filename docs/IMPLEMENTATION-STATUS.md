@@ -10,7 +10,7 @@
 | **骨架** | 有代码，但只覆盖该条目的子集，或只有底层命令封装、没有交互界面 | 代码存在但功能面明显残缺，细节见表内备注 |
 | **声明** | 只有 `manifests/<id>/plugin.json` 与 `catalog/features.json` 里的清单条目，无实现代码 | `lightcpp-pm host --require-native` 报「缺少实现库」或「纯清单插件」 |
 
-> **一句话结论**：v0.2.0 交付的是一个**可用的 C/C++ 桌面 IDE**（编辑器、CMake/Dev-C++/MSVC 项目、构建、运行、GDB 调试外壳、clangd 代码智能、clang-format 格式化）＋ **一套完整的插件生态清单与解析内核**。`lightcpp.1.md` 的 189 条功能里约三分之一有实现代码，测试域完全空白，调试器缺视图层。这不是隐瞒缺陷，而是当前里程碑的真实边界——写清楚它比宣称「全部完成」更有用。
+> **一句话结论**：**0.5.1** 交付的是一个**可用的 C/C++ 桌面 IDE**（编辑器、多项目模型、构建、运行、调试器控制器与 8 页签调试视图、clangd/libclang 代码智能、静态分析面板、命令面板、Markdown 预览、测试浏览器与覆盖率面板、`QProcess` 进程终端、沙箱 Lua 与原生插件体系）＋ **一套完整的插件生态清单与解析内核**。下表为 `v0.2.0` 基准盘点后的持续核对版；**0.5.1 已接线的新增能力**已逐项标注，请勿再把已接线模块误判为“零实现”。
 
 ## 汇总
 
@@ -32,15 +32,16 @@
 
 口径说明：
 
+- **注意**：上方汇总表保留了 `v0.2.0` 的初始基线统计（37/49/102），方便对比演进；**0.5.1 的最新实况**请以各节表格行内说明为准（尤其第五、七、九、十、十一、十二节）。
 - 完成度 = `(实现 + 0.5 × 骨架) / 条目数`，四舍五入到 5%。
-- 本表按域拆分 `lightcpp.1.md` 的条目，与 `catalog/features.json` 的 189 条功能**不逐条一一对应**：`catalog` 把部分功能合并成一条（如「补全 / 语义高亮 / 诊断」分列，而规划原文是一段文字），本表按规划原文的粒度拆分，故合计 188 条；`catalog` 的 189 条是权威计数，表格是阅读辅助。
+- 本表按域拆分 `lightcpp.1.md` 的条目，与 `catalog/features.json` 的 **189 条功能**（12 域、40 功能集、61 清单组件）**不逐条一一对应**：`catalog` 是权威计数，本表按规划原文粒度拆分为 188 条作为阅读辅助。
 - 「声明」的 102 条里，19 条属于**已注册原生实现、但只暴露引擎名**的插件（`cmake` / `make` / `meson` / `ninja` / `gdb` / `clang-core` / `cpp-base` / `test-core`），其余 83 条属于 15 个纯清单插件与尚未落地的能力条目。
 
 ## 一、语言与编辑器基础（5 条：实现 1 / 骨架 1 / 声明 3）
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
-| `lang.cpp.highlight` C/C++ 语法高亮 | 实现 | `src/LightCppApp/Source/CppSyntaxHighlighter.cpp`：关键字 / 类型 / 字符串 / 注释 / 预处理 / 数字 / 函数名七类格式 |
+| `lang.cpp.highlight` C/C++ 语法高亮 | 实现 | 实际编译的高亮器为 `plugins/ide/CppBasePlugin/CppSyntaxHighlighter.cpp`：关键字 / 类型 / 字符串 / 注释 / 预处理 / 数字 / 函数名 / `todo` **八类**格式（`src/LightCppApp/Source/CppSyntaxHighlighter.cpp` 未加入 `CMakeLists.txt`） |
 | `lang.buildfile.highlight` 构建描述文件高亮 | 骨架 | `.cmake` / `CMakeLists.txt` / `Makefile` / `*.ninja` 走通用 C++ 高亮规则；`meson.build`、`BUILD`、`.clangd`、`.clang-format` 未注册语言映射 |
 | `lang.asm.highlight` 汇编高亮（x86 / Arm） | 声明 | `asm` 为纯清单插件；`CppSyntaxHighlighter` 只按 C++ 词表着色，没有 x86 / Arm 助记符规则 |
 | `lang.asm.compile` 汇编编译与目标文件产出 | 声明 | 无独立汇编编译路径，只能依赖构建系统自身规则 |
@@ -102,7 +103,7 @@
 
 ## 五、调试器（34 条：实现 0 / 骨架 9 / 声明 25）
 
-`DebuggerController.cpp`（906 行）是**非交互式调试外壳**：驱动 GDB / LLDB / cdb 的 MI 或批处理输出，解析 `*stopped`、`=breakpoint-*` 等事件，发出 `started / paused / resumed / stopped / logLine / targetOutput` 六个信号。**没有变量视图、调用栈视图、线程视图、寄存器视图、内存视图、反汇编视图**——一个都没有。
+`DebuggerController.cpp`（1008 行）驱动 GDB / LLDB / cdb 的 MI 或批处理输出；**0.5.1 已接线** `Debug/GdbMi.cpp`、`Debug/DebugViews.cpp`、`Debug/DebugViewsModel.cpp`、`Debug/DebugBreakpoints.cpp` 以及 8 页签 `DebugViewsPanel.cpp`（773 行）和 `DebugView.cpp` / `DebugInspector.cpp` / `DebugLogWindow.cpp`。
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
@@ -116,20 +117,20 @@
 | `debug.log.window` 调试日志窗口 | 骨架 | 输出面板的 Debug 页签承载 |
 | `debug.view.console` 控制台输入输出 | 骨架 | `targetOutput` 信号转发到输出面板 |
 | `debug.bp.conditional` 条件断点 | 声明 | `DebuggerController` 内无 `condition` 字段 |
-| `debug.bp.logpoint` 日志断点 | 声明 | **例外**：`plugins/gdb/GdbBreakpoints.cpp` 已实现 MI 命令生成，并有单测；但 IDE 层未接 |
+| `debug.bp.logpoint` 日志断点 | 骨架 | `src/LightCppApp/Source/Debug/DebugBreakpoints.cpp`（650 行）与 `DebugViewsPanel.cpp` 已接入断点命令生成与 UI，仍需真机后端联合验证 |
 | `debug.bp.hitcount` 忽略次数断点 | 声明 | 同上——规格层有、IDE 层无 |
 | `debug.bp.temporary` 临时断点 | 声明 | 同上 |
 | `debug.bp.function` 函数断点 | 声明 | 同上 |
 | `debug.bp.address` 地址断点 | 声明 | 同上 |
 | `debug.bp.memory` 内存断点 | 声明 | 无 watchpoint 支持 |
-| `debug.view.locals` 局部变量 | 声明 | 无 |
-| `debug.view.watch` 监视变量 | 声明 | 无 |
-| `debug.view.evaluate` 表达式求值 | 声明 | 无 |
-| `debug.view.callstack` 调用栈 | 声明 | 无 |
-| `debug.view.threads` 线程列表 | 声明 | 无 |
-| `debug.view.registers` 寄存器视图 | 声明 | 无 |
-| `debug.view.memory` 内存视图 | 声明 | 无 |
-| `debug.view.disassembly` 反汇编视图 | 声明 | 无 |
+| `debug.view.locals` 局部变量 | 骨架 | 已接线 `DebugViewsPanel.cpp` + `Debug/DebugViewsModel.cpp` 视图页签，依赖后端 MI 返回 |
+| `debug.view.watch` 监视变量 | 骨架 | 同上 |
+| `debug.view.evaluate` 表达式求值 | 骨架 | 同上 |
+| `debug.view.callstack` 调用栈 | 骨架 | 同上 |
+| `debug.view.threads` 线程列表 | 骨架 | 同上 |
+| `debug.view.registers` 寄存器视图 | 骨架 | 同上 |
+| `debug.view.memory` 内存视图 | 骨架 | 同上 |
+| `debug.view.disassembly` 反汇编视图 | 骨架 | 同上 |
 | `debug.attach.process` 进程附加 | 声明 | 无 attach 入口 |
 | `debug.attach.core` core 文件加载 | 声明 | 无 |
 | `debug.attach.remote` 远程调试 | 声明 | 无 |
@@ -145,7 +146,7 @@
 
 ## 六、代码智能（23 条：实现 10 / 骨架 5 / 声明 8）
 
-主干是 clangd（LSP 客户端，`LanguageServerClient.cpp` 1455 行）＋ libclang 兜底补全（`LibClangCompleter.cpp`）。
+主干是 clangd（LSP 客户端，`LanguageServerClient.cpp` 2036 行）＋ libclang 兜底补全（`LibClangCompleter.cpp`）。
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
@@ -183,10 +184,10 @@
 | `analysis.nullptr` 空指针检查 | 骨架 | 同上 |
 | `analysis.bounds` 数组越界检查 | 骨架 | 同上 |
 | `analysis.leak` 内存泄漏检查 | 骨架 | 同上（仅 clang-tidy 的静态检查项，非运行时检测） |
-| `analysis.cppcheck` Cppcheck | 声明 | 全仓库无 `cppcheck` 引用 |
-| `analysis.clang_sa` Clang Static Analyzer | 声明 | 无 `scan-build` 集成 |
-| `analysis.pvs` PVS-Studio | 声明 | 无引用 |
-| `analysis.coverity` Coverity | 声明 | 无引用 |
+| `analysis.cppcheck` Cppcheck | 骨架 | `AnalysisPanel.cpp`（505 行）与 `ToolchainPaths::cppcheckPath()` 已接线，解析报告并在面板展示 |
+| `analysis.clang_sa` Clang Static Analyzer | 骨架 | `AnalysisPanel.cpp` 与 `ToolchainPaths::scanBuildPath()` 已接线 |
+| `analysis.pvs` PVS-Studio | 骨架 | `AnalysisPanel.cpp` 与 `ToolchainPaths::pvsStudioPath()` 已接线 |
+| `analysis.coverity` Coverity | 骨架 | `AnalysisPanel.cpp` 与 `ToolchainPaths::coverityPath()` 已接线 |
 | `analysis.complexity` 复杂度分析 | 声明 | 无 |
 | `analysis.coding_standard` 编码规范检查 | 声明 | 无规则集管理 |
 | `analysis.security` 安全漏洞检查 | 声明 | 无 |
@@ -229,9 +230,9 @@
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
 | `tool.run` 运行程序 | 实现 | F5 / Run Project / Compile & Run |
-| `tool.terminal` 内置终端 | 骨架 | `OutputPanel` 的终端通道 + `TerminalLaunch.cpp`（49 行）启动外部终端；**不是**真正的 PTY 终端。原文即标 `known-issue` |
+| `tool.terminal` 内置终端 | 骨架 | `TerminalWidget.cpp`（752 行）已接线并基于 `QProcess` 驱动进程交互（同时保留外部终端启动 `TerminalLaunch.cpp`）；**仍非原生 PTY**（完整 PTY 交互待补） |
 | `tool.launch` 调试程序（插件） | 骨架 | 交给 `DebuggerController`，受第五节限制 |
-| `tool.palette` 命令面板 | 声明 | 仓库内无 `CommandPalette` / `QuickOpen`，76 个菜单 action 无模糊搜索 |
+| `tool.palette` 命令面板 | 实现 | `CommandPalette.cpp`（160 行）已接线并绑定 `actionCommandPalette`，支持搜索与触发 IDE action（88 条注册 `actionNames`） |
 | `tool.external` 外部工具配置 | 声明 | 无 |
 | `tool.shell` Shell 集成 | 声明 | 无提示符解析、无命令历史同步 |
 | `tool.pkg.vcpkg` vcpkg | 声明 | 全仓库无 `vcpkg` 引用 |
@@ -246,7 +247,7 @@
 
 ## 十、测试（15 条：实现 0 / 骨架 0 / 声明 15）
 
-**整个测试域零实现。** `test-core` 是纯清单插件，`gtest` / `catch2` / `boost-test` / `ctest` 四个适配器只声明 `testFramework` 贡献点，因此被 `host --require-native` 判为「缺少实现库」。IDE 内没有测试列表视图、没有运行入口、没有覆盖率展示。
+**0.5.1 已接线核心测试域代码**：`src/LightCppTesting/`（`TestDiscovery` / `TestOutput` / `TestRunner` / `CoverageReport`）与 `src/LightCppApp/Source/TestExplorerPanel.cpp`（473 行）/`TestExplorer.cpp` 均已编译接入主窗口菜单（`Tests` 菜单含 Refresh / Run All / Run Selected / Rerun / Stop / Coverage），四个适配器插件（`GtestPlugin` / `Catch2Plugin` / `BoostTestPlugin` / `CtestPlugin`）也已在 `plugins/ide/` 中构建。
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
@@ -280,7 +281,7 @@
 | `doc.stdlib` C/C++ 标准文档 | 声明 | 无离线文档集 |
 | `doc.thirdparty` 第三方库文档 | 声明 | 无 |
 | `doc.plugin` 插件文档 | 声明 | 无插件文档浏览页 |
-| `doc.preview.markdown` Markdown 预览 | 声明 | `*.md` 能作为纯文本打开，无渲染预览 |
+| `doc.preview.markdown` Markdown 预览 | 实现 | `MarkdownPreviewDialog.cpp`（41 行）已接线并绑定 `actionMarkdownPreview` |
 | `doc.preview.rst` reStructuredText 预览 | 声明 | 无 |
 | `doc.preview.browser` 内置浏览器 | 声明 | 未链接 QtWebEngine，无内置浏览器 |
 
@@ -288,7 +289,7 @@
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
-| `qt.project` Qt 项目识别与 `.pro` / `.pri` 解析 | 声明 | `plugins/ide/QtCppPlugin/QtCppBackend.cpp`（421 行）能解析 `.pro`，但作为 Qt 插件编译、未接入 IDE 主流程 |
+| `qt.project` Qt 项目识别与 `.pro` / `.pri` 解析 | 骨架 | `plugins/ide/QtCppPlugin/QtCppBackend.cpp` 已在 `plugins/ide/CMakeLists.txt` 构建并通过 `QPluginLoader` 加载（项目后端接入点可用，仍缺完整的 UI/QML 工具链） |
 | `qt.qmake.build` 基于 qmake 构建 | 声明 | 仅有 `qmake` 字符串匹配，无完整构建链路；`qt-cpp-core` 是纯清单插件 |
 | `qt.cmake.integration` Qt CMake 目标识别与构建 | 声明 | `qt-cmake` 是纯清单插件 |
 | `lang.qml.highlight` QML 语法高亮 | 声明 | `qt-qml` 纯清单插件 |
@@ -308,10 +309,10 @@ lightcpp-pm coverage                 # 按功能集统计
 lightcpp-pm info <plugin-id>         # 单个插件的贡献点与能力集
 
 # 3. 代码侧证据
-wc -l src/LightCppApp/Source/DebuggerController.cpp          # 906
+wc -l src/LightCppApp/Source/DebuggerController.cpp          # 1008
 grep -n "callHierarchy\|typeHierarchy" src/LightCppApp/Source/LanguageServerClient.cpp  # 无输出
-grep -rl cppcheck src apps                                    # 无输出
-grep -rn "CommandPalette" src                                 # 无输出
+grep -rl cppcheck src apps                                    # 10 个文件（已接线）
+grep -rl CommandPalette src                                   # 7 个文件（已接线）
 ```
 
 ## 与其它文档的关系
@@ -324,14 +325,11 @@ grep -rn "CommandPalette" src                                 # 无输出
 
 ## 到「lightcpp.1.md 全部完成」还差什么
 
-`0.2.0` 的定位是「插件生态内核 + 可用的 C/C++ IDE」，不是 `lightcpp.1.md` 的完整实现。要宣称完成，至少还需要：
+`0.5.1` 的定位是「插件生态内核 + 功能较完整的 C/C++ IDE」，调试视图面板、测试浏览器面板、静态分析面板、命令面板、Markdown 预览与进程终端均已接线。距 `lightcpp.1.md` 全部完成，主要还剩：
 
-1. **调试器视图层**：变量 / 调用栈 / 线程 / 寄存器 / 内存 / 反汇编六张表 + 断点属性编辑（条件、忽略次数、临时、函数、地址、日志、内存）
-2. **测试域从零到一**：`test-core` 原生实现 + GoogleTest / Catch2 / Boost.Test / CTest 四个适配器 + 覆盖率（gcov / lcov）
-3. **Clang 静态分析三件套**：Cppcheck / scan-build / clang-tidy 汇总面板
-4. **Git 分支视图与冲突解决**：分支树、三方合并编辑器、blame、行内 gutter
-5. **QML / `.ui` / `.qrc` 与 Markdown / RST 预览**：需要引入 QtWebEngine 或自绘渲染器
-6. **包管理器集成**：vcpkg / conan / Hunter / 系统包管理
-7. **其余语言服务补齐**：语义高亮（semanticTokens）、调用层级、类型层级、宏展开、Include 排序
-
-按当前代码量（`src/` + `apps/` 约 3.3 万行）估算，以上合计约为现有仓库的 1.5 倍工作量。
+1. **内置终端原生 PTY 支持**：将 `TerminalWidget` 的 `QProcess` 交互升级为真正的 PTY（ConPTY / POSIX pty）
+2. **调试器与测试面板的深度真机验证与交互补强**：复杂断点条件编辑、寄存器/内存视图真机联调、覆盖率高亮联动
+3. **Git 分支树与行内 gutter**：blame 视图、行内修改标记、三方合并编辑器 UI
+4. **QML / `.ui` / `.qrc` 与 RST / 内置浏览器预览**：当前仅提供 Markdown 预览对话框
+5. **包管理器集成**：vcpkg / conan / Hunter / 系统包管理
+6. **其余语言服务补齐**：语义高亮（semanticTokens）、调用层级、类型层级、宏展开、Include 排序

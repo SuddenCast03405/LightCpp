@@ -33,14 +33,14 @@
 
 | 路径 | 功能 | 备注 |
 | --- | --- | --- |
-| `Source/MainWindow.cpp` + `Include/.../MainWindow.hpp` | **窗口骨架 + `IdeServices` 的全部实现** | **12982 行 / 1515 行。跨模块改动热点，见第 2 节。** |
-| `Source/CodeEditor.cpp` / `CppSyntaxHighlighter.cpp` / `CppTokenScan.cpp` / `CompletionPopup.cpp` / `FindBar.cpp` / `FindScan.cpp` | 编辑器本体、语法高亮（8 个配色角色）、补全弹窗、查找栏 | `CppTokenScan` 被单独拆出来是因为它是纯字符串行走（Qt Core only），能被 `tests/LightCppAppTests` 编译；`CppSyntaxHighlighter` 是 QtGui，单测跑不了。**`IdeServices::syntaxColors()` 的角色白名单就是 `CppSyntaxHighlighter::defaultColors()` 的 8 个 key。** |
+| `Source/MainWindow.cpp` + `Include/.../MainWindow.hpp` | **窗口骨架 + `IdeServices` 的全部实现** | **15670 行 / 1709 行。跨模块改动热点，见第 2 节。** |
+| `Source/CodeEditor.cpp` / `CppTokenScan.cpp` / `CompletionPopup.cpp` / `FindBar.cpp` / `FindScan.cpp`（语法高亮在 `plugins/ide/CppBasePlugin/CppSyntaxHighlighter.cpp`） | 编辑器本体、语法高亮（8 个配色角色）、补全弹窗、查找栏 | `CppTokenScan` 被单独拆出来是因为它是纯字符串行走（Qt Core only），能被 `tests/LightCppAppTests` 编译；实际编译的高亮器位于 `plugins/ide/CppBasePlugin/CppSyntaxHighlighter.cpp`（`defaultColors()` 含 8 个角色：`keyword` / `type` / `string` / `comment` / `preprocessor` / `number` / `function` / `todo`）。 |
 | `Source/LanguageServerClient.cpp` / `LspResponse.cpp` / `LibClangCompleter.cpp` / `LspLocationsDialog.cpp` | LSP 客户端（clangd / ccls）、libclang 补全、位置跳转对话框 | `LibClangCompleter` 用 libclang 的稳定 C API，运行时解析动态库；构建期需要 `clang-c/Index.h`（找不到直接 `FATAL_ERROR`）。 |
 | `Source/DebuggerController.cpp` + `Source/Debug/*` + `Source/DebugViewsPanel.cpp` | 调试器：三后端（gdb / lldb / cdb）控制器、GDB/MI 文法、8 类断点、8 页签检查视图 | `Debug/` 下的四个文件是"把方言解析成统一 shape"的纯逻辑，被 `LightCppAppTests` 直接编译。 |
 | `Source/GitClient.cpp` / `GitCommandPolicy.cpp` / `GitBranchDialog.cpp` / `Source/Git*.cpp` | Git 面板、分支/标签/远程/stash 对话框、命令队列与策略 | `GitClient` 是"没有工作目录就拒绝跑 git"的队列；`GitCommandPolicy` 是命令白名单。两者 Qt Core only，有单测。 |
 | `Source/CodeFormatter.cpp` / `BatchFormatter.cpp` / `Source/CompileDatabase.cpp` | clang-format 单文件/批量格式化、compile_commands 解析 | `CodeFormatter` 是 QProcess 上的状态机，有单测。 |
 | `Source/OutputPanel.cpp` | 输出面板（Build / Plugins / Server / Ccls / LibClang 等通道） | **`IdeServices::log()` 的落点就是 `outputPanel_->appendPluginOutput()`。** |
-| `Source/SettingsDialog.cpp` + `DefaultSettings.cpp` | 设置对话框、默认值 | **`plugins/ide/lua/zh-cn.lua` 里那张"设置对话框汉化表"的 key 就是这个文件里 `tr()` 的英文原文** —— 改这里的文案要同步改语言包，否则汉化会漏。语言包目前在等一个尚不存在的 `ide.ui.setWidgetTexts(map)`（它用 `type(ui.setWidgetTexts) ~= "function"` 做特性检测）。 |
+| `Source/SettingsDialog.cpp` + `DefaultSettings.cpp` | 设置对话框、默认值 | **`plugins/ide/lua/zh-cn.lua` 里那张"设置对话框汉化表"的 key 就是这个文件里 `tr()` 的英文原文** —— 改这里的文案要同步改语言包，否则汉化会漏。`ide.ui.setWidgetTexts(map)` 已在 `LuaPluginHost.cpp` 实现并被语言包使用。 |
 | `Source/TestExplorerPanel.cpp` / `AnalysisPanel.cpp` / `FileExplorer.cpp` / `StartupPage.cpp` / `CommandPalette.cpp` / `MarkdownPreviewDialog.cpp` / `TerminalWidget.cpp` / `TerminalLaunch.cpp` | 测试浏览器、静态分析面板、文件浏览器、启动页、命令面板、Markdown/RST 预览、终端 | `TerminalLaunch` 是"往内嵌终端里打哪一行"的小逻辑，被单独拆出来单测。 |
 | `Source/ProcessTree*.cpp` / `ProcessShutdown.cpp` | 进程树（Windows / POSIX 双后端）与关闭策略 | 平台源文件由顶层 `CMakeLists.txt` 的 `LIGHTCPP_PROCESS_TREE_PLATFORM_SOURCE` 统一选择，**App 和它的测试编译的是同一份实现**。 |
 | `Source/ToolchainPaths.cpp` / `MsvcToolchain.cpp` / `MsvcNames.cpp` / `KitToolchainOptions.cpp` | 工具链路径、MSVC 探测、kit 选项 | MSVC 相关只对 MSVC kit 生效。 |
@@ -57,7 +57,7 @@
 | `tests/LightCppWorkbenchTests/` | Workbench | |
 | `tests/LightCppSettingsTests/` | Settings | |
 | `tests/LightCppPluginTests/` | `PluginManager` / `PluginPaths` / `ProjectPlugin` | |
-| **`tests/LightCppLuaTests/LuaPluginHostTests.cpp`** | **Lua 宿主：`ide.*` 全部能力、撤销回滚、沙箱预算** | **插件能力面的第 4 处改动点。** 里面的 `StubServices` 是"照真实契约做的迷你 host"（自己实现了 dot path / JSON 文本 / 双层合并），**新能力的 stub 必须照这个标准写，不能简化**。文件 2496 行 / 48 个 `TEST`（快照）。 |
+| **`tests/LightCppLuaTests/LuaPluginHostTests.cpp`** | **Lua 宿主：`ide.*` 全部能力、撤销回滚、沙箱预算** | **插件能力面的第 4 处改动点。** 里面的 `StubServices` 是"照真实契约做的迷你 host"（自己实现了 dot path / JSON 文本 / 双层合并），**新能力的 stub 必须照这个标准写，不能简化**。文件约 1,026 行 / 20 个 `TEST`（快照）。 |
 | `tests/LightCppLuaTests/LuaSandboxTests.cpp` | 沙箱本身（内存上限、指令预算、时间预算、库白名单、栈深度守恒） | |
 | `tests/LightCppAppTests/` | **App 层里 Qt6::Core-only 的那部分** | `CMakeLists.txt` 直接把 App 的 `.cpp` 列进测试目标（`CodeFormatter.cpp` / `GitClient.cpp` / `DebuggerController.cpp` / `LanguageServerClient.cpp` / `Debug/*.cpp` …），**不链接 `lightcpp`**。所以一个 App 逻辑能不能单测，取决于它是否被 widget 依赖。 |
 | `tests/test_pm.py` | **内核**的 Python 参考实现 | 属于内核，不属于 IDE |
@@ -67,7 +67,7 @@
 | 路径 | 功能 | 改这里意味着什么 |
 | --- | --- | --- |
 | `core/src/*.cpp` + `core/include/lightcpp/*.h` | 内核实现：json / version / fs / text / manifest / validator / resolver / docgen / host / cli_main | **C++17**，自己的 `project()`、自己的警告 target。`plugin_api.h` 是 **C ABI**（`lightcpp_plugin_entry`），跟 IDE 的 `IdeServices` 毫无关系。 |
-| `plugins/<id>/*` | 内核原生插件：`build-core`（构建系统适配器公共实现）、`cpp-base` / `clang-core` / `gdb` / `test-core`、Rust/Go/Python/Zig/Java/Html/Css/Js/Ts/Json/Yaml/Ini 语言层、`cmake` / `make` / `meson` / `ninja`，以及只注册贡献点的插件（共用 `plugins/RegistrationPlugin.cpp`） | 每个目录同时有 `plugin.json` 与实现（`CMakeLists.txt` + `*.cpp`）。整个目录可独立构建：`cmake -S plugins -B plugins/build`。目录在 `core/` 之外，内核本身不带插件源码。 |
+| `plugins/kernel/<Name>Plugin/*` | 内核原生插件：`BuildSystemCore`、`CppBasePlugin`、`ClangCorePlugin`、`GdbPlugin`、`TestCorePlugin`、各语言插件、`CMake`/`Make`/`Meson`/`Ninja` 等，以及共用 `plugins/kernel/RegistrationPlugin.cpp` 的纯注册插件 | 只放实现代码（`CMakeLists.txt` + `*.cpp`）；清单统一在 `manifests/<id>/plugin.json`。整个 `plugins/` 可脱离内核与 IDE 独立构建（见 `docs/PROJECT-LAYOUT.md`）。 |
 | `core/tests/` | 内核单测（自研 `test_framework.h`，不用 GTest） | |
 | `core/cmake/LightCppPlugins.cmake` | 内核插件的构建辅助 | |
 | `manifests/<id>/plugin.json` | **61 个清单**，只放清单，实现代码在 `plugins/` | 清单是契约，改动后必须跑 `python tools/lightcpp_pm.py docs` 重新生成 `docs/PLUGINS.md` 和 `docs/FEATURES.md`。目录里除清单之外不要放无关文件（validator 会把没有 `plugin.json` 的目录报成残缺插件）。 |
@@ -82,7 +82,7 @@
 | --- | --- |
 | `CMakeLists.txt` | 顶层：全局 C++20、`LIGHTCPP_VERSION_STRING`、`LightCppWarnings`（`-Wall -Wextra -Werror` / `/W4 /WX`）、`NOMINMAX`、Qt 查找、CPM、GoogleTest、平台进程树源文件选择、11 个 `add_subdirectory`、`LIGHTCPP_BUILD_KERNEL`。**新增 `src/` 模块要在这里加一行。** |
 | `CMakePresets.json` | 5+ 个 preset（`msys2-ucrt64` / `msys2-ucrt64-coverage` / `ci` / `native` / `msvc2022` / `msvc2026`）。test preset 的 `noTestsAction: "error"` 意味着过滤后零测试算**失败**。 |
-| `_fetch_deps.cmake` | 拉取 Lua 5.4.7 + LuaBridge3 到 `third_party/`。幂等、校验 tarball 大小、多镜像。**每次全新 clone 都要先跑 `cmake -P _fetch_deps.cmake`。** |
+| `cmake/_fetch_deps.cmake` | 拉取 Lua 5.4.7 + LuaBridge3 到 `third_party/`。幂等、校验 tarball 大小、多镜像。**每次全新 clone 都要先跑 `cmake -P cmake/_fetch_deps.cmake`。** |
 | `cmake/CPM.cmake` | 依赖管理（只有这一个文件）。 |
 | `scripts/build_all.sh` / `cli_parity.sh` / `package.sh` | 全量构建、C++/Python 对拍、打包。 |
 | `.github/workflows/build.yml` | **只构建 `core/`**（4 平台矩阵 + ASan/UBSan）+ 打包。**不碰 Qt IDE。** |
@@ -123,7 +123,7 @@
 | ~2842–2895 | commands：`registerCommand` / `removePluginCommands` |
 | ~2890–3100 | status bar + layout（`statusItemWidget` / `statusItemIsPermanent` / `builtinStatusItem` / `statusBarVisible` / `statusItem*` / `addStatusItem` / `removeStatusItem` / `layoutIds` / `layoutSizes` / `setLayoutSizes` / `sidePanelTabPosition`） |
 | ~3332–3420 | `createActions()` |
-| ~4020–4086 | **action id 表**（65 条 `{actXxx_, "actionXxx"}`）+ `createMenuBar()` 里的 menu id（11 个 `menuXxx`） |
+| ~7091–7180 | **action id 表**（88 条 `{actXxx_, "actionXxx"}`）+ `createMenuBar()`（~7215 行起，10 个固定 `addMenu` 菜单） |
 
 **插件相关的 `MainWindow` 成员**（`MainWindow.hpp` ~1170–1300）：
 
@@ -175,8 +175,8 @@
 
 ### 2.5 热点五：改一个 action / menu 的 id 或文案
 
-- id 在 `MainWindow.cpp` `createActions()` 末尾的 `actionNames` 哈希表（65 条）和
-  `createMenuBar()` 里的 `setObjectName(QStringLiteral("menuXxx"))`（11 个）。**这是插件
+- id 在 `MainWindow.cpp` `createActions()` 末尾的 `actionNames` 哈希表（88 条）和
+  `createMenuBar()` 里的 `setObjectName(QStringLiteral("menuXxx"))`（10 个固定顶层/子菜单；含动态插件菜单）。**这是插件
   寻址的契约** —— 改 id 等于破坏所有按 id 寻址的插件（`zh-cn.lua` 里就有 60+ 条按 id
   的映射）。
 - 文案是 `tr("...")`，`zh-cn.lua` 的 `actions` / `menus` 表按 id 映射到译文。改英文文案
@@ -195,7 +195,7 @@
 | 路径 | 为什么 |
 | --- | --- |
 | `third_party/googletest-1.14.0/` | vendored 的 GoogleTest，**已提交**。改动会让"离线可构建"的保证失效。 |
-| `third_party/lua-5.4.7/`、`third_party/LuaBridge3-3.0-rc12/` | 由 `_fetch_deps.cmake` 拉取的**上游源码**，被 `.gitignore` 忽略（`third_party/*` + 白名单只放行 googletest）。改了会被下次 fetch 覆盖，也进不了提交。`LightCppLuaCore` 编译时用 `-w` / `/w` 关掉了警告 —— 上游 C 代码的警告"不归我们修"。 |
+| `third_party/lua-5.4.7/`、`third_party/LuaBridge3-3.0-rc12/` | 由 `cmake/_fetch_deps.cmake` 拉取的**上游源码**，被 `.gitignore` 忽略（`third_party/*` + 白名单只放行 googletest）。改了会被下次 fetch 覆盖，也进不了提交。`LightCppLuaCore` 编译时用 `-w` / `/w` 关掉了警告 —— 上游 C 代码的警告"不归我们修"。 |
 | `docs/PLUGINS.md`、`docs/FEATURES.md` | **生成产物**（`python tools/lightcpp_pm.py docs`）。CI 跑 `docs --check`，手改会红。 |
 | `build/`、`build-*/`、`Testing/`、`config/`、`coverage*` | 本地产物 / 运行时目录，已 gitignore。 |
 | `LICENSE` | — |
@@ -207,23 +207,21 @@
 
 > 第 2、5 条**已修复**。保留原文是为了让人知道那些代码为什么长这样。
 
-1. **`IdeServices` 的实现 100% 集中在 `MainWindow.cpp`（12982 行）。** 插件能力面每增长
+1. **`IdeServices` 的实现 100% 集中在 `MainWindow.cpp`（15670 行）。** 插件能力面每增长
    一项，这个文件就长一截，而它已经是仓库里最大的文件。能力实现没有按域拆分到
    `LightCppApp` 的其他文件里（对比：`Debug/`、`GitClient.cpp`、`CodeFormatter.cpp` 这些
    非 widget 逻辑都被拆出去并单测了，但插件能力实现没有）。**这是事实描述，不是"该重构"
    的建议** —— 但新人需要知道"改插件能力 = 改一个 1.3 万行的文件"。
 2. ~~**`src/LightCppTesting/Include/` 被 `.gitignore` 整目录吞掉。**~~ **已修复**（`58cdc3f`）：
    三个公开头都已跟踪。
-3. **`plugins/ide/` 与仓库根 `plugins/` 名字几乎一样但完全无关**（一个是 IDE 的
-   dll/Lua 实现，一个是内核的插件树：清单 + C ABI 原生实现）。
-4. **`zh-cn.lua` 在等一个不存在的 `ide.ui.setWidgetTexts(map)`。** 语言包用
-   `type(ui.setWidgetTexts) ~= "function"` 做特性检测，当前构建没有这个函数，所以设置
-   对话框的汉化被整块跳过（并写一条日志）。这是"能力面缺一项"的具体表现，也是
-   `adding-a-capability.md` 里那个范本之外的一个现成需求。
+3. **`plugins/ide/` 与 `plugins/kernel/` 都位于 `plugins/` 下但互不共用代码**（前者是 IDE 的
+   Qt 动态库/Lua 插件，后者是内核的 C ABI 原生插件；清单统一在 `manifests/`）。
+4. ~~**`zh-cn.lua` 在等一个不存在的 `ide.ui.setWidgetTexts(map)`。**~~ **已实现**：
+   `ide.ui.setWidgetTexts(map)` 已在 `LuaPluginHost.cpp` 注册，`zh-cn.lua` 可直接驱动设置对话框汉化。
 5. ~~**`LuaPluginHost.hpp` 顶部的 `ide.*` 清单注释漏了 3 个命名空间。**~~ **已修复**：
-   现在覆盖 9 个命名空间、68 个函数。
-6. **`docs/IMPLEMENTATION-STATUS.md` 第 43 行说语法高亮是"七类"，实际是 8 个角色**
-   （多了 `todo`）。
+   当前 `LuaPluginHost.cpp` 已注册 **16 个命名空间、93 个函数**（以源码 `beginNamespace` / `addFunction` / `addCFunction` 为准）。
+6. ~~**`docs/IMPLEMENTATION-STATUS.md` 说语法高亮是"七类"，实际是 8 个角色。**~~ **已修复**：
+   已同步为 `plugins/ide/CppBasePlugin/CppSyntaxHighlighter.cpp` 的 8 类格式（含 `todo`）。
 7. **两个不相关的库共用 CMake 别名 `LightCpp::Core`**（ide-architecture.md 问题 2）。目前靠
    `core/CMakeLists.txt` 里的 `project()` 边界才不报错。
 8. ~~**`docs/architecture.md` 与 `docs/ARCHITECTURE.md` 只差大小写。**~~ **已修复**：
