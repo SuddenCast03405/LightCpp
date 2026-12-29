@@ -41,8 +41,8 @@
                          │ (纯算法叶子)      │
                          └──────────────────┘
 
-   运行时旁路： LightCppPlugins/*  (8 个 QPluginLoader dll，只依赖 LightCppPlugin
-                [+ LightCppProject]，由 lightcpp 在启动时加载，不参与静态链接)
+   运行时旁路： plugins/ide/*  (Qt QPluginLoader MODULE 动态库，只依赖 LightCppPlugin
+                [+ LightCppProject / Qt6::Gui]，由 lightcpp 在启动时加载，不参与静态链接)
 ```
 
 **结论先说：没有循环依赖，没有反向依赖。** 依赖图是一个 DAG，`LightCppApp` 是唯一的汇聚点。
@@ -67,7 +67,7 @@
 | **LightCppSettings** | | | | | | — | | | |
 | **LightCppPlugin** | | | | | | | — | | |
 | **LightCppLua** | | | | | | | C+I | — | |
-| **LightCppPlugins**（dll） | | | C+I（仅 2 个） | | | | C+I | | |
+| **plugins/ide**（dll/so） | | | C+I（部分插件） | | | | C+I | | |
 | **LightCppApp** | C+I | C+I | C+I | C+I | C+I | C+I | C+I | C+I | ✔ |
 | **apps/LightCppEncodingCli** | C | C | | | | | | | |
 
@@ -84,11 +84,7 @@
   `LightCpp/Core/Result.hpp`。CMake 里 `LightCppCore` 是 `PUBLIC` 依赖，方向与实际一致。
 - **Testing / Workbench / Settings / Plugin 四个模块互不相干**：它们都只依赖 `Qt6::Core`
   （Workbench 额外 `PRIVATE Qt6::Xml`，Plugin 额外 `PUBLIC Qt6::Gui`），彼此之间零依赖。
-- **LightCppPlugins → Project 只发生在 2 个插件**：`MsvcBackend.cpp` 包含
-  `LightCpp/Project/{DspProject,MsvcProject}.hpp`，`DevCppBackend.cpp` 包含
-  `LightCpp/Project/{BuildConfiguration,DevCppProject}.hpp`；这两个插件的
-  `CMakeLists.txt` 各自显式链接了 `LightCppProject`。其余 6 个后端走
-  `lightcpp_add_project_plugin()` 辅助函数，**只**链接 `LightCppPlugin` + `Qt6::Core`。
+- **plugins/ide → Project 只发生在少数项目后端插件**：例如 `MsvcPlugin`、`DevCppPlugin`、`CMakePlugin` 等显式链接 `LightCppProject`；其余非项目或通用插件只链接 `LightCppPlugin` + `Qt6::Core`（部分加 `Qt6::Gui`）。
 
 ### 2.2 逐模块说明
 
@@ -102,7 +98,7 @@
 | **LightCppSettings** | STATIC 库 | 7 文件 / 2516 行 | 配置模型：可执行文件旁 `config/` 下的 JSON 文档（toolchain 注册表、kit、默认值、偏好设置），带 workspace 覆盖层。`SettingsStore` / `SettingsJson` / `ToolchainScanner`。 | `PUBLIC Qt6::Core` | App |
 | **LightCppPlugin** | STATIC 库（AUTOMOC） | 7 文件 / 893 行 | **插件框架**：`Plugin` 基类、`IdeServices` 纯虚接口、`ProjectBackend` 扩展点、`PluginManager`（`QPluginLoader`）、`PluginPaths`（插件目录解析）、`PluginTypes`（`BuildStep` / `ProjectSummary` / `BuildRequest`）。**Qt Core + Qt Gui**（Gui 只为 `QColor`），不创建任何 widget。 | `PUBLIC Qt6::Core` + `Qt6::Gui` | Lua、plugins/ide、App |
 | **LightCppLua** | STATIC 库 | 4 文件 / 2418 行 | **沙箱化 Lua 5.4 插件宿主**：`LuaSandbox`（自定义分配器 + 指令/时间预算 + 标准库白名单）与 `LuaPluginHost`（把 `*.lua` 适配成 `Plugin`，用 LuaBridge3 绑定 `ide.*`）。 | `PUBLIC` LightCppLuaCore（vendored Lua 5.4.7）+ LightCppLuaBridge（LuaBridge3，INTERFACE）+ LightCppPlugin + `Qt6::Core` | App（只有 `MainWindow.cpp` 一处 include） |
-| **LightCppApp** | 可执行文件 `lightcpp`（AUTOMOC） | 90 文件 / 38543 行 | **IDE 本体。** 菜单/工具栏/标签编辑器/状态栏、LSP 客户端、libclang 补全、调试器控制器与 8 页签视图、测试浏览器、分析面板、Git 面板与对话框、Markdown 预览、终端、设置对话框、命令面板，以及 **`IdeServices` 的唯一实现（`MainWindow`）**。 | 全部 8 个库 + `Qt6::Widgets` | —（顶层） |
+| **LightCppApp** | 可执行文件 `lightcpp`（AUTOMOC） | `LIGHTCPP_APP_SOURCES` 128 项（含头文件，见 `src/LightCppApp/CMakeLists.txt`） | **IDE 本体。** 菜单/工具栏/标签编辑器/状态栏、LSP 客户端、libclang 补全、调试器控制器与 8 页签视图、测试浏览器、分析面板、Git 面板与对话框、Markdown 预览、终端、设置对话框、命令面板，以及 **`IdeServices` 的唯一实现（`MainWindow`）**。 | 全部 8 个库 + `Qt6::Widgets` | —（顶层） |
 | **plugins/ide** | 一组 `MODULE`（dll/so） | 随 IDE 分发的**内置插件实现**：项目后端（DevCpp/Msvc 仅 Windows，Go/Rust/Python/Zig/QtCpp/WxWidgets/CMake 全平台）、语言与调试器插件、测试框架适配器，外加 `lua/zh-cn.lua`（简体中文语言包）。 | `LightCppPlugin` + `Qt6::Core`（部分加 `Qt6::Gui`，DevCpp/Msvc/CMake 另加 `LightCppProject`） | 运行时由 `lightcpp` 加载 |
 | **apps/LightCppEncodingCli** | 可执行文件 `lightcpp-enc` | 2 文件 | 编码探测 / UTF-8 转换的命令行工具。 | `Qt6::Core` + Text + Core | — |
 
@@ -143,7 +139,7 @@ widget"，所以接口只能声明在 Plugin、实现放在 App。这是设计�
    编译错误）。目前 8 个库都链了，所以没有实际问题，但这层"编译期可见性"比
    "链接期依赖"更宽 —— 新增模块时容易漏掉 `target_link_libraries` 那一行。
 
-2. **它有一份独立的源文件清单 `LIGHTCPP_APP_SOURCES`**（约 90 项，头文件也列进去，为
+2. **它有一份独立的源文件清单 `LIGHTCPP_APP_SOURCES`**（128 项，头文件也列进去，为
    AUTOMOC）。`tests/LightCppAppTests/CMakeLists.txt` 反过来**从 App 的源文件里挑出
    非 widget 的那些直接编译进测试目标**（`CodeFormatter.cpp`、`GitClient.cpp`、
    `DebuggerController.cpp`、`LanguageServerClient.cpp` …），而不是链接 `lightcpp`。
@@ -156,9 +152,9 @@ widget"，所以接口只能声明在 Plugin、实现放在 App。这是设计�
 
 | 目录 | 属于哪一套 | 内容 | 能不能动 |
 | --- | --- | --- | --- |
-| `src/` | IDE | 10 个模块，见第 2 节 | ✔（按 `ownership.md` 的分区） |
+| `src/` | IDE | 9 个模块（8 个静态库 + `LightCppApp`），见第 2 节 | ✔（按 `ownership.md` 的分区） |
 | `apps/` | IDE | 只有 `LightCppEncodingCli`（`lightcpp-enc`） | ✔ |
-| `tests/` | IDE + 内核 | 9 个 GTest 目录（`LightCppCoreTests` / `TextTests` / `ProjectTests` / `TestingTests` / `WorkbenchTests` / `SettingsTests` / `PluginTests` / `LuaTests` / `AppTests`）+ `tests/test_pm.py`（内核的 Python 单测） | ✔ |
+| `tests/` | IDE + 内核 | 16 个 C++ GTest 目录（9 个核心/应用模块测试 + `LightCppUiTests` + 6 个插件测试目录）+ `tests/test_pm.py`（内核的 Python 单测，45 个用例） | ✔ |
 | `core/` | **内核** | 见第 5 节 | ✔（但和 IDE 完全独立） |
 | `plugins/` | **内核 + IDE** | `plugins/kernel/` = 内核原生插件实现（MODULE），`plugins/ide/` = IDE 插件实现（Qt MODULE + `lua/`），`plugins/cmake/` = 内核插件构建辅助。可以完全独立构建：先安装 IDE SDK，再 `cmake -S plugins -B plugins/build`。 | ✔（实现代码） |
 | `manifests/` | **内核** | **61 个组件清单**：每个组件一个 `<id>/plugin.json`，只放清单。`lightcpp-pm validate --strict` 把它当作唯一事实源。 | ✔（清单） |
@@ -167,7 +163,7 @@ widget"，所以接口只能声明在 Plugin、实现放在 App。这是设计�
 | `tools/` | **内核** | `lightcpp_pm.py` —— 内核 CLI 的 **Python 参考实现**（`validate` / `docs` / `resolve` / `host`）。它与 C++ 的 `lightcpp-pm` **输出必须逐字节一致**，由 `scripts/cli_parity.sh` 对拍，CI 在 POSIX 上跑。 | ✔（改一处必须改两处） |
 | `cmake/` | 构建 | `CPM.cmake`、`_fetch_deps.cmake`、`LightCppSdk.cmake` / `LightCppConfig.cmake`。 | 谨慎 |
 | `scripts/` | 构建 | `build_all.sh` / `cli_parity.sh` / `package.sh` | 谨慎 |
-| `third_party/` | 第三方 | `googletest-1.14.0`（**已提交**，离线可用）、`lua-5.4.7` + `LuaBridge3-3.0-rc12`（**未提交**，由 `_fetch_deps.cmake` 拉取，被 `.gitignore` 忽略） | ✘ **不要动** |
+| `third_party/` | 第三方 | `googletest-1.14.0`（**已提交**，离线可用）、`lua-5.4.7` + `LuaBridge3-3.0-rc12`（**未提交**，由 `cmake/_fetch_deps.cmake` 拉取，被 `.gitignore` 忽略） | ✘ **不要动** |
 | `docs/` | 文档 | 见第 7 节 | ✔ |
 | `build/` | 产物 | 本地构建树，已 gitignore | ✘ |
 
@@ -213,10 +209,11 @@ IDE 的 Lua 插件 API 见 [plugin-api.md](plugin-api.md)。
 | `build.yml` | 所有 push / PR | **只构建 `core/`**（`cmake -S core -B core/build`，4 个平台 × 编译器矩阵，带 ASan+UBSan），跑 `ctest`、`lightcpp-pm validate --strict`、`docs --check`、C++/Python 对拍。**完全不碰 Qt IDE。** 之后有个 `package` job 跑 `scripts/package.sh`。 |
 | `validate.yml` | 所有 push / PR | Python 参考实现：`tools/lightcpp_pm.py validate --strict` / `docs --check` + `python -m unittest discover -s tests` |
 | `ci.yml` | push / PR **目标分支 = `master`** | Windows MSYS2 UCRT64 全量构建 + ctest + 内核清单严格校验。MSVC 2022/2026 / Linux / macOS 四个 job 只在手动 `workflow_dispatch` + `full_validation` 时跑 |
-| `pr-ide.yml`（新增，未提交） | 所有 PR + `feat/**` push | Linux / Qt 6.8.3 / `native` preset 全量构建 + `ctest --preset native` |
+| `pr-ide.yml` | 所有 PR + `feat/**` / `review/**` / `review` push + 手动 dispatch | Linux / Qt 6.8.3 / `native` preset 全量构建 + `ctest --preset native`（跳过纯 Markdown/docs 改动） |
+| `plugins.yml` | push / PR `master` + 手动 dispatch | 独立构建 `plugins/`（先装 IDE SDK，再单独 configure/build 插件并验证清单与动态库可加载） |
+| `msvc-artifacts.yml` | push `master` / `feat/**` + 手动 dispatch | MSVC 2022 Release 打包，上传可直接运行的 Windows 应用产物 |
 
-**要点：`build.yml` 绿灯不代表 IDE 能编译。** 反过来，IDE 侧的 PR 门禁只在 `ci.yml`
-（master）和 `pr-ide.yml`（新增）里。
+**要点：`build.yml` 绿灯不代表 IDE 能编译。** IDE 侧门禁在 `pr-ide.yml`、`ci.yml`、`plugins.yml` 和 `msvc-artifacts.yml` 里。
 
 ---
 
@@ -313,9 +310,9 @@ $ git check-ignore -v src/LightCppTesting/Include/LightCpp/Testing/TestModel.hpp
 
 ### 问题 3（中等）：`MainWindow.cpp` 是巨型文件
 
-`src/LightCppApp/Source/MainWindow.cpp` **12982 行**（`MainWindow.hpp` 1515 行）。
+`src/LightCppApp/Source/MainWindow.cpp` **15670 行**（`MainWindow.hpp` 1709 行）。
 它同时是：窗口布局、菜单/工具栏构建、编辑器标签管理、会话恢复、LSP 客户端胶水、
-调试器胶水、Git 面板、项目构建/运行、设置应用、**以及 `IdeServices` 全部 69 个虚函数的
+调试器胶水、Git 面板、项目构建/运行、设置应用、**以及 `IdeServices` 全部 69 个业务虚函数（含析构 70 个，其中 13 个纯虚）的
 唯一实现**。所有插件能力的实现都堆在这里，所以"新增一项插件能力"必然要动这个文件
 （见 `ownership.md` 的热点一节）。
 
@@ -338,16 +335,12 @@ target_link_libraries(LightCppWorkbench
 
 无害（CMake 去重），但注释解释的是"为什么需要 QtCore"，读起来像是漏删了一行。
 
-### 问题 5（轻微）：`docs/IMPLEMENTATION-STATUS.md` 与代码不符
+### 问题 5（信息，**已修复**）：`docs/IMPLEMENTATION-STATUS.md` 已按 0.5.1 代码对齐
 
-第 43 行：
-
-> `lang.cpp.highlight` C/C++ 语法高亮 | 实现 | `src/LightCppApp/Source/CppSyntaxHighlighter.cpp`：关键字 / 类型 / 字符串 / 注释 / 预处理 / 数字 / 函数名**七类**格式
-
-实际 `CppSyntaxHighlighter.cpp` 的 `defaultColors()` 有 **8 个角色**：
-`keyword` / `type` / `string` / `comment` / `preprocessor` / `number` / `function` / **`todo`**。
-`colorRoles()` 返回这 8 个，而 `IdeServices::syntaxColors()` 的契约正是"角色就是
-`CppSyntaxHighlighter::colorRoles()` 列出的那些"。所以文档少算了一个。
+旧版（`v0.2.0`）曾把语法高亮路径写成未参与编译的 `src/LightCppApp/Source/CppSyntaxHighlighter.cpp`
+并漏掉 `todo` 角色；现已改为实际编译的 `plugins/ide/CppBasePlugin/CppSyntaxHighlighter.cpp`
+（8 个角色：`keyword` / `type` / `string` / `comment` / `preprocessor` / `number` / `function` / `todo`），
+并同步更新了调试视图、静态分析、命令面板、终端、测试浏览器、Markdown 预览等已接线模块的状态。
 
 ### 问题 6（信息，**已修复**）：`LuaPluginHost.hpp` 顶部的 `ide.*` 清单注释不完整
 
@@ -357,14 +350,13 @@ target_link_libraries(LightCppWorkbench
 `ide.layout.*`（5 个）。实际注册以 `LuaPluginHost.cpp` 的 `registerIdeApi()` 为准。
 `CONTRIBUTING.md` §7 也记了这条。
 
-**已修复**：清单现在按 9 个命名空间分组，覆盖全部 68 个函数，每行带签名和一句语义；
+**已修复**：清单现在按实际注册的 `ide.*` 命名空间与函数同步（当前 `LuaPluginHost.cpp` 共 16 个 `beginNamespace` 块：顶层 `ide` + 15 个子命名空间，93 处 `addFunction`/`addCFunction`）；
 末尾还写明了两个例外（编辑器文本不记撤销日志、输出频道里已写的文本在频道关闭后仍留存）。
 
 ### 问题 7（信息）：`lightcpp` 目标同时是"可执行文件"和"插件 dll 的构建触发器"
 
 `plugins/ide/CMakeLists.txt` 里每个插件都 `add_dependencies(lightcpp ${target})`
-并挂了 `POST_BUILD` 拷贝到 `dist/plugins/`。也就是说 **IDE 的可执行文件构建成功依赖
-8 个插件 dll 全部构建成功**（Windows 上只有 6 个，因为 DevCpp/Msvc 是 `if(WIN32)`）。
+并挂了 `POST_BUILD` 拷贝到 `dist/plugins/`。也就是说 **IDE 的可执行文件构建成功依赖 `plugins/ide/CMakeLists.txt` 注册的所有非 passive 插件构建成功**（当前共 26 个 `add_subdirectory`：非 Windows 为 24 个子目录，Windows 额外包含 `if(WIN32)` 下的 `DevCppPlugin` 与 `MsvcPlugin`）。
 反过来说，插件 dll 不会被 `lightcpp` 链接 —— 它只是被依赖。这是有意的（插件要在
 运行时被 `QPluginLoader` 加载），但"构建 `lightcpp` 会顺带构建所有插件"这件事在
 `CMakeLists.txt` 里看不出来。
@@ -400,5 +392,5 @@ git check-ignore -v src/LightCppTesting/Include/LightCpp/Testing/TestModel.hpp
 
 **关于数字的时效性**：这个仓库最近每个提交都在扩插件能力面，`Plugin.hpp` /
 `LuaPluginHost.cpp` / `MainWindow.cpp` 在撰写本文期间（2026-12-06）**正在被并行修改**
-（`git status` 显示这 5 个文件是 modified）。所以本文档里所有"当前有 N 个…"的数字都
-是**快照**，`plugin-api.md` 开头标了快照时间。请用上面的命令重新生成，别信文档里的数字。
+。所以本文档里所有"当前有 N 个…"的数字都
+是**快照**（本文按 `0.5.1` 代码核对）。请用上面的命令重新生成，以实时代码为准。

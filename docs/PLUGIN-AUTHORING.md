@@ -25,7 +25,7 @@
 
 3. 需要原生实现（C ABI）时，把 `CMakeLists.txt` 与 `*.cpp` 放进同一个 `plugins/<id>/` 目录，
    并把目录名加入 `plugins/CMakeLists.txt` 的构建列表；只登记贡献点的插件由
-   `plugins/RegistrationPlugins.cmake` 统一生成。整个 `plugins/` 可以独立构建：
+   `plugins/kernel/RegistrationPlugins.cmake` 统一生成。整个 `plugins/` 可以独立构建：
    `cmake -S plugins -B plugins/build`。
 4. 如果它带来规划里没有的能力，先在 `catalog/features.json` 里加功能集与功能条目，
    再在 `capabilitySets` 里引用 —— 不允许先写插件、后补功能登记。
@@ -108,11 +108,11 @@ IDE 运行时读的是另一份东西：编进动态库的 `metadata.json`（`Q_
 
 ```json
 {
-  "id": "cpp-support",
-  "name": "CppSupport",
+  "id": "cpp-base",
+  "name": "CppBase",
   "version": "1.0.0",
   "publisher": "LightCpp",
-  "capabilities": ["cpp-base"],
+  "capabilities": ["cpp-base", "lang-c", "lang-cpp"],
   "dependencies": [],
   "recommends": ["build-core"],
   "description": "…"
@@ -129,7 +129,7 @@ IDE 运行时读的是另一份东西：编进动态库的 `metadata.json`（`Q_
 三条运行时规则：
 
 1. **依赖优先加载**。加载器按拓扑顺序装载；循环或缺失的条目会被跳过，并在日志里点名是哪个 id 没满足，而不是静默消失。
-2. **能力可当依赖**。`qt-cpp` 写的是 `"dependencies": ["cpp-base"]`，而 `cpp-base` 是 `cpp-support` 声明的能力，不是它的 id —— 这样"谁提供 C/C++ 支持"和"插件文件叫什么"解耦。
+2. **能力可当依赖**。`qt-cpp` 写的是 `"dependencies": ["cpp-base"]`；依赖既可指向能力名也可指向插件 `id`（`CppSupportPlugin` / `CxxLanguagePlugin` 已合并为 `CppBasePlugin`，其 `id` 为 `cpp-base` 并声明能力 `["cpp-base", "lang-c", "lang-cpp"]`），从而把依赖关系与目录名解耦。
 3. **IDE 自身实现的能力**（`build-core`、`clang-core`、`gdb`、`lldb`、`cdb`、`test-core`、`docs-core`、`git`）由宿主满足，不需要占位插件。`cpp-base` **不在此列**：C/C++ 支持是插件，禁用/卸载它，C/C++ 菜单项会随能力一起消失。
 
 ## 8. 插件自己的设置与数据
@@ -206,7 +206,7 @@ QVector<LightCpp::Plugin::ProjectTemplateDefinition> templates() const override
     return {t};
 }
 
-QStringList languages() const override { return {"lang-rust"}; }
+QStringList languages() const override { return {"rust"}; }
 ```
 
 `files[].relativePath` 必须是相对路径；绝对路径或包含 `..` 的条目会被宿主拒绝。
@@ -216,5 +216,5 @@ QStringList languages() const override { return {"lang-rust"}; }
 适合需要运行外部工具生成项目的插件。
 
 两种接口同时存在时，宿主按 `ProjectTemplateProvider::languages()` 去重：声明了
-`lang-rust` 的模板插件会让同一语言的 `ProjectCreator` 条目不再显示，用户只看到一个条目。
+`rust`（由 `RustPlugin` 提供）的模板插件会让同一语言的 `ProjectCreator` 条目去重，用户只看到一个条目。
 没有模板插件时，旧的 `ProjectCreator` 条目照常出现。

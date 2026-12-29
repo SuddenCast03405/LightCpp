@@ -216,7 +216,7 @@ IDE 的插件 API 是**白名单式**的。`Plugin.hpp` 里这段注释说明了
 
 也就是说：**`IdeServices` 里声明的每个虚函数，就是插件被允许做的全部**。新增一项能力必须同时改下面几处，**改漏任何一处，能力就是"声明了但没人能用"或者"能用但没法撤销"**。
 
-当前规模（写作时的快照，会随能力面增长——这个仓库最近每个提交都在加能力）：`IdeServices` 有 69 个虚函数（其中 13 个纯虚）、`MainWindow.hpp` 里 71 个 `override`、`LuaPluginHost.cpp` 里 68 处 `addFunction`、`LuaPluginHostTests.cpp` 里 48 个 `TEST`。能力面已经很大，所以**照抄一个已有的能力**是最安全的做法——`setPanelVisible` / `setSettingValue` 都是完整的好例子。
+当前规模（写作时的快照，会随能力面增长——这个仓库最近每个提交都在加能力）：`IdeServices` 有 69 个业务虚函数（含析构 70 个，其中 13 个纯虚）、`MainWindow.hpp` 里 76 个 `override`、`LuaPluginHost.cpp` 里 16 个 `beginNamespace` / 93 处 `addFunction`/`addCFunction`、`LuaPluginHostTests.cpp` 里 20 个 `TEST`。能力面已经很大，所以**照抄一个已有的能力**是最安全的做法——`setPanelVisible` / `setSettingValue` 都是完整的好例子。
 
 > 想知道"现在到底有哪些能力"，别信本文档的数字，直接看：
 > `grep -nE '^\s*(\[\[nodiscard\]\]\s*)?virtual ' src/LightCppPlugin/Include/LightCpp/Plugin/Plugin.hpp`
@@ -328,7 +328,7 @@ uiUndo = UiTextUndo();
    同步时保持准确** —— 改了 `registerIdeApi()` 就顺手改这段注释。
 
 4. ~~**`master` 不含 `src/LightCppTesting/` 和 `src/LightCppWorkbench/`。**~~ **已过时**：
-   现在 `master` 已包含全部 10 个 `src/` 模块（含 Testing / Workbench），两套 IDE 门禁
+   现在 `master` 已包含全部 9 个 `src/` 模块（8 个静态库 + `LightCppApp`，含 Testing / Workbench），两套 IDE 门禁
    （`pr-ide.yml` + `ci.yml`）都基于同一份主干。仍要记住 `ci.yml` 默认只跑 MSYS2，
    其他平台需手动 `full_validation`。
 
@@ -341,7 +341,7 @@ uiUndo = UiTextUndo();
 
 6. **`CMakePresets.json` 里没有专门给 PR 用的轻量 preset**，`native` 是 Debug 全量构建。想更快的话需要新增 preset（会跟别人冲突，需协调）。
 
-7. `docs/IMPLEMENTATION-STATUS.md` 记录了 `lightcpp.1.md` 188 项里已实现 / 骨架 / 仅声明的分布（README 说约 65%）。**它和实际代码可能已经不一致**，别把它当唯一事实来源。
+7. `docs/IMPLEMENTATION-STATUS.md` 记录了规划条目（`catalog/features.json` 权威计数为 189 条）的落地状态；其汇总表保留 `v0.2.0` 基线数字，0.5.1 的已接线模块以各节行内说明及源码为准。
 
 ---
 

@@ -13,6 +13,38 @@
 
 ---
 
+## 0.5.1 新增接口（本节以 0.5.1 代码为准）
+
+### 窗口透明度、Surface 材质与主题 Token
+
+```cpp
+// 宿主窗口透明度（0.2–1.0；默认 1.0）
+[[nodiscard]] virtual double windowOpacity() const { return 1.0; }
+virtual void setWindowOpacity(double opacity) { (void)opacity; }
+
+// 分区域 Surface 样式（背景图 / 透明度 / 模糊等）
+[[nodiscard]] virtual SurfaceRoleStyle surfaceStyle(SurfaceRole role) const;
+virtual void setSurfaceStyle(SurfaceRole role, const SurfaceRoleStyle& style);
+
+// 当前主题语义 Token
+[[nodiscard]] virtual QString themeToken(const QString& key) const;
+[[nodiscard]] virtual QJsonObject themeTokens() const { return {}; }
+virtual void repaintSurface(SurfaceRole role) { (void)role; }
+```
+
+Lua 侧对应新增（位于 `ide.ui` 命名空间，均参与卸载回滚）：
+
+- `ide.ui.windowOpacity()` / `ide.ui.setWindowOpacity(opacity)`
+- `ide.ui.surfaceStyle(role)` / `ide.ui.setSurfaceStyle(role, style)`
+- `ide.ui.themeToken(key)` / `ide.ui.themeTokens()`
+- `ide.ui.repaintSurface(role)`
+
+宿主同时新增两个事件：`theme.changed` 与 `surface.backgroundChanged`（均在 `MainWindow.cpp` 中发出）。
+
+> **提示**：当前 `LuaPluginHost.cpp` 共包含 16 个 `beginNamespace` 块（顶层 `ide` + 15 个子命名空间：`editor` / `fs` / `context` / `ui` / `output` / `task` / `event` / `net` / `process` / `tools` / `commands` / `snippets` / `settings` / `storage` / `sandbox`），共计 93 处 `addFunction`/`addCFunction` 注册；`IdeServices` 共 69 个业务虚函数（含析构 70 个，其中 13 个纯虚）。
+
+---
+
 ## 0.5 新增接口（本节以 0.5.0 代码为准）
 
 ### C++ `IdeServices` 新增
@@ -92,8 +124,7 @@ require("lib.util")      -- 点号换成目录分隔符：<插件目录>/lib/uti
 
 ## 0.4 新增接口（本节以 0.4.0 代码为准）
 
-这一节只记录 0.4.0 新增、且已经在宿主接线的能力；下面旧章节的快照数字仍可能过期，
-以 `Plugin.hpp` / `LuaPluginHost.cpp` 为准。
+这一节保留 0.4.0 新增能力的原始记录；当前 0.5.1 新增接口见顶部 §0.5.1，下面旧章节的快照数字以实时 `Plugin.hpp` / `LuaPluginHost.cpp` 为准。
 
 ### 权限声明
 

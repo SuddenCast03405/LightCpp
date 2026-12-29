@@ -32,7 +32,7 @@
 - [ ] `src/LightCppPlugin/Include/LightCpp/Plugin/Plugin.hpp` —— 声明 + **默认 no-op 实现**（不是 `= 0`，否则测试 stub 全部编译不过）+ 边界语义注释 + getter 有 `[[nodiscard]]`
 - [ ] `src/LightCppApp/Include/LightCpp/App/MainWindow.hpp` —— 加了 `override` 声明
 - [ ] `src/LightCppApp/Source/MainWindow.cpp` —— 实现了
-- [ ] `src/LightCppLua/Source/LuaPluginHost.cpp` —— 加了 `addFunction`，放在正确的 `ide.*` 子命名空间（`editor` / `ui` / `output` / `settings` / `layout` / `status` / `commands` / `snippets`）
+- [ ] `src/LightCppLua/Source/LuaPluginHost.cpp` —— 加了 `addFunction`，放在正确的 `ide.*` 子命名空间（`editor` / `fs` / `context` / `ui` / `output` / `task` / `event` / `net` / `process` / `tools` / `commands` / `snippets` / `settings` / `storage` / `sandbox`）
 - [ ] 会修改 IDE 状态的能力 —— 写进了 `UiTextUndo` 撤销日志，脚本卸载时会逆序回放（漏了这步 = 禁用插件后 IDE 回不到原样）
 - [ ] 如果新能力的 host 侧会给 id 加 `<plugin>.` 命名空间 —— 它的 mutator 过了 `bareId()`，裸 id 和完整 id 都能用（见 CONTRIBUTING.md §7 第 5 条）
 - [ ] `src/LightCppLua/Include/LightCpp/Lua/LuaPluginHost.hpp` —— 顶部 `ide.*` API 清单注释已更新

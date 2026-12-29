@@ -4,15 +4,15 @@
 功能条目的完整列表见 [FEATURES.md](FEATURES.md)（自动生成）。
 
 > **本表只回答"有没有人接"，不回答"跑不跑得起来"。**
-> 逐条的 `实现 / 骨架 / 声明` 状态与代码证据见 **[IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md)** ——
-> 当前 188 条中实现 37、骨架 49、声明 102，完成度约 33%。
+> 逐条状态与代码证据见 **[IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md)**（当前版本 `0.5.1`）。
+> 权威功能计数为 `catalog/features.json` 的 **189 条**（12 个域、40 个功能集、61 个清单组件）。
 > 阅读本表时请务必对照该文件，否则容易把"有归属插件"误读为"已实现"。
 
 ## 一、核心基础层
 
 | 规划条目 | 落地 |
 | --- | --- |
-| C/C++ 基础插件：语法高亮 + 基础编译器支持 | `plugins/cpp-base`，功能 `lang.cpp.highlight` |
+| C/C++ 基础插件：语法高亮 + 基础编译器支持 | `plugins/kernel/CppBasePlugin`，功能 `lang.cpp.highlight` |
 | 支持 libclang / gcc / llvm / msvc（含 clang-cl） | `cpp-base.contributes.compilers` |
 | 作为生态最底层强依赖 | `layerDependency` 不变量：build-system 与 debugger 层必须依赖 `cpp-base` |
 
@@ -20,7 +20,7 @@
 
 | 规划条目 | 落地 |
 | --- | --- |
-| clangd 提供补全 / 跳转 / 诊断 | `plugins/clang-core` → `intel.core`、`intel.nav` |
+| clangd 提供补全 / 跳转 / 诊断 | `plugins/kernel/ClangCorePlugin` → `intel.core`、`intel.nav` |
 | 单文件格式化优先用 clangd | `clang.format.single` |
 | 多文件 / 项目级格式化用独立 clang-format | `clang.format.project` |
 | ccls 与 clangd 共存、择一启用 | `contributes.lsp.exclusiveGroup = cpp-lsp`，`lightcpp-pm engines` |
@@ -30,7 +30,7 @@
 
 | 规划条目 | 落地 |
 | --- | --- |
-| 所有构建系统插件的前置核心框架 | `plugins/build-core`，`layerDependency` 不变量 |
+| 所有构建系统插件的前置核心框架 | `plugins/kernel/BuildSystemCore`，`layerDependency` 不变量 |
 | 统一项目管理接口 + 任务调度 | `build-core.contributes.buildTaskEngine` |
 | 向下分发第五部分全部标准化能力 | `build-core.capabilitySets` 覆盖 `project.*` / `build.*` 共 32 条功能 |
 
@@ -152,4 +152,4 @@
 4. **调试能力按平台裁剪**：规划给出的是"调试器应当具备"的总清单，未区分平台。
    落地时用 `except` 标注 CDB / VS Debugger 缺失的日志断点、地址断点、内存断点，以及 GDB / LLDB 之外的 pretty-printer。
    这属于对规划的细化，不是删减 —— 差异在 `docs/FEATURES.md` 的归属列可见。
-5. **远程构建、内置终端**：按原文保留，但状态分别标为 `planned` 与 `known-issue`，避免在 v0.2 验收时被当成已完成。
+5. **远程构建、内置终端**：按原文保留，但状态分别标为 `planned` 与 `known-issue`，避免在版本验收（当前 `0.5.1`）时被当成已完成。
