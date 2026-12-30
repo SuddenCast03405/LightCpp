@@ -70,6 +70,7 @@ add_executable(LightCppAppTests
     TerminalLaunchTests.cpp
     TranslationTests.cpp
     TestControllerTests.cpp
+    TestExplorerPanelTests.cpp
     TestExplorerTests.cpp
     TabTitlesTests.cpp
     TestFrameworkTests.cpp
@@ -160,6 +161,8 @@ add_executable(LightCppAppTests
     # TestExplorer has signals, so moc must see its header here too.
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/TestExplorer.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TestExplorer.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/TestExplorerPanel.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TestExplorerPanel.cpp
     # The four adapters and the coverage reader, compiled from the plugins'
     # own sources: a change in any parser cannot pass this suite.
     ${CMAKE_SOURCE_DIR}/plugins/ide/GtestPlugin/GtestProvider.cpp
@@ -227,8 +230,12 @@ target_include_directories(LightCppAppTests PRIVATE
 target_compile_features(LightCppAppTests PRIVATE cxx_std_20)
 
 # TranslationTests reads the checked-in .ts and .qm to catch catalog drift.
+# LIGHTCPP_APP_TEST_BINARY lets the gtest adapter be driven against a real
+# gtest binary — this suite — instead of a transcript, which is the only way
+# to prove the report flag and the report parser agree with the real tool.
 target_compile_definitions(LightCppAppTests PRIVATE
     LIGHTCPP_TRANSLATIONS_DIR="${CMAKE_SOURCE_DIR}/src/LightCppApp/translations"
+    LIGHTCPP_APP_TEST_BINARY="$<TARGET_FILE:LightCppAppTests>"
 )
 
 # GTest::gtest rather than gtest_main: the suite provides main() so it can
@@ -250,6 +257,8 @@ target_link_libraries(LightCppAppTests PRIVATE
     LightCppText
     # The Git dialogs read through Workbench's parsers and command builders.
     LightCppWorkbench
+    # TestExplorerPanel reads coverage through LightCppTesting's parsers.
+    LightCppTesting
     GTest::gtest
     LightCppWarnings
 )

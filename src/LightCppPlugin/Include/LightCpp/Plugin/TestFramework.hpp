@@ -30,8 +30,6 @@
 #include <QStringList>
 #include <QXmlStreamReader>
 
-#include <utility>
-
 namespace LightCpp::Plugin {
 
 /// One test case as the framework names it, before it runs.
@@ -48,6 +46,10 @@ struct TestCase {
     /// 1-based line, 0 when unknown. Never invented: a wrong line is worse
     /// than none, because the failure jump would land in the wrong place.
     int line = 0;
+    /// Grouping labels the framework attaches to the case: CTest's LABELS
+    /// property, Catch2's `[tags]`. Empty when the framework is flat. They are
+    /// what the tree groups by and what a label run selects.
+    QStringList tags;
 
     [[nodiscard]] bool isValid() const { return !name.isEmpty(); }
 };
@@ -73,19 +75,10 @@ struct TestOutcome {
 
 /// One process invocation the host runs verbatim.
 struct TestCommand {
-    TestCommand() = default;
-    TestCommand(QString program, QStringList arguments)
-        : program(std::move(program)), arguments(std::move(arguments))
-    {
-    }
-
     /// Program to start. Empty means "this framework cannot do that" — the
     /// host then reports it instead of running a guess.
     QString program;
     QStringList arguments;
-    /// Environment overrides for the process; the host applies them on top of
-    /// its own environment.
-    QMap<QString, QString> environment;
 
     [[nodiscard]] bool isEmpty() const { return program.isEmpty(); }
 };
@@ -99,21 +92,34 @@ struct TestRequest {
     /// Empty = every case. Otherwise the framework's own spelling of "just
     /// this one", passed through untouched.
     QString filter;
-    /// Labels / tags to include, in the framework's own spelling. CTest maps
-    /// them to -L, Catch2 to a tag expression.
-    QStringList labels;
-    /// Parallel jobs; 0 = the framework's default.
-    int jobs = 0;
-    /// Per-test timeout in seconds; 0 = the framework's default.
-    int timeoutSeconds = 0;
-    /// Random seed, for frameworks that have one (Catch2 --rng-seed).
-    QString seed;
-    /// Extra environment variables for the test process.
-    QMap<QString, QString> environment;
-    /// Rerun only the cases that failed last time (ctest --rerun-failed).
-    bool rerunFailed = false;
-    /// Named preset from CMakePresets.json / CTestPresets.json.
-    QString preset;
+    /// A label selection (CTest `-L`), empty = every label. Kept apart from
+    /// `filter` because the two are different axes: a run can ask for the
+    /// "unit" label *and* a name pattern, and folding them into one string
+    /// would force the host to guess which the user meant.
+    QString label;
+    /// How many cases the runner may execute at once (`ctest -j N`).
+    /// 0 = the tool's own default (serial for ctest), not "unlimited".
+    int parallelJobs = 0;
+    /// Per-case time limit in seconds (`ctest --timeout S`). Distinct from the
+    /// host's whole-process timeout: this one lets the runner mark one slow
+    /// case as failed and carry on with the rest.
+    int perTestTimeoutSec = 0;
+    /// Extra environment for the child process, as KEY=VALUE entries. A test
+    /// that needs ASAN_OPTIONS or a data directory should not have to wrap
+    /// itself in a script.
+    QStringList environment;
+    /// Seed for a framework that randomises execution order or data
+    /// (Catch2 `--rng-seed`, gtest `--gtest_shuffle_seed`). 0 = leave it to
+    /// the framework. Repeating a failure needs the seed that produced it,
+    /// which is why this is a value the user can pin rather than a random
+    /// number chosen per run.
+    int randomSeed = 0;
+    /// Where the framework should write its machine-readable report, when the
+    /// host asked for one (see `structuredOutputFormat()`). Empty = plain
+    /// output only. The host owns the file: it creates the directory, reads
+    /// the report after the run and deletes it. The adapter only spells the
+    /// flag, because the flag is the dialect and the file lifetime is not.
+    QString structuredOutputPath;
 };
 
 /// Everything one process produced.
@@ -128,6 +134,21 @@ struct TestRunOutput {
     bool timedOut = false;
     /// The process died from a signal / crashed rather than exiting.
     bool crashed = false;
+};
+
+/// One benchmark row a run printed (Catch2's BENCHMARK table).
+///
+/// Kept out of TestOutcome on purpose: a benchmark has no pass/fail verdict,
+/// and folding it into the tree as a "passed test" would inflate the counts
+/// and hide that the run measured nothing.
+struct BenchmarkResult {
+    QString name;
+    /// Mean and standard deviation of one iteration, in nanoseconds. -1 when
+    /// the framework printed something this parser could not convert.
+    qint64 meanNs = -1;
+    qint64 stdDevNs = -1;
+
+    [[nodiscard]] bool isValid() const { return !name.isEmpty(); }
 };
 
 /// Framework-specific knowledge: which command lists the cases, which one
@@ -167,6 +188,22 @@ public:
     [[nodiscard]] virtual QList<TestOutcome>
     parseRun(const TestRunOutput& output) const = 0;
 
+    /// The command that re-runs only `failed`, when the framework can select
+    /// several cases in one invocation. The default is "cannot": the host then
+    /// re-runs a single failed case through runCommand(), which is always
+    /// correct and merely slower. Each adapter spells its own separator —
+    /// gtest joins with ':', Catch2 and Boost.Test with ',', CTest with a
+    /// regex alternation — which is exactly why this belongs here and not in
+    /// the host.
+    [[nodiscard]] virtual TestCommand
+    rerunFailedCommand(const TestRequest& request,
+                       const QStringList& failed) const
+    {
+        (void)request;
+        (void)failed;
+        return {};
+    }
+
     /// Optional structured output format emitted when requested by the host.
     [[nodiscard]] virtual QString structuredOutputFormat() const { return {}; }
     /// Optional parser for structured output (JUnit XML / GTest JSON).
@@ -174,6 +211,16 @@ public:
     parseStructuredOutput(const QString& text) const
     {
         (void)text;
+        return {};
+    }
+
+    /// Optional: the benchmark rows a run printed. Frameworks without
+    /// benchmarks (and the default) return nothing, which is why the host
+    /// shows no benchmark section for them.
+    [[nodiscard]] virtual QList<BenchmarkResult>
+    parseBenchmarks(const TestRunOutput& output) const
+    {
+        (void)output;
         return {};
     }
 };
@@ -345,12 +392,6 @@ struct FileCoverage {
     /// The line numbers that were never executed — the failure jump target
     /// for "show me what the tests missed".
     QList<int> uncoveredLines;
-    /// Function and branch totals, when the report carries them (lcov FN /
-    /// FNDA / BRDA). Zero means "this format does not say".
-    int functionsFound = 0;
-    int functionsHit = 0;
-    int branchesFound = 0;
-    int branchesHit = 0;
 
     [[nodiscard]] double percent() const
     {
@@ -365,10 +406,6 @@ struct CoverageReport {
     QList<FileCoverage> files;
     int totalLines = 0;
     int totalHit = 0;
-    int totalFunctions = 0;
-    int totalFunctionsHit = 0;
-    int totalBranches = 0;
-    int totalBranchesHit = 0;
     /// The format that was recognised, e.g. "lcov" / "gcov". Empty = nothing
     /// parsed, which is how the host tells "no coverage data" from "0%".
     QString format;

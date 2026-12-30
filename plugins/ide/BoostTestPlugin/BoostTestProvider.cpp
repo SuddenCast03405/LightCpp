@@ -149,32 +149,17 @@ TestCommand BoostTestProvider::runCommand(const TestRequest& request) const
     return {request.executable, arguments};
 }
 
-QString BoostTestProvider::structuredOutputFormat() const
+TestCommand BoostTestProvider::rerunFailedCommand(const TestRequest& request,
+                                                 const QStringList& failed) const
 {
-    return QStringLiteral("junit");
-}
-
-QList<TestOutcome> BoostTestProvider::parseStructuredOutput(
-    const QString& text) const
-{
-    QList<TestOutcome> outcomes;
-    for (const StructuredTestEvent& event : parseJUnitXmlTestEvents(text)) {
-        if (!event.isValid()) {
-            continue;
-        }
-        TestOutcome outcome;
-        outcome.suite = event.suite;
-        outcome.name = event.suite.isEmpty()
-                           ? event.name
-                           : event.suite + QLatin1Char('/') + event.name;
-        outcome.status = event.status;
-        outcome.durationMs = event.durationMs;
-        outcome.file = event.file;
-        outcome.line = event.line;
-        outcome.message = event.message;
-        outcomes.append(outcome);
+    if (failed.isEmpty()) {
+        return {};
     }
-    return outcomes;
+    // `--run_test=a,b` is Boost.Test's union of paths; a path is the case's
+    // full "suite/case" name, which is what the discovery prints.
+    TestRequest filtered = request;
+    filtered.filter = failed.join(QLatin1Char(','));
+    return runCommand(filtered);
 }
 
 QList<TestOutcome> BoostTestProvider::parseRun(const TestRunOutput& output) const

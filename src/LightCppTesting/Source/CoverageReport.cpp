@@ -2,8 +2,10 @@
 
 #include "LightCpp/Testing/CoverageReport.hpp"
 
+#include <QHash>
 #include <QMap>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStringList>
 
 #include <algorithm>
@@ -227,6 +229,60 @@ QStringList genhtmlArguments(const QString& infoFile,
                              const QString& outputDirectory)
 {
     return {infoFile, QStringLiteral("--output-directory"), outputDirectory};
+}
+
+CoverageReport mergeCoverage(const QList<CoverageReport>& reports)
+{
+    CoverageReport merged;
+    QHash<QString, int> index;
+    for (const CoverageReport& report : reports) {
+        for (const FileCoverage& file : report.files) {
+            const auto existing = index.constFind(file.path);
+            if (existing == index.constEnd()) {
+                index.insert(file.path, merged.files.size());
+                merged.files.append(file);
+                continue;
+            }
+            FileCoverage& target = merged.files[existing.value()];
+            // A line is covered when *this* report does not list it as
+            // uncovered; the merge keeps the lines no report covered.
+            QSet<int> stillUncovered;
+            for (const int line : file.uncoveredLines) {
+                if (target.uncoveredLines.contains(line)) {
+                    stillUncovered.insert(line);
+                }
+            }
+            target.linesFound = std::max(target.linesFound, file.linesFound);
+            target.uncoveredLines = QList<int>(stillUncovered.begin(),
+                                               stillUncovered.end());
+            std::sort(target.uncoveredLines.begin(), target.uncoveredLines.end());
+            const int uncovered = static_cast<int>(target.uncoveredLines.size());
+            target.linesHit = std::max(0, target.linesFound - uncovered);
+            target.branchesFound = std::max(target.branchesFound, file.branchesFound);
+            target.branchesHit = std::max(target.branchesHit, file.branchesHit);
+        }
+    }
+
+    if (!merged.files.isEmpty()) {
+        // The totals describe the merge, so they are recomputed from the rows
+        // rather than taken from any one input.
+        for (const FileCoverage& file : merged.files) {
+            merged.linesFound += file.linesFound;
+            merged.linesHit += file.linesHit;
+            merged.branchesFound += file.branchesFound;
+            merged.branchesHit += file.branchesHit;
+        }
+        return merged;
+    }
+    // No rows anywhere: the reports only carry totals, and the maximum is the
+    // only merge that cannot invent coverage.
+    for (const CoverageReport& report : reports) {
+        merged.linesFound = std::max(merged.linesFound, report.linesFound);
+        merged.linesHit = std::max(merged.linesHit, report.linesHit);
+        merged.branchesFound = std::max(merged.branchesFound, report.branchesFound);
+        merged.branchesHit = std::max(merged.branchesHit, report.branchesHit);
+    }
+    return merged;
 }
 
 QString formatCoverageSummary(const CoverageReport& report)

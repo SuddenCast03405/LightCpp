@@ -11,6 +11,7 @@ add_library(LightCppTesting STATIC
     Source/TestDiscovery.cpp
     Source/TestOutput.cpp
     Source/TestRunner.cpp
+    Source/TestPresets.cpp
     Source/CoverageReport.cpp
 )
 

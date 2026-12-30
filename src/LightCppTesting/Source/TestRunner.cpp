@@ -38,6 +38,26 @@ QString escapeGtestPattern(const QString& text)
     return out;
 }
 
+/// The `-L` / `-j` / `--timeout` arguments for a CTest run, in the order the
+/// ctest documentation lists them. Empty entries are omitted rather than
+/// passed as 0: `--timeout 0` means "no limit" to ctest, which is not what an
+/// unset option means here.
+QStringList ctestOptionArguments(const TestRunOptions& options)
+{
+    QStringList arguments;
+    if (!options.label.isEmpty()) {
+        arguments << QStringLiteral("-L") << options.label;
+    }
+    if (options.parallelJobs > 0) {
+        arguments << QStringLiteral("-j") << QString::number(options.parallelJobs);
+    }
+    if (options.perTestTimeoutSec > 0) {
+        arguments << QStringLiteral("--timeout")
+                  << QString::number(options.perTestTimeoutSec);
+    }
+    return arguments;
+}
+
 }  // namespace
 
 QString TestRunPlan::commandLine() const
@@ -139,15 +159,18 @@ QStringList rerunFailedArguments(TestFramework framework, const TestRun& run)
 }
 
 TestRunPlan planRun(TestFramework framework, const QString& executable,
-                    const QString& buildDirectory, const TestCase& test)
+                    const QString& buildDirectory, const TestCase& test,
+                    const TestRunOptions& options)
 {
     TestRunPlan plan;
     plan.timeoutMs = defaultTimeoutMs(framework);
+    plan.environment = options.environment;
     if (runsThroughCtest(framework)) {
         plan.program = QStringLiteral("ctest");
         plan.workingDirectory = buildDirectory;
         plan.arguments << QStringLiteral("--test-dir") << buildDirectory;
         plan.arguments << filterArguments(framework, test);
+        plan.arguments << ctestOptionArguments(options);
         return plan;
     }
     plan.program = executable;
@@ -157,15 +180,17 @@ TestRunPlan planRun(TestFramework framework, const QString& executable,
 }
 
 TestRunPlan planRunAll(TestFramework framework, const QString& executable,
-                       const QString& buildDirectory)
+                       const QString& buildDirectory, const TestRunOptions& options)
 {
     TestRunPlan plan;
     plan.timeoutMs = defaultTimeoutMs(framework);
+    plan.environment = options.environment;
     if (runsThroughCtest(framework)) {
         plan.program = QStringLiteral("ctest");
         plan.workingDirectory = buildDirectory;
         plan.arguments << QStringLiteral("--test-dir") << buildDirectory
                        << QStringLiteral("--output-on-failure");
+        plan.arguments << ctestOptionArguments(options);
         return plan;
     }
     plan.program = executable;
@@ -188,6 +213,14 @@ int defaultTimeoutMs(TestFramework framework)
 QStringList ctestReportArguments()
 {
     return {QStringLiteral("--output-on-failure")};
+}
+
+QStringList ctestRerunFailedArguments()
+{
+    // ctest remembers the failing cases in its build tree, so this needs no
+    // name list and stays correct when the last run was not the IDE's.
+    return {QStringLiteral("--rerun-failed"),
+            QStringLiteral("--output-on-failure")};
 }
 
 bool runsThroughCtest(TestFramework framework)

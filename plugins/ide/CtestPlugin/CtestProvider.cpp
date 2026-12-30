@@ -1,8 +1,10 @@
 #include "CtestProvider.hpp"
 
-#include "CtestPresets.hpp"
 #include "TestOutputSupport.hpp"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 
 namespace LightCpp::Plugin::Ctest {
@@ -41,6 +43,91 @@ bool isFailureTime(const QString& status)
            status == QLatin1String("Exception") || status == QLatin1String("Not Run");
 }
 
+/// The LABELS property of one `--show-only=json-v1` entry, in ctest's order.
+QStringList labelsOf(const QJsonObject& test)
+{
+    const QJsonArray properties =
+        test.value(QStringLiteral("properties")).toArray();
+    for (const auto& property : properties) {
+        const QJsonObject entry = property.toObject();
+        if (entry.value(QStringLiteral("name")).toString()
+            != QLatin1String("LABELS")) {
+            continue;
+        }
+        QStringList labels;
+        for (const auto& value : entry.value(QStringLiteral("value")).toArray()) {
+            const QString label = value.toString().trimmed();
+            if (!label.isEmpty()) {
+                labels.append(label);
+            }
+        }
+        return labels;
+    }
+    return {};
+}
+
+/// `--show-only=json-v1` output, or an empty list when `text` is not that.
+///
+/// Only the fields the tree needs are read: the name (the filter key) and the
+/// labels. The command line, fixtures and the rest are ignored on purpose —
+/// a parser that modelled all of ctest's schema would break on the next CMake
+/// release for no user-visible gain.
+QList<TestCase> parseJsonDiscovery(const QString& text)
+{
+    QList<TestCase> cases;
+    QJsonParseError error{};
+    const QJsonDocument document =
+        QJsonDocument::fromJson(text.toUtf8(), &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject()) {
+        return cases;
+    }
+    const QJsonObject root = document.object();
+    if (root.value(QStringLiteral("kind")).toString()
+        != QLatin1String("ctestInfo")) {
+        return cases;
+    }
+    for (const auto& value : root.value(QStringLiteral("tests")).toArray()) {
+        const QJsonObject test = value.toObject();
+        TestCase testCase;
+        testCase.name = test.value(QStringLiteral("name")).toString().trimmed();
+        if (testCase.name.isEmpty()) {
+            continue;
+        }
+        testCase.tags = labelsOf(test);
+        // The first label doubles as the suite heading: a project that labels
+        // its tests ("unit" / "integration") gets a two-level tree for free,
+        // and an unlabelled one stays flat, which is what it is.
+        if (!testCase.tags.isEmpty()) {
+            testCase.suite = testCase.tags.first();
+        }
+        cases.append(testCase);
+    }
+    return cases;
+}
+
+/// The plain-text list printed by `ctest -N`, kept as a fallback for a build
+/// tree whose ctest predates `--show-only=json-v1`.
+QList<TestCase> parseTextDiscovery(const QString& text)
+{
+    QList<TestCase> cases;
+    for (const QString& line : Support::lines(text)) {
+        // "Total Tests: 2" ends the list and would otherwise be skipped by the
+        // regex anyway; stopping there keeps a name that starts with "Test"
+        // from being read out of the footer.
+        if (line.trimmed().startsWith(QLatin1String("Total Tests:"))) {
+            break;
+        }
+        const auto match = discoveryLine().match(line);
+        if (!match.hasMatch()) {
+            continue;
+        }
+        TestCase testCase;
+        testCase.name = match.captured(2);
+        cases.append(testCase);
+    }
+    return cases;
+}
+
 }  // namespace
 
 QString CtestProvider::id() const
@@ -63,89 +150,65 @@ TestCommand CtestProvider::discoverCommand(const TestRequest& request) const
     // The build directory is not part of the command: the host runs this with
     // request.workingDirectory as the process' working directory, which is
     // where CTestTestfile.cmake lives.
-    QStringList arguments{QStringLiteral("-N")};
-    if (!request.labels.isEmpty()) {
-        arguments << QStringLiteral("-L")
-                  << request.labels.join(QLatin1Char('|'));
-    }
-    return {QStringLiteral("ctest"), arguments};
+    //
+    // json-v1 rather than the numbered text list: it is the only listing that
+    // carries each test's LABELS, which are what the tree groups by and what a
+    // label run selects. parseDiscovery() still reads the text form, so a
+    // build tree configured by an older ctest keeps working.
+    Q_UNUSED(request);
+    return {QStringLiteral("ctest"), {QStringLiteral("--show-only=json-v1")}};
 }
 
 QList<TestCase> CtestProvider::parseDiscovery(const TestRunOutput& output) const
 {
-    QList<TestCase> cases;
-    for (const QString& line : Support::lines(output.text)) {
-        // "Total Tests: 2" ends the list and would otherwise be skipped by the
-        // regex anyway; stopping there keeps a name that starts with "Test"
-        // from being read out of the footer.
-        if (line.trimmed().startsWith(QLatin1String("Total Tests:"))) {
-            break;
+    if (output.text.trimmed().startsWith(QLatin1Char('{'))) {
+        const QList<TestCase> cases = parseJsonDiscovery(output.text);
+        if (!cases.isEmpty()) {
+            return cases;
         }
-        const auto match = discoveryLine().match(line);
-        if (!match.hasMatch()) {
-            continue;
-        }
-        TestCase testCase;
-        // CTest has no suites, but it does have labels; using the label as a
-        // suite would need `ctest --show-only=json-v1`, which is a second
-        // process for a feature the tree view does not need. Flat it is.
-        testCase.name = match.captured(2);
-        cases.append(testCase);
     }
-    return cases;
+    return parseTextDiscovery(output.text);
 }
 
 TestCommand CtestProvider::runCommand(const TestRequest& request) const
 {
-    const CtestPreset preset =
-        findCtestPreset(request.workingDirectory, request.preset);
-    QStringList arguments;
-    if (preset.outputOnFailure || preset.name.isEmpty()) {
-        arguments << QStringLiteral("--output-on-failure");
-    }
-    if (request.rerunFailed) {
-        arguments << QStringLiteral("--rerun-failed");
-    }
+    QStringList arguments{QStringLiteral("--output-on-failure")};
     if (!request.filter.isEmpty()) {
         arguments << QStringLiteral("-R") << filterFor(request.filter);
-    } else if (!preset.includeName.isEmpty()) {
-        arguments << QStringLiteral("-R") << preset.includeName;
     }
-    if (!request.labels.isEmpty()) {
-        arguments << QStringLiteral("-L")
-                  << request.labels.join(QLatin1Char('|'));
-    } else if (!preset.includeLabels.isEmpty()) {
-        arguments << QStringLiteral("-L")
-                  << preset.includeLabels.join(QLatin1Char('|'));
+    if (!request.label.isEmpty()) {
+        arguments << QStringLiteral("-L") << request.label;
     }
-    if (!preset.excludeName.isEmpty()) {
-        arguments << QStringLiteral("-E") << preset.excludeName;
+    if (request.parallelJobs > 0) {
+        arguments << QStringLiteral("-j")
+                  << QString::number(request.parallelJobs);
     }
-    if (!preset.excludeLabels.isEmpty()) {
-        arguments << QStringLiteral("-LE")
-                  << preset.excludeLabels.join(QLatin1Char('|'));
+    if (request.perTestTimeoutSec > 0) {
+        arguments << QStringLiteral("--timeout")
+                  << QString::number(request.perTestTimeoutSec);
     }
-    const int jobs = request.jobs > 0 ? request.jobs : preset.jobs;
-    if (jobs > 0) {
-        arguments << QStringLiteral("-j") << QString::number(jobs);
-    }
-    const int timeout =
-        request.timeoutSeconds > 0 ? request.timeoutSeconds
-                                   : preset.timeoutSeconds;
-    if (timeout > 0) {
-        arguments << QStringLiteral("--timeout") << QString::number(timeout);
-    }
-    if (!preset.outputJUnitFile.isEmpty()) {
-        arguments << QStringLiteral("--output-junit")
-                  << preset.outputJUnitFile;
-    }
+    return {QStringLiteral("ctest"), arguments};
+}
 
-    TestCommand command{QStringLiteral("ctest"), arguments};
-    command.environment = preset.environment;
-    for (auto it = request.environment.begin();
-         it != request.environment.end(); ++it) {
-        command.environment.insert(it.key(), it.value());
+TestCommand CtestProvider::rerunFailedCommand(const TestRequest& request,
+                                              const QStringList& failed) const
+{
+    if (failed.isEmpty()) {
+        return {};
     }
+    // One anchored alternative per case, each escaped on its own: building the
+    // pattern from the joined names and escaping afterwards would escape the
+    // `|` separators too and match nothing.
+    QStringList alternatives;
+    alternatives.reserve(failed.size());
+    for (const QString& name : failed) {
+        alternatives << QStringLiteral("^%1$").arg(QRegularExpression::escape(name));
+    }
+    TestRequest filtered = request;
+    filtered.filter.clear();
+    TestCommand command = runCommand(filtered);
+    command.arguments << QStringLiteral("-R")
+                      << alternatives.join(QLatin1Char('|'));
     return command;
 }
 

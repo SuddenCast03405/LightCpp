@@ -23,6 +23,10 @@ public:
     parseDiscovery(const TestRunOutput& output) const override;
 
     [[nodiscard]] TestCommand runCommand(const TestRequest& request) const override;
+    /// CTest selects several cases with one `-R` regex alternation.
+    [[nodiscard]] TestCommand
+    rerunFailedCommand(const TestRequest& request,
+                       const QStringList& failed) const override;
     [[nodiscard]] QList<TestOutcome>
     parseRun(const TestRunOutput& output) const override;
 

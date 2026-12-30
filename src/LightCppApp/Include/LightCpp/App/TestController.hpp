@@ -18,9 +18,12 @@
 #include <QObject>
 #include <QString>
 
+#include <memory>
+
 #include "LightCpp/Plugin/TestFramework.hpp"
 
 class QProcess;
+class QTemporaryDir;
 class QTimer;
 
 namespace LightCpp::App {
@@ -56,6 +59,22 @@ public:
     void setTimeoutMs(int ms);
     [[nodiscard]] int timeoutMs() const { return timeoutMs_; }
 
+    /// The runner options the request carries: parallelism, per-case timeout,
+    /// label selection and extra environment. They are set together because
+    /// they arrive together from a CTest preset, and a half-applied preset is
+    /// worse than none.
+    void setRunOptions(int parallelJobs, int perTestTimeoutSec,
+                       const QString& label, const QStringList& environment);
+    [[nodiscard]] int parallelJobs() const { return parallelJobs_; }
+    [[nodiscard]] int perTestTimeoutSec() const { return perTestTimeoutSec_; }
+    [[nodiscard]] QString label() const { return label_; }
+    [[nodiscard]] QStringList environment() const { return environment_; }
+
+    /// The seed passed to a framework that randomises (Catch2 `--rng-seed`).
+    /// 0 leaves the framework's own choice.
+    void setRandomSeed(int seed);
+    [[nodiscard]] int randomSeed() const { return randomSeed_; }
+
     [[nodiscard]] Mode mode() const { return mode_; }
     [[nodiscard]] bool isBusy() const { return mode_ != Mode::Idle; }
 
@@ -70,6 +89,12 @@ public slots:
     void runCase(const QString& name);
     /// Repeat the last run (or run everything when nothing has run yet).
     void rerun();
+    /// Re-run only the cases that failed in the last run. One failure goes
+    /// through runCase(); several need the adapter's own multi-case spelling,
+    /// and an adapter that has none is reported rather than guessed at.
+    void rerunFailed();
+    /// The cases that failed (or errored) in the last run, in run order.
+    [[nodiscard]] QStringList lastFailed() const { return lastFailed_; }
     /// Kill the child now. The finished() signal still arrives, with whatever
     /// output had been collected, marked as a timeout so the tree does not
     /// show a green run for a cancelled one.
@@ -91,6 +116,18 @@ signals:
 private:
     void runCommand(const LightCpp::Plugin::TestCommand& command, Mode mode,
                     const QString& filter);
+    /// Give `request` a report path when the adapter can write one, and keep
+    /// that path for onFinished(). A no-op for adapters without a structured
+    /// format, which is why every call site can make it unconditionally.
+    void prepareStructuredOutput(LightCpp::Plugin::TestRequest& request);
+    /// Fold a report's outcomes over the text parse. The report knows the
+    /// duration and the declared location; the text knows about rows the
+    /// report never reached (a crash before the first case finished).
+    [[nodiscard]] QList<LightCpp::Plugin::TestOutcome>
+    mergeStructured(const QList<LightCpp::Plugin::TestOutcome>& structured,
+                    const QList<LightCpp::Plugin::TestOutcome>& fromText) const;
+    [[nodiscard]] LightCpp::Plugin::TestRequest
+    makeRequest(const QString& filter) const;
     void onFinished();
     void onFailedToStart();
     void appendOutput(const QByteArray& chunk);
@@ -105,7 +142,20 @@ private:
     QString executable_;
     QString workingDirectory_;
     QString lastFilter_;
+    /// The failures of the last run: what "Rerun Failed" replays. Cleared by a
+    /// discovery, because a discovery produces no verdicts.
+    QStringList lastFailed_;
+    /// The report the current run was asked to write, and the directory that
+    /// holds it. Both are per-run: a stale report from the previous run must
+    /// never be read as this one's results.
+    QString structuredPath_;
+    std::unique_ptr<QTemporaryDir> structuredDir_;
     int timeoutMs_ = 120000;  // two minutes: a hung test, not a slow build
+    int parallelJobs_ = 0;
+    int perTestTimeoutSec_ = 0;
+    QString label_;
+    QStringList environment_;
+    int randomSeed_ = 0;
 
     Mode mode_ = Mode::Idle;
     QString pendingFilter_;

@@ -124,6 +124,88 @@ TEST(GtestProviderTest, RunFilterUsesTheFilterFlag)
     EXPECT_TRUE(command.arguments.contains(QStringLiteral("--gtest_color=no")));
 }
 
+TEST(GtestProviderTest, TheXmlReportFillsInDurationsAndLocations)
+{
+    // The text log says "FAILED" and one line of detail; the report says how
+    // long the case took, which file it is declared in, and the full
+    // assertion. Both are true, and the report is the one that can be sorted
+    // and jumped from.
+    LightCpp::Plugin::Gtest::GtestProvider provider;
+    const QList<TestOutcome> outcomes = provider.parseStructuredOutput(QStringLiteral(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<testsuites tests=\"3\" failures=\"1\" name=\"AllTests\">\n"
+        "  <testsuite name=\"MathTest\" tests=\"3\" failures=\"1\">\n"
+        "    <testcase name=\"Adds\" file=\"/src/math_test.cpp\" line=\"10\" "
+        "status=\"run\" result=\"completed\" time=\"0.25\" "
+        "classname=\"MathTest\" />\n"
+        "    <testcase name=\"Divides\" file=\"/src/math_test.cpp\" line=\"20\" "
+        "status=\"run\" result=\"completed\" time=\"0.002\" "
+        "classname=\"MathTest\">\n"
+        "      <failure message=\"/src/math_test.cpp:20&#x0A;Expected equality of "
+        "these values:&#x0A;  1 + 1&#x0A;    Which is: 2&#x0A;  3\" type=\"\">"
+        "&lt;![CDATA[/src/math_test.cpp:20\nFailure\nExpected equality of these "
+        "values:\n  1 + 1\n    Which is: 2\n  3\n]]&gt;</failure>\n"
+        "    </testcase>\n"
+        "    <testcase name=\"Skips\" status=\"run\" result=\"suppressed\" "
+        "time=\"0.\" classname=\"MathTest\">\n"
+        "      <skipped message=\"not on this platform\" />\n"
+        "    </testcase>\n"
+        "  </testsuite>\n"
+        "</testsuites>\n"));
+
+    ASSERT_EQ(outcomes.size(), 3);
+
+    // The name is suite.case, the same key the discovery and the filter use.
+    EXPECT_EQ(outcomes.at(0).name, QStringLiteral("MathTest.Adds"));
+    EXPECT_EQ(outcomes.at(0).suite, QStringLiteral("MathTest"));
+    EXPECT_EQ(outcomes.at(0).status, TestStatus::Passed);
+    EXPECT_EQ(outcomes.at(0).durationMs, 250);
+    EXPECT_EQ(outcomes.at(0).file, QStringLiteral("/src/math_test.cpp"));
+    EXPECT_EQ(outcomes.at(0).line, 10);
+
+    EXPECT_EQ(outcomes.at(1).status, TestStatus::Failed);
+    EXPECT_EQ(outcomes.at(1).durationMs, 2);
+    EXPECT_EQ(outcomes.at(1).file, QStringLiteral("/src/math_test.cpp"));
+    EXPECT_EQ(outcomes.at(1).line, 20);
+    // The location line is not the message: the assertion is.
+    EXPECT_EQ(outcomes.at(1).message,
+              QStringLiteral("Expected equality of these values:"));
+
+    EXPECT_EQ(outcomes.at(2).status, TestStatus::Skipped);
+}
+
+TEST(GtestProviderTest, AHalfWrittenReportIsRefused)
+{
+    // A run killed mid-write leaves a truncated file. Reading the cases it
+    // does contain would report a short green run, so the parser says "no
+    // report" and the caller keeps the text parse.
+    LightCpp::Plugin::Gtest::GtestProvider provider;
+    EXPECT_TRUE(provider
+                    .parseStructuredOutput(QStringLiteral(
+                        "<testsuites><testsuite name=\"MathTest\">"
+                        "<testcase name=\"Adds\" time=\"0.1\" classname=\"MathTest\"/>"))
+                    .isEmpty());
+    EXPECT_TRUE(provider.parseStructuredOutput(QString()).isEmpty());
+}
+
+TEST(GtestProviderTest, TheReportFlagNeedsAPath)
+{
+    // The host owns the file. Without a path there is nothing to write to, and
+    // `--gtest_output=xml:` would make gtest create a file called "xml:" in
+    // the working directory.
+    LightCpp::Plugin::Gtest::GtestProvider provider;
+    TestRequest request;
+    request.executable = QStringLiteral("/tmp/tests");
+    EXPECT_EQ(provider.structuredOutputFormat(), QStringLiteral("gtest-xml"));
+    EXPECT_EQ(provider.runCommand(request).arguments,
+              QStringList{QStringLiteral("--gtest_color=no")});
+
+    request.structuredOutputPath = QStringLiteral("/tmp/r/report.xml");
+    EXPECT_EQ(provider.runCommand(request).arguments,
+              (QStringList{QStringLiteral("--gtest_color=no"),
+                           QStringLiteral("--gtest_output=xml:/tmp/r/report.xml")}));
+}
+
 TEST(GtestProviderTest, ACrashBeforeAnyVerdictIsStillARow)
 {
     LightCpp::Plugin::Gtest::GtestProvider provider;
@@ -207,6 +289,74 @@ TEST(CtestProviderTest, TheFilterIsAnAnchoredEscapedRegex)
     EXPECT_TRUE(command.arguments.contains(filter));
 }
 
+TEST(CtestProviderTest, DiscoveryReadsLabelsFromTheJsonListing)
+{
+    // `ctest --show-only=json-v1` is what discovery asks for: it is the only
+    // listing that carries each test's LABELS, and the labels are what the
+    // tree groups by and what a label run selects.
+    LightCpp::Plugin::Ctest::CtestProvider provider;
+    const TestRunOutput listed = output(QStringLiteral(
+        "{\n"
+        "  \"backtrace\": 0,\n"
+        "  \"kind\": \"ctestInfo\",\n"
+        "  \"tests\": [\n"
+        "    {\n"
+        "      \"command\": [\"/tmp/b2/MathTest\", \"--gtest_filter=Math.Adds\"],\n"
+        "      \"name\": \"Math.Adds\",\n"
+        "      \"properties\": [\n"
+        "        {\"name\": \"LABELS\", \"value\": [\"unit\"]},\n"
+        "        {\"name\": \"WORKING_DIRECTORY\", \"value\": \"/tmp/b2\"}\n"
+        "      ]\n"
+        "    },\n"
+        "    {\n"
+        "      \"name\": \"Math.Slow\",\n"
+        "      \"properties\": [\n"
+        "        {\"name\": \"LABELS\", \"value\": [\"slow\", \"nightly\"]}\n"
+        "      ]\n"
+        "    },\n"
+        "    { \"name\": \"Unlabelled\" }\n"
+        "  ],\n"
+        "  \"version\": {\"major\": 1, \"minor\": 0}\n"
+        "}\n"));
+
+    const QList<TestCase> cases = provider.parseDiscovery(listed);
+    ASSERT_EQ(cases.size(), 3);
+    // The name is the filter key and stays exactly as ctest printed it.
+    EXPECT_EQ(cases.at(0).name, QStringLiteral("Math.Adds"));
+    EXPECT_EQ(cases.at(0).tags, QStringList{QStringLiteral("unit")});
+    EXPECT_EQ(cases.at(0).suite, QStringLiteral("unit"));
+    EXPECT_EQ(cases.at(1).tags,
+              (QStringList{QStringLiteral("slow"), QStringLiteral("nightly")}));
+    // An unlabelled test has no heading to belong to: flat, as before.
+    EXPECT_TRUE(cases.at(2).suite.isEmpty());
+    EXPECT_TRUE(cases.at(2).tags.isEmpty());
+}
+
+TEST(CtestProviderTest, RunCarriesJobsTimeoutAndLabel)
+{
+    // The three options a preset contributes. Each is spelled the way ctest
+    // documents it, and an unset option contributes no argument at all:
+    // "--timeout 0" would mean "no limit", which is not what unset means.
+    LightCpp::Plugin::Ctest::CtestProvider provider;
+    TestRequest request;
+    request.executable = QStringLiteral("/tmp/b2");
+    request.label = QStringLiteral("unit");
+    request.parallelJobs = 4;
+    request.perTestTimeoutSec = 30;
+
+    const TestCommand command = provider.runCommand(request);
+    EXPECT_EQ(command.arguments,
+              (QStringList{QStringLiteral("--output-on-failure"),
+                           QStringLiteral("-L"), QStringLiteral("unit"),
+                           QStringLiteral("-j"), QStringLiteral("4"),
+                           QStringLiteral("--timeout"), QStringLiteral("30")}));
+
+    TestRequest bare;
+    bare.executable = QStringLiteral("/tmp/b2");
+    EXPECT_EQ(provider.runCommand(bare).arguments,
+              QStringList{QStringLiteral("--output-on-failure")});
+}
+
 // ---------------------------------------------------------------------------
 // Catch2
 // ---------------------------------------------------------------------------
@@ -258,6 +408,74 @@ TEST(Catch2ProviderTest, RunReadsTheRuleFramedBlocks)
     EXPECT_EQ(outcomes.at(1).line, 14);
     // The failing assertion, not the "with expansion:" echo.
     EXPECT_EQ(outcomes.at(1).message, QStringLiteral("REQUIRE( 4 / 0 == 0 )"));
+}
+
+TEST(Catch2ProviderTest, DiscoveryKeepsTheTagsAsTags)
+{
+    LightCpp::Plugin::Catch2::Catch2Provider provider;
+    const TestRunOutput listed = output(QStringLiteral(
+        "All available test cases:\n"
+        "  adds two numbers\n"
+        "  throws on empty  [.][slow]\n"
+        "  parses config [integration]\n"
+        "\n"
+        "3 test cases\n"));
+
+    const QList<TestCase> cases = provider.parseDiscovery(listed);
+    ASSERT_EQ(cases.size(), 3);
+    EXPECT_TRUE(cases.at(0).tags.isEmpty());
+    EXPECT_EQ(cases.at(1).tags, (QStringList{QStringLiteral("."),
+                                             QStringLiteral("slow")}));
+    // The first tag is the heading the tree groups by, so `[integration]`
+    // cases collapse into one row instead of sitting flat among the rest.
+    EXPECT_EQ(cases.at(2).suite, QStringLiteral("integration"));
+    EXPECT_EQ(cases.at(2).name, QStringLiteral("parses config"));
+}
+
+TEST(Catch2ProviderTest, ASeedIsPassedOnEveryRun)
+{
+    // A failure that only happens under one seed cannot be reproduced without
+    // asking for that seed again, so the pin travels with the run.
+    LightCpp::Plugin::Catch2::Catch2Provider provider;
+    TestRequest request;
+    request.executable = QStringLiteral("/tmp/tests");
+    request.filter = QStringLiteral("[slow]");
+    request.randomSeed = 1234567890;
+
+    const TestCommand command = provider.runCommand(request);
+    EXPECT_EQ(command.arguments,
+              (QStringList{QStringLiteral("[slow]"), QStringLiteral("--rng-seed"),
+                           QStringLiteral("1234567890")}));
+
+    request.randomSeed = 0;
+    EXPECT_EQ(provider.runCommand(request).arguments,
+              QStringList{QStringLiteral("[slow]")});
+}
+
+TEST(Catch2ProviderTest, BenchmarkTableIsRead)
+{
+    LightCpp::Plugin::Catch2::Catch2Provider provider;
+    const TestRunOutput run = output(QStringLiteral(
+        "-------------------------------------------------------------------------------\n"
+        "benchmarks\n"
+        "-------------------------------------------------------------------------------\n"
+        "-------------------------------------------------------------------------------\n"
+        "benchmark name                            samples    iterations          estimated\n"
+        "                                     mean          low mean      high mean\n"
+        "                                   std dev       low std dev    high std dev\n"
+        "-------------------------------------------------------------------------------\n"
+        "vector push_back                             100             5     1.234 ms\n"
+        "                                        2.468 us      2.400 us      2.560 us\n"
+        "                                        0.400 us      0.300 us      0.550 us\n"
+        "-------------------------------------------------------------------------------\n"));
+
+    const QList<BenchmarkResult> benchmarks = provider.parseBenchmarks(run);
+    ASSERT_EQ(benchmarks.size(), 1);
+    EXPECT_EQ(benchmarks.at(0).name, QStringLiteral("vector push_back"));
+    // 2.468 us is 2468 ns; the table picks its own unit per column, so the
+    // parser has to convert rather than read the digits.
+    EXPECT_EQ(benchmarks.at(0).meanNs, 2468);
+    EXPECT_EQ(benchmarks.at(0).stdDevNs, 400);
 }
 
 // ---------------------------------------------------------------------------
@@ -330,6 +548,69 @@ TEST(BoostTestProviderTest, RunSelectsOneCaseByItsPath)
 // ---------------------------------------------------------------------------
 // Coverage: lcov .info and gcov .gcov
 // ---------------------------------------------------------------------------
+
+TEST(RerunFailedTest, EachFrameworkSpellsItsOwnMultiCaseFilter)
+{
+    // "Run the three that failed" is one process in every framework here, but
+    // each one joins the names differently. Getting this wrong is silent: the
+    // filter matches nothing and the run comes back green.
+    TestRequest request;
+    request.executable = QStringLiteral("/tmp/tests");
+    const QStringList failed{QStringLiteral("Math.Adds"), QStringLiteral("Math.Divides")};
+
+    LightCpp::Plugin::Gtest::GtestProvider gtest;
+    EXPECT_EQ(gtest.rerunFailedCommand(request, failed).arguments,
+              (QStringList{QStringLiteral("--gtest_color=no"),
+                           QStringLiteral("--gtest_filter=Math.Adds:Math.Divides")}));
+
+    LightCpp::Plugin::Catch2::Catch2Provider catch2;
+    EXPECT_EQ(catch2.rerunFailedCommand(request, failed).arguments,
+              QStringList{QStringLiteral("Math.Adds,Math.Divides")});
+
+    LightCpp::Plugin::BoostTest::BoostTestProvider boost;
+    EXPECT_EQ(boost.rerunFailedCommand(request, failed).arguments,
+              (QStringList{QStringLiteral("--log_level=test_suite"),
+                           QStringLiteral("--report_level=detailed"),
+                           QStringLiteral("--run_test=Math.Adds,Math.Divides")}));
+
+    LightCpp::Plugin::Ctest::CtestProvider ctest;
+    EXPECT_EQ(ctest.rerunFailedCommand(request, failed).arguments,
+              (QStringList{QStringLiteral("--output-on-failure"),
+                           QStringLiteral("-R"),
+                           QStringLiteral("^Math\\.Adds$|^Math\\.Divides$")}));
+}
+
+TEST(RerunFailedTest, AnEmptyFailureListIsNotACommand)
+{
+    // No failures means nothing to re-run. A command with an empty filter
+    // would run everything, which is the opposite of what was asked.
+    TestRequest request;
+    request.executable = QStringLiteral("/tmp/tests");
+    LightCpp::Plugin::Gtest::GtestProvider gtest;
+    LightCpp::Plugin::Catch2::Catch2Provider catch2;
+    LightCpp::Plugin::BoostTest::BoostTestProvider boost;
+    LightCpp::Plugin::Ctest::CtestProvider ctest;
+    EXPECT_TRUE(gtest.rerunFailedCommand(request, {}).isEmpty());
+    EXPECT_TRUE(catch2.rerunFailedCommand(request, {}).isEmpty());
+    EXPECT_TRUE(boost.rerunFailedCommand(request, {}).isEmpty());
+    EXPECT_TRUE(ctest.rerunFailedCommand(request, {}).isEmpty());
+}
+
+TEST(RerunFailedTest, TheCtestPatternKeepsItsSeparatorsUnescaped)
+{
+    // The alternation is built from per-name escaped patterns. Escaping the
+    // joined string instead would escape the '|' and match a single test whose
+    // name contains a pipe.
+    TestRequest request;
+    LightCpp::Plugin::Ctest::CtestProvider ctest;
+    const TestCommand command =
+        ctest.rerunFailedCommand(request, {QStringLiteral("a(b)"), QStringLiteral("c|d")});
+    const int index = command.arguments.indexOf(QStringLiteral("-R"));
+    ASSERT_GE(index, 0);
+    ASSERT_LT(index + 1, command.arguments.size());
+    const QString pattern = command.arguments.at(index + 1);
+    EXPECT_EQ(pattern, QStringLiteral("^a\\(b\\)$|^c\\|d$"));
+}
 
 TEST(CoverageProviderTest, LcovRecordsBecomePerFileLineCoverage)
 {

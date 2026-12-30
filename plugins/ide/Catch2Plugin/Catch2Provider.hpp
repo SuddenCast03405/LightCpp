@@ -26,11 +26,25 @@ public:
     [[nodiscard]] QList<TestOutcome>
     parseRun(const TestRunOutput& output) const override;
 
-    /// Benchmark rows from a `--benchmark-samples` run, as test outcomes.
-    /// Public so the host (and the tests) can show them separately from
-    /// assertions.
-    [[nodiscard]] static QList<TestOutcome>
-    parseBenchmarks(const QString& text);
+    /// The rows of Catch2's BENCHMARK table, in the order printed. A run
+    /// without BENCHMARK() calls prints no table and gets an empty list.
+    /// Catch2 selects several cases by comma-joining their specs.
+    [[nodiscard]] TestCommand
+    rerunFailedCommand(const TestRequest& request,
+                       const QStringList& failed) const override;
+
+    [[nodiscard]] QList<BenchmarkResult>
+    parseBenchmarks(const TestRunOutput& output) const override;
+
+    /// The tag expression that selects exactly `tag`, e.g. "[slow]". Catch2
+    /// takes tags as a positional argument, so this is the string the run
+    /// command is given — kept here so the UI does not spell brackets itself.
+    [[nodiscard]] static QString tagFilter(const QString& tag);
+
+    /// The tags at the end of one `--list-tests` line ("name [a][.b]"), and
+    /// the name with them removed. `*tags` is filled in either way.
+    [[nodiscard]] static QString splitTags(const QString& line,
+                                          QStringList* tags);
 };
 
 }  // namespace LightCpp::Plugin::Catch2

@@ -112,6 +112,22 @@ struct CoverageReport {
 /// ran, and it goes into `uncoveredLines`.
 [[nodiscard]] CoverageReport parseGcov(const QString& text, const QString& sourcePath);
 
+/// Merge several reports into one, per source path, in first-seen order.
+///
+/// The merge is the "these runs are shards of one build" question, so a line
+/// covered by *any* report is covered: the uncovered lists are intersected,
+/// not unioned. The hit count is then derived from that intersection, which is
+/// why the per-line data is kept at all.
+///
+/// When the reports disagree about how many executable lines a file has, they
+/// are not the same file version: `linesFound` takes the maximum and the
+/// intersection is the best available answer, which errs towards *less*
+/// coverage rather than more — the only direction this module allows.
+///
+/// Branch counters have no per-branch data to merge, so each takes the
+/// maximum: a sum would count the same branch once per report.
+[[nodiscard]] CoverageReport mergeCoverage(const QList<CoverageReport>& reports);
+
 /// `lcov --capture --directory <build> --output-file <out>` — the command
 /// that turns a build tree's `.gcda` files into a tracefile.
 [[nodiscard]] QStringList lcovCaptureArguments(const QString& buildDirectory,

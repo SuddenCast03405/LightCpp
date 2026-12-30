@@ -102,7 +102,9 @@ vcpkg_installed/
 # (*.dwo is listed once, under "Linker / debug artifacts" above)
 
 # Test output & caches
-Testing/
+# CTest's per-run output directory. Anchored, because a bare "Testing/" also
+# matched src/LightCppTesting/Include/LightCpp/Testing/ and silently hid every
+# new header added there from `git status`.
 /Testing/
 .cache/
 /.cache/

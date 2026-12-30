@@ -50,6 +50,17 @@ public:
     void setTimeoutMs(int ms);
     [[nodiscard]] int timeoutMs() const;
 
+    /// The CTest presets the build tree offers, by name. An empty list hides
+    /// the preset row: a project without `CMakePresets.json` should not grow a
+    /// control that can only ever say "none".
+    void setRunPresets(const QStringList& names);
+    /// The selected preset name, or empty for "no preset".
+    [[nodiscard]] QString currentPreset() const;
+    /// How many cases the runner may execute at once; 0 means "the runner's
+    /// default", which the label spells out.
+    void setParallelJobs(int jobs);
+    [[nodiscard]] int parallelJobs() const;
+
     /// Replace the tree with `cases`; every row starts out "not run".
     void setCases(const QList<LightCpp::Plugin::TestCase>& cases);
     /// Apply a run's results. A result whose case is not in the tree is added
@@ -80,6 +91,10 @@ signals:
     void runAllRequested();
     void runCaseRequested(const QString& name);
     void rerunRequested();
+    /// Run only the cases that failed in the last run. Separate from
+    /// rerunRequested because it is a different question ("what broke?") and
+    /// it is only meaningful once a run has produced a failure.
+    void rerunFailedRequested();
     void stopRequested();
     /// The user asked to see a failure: open `file` at `line` (1-based).
     void caseActivated(const QString& file, int line);
@@ -89,6 +104,9 @@ signals:
     void caseSelectionChanged(bool hasCase);
     /// The setup changed in a way worth persisting (combo or path).
     void setupChanged();
+    /// The preset or the job count changed. Separate from setupChanged
+    /// because these are per-run knobs, not part of the saved project setup.
+    void runOptionsChanged();
 
 private:
     void buildUi();
@@ -104,9 +122,15 @@ private:
     QPushButton* runAllButton_ = nullptr;
     QPushButton* runCaseButton_ = nullptr;
     QPushButton* rerunButton_ = nullptr;
+    QPushButton* rerunFailedButton_ = nullptr;
     QPushButton* stopButton_ = nullptr;
     QLineEdit* filterEdit_ = nullptr;
     QSpinBox* timeoutSpin_ = nullptr;
+    /// Preset combo + job count, on their own row that is hidden until the
+    /// build tree actually has presets.
+    QWidget* runOptionsRow_ = nullptr;
+    QComboBox* presetCombo_ = nullptr;
+    QSpinBox* jobsSpin_ = nullptr;
     QTreeWidget* tree_ = nullptr;
     QPlainTextEdit* log_ = nullptr;
     QLabel* summaryLabel_ = nullptr;
