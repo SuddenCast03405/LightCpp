@@ -23,6 +23,9 @@ public:
     [[nodiscard]] TestCommand runCommand(const TestRequest& request) const override;
     [[nodiscard]] QList<TestOutcome>
     parseRun(const TestRunOutput& output) const override;
+    [[nodiscard]] QString structuredOutputFormat() const override;
+    [[nodiscard]] QList<TestOutcome>
+    parseStructuredOutput(const QString& text) const override;
 
     /// The full gtest filter for one of `parseDiscovery`'s cases: the case
     /// name verbatim. Public because the host's "run the selected row" path

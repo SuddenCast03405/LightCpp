@@ -54,17 +54,28 @@ struct LanguageDescriptor {
     /// metadata `id`, e.g. "lang-json"). Empty means the plugin declares no
     /// settings page.
     QString settingsId;
+    /// External formatter. Empty means this language has none, and the
+    /// Formatter interface is not offered at all.
+    QString formatterProgram;
+    /// Arguments for formatting a buffer. `{file}` is replaced with the
+    /// buffer's path so a tool such as prettier can pick the right parser.
+    QStringList formatterBufferArgs;
+    /// Arguments for formatting a file in place. `{file}` is replaced with
+    /// the path; without a placeholder the path is appended.
+    QStringList formatterFileArgs;
 };
 
 class SimpleLanguage : public QObject,
                        public LightCpp::Plugin::Plugin,
                        public LightCpp::Plugin::SyntaxHighlighterProvider,
                        public LightCpp::Plugin::LanguageServerProvider,
+                       public LightCpp::Plugin::DocumentFormatter,
                        public LightCpp::Plugin::SettingsSchemaProvider {
     Q_OBJECT
     Q_INTERFACES(LightCpp::Plugin::Plugin
                  LightCpp::Plugin::SyntaxHighlighterProvider
                  LightCpp::Plugin::LanguageServerProvider
+                 LightCpp::Plugin::DocumentFormatter
                  LightCpp::Plugin::SettingsSchemaProvider)
 public:
     explicit SimpleLanguage(LanguageDescriptor descriptor);
@@ -100,6 +111,20 @@ public:
     bool isAvailable() const override;
     LightCpp::Plugin::LanguageServerLaunch
     launch(const LightCpp::Plugin::LanguageServerContext& context) const override;
+
+    // --- DocumentFormatter ------------------------------------------------
+    [[nodiscard]] bool isAvailable(
+        const LightCpp::Plugin::FormatOptions& options) const override;
+    [[nodiscard]] LightCpp::Plugin::FormatCommand commandForBuffer(
+        const QString& filePath,
+        const LightCpp::Plugin::FormatOptions& options) const override;
+    [[nodiscard]] LightCpp::Plugin::FormatCommand commandForFile(
+        const QString& filePath,
+        const LightCpp::Plugin::FormatOptions& options) const override;
+    [[nodiscard]] bool supportsFormatOnSave() const override
+    {
+        return !descriptor_.formatterProgram.isEmpty();
+    }
 
     // --- SettingsSchemaProvider -------------------------------------------
     /// The page only offers what this plugin really starts: the language

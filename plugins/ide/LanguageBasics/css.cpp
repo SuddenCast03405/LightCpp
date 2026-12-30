@@ -36,6 +36,10 @@ LanguageDescriptor cssDescriptor()
     d.settingsId = QStringLiteral("lang-css");
     d.serverProgram = QStringLiteral("vscode-css-language-server");
     d.serverArguments = {QStringLiteral("--stdio")};
+    d.formatterProgram = QStringLiteral("prettier");
+    d.formatterBufferArgs = {QStringLiteral("--stdin-filepath"),
+                             QStringLiteral("{file}")};
+    d.formatterFileArgs = {QStringLiteral("--write"), QStringLiteral("{file}")};
     d.highlighter = [](QTextDocument* document)
         -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, cssHighlightRules());

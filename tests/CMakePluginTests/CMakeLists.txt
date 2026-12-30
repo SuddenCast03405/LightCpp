@@ -7,6 +7,12 @@
 
 add_executable(CMakePluginTests
     CMakeBackendTests.cpp
+    CMakeExtrasTests.cpp
+    CMakeCacheTests.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CMakePlugin/CMakeCache.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CMakePlugin/CMakeCache.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CMakePlugin/CMakeExtras.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CMakePlugin/CMakeExtras.hpp
     ${CMAKE_SOURCE_DIR}/plugins/ide/CMakePlugin/CMakeProjectPlugin.cpp
     ${CMAKE_SOURCE_DIR}/plugins/ide/CMakePlugin/CMakeProjectPlugin.hpp
 )

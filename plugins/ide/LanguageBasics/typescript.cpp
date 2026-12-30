@@ -78,6 +78,10 @@ LanguageDescriptor typeScriptDescriptor()
                    ? QStringLiteral("typescriptreact")
                    : QStringLiteral("typescript");
     };
+    d.formatterProgram = QStringLiteral("prettier");
+    d.formatterBufferArgs = {QStringLiteral("--stdin-filepath"),
+                             QStringLiteral("{file}")};
+    d.formatterFileArgs = {QStringLiteral("--write"), QStringLiteral("{file}")};
     d.highlighter = [](QTextDocument* document)
         -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, typeScriptHighlightRules());

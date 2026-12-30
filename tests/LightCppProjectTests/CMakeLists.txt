@@ -5,6 +5,19 @@ set(LIGHTCPP_PROJECT_TEST_SOURCES
     CMakeProjectTests.cpp
     CompilerDiagnosticsTests.cpp
     DevCppProjectTests.cpp
+    DevCppExportTests.cpp
+    MsvcMigrationTests.cpp
+    BuildTaskDiscoveryTests.cpp
+    CargoSupportTests.cpp
+    PythonEnvironmentTests.cpp
+    ZigBuildInfoTests.cpp
+    QtSupportTests.cpp
+    WxSupportTests.cpp
+    LldbSupportTests.cpp
+    CdbSupportTests.cpp
+    BoostSupportTests.cpp
+    PytestProviderTests.cpp
+    Catch2SupportTests.cpp
     DspProjectTests.cpp
     FolderContentsTests.cpp
     GitRepositoryTests.cpp
@@ -14,8 +27,39 @@ set(LIGHTCPP_PROJECT_TEST_SOURCES
 
 # FolderContentsTests defines a Q_OBJECT stand-in backend, so AUTOMOC has to
 # run for this target (the other suites are plain functions).
-add_executable(LightCppProjectTests ${LIGHTCPP_PROJECT_TEST_SOURCES})
+add_executable(LightCppProjectTests
+    ${LIGHTCPP_PROJECT_TEST_SOURCES}
+    ${CMAKE_SOURCE_DIR}/plugins/ide/DevCppPlugin/DevCppExport.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/MsvcPlugin/MsvcMigration.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/BuildSystemsPlugin/BuildTaskDiscovery.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/RustPlugin/CargoSupport.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/PythonPlugin/PythonEnvironment.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ZigPlugin/ZigBuildInfo.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/QtCppPlugin/QtSupport.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/WxWidgetsPlugin/WxSupport.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/LldbPlugin/LldbSupport.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CdbPlugin/CdbSupport.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/BoostTestPlugin/BoostSupport.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/PytestPlugin/PytestProvider.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/Catch2Plugin/Catch2Support.cpp
+)
 set_target_properties(LightCppProjectTests PROPERTIES AUTOMOC ON)
+
+target_include_directories(LightCppProjectTests PRIVATE
+    ${CMAKE_SOURCE_DIR}/plugins/ide/DevCppPlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/MsvcPlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/BuildSystemsPlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/RustPlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/PythonPlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ZigPlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/QtCppPlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/WxWidgetsPlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/LldbPlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CdbPlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/BoostTestPlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/PytestPlugin
+    ${CMAKE_SOURCE_DIR}/plugins/ide/Catch2Plugin
+)
 
 target_link_libraries(LightCppProjectTests PRIVATE
     LightCppProject

@@ -15,16 +15,19 @@
 #include "CclsLanguageServer.hpp"
 #include "LightCpp/Plugin/LanguageServer.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
+#include "LightCpp/Plugin/UiExtensions.hpp"
 
 namespace LightCpp::Plugin::Ccls {
 
 class CclsPlugin : public QObject,
                    public Plugin,
-                   public LanguageServerProvider {
+                   public LanguageServerProvider,
+                   public MenuBarActionProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin
-                     LightCpp::Plugin::LanguageServerProvider)
+                     LightCpp::Plugin::LanguageServerProvider
+                     LightCpp::Plugin::MenuBarActionProvider)
 
 public:
     explicit CclsPlugin(QObject* parent = nullptr);
@@ -46,7 +49,12 @@ public:
     [[nodiscard]] LanguageServerLaunch
     launch(const LanguageServerContext& context) const override;
 
+    // --- MenuBarActionProvider --------------------------------------------
+    [[nodiscard]] QList<MenuBarAction> menuBarActions() const override;
+    void triggerMenuBarAction(const QString& id) override;
+
 private:
+    void showIndexStatus();
     IdeServices* services_ = nullptr;
     CclsLanguageServer server_;
 };

@@ -1,6 +1,7 @@
 #include "GcovLcovProvider.hpp"
 
 #include <QHash>
+#include <QSet>
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -13,6 +14,35 @@ namespace {
 const QRegularExpression& daRecord()
 {
     static const QRegularExpression re(QStringLiteral("^DA:(\\d+),(\\d+)"));
+    return re;
+}
+
+/// FN:<line>,<name> and FNDA:<count>,<name>
+const QRegularExpression& fnRecord()
+{
+    static const QRegularExpression re(QStringLiteral("^FN:(\\d+),(.+)$"));
+    return re;
+}
+
+const QRegularExpression& fndaRecord()
+{
+    static const QRegularExpression re(QStringLiteral("^FNDA:(\\d+),(.+)$"));
+    return re;
+}
+
+/// BRDA:<line>,<block>,<branch>,<taken|->
+const QRegularExpression& brdaRecord()
+{
+    static const QRegularExpression re(
+        QStringLiteral("^BRDA:(\\d+),(\\d+),(\\d+),(\\S+)$"));
+    return re;
+}
+
+/// gcov text: "function foo called 5 returned 100% blocks executed 80%"
+const QRegularExpression& gcovFunction()
+{
+    static const QRegularExpression re(
+        QStringLiteral("^function\\s+(.+?)\\s+called\\s+(\\d+)"));
     return re;
 }
 
@@ -30,6 +60,9 @@ const QRegularExpression& gcovLine()
 struct Accumulator {
     FileCoverage file;
     QHash<int, bool> seen;  // line -> executed, so two records merge cleanly
+    QHash<QString, bool> functions;  // name -> called at least once
+    QSet<QString> branches;          // "line,block,branch"
+    QSet<QString> branchesHit;
 
     void addLine(int line, bool executed)
     {
@@ -53,9 +86,29 @@ struct Accumulator {
         }
     }
 
+    void addBranch(int line, int block, int branch, bool taken)
+    {
+        const QString key = QStringLiteral("%1,%2,%3")
+                                .arg(line)
+                                .arg(block)
+                                .arg(branch);
+        branches.insert(key);
+        if (taken) {
+            branchesHit.insert(key);
+        }
+    }
+
     FileCoverage finish()
     {
         std::sort(file.uncoveredLines.begin(), file.uncoveredLines.end());
+        file.functionsFound = functions.size();
+        for (auto it = functions.constBegin(); it != functions.constEnd(); ++it) {
+            if (it.value()) {
+                ++file.functionsHit;
+            }
+        }
+        file.branchesFound = branches.size();
+        file.branchesHit = branchesHit.size();
         return file;
     }
 };
@@ -132,6 +185,27 @@ CoverageReport GcovLcovProvider::parse(const QString& text) const
                 // lcov writes "DA:0,0" as a per-file marker in some tools;
                 // line 0 is not a line of source.
                 byFile[currentFile].addLine(number, count > 0);
+                continue;
+            }
+            if (const auto fn = fnRecord().match(line); fn.hasMatch()) {
+                byFile[currentFile].functions.insert(fn.captured(2), false);
+                continue;
+            }
+            if (const auto fnda = fndaRecord().match(line); fnda.hasMatch()) {
+                Accumulator& accumulator = byFile[currentFile];
+                const bool called = fnda.captured(1).toInt() > 0;
+                accumulator.functions[fnda.captured(2)] =
+                    accumulator.functions.value(fnda.captured(2), false)
+                    || called;
+                continue;
+            }
+            if (const auto brda = brdaRecord().match(line); brda.hasMatch()) {
+                const QString taken = brda.captured(4);
+                byFile[currentFile].addBranch(
+                    brda.captured(1).toInt(), brda.captured(2).toInt(),
+                    brda.captured(3).toInt(),
+                    taken != QLatin1String("-") && taken.toInt() > 0);
+                continue;
             }
             continue;
         }
@@ -144,6 +218,13 @@ CoverageReport GcovLcovProvider::parse(const QString& text) const
         const QString count = match.captured(1).trimmed();
         const int number = match.captured(2).toInt();
         const QString source = match.captured(3);
+        if (const auto fn = gcovFunction().match(source); fn.hasMatch()) {
+            if (!currentFile.isEmpty()) {
+                byFile[currentFile].functions.insert(
+                    fn.captured(1).trimmed(), fn.captured(2).toInt() > 0);
+            }
+            continue;
+        }
         if (number == 0 && source.startsWith(QLatin1String("Source:"))) {
             currentFile = source.mid(7).trimmed();
             if (!byFile.contains(currentFile)) {
@@ -179,6 +260,10 @@ CoverageReport GcovLcovProvider::parse(const QString& text) const
         report.files.append(file);
         report.totalLines += file.linesFound;
         report.totalHit += file.linesHit;
+        report.totalFunctions += file.functionsFound;
+        report.totalFunctionsHit += file.functionsHit;
+        report.totalBranches += file.branchesFound;
+        report.totalBranchesHit += file.branchesHit;
     }
     // Stable order: the report is shown as a list, and a hash's order would
     // change between runs.

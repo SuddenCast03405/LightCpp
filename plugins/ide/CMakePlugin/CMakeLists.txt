@@ -6,6 +6,9 @@
 # direction of that dependency is the point — the library is a leaf the plugin
 # uses, and the IDE executable no longer includes CMakeProject.hpp at all.
 
-lightcpp_add_project_plugin(CMakePlugin CMakeProjectPlugin.cpp)
+lightcpp_add_project_plugin(CMakePlugin
+    CMakeExtras.cpp
+    CMakeProjectPlugin.cpp
+)
 
 target_link_libraries(CMakePlugin PRIVATE ${LIGHTCPP_PROJECT_TARGET})

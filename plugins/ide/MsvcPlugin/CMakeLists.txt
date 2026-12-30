@@ -8,6 +8,7 @@
 
 add_library(MsvcPlugin MODULE
     MsvcBackend.cpp
+    MsvcMigration.cpp
     metadata.json
 )
 

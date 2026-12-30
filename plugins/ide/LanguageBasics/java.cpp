@@ -67,6 +67,9 @@ LanguageDescriptor javaDescriptor()
     d.serverId = QStringLiteral("jdtls");
     d.settingsId = QStringLiteral("lang-java");
     d.serverProgram = QStringLiteral("jdtls");
+    d.formatterProgram = QStringLiteral("google-java-format");
+    d.formatterBufferArgs = {QStringLiteral("-")};
+    d.formatterFileArgs = {QStringLiteral("--replace"), QStringLiteral("{file}")};
     d.highlighter = [](QTextDocument* document)
         -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, javaHighlightRules());

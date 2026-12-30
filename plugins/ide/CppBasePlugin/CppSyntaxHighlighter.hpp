@@ -6,6 +6,8 @@
 #include <QList>
 #include <QRegularExpression>
 
+#include "CppSemanticClassifier.hpp"
+
 /// Minimal C/C++ syntax highlighter using QSyntaxHighlighter.
 /// Handles keywords, types, strings, comments, preprocessor, numbers.
 ///
@@ -54,6 +56,19 @@ private:
     QTextCharFormat preprocFormat_;
     QTextCharFormat numberFormat_;
     QTextCharFormat funcFormat_;
+
+    // Semantic colours. Deliberately distinct from the syntax colours above:
+    // a macro must not look like a keyword, and a member must not look like
+    // a local. See CppSemanticClassifier.hpp for what each one claims.
+    QTextCharFormat macroFormat_;
+    QTextCharFormat namespaceFormat_;
+    QTextCharFormat semanticTypeFormat_;
+    QTextCharFormat memberFormat_;
+    QTextCharFormat localFormat_;
+    QTextCharFormat enumeratorFormat_;
+
+    /// Carried between blocks: brace depth and the enclosing enum.
+    Semantic::Context semanticContext_;
 };
 
 }  // namespace LightCpp::Plugin::CppBase

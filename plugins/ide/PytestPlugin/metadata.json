@@ -1,0 +1,6 @@
+{
+    "name": "pytest",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Runs pytest in the test explorer: collects path::case ids, reruns one case, maps assertion failures to file:line and reads JUnit XML when available."
+}

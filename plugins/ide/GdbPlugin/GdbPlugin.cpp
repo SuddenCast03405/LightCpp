@@ -16,8 +16,19 @@ DebuggerProfile gdbProfile()
     profile.id = QStringLiteral("gdb");
     profile.displayName = QStringLiteral("GDB (MI)");
     profile.executableNames = {QStringLiteral("gdb"), QStringLiteral("gdb.exe")};
+    // -iex runs these before the first prompt, so the very first
+    // -stack-list-variables already prints pretty values: std::string as
+    // "text" instead of {_M_dataplus=...}, vectors element by element. The
+    // element limit is bounded on purpose; unlimited printing can hang gdb
+    // on a large container.
     profile.launchArguments = {QStringLiteral("--interpreter=mi2"),
-                               QStringLiteral("--quiet")};
+                               QStringLiteral("--quiet"),
+                               QStringLiteral("-iex"),
+                               QStringLiteral("set print pretty on"),
+                               QStringLiteral("-iex"),
+                               QStringLiteral("set print elements 1000"),
+                               QStringLiteral("-iex"),
+                               QStringLiteral("set print object on")};
     profile.priority = 100;
     return profile;
 }
@@ -82,6 +93,50 @@ const DebuggerDialect* GdbPlugin::debuggerDialect(const QString& profileId) cons
         return nullptr;
     }
     return &dialect_;
+}
+
+DebugSessionCapabilities
+GdbPlugin::sessionCapabilities(const QString& profileId) const
+{
+    DebugSessionCapabilities capabilities;
+    if (debuggerDialect(profileId) == nullptr) {
+        return {};
+    }
+    capabilities.supportsConditionalBreakpoints = true;
+    capabilities.supportsFunctionBreakpoints = true;
+    capabilities.supportsWatchpoints = true;
+    capabilities.supportsEvaluateHover = true;
+    capabilities.supportsDisassembly = true;
+    capabilities.supportsMemoryRead = true;
+    capabilities.supportsPrettyPrinters = true;
+    return capabilities;
+}
+
+QList<DataVisualizerRule>
+GdbPlugin::dataVisualizers(const QString& profileId) const
+{
+    if (debuggerDialect(profileId) == nullptr) {
+        return {};
+    }
+    // Declarative hints for the common standard types. The real printing is
+    // done by gdb's own Python pretty printers when libstdc++ ships them;
+    // these rules let the Debug panel show a useful summary even when it
+    // does not.
+    return {
+        {QStringLiteral("^std::basic_string<.*>$"),
+         QStringLiteral("$_s.c_str()"),
+         QStringLiteral("$_s.size()")},
+        {QStringLiteral("^std::vector<.*>$"), QStringLiteral("$_s.size()"),
+         QStringLiteral("$_s")},
+        {QStringLiteral("^std::map<.*>$"), QStringLiteral("$_s.size()"),
+         QStringLiteral("$_s")},
+        {QStringLiteral("^std::unique_ptr<.*>$"),
+         QStringLiteral("$_s.get()"), QStringLiteral("*$_s")},
+        {QStringLiteral("^QString$"), QStringLiteral("$_s.toStdString()"),
+         QStringLiteral("$_s.size()")},
+        {QStringLiteral("^QVector<.*>$"), QStringLiteral("$_s.size()"),
+         QStringLiteral("$_s")},
+    };
 }
 
 bool GdbPlugin::supportsInspection(const QString& profileId) const

@@ -186,6 +186,10 @@ public:
             Support::pathField(Support::ToolKeys::LanguageServer,
                                tr("Language server (pylsp)"),
                                tr("pylsp executable; empty = PATH")),
+            Support::pathField("tool.linter", tr("Linter"),
+                               tr("ruff executable; empty = PATH")),
+            Support::pathField(Support::ToolKeys::Formatter, tr("Formatter"),
+                               tr("ruff or black; empty = PATH")),
         };
         schema.groups.append(tools);
 

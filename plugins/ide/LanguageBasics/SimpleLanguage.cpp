@@ -1,5 +1,6 @@
 #include "SimpleLanguage.hpp"
 
+#include "LanguageSchemaSupport.hpp"
 #include "LanguageToolSettings.hpp"
 #include "PluginSupport.hpp"
 #include "SimpleHighlighter.hpp"
@@ -109,6 +110,11 @@ bool SimpleLanguage::isAvailable() const
     if (descriptor_.serverProgram.isEmpty()) {
         return false;
     }
+    if (!LightCpp::Plugins::Support::loadLanguageToolSettings(
+             services_, settingsId())
+             .serverEnabled) {
+        return false;
+    }
     // The configured path from this plugin's page wins over PATH, exactly as
     // launch() uses it; an unavailable configured path reports the server as
     // missing instead of silently starting another copy.
@@ -138,6 +144,12 @@ LightCpp::Plugin::PluginSettingsSchema SimpleLanguage::settingsSchema() const
         Support::ToolKeys::LanguageServer,
         tr("Language server (%1)").arg(descriptor_.serverProgram),
         tr("Executable of the language server; empty = PATH"))};
+    if (!descriptor_.formatterProgram.isEmpty()) {
+        tools.fields.append(Support::pathField(
+            Support::ToolKeys::Formatter,
+            tr("Formatter (%1)").arg(descriptor_.formatterProgram),
+            tr("Executable of the formatter; empty = PATH")));
+    }
     schema.groups.append(tools);
 
     LightCpp::Plugin::PluginSettingGroup server;
@@ -145,9 +157,16 @@ LightCpp::Plugin::PluginSettingsSchema SimpleLanguage::settingsSchema() const
     server.description = tr(
         "Arguments appended to the language-server command line, one per "
         "line.");
-    server.fields = {Support::multilineField(
-        Support::ToolKeys::ServerArgs, tr("Extra arguments"), QString(),
-        tr("One argument per line"), QStringLiteral("--stdio"))};
+    server.fields = {Support::choiceField(
+                         Support::ToolKeys::ServerEnabled,
+                         tr("Enable language server"),
+                         {QStringLiteral("on"), QStringLiteral("off")},
+                         QStringLiteral("on"),
+                         tr("Turn off to use this language without a server")),
+                     Support::multilineField(
+                         Support::ToolKeys::ServerArgs,
+                         tr("Extra arguments"), QString(),
+                         tr("One argument per line"), QStringLiteral("--stdio"))};
     schema.groups.append(server);
     return schema;
 }
@@ -166,12 +185,28 @@ LightCpp::Plugin::LanguageServerLaunch SimpleLanguage::launch(
         LightCpp::Plugins::Support::resolveTool(
             tool.languageServer, {descriptor_.serverProgram});
     result.arguments = descriptor_.serverArguments + tool.serverArgs;
-    result.settings = context.settings;
+    if (!tool.serverEnabled) {
+        result.notes.append(tr("language server disabled in settings"));
+        return result;
+    }
     result.languageId = descriptor_.languageIdForFile
                             ? descriptor_.languageIdForFile(context.filePath)
                             : descriptor_.languageId;
     if (result.languageId.isEmpty()) {
         result.languageId = descriptor_.languageId;
+    }
+    result.settings = context.settings;
+    const QString schemaLanguage =
+        result.languageId == QLatin1String("jsonc")
+            ? QStringLiteral("json")
+            : result.languageId;
+    if (schemaLanguage == QLatin1String("json")
+        || schemaLanguage == QLatin1String("yaml")) {
+        const QJsonObject schema = schemaSettings(
+            context.filePath, context.rootPath, schemaLanguage);
+        for (auto it = schema.begin(); it != schema.end(); ++it) {
+            result.settings.insert(it.key(), it.value());
+        }
     }
 
     // Eclipse JDT LS insists on a workspace directory. The host gives every
@@ -186,6 +221,74 @@ LightCpp::Plugin::LanguageServerLaunch SimpleLanguage::launch(
         result.arguments << QStringLiteral("-data") << dataDir;
     }
     return result;
+}
+
+namespace {
+
+LightCpp::Plugin::FormatCommand formatterCommand(
+    const QString& program, const QStringList& arguments,
+    const QString& filePath)
+{
+    LightCpp::Plugin::FormatCommand command;
+    command.program = program;
+    for (const QString& argument : arguments) {
+        command.arguments.append(
+            argument == QLatin1String("{file}") ? filePath : argument);
+    }
+    return command;
+}
+
+}  // namespace
+
+bool SimpleLanguage::isAvailable(
+    const LightCpp::Plugin::FormatOptions& options) const
+{
+    if (descriptor_.formatterProgram.isEmpty()) {
+        return false;
+    }
+    const LightCpp::Plugins::Support::LanguageToolSettings tool =
+        LightCpp::Plugins::Support::loadLanguageToolSettings(services_,
+                                                             settingsId());
+    return LightCpp::Plugins::Support::configuredToolAvailable(
+        options.toolPath.isEmpty() ? tool.formatter : options.toolPath,
+        {descriptor_.formatterProgram});
+}
+
+LightCpp::Plugin::FormatCommand SimpleLanguage::commandForBuffer(
+    const QString& filePath,
+    const LightCpp::Plugin::FormatOptions& options) const
+{
+    const LightCpp::Plugins::Support::LanguageToolSettings tool =
+        LightCpp::Plugins::Support::loadLanguageToolSettings(services_,
+                                                             settingsId());
+    QString program = options.toolPath;
+    if (program.isEmpty()) {
+        program = tool.formatter;
+    }
+    if (program.isEmpty()) {
+        program = descriptor_.formatterProgram;
+    }
+    return formatterCommand(program, descriptor_.formatterBufferArgs, filePath);
+}
+
+LightCpp::Plugin::FormatCommand SimpleLanguage::commandForFile(
+    const QString& filePath,
+    const LightCpp::Plugin::FormatOptions& options) const
+{
+    LightCpp::Plugin::FormatCommand command =
+        commandForBuffer(filePath, options);
+    command.arguments = descriptor_.formatterFileArgs;
+    bool replaced = false;
+    for (QString& argument : command.arguments) {
+        if (argument == QLatin1String("{file}")) {
+            argument = filePath;
+            replaced = true;
+        }
+    }
+    if (!replaced) {
+        command.arguments.append(filePath);
+    }
+    return command;
 }
 
 }  // namespace LightCpp::Plugins::Basics

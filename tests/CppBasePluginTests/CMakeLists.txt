@@ -16,10 +16,19 @@
 add_executable(CppBasePluginTests
     CppTokenScanTests.cpp
     CppDiagnosticsParserTests.cpp
+    CppAssistTests.cpp
+    CppEditingTests.cpp
     ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppTokenScan.cpp
     ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppTokenScan.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppEditing.cpp
     ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppDiagnosticsParser.cpp
     ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppDiagnosticsParser.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppSemanticClassifier.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppSemanticClassifier.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppSourceSwitch.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppSourceSwitch.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppIncludeAssistant.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CppBasePlugin/CppIncludeAssistant.hpp
 )
 
 target_include_directories(CppBasePluginTests PRIVATE

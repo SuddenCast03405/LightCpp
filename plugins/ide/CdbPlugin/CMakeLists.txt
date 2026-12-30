@@ -8,4 +8,5 @@ lightcpp_add_language_plugin(CdbPlugin
     SOURCES
         CdbPlugin.cpp
         CdbDialect.cpp
+        CdbSupport.cpp
 )

@@ -20,8 +20,10 @@
 #include "LightCpp/Plugin/ToolchainLocator.hpp"
 #include "LightCpp/Plugin/ProjectTemplateProvider.hpp"
 #include "LightCpp/Plugin/ToolchainProvider.hpp"
+#include "LightCpp/Plugin/UiExtensions.hpp"
 
 #include "CppTemplates.hpp"
+#include "CppToolchainScan.hpp"
 
 #include <QDir>
 #include <QFileInfo>
@@ -92,26 +94,6 @@ PluginSettingField choice(const QString& key, const QString& label,
     return f;
 }
 
-/// Directories a host compiler is typically installed in on this platform.
-/// Only used to *suggest* a default — never written into a kit unless the
-/// directory really holds the tool.
-QStringList guessCompilerBins()
-{
-    QStringList out;
-#ifdef Q_OS_WIN
-    out << QStringLiteral("C:/msys64/ucrt64/bin")
-        << QStringLiteral("C:/msys64/mingw64/bin")
-        << QStringLiteral("C:/mingw64/bin");
-#elif defined(Q_OS_MACOS)
-    out << QStringLiteral("/opt/homebrew/opt/llvm/bin")
-        << QStringLiteral("/usr/local/opt/llvm/bin")
-        << QStringLiteral("/usr/bin");
-#else
-    out << QStringLiteral("/usr/bin") << QStringLiteral("/usr/local/bin");
-#endif
-    return out;
-}
-
 const QStringList kCppCompilerNames = {QStringLiteral("g++"),
                                        QStringLiteral("g++.exe"),
                                        QStringLiteral("clang++"),
@@ -164,11 +146,13 @@ QString abiForFamily(const QString& family)
 class CppToolchainPlugin final : public QObject,
                                  public LightCpp::Plugin::Plugin,
                                  public LightCpp::Plugin::ToolchainProvider,
-                                 public LightCpp::Plugin::ProjectTemplateProvider {
+                                 public LightCpp::Plugin::ProjectTemplateProvider,
+                                 public LightCpp::Plugin::MenuBarActionProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ToolchainProvider
-                 LightCpp::Plugin::ProjectTemplateProvider)
+                 LightCpp::Plugin::ProjectTemplateProvider
+                 LightCpp::Plugin::MenuBarActionProvider)
 
 public:
     QString name() const override { return QStringLiteral("CppToolchain"); }
@@ -255,56 +239,97 @@ public:
                                      QStringLiteral("ccls.exe")},
             QStringLiteral("language-tool"), QStringLiteral("ccls"), false,
             true);
+        // Cross compilers are not called g++/clang++; the scanner knows the
+        // real names, so they become candidates of their own. Without this a
+        // preset for aarch64-linux-gnu-g++ could never be filled.
+        for (const DiscoveredToolchain& toolchain : discoveredToolchains()) {
+            if (!toolchain.usable) {
+                continue;
+            }
+            const QString stem =
+                QFileInfo(toolchain.compilerPath).completeBaseName();
+            if (stem == QLatin1String("g++")
+                || stem == QLatin1String("clang++")
+                || stem == QLatin1String("cl.exe")) {
+                continue;
+            }
+            add(stem, {stem}, QStringLiteral("compiler"), stem, true, false);
+        }
         return out;
     }
 
     QVector<ToolchainPreset> presets() const override
     {
         QVector<ToolchainPreset> out;
-
-        QString bin = LightCpp::Plugin::ToolchainLocator::hostBin(kCppCompilerNames);
-        if (bin.isEmpty()) {
-            for (const QString& guess : guessCompilerBins()) {
-                if (LightCpp::Plugin::ToolchainLocator::directoryHasAny(guess, kCppCompilerNames)) {
-                    bin = guess;
-                    break;
+        QSet<QString> seen;
+        const auto sanitize = [](const QString& text) {
+            QString id = text;
+            for (QChar& c : id) {
+                if (!c.isLetterOrNumber() && c != QLatin1Char('-')) {
+                    c = QLatin1Char('-');
                 }
             }
+            return id;
+        };
+        for (const DiscoveredToolchain& toolchain : discoveredToolchains()) {
+            if (!toolchain.usable
+                || (toolchain.family != QLatin1String("gcc")
+                    && toolchain.family != QLatin1String("llvm"))) {
+                continue;
+            }
+            const QString stem =
+                QFileInfo(toolchain.compilerPath).completeBaseName();
+            const QString key = toolchain.family + QLatin1Char('|')
+                                + toolchain.binDir;
+            if (seen.contains(key)) {
+                continue;
+            }
+            seen.insert(key);
+
+            ToolchainPreset preset = gnuPreset(toolchain.family, stem);
+            if (stem != QLatin1String("g++")
+                && stem != QLatin1String("clang++")) {
+                // A cross compiler has no plain "g++" role to resolve.
+                preset.cToolRole = stem;
+                preset.cppToolRole = stem;
+            }
+            preset.id = QStringLiteral("system-") + toolchain.family
+                        + QLatin1Char('-') + sanitize(stem);
+            preset.name = toolchain.name + QStringLiteral(" @ ")
+                          + toolchain.binDir;
+            preset.defaultKitName = preset.name;
+            out.append(preset);
         }
-        if (bin.isEmpty()) {
-            return out;  // nothing found: no default kit is better than a lie
+        if (!out.isEmpty()) {
+            return out;
         }
 
+        // Fallback for a machine where the scan found nothing but PATH does:
+        // keep the old single-kit behaviour rather than returning empty.
+        const QString bin =
+            LightCpp::Plugin::ToolchainLocator::hostBin(kCppCompilerNames);
+        if (bin.isEmpty()) {
+            return out;
+        }
         const QString gxx = LightCpp::Plugin::ToolchainLocator::findInBin(
             bin, {QStringLiteral("g++"), QStringLiteral("g++.exe")});
         const QString clangxx = LightCpp::Plugin::ToolchainLocator::findInBin(
             bin, {QStringLiteral("clang++"), QStringLiteral("clang++.exe")});
-#ifdef Q_OS_MACOS
-        // Apple's /usr/bin/g++ is an alias for AppleClang: one truthful
-        // Clang kit beats two kits that run the same compiler.
-        const bool preferClang = !clangxx.isEmpty();
-        const bool useGcc = !preferClang && !gxx.isEmpty();
-        const bool useClang = preferClang;
-#else
-        const bool useGcc = !gxx.isEmpty();
-        const bool useClang = !clangxx.isEmpty();
-#endif
         const QString stem = QFileInfo(bin).dir().dirName();
-
-        if (useGcc || (useClang == false && !gxx.isEmpty())) {
+        if (!gxx.isEmpty()) {
             ToolchainPreset p = gnuPreset(QStringLiteral("gcc"),
                                           QStringLiteral("gcc"));
             p.id = QStringLiteral("system-gcc");
             p.name = stem + QStringLiteral(" GCC");
-            p.defaultKitName = stem + QStringLiteral(" GCC");
+            p.defaultKitName = p.name;
             out.append(p);
         }
-        if (useClang) {
+        if (!clangxx.isEmpty()) {
             ToolchainPreset p = gnuPreset(QStringLiteral("llvm"),
                                           QStringLiteral("clang"));
             p.id = QStringLiteral("system-clang");
             p.name = stem + QStringLiteral(" Clang");
-            p.defaultKitName = stem + QStringLiteral(" Clang");
+            p.defaultKitName = p.name;
             out.append(p);
         }
         return out;
@@ -506,6 +531,37 @@ public:
         return schema;
     }
 
+    // --- MenuBarActionProvider --------------------------------------------
+    QList<LightCpp::Plugin::MenuBarAction> menuBarActions() const override
+    {
+        LightCpp::Plugin::MenuBarAction action;
+        action.id = QStringLiteral("toolchain-health");
+        action.text = tr("Toolchain Health");
+        action.tooltip = tr("Scan installed C/C++ toolchains and check them");
+        return {action};
+    }
+
+    void triggerMenuBarAction(const QString& id) override
+    {
+        if (id != QLatin1String("toolchain-health") || services_ == nullptr) {
+            return;
+        }
+        const QVector<DiscoveredToolchain>& toolchains = discoveredToolchains();
+        services_->log(tr("Toolchain scan: %1 compiler(s) found.")
+                           .arg(toolchains.size()));
+        for (const DiscoveredToolchain& toolchain : toolchains) {
+            const HealthReport health = checkHealth(toolchain);
+            QString line = QStringLiteral("%1 (%2) -> %3")
+                               .arg(toolchain.name, toolchain.binDir,
+                                    health.ok ? tr("ok") : tr("problems"));
+            if (!health.problems.isEmpty()) {
+                line += QStringLiteral(": ")
+                        + health.problems.join(QStringLiteral("; "));
+            }
+            services_->log(line);
+        }
+    }
+
     // --- 编译器自述 -----------------------------------------------------------
     // 关于窗口要显示"编译器 / 版本 / ABI"。这些信息只有认识编译器输出格式的
     // 人才能给：核心不执行编译器、也不解析版本字符串。
@@ -589,6 +645,15 @@ public:
     }
 
 private:
+    /// Scanning runs three short subprocesses per compiler. It happens once
+    /// per process: both toolCandidates() and presets() ask for the result.
+    static const QVector<DiscoveredToolchain>& discoveredToolchains()
+    {
+        static const QVector<DiscoveredToolchain> value =
+            scanRoots(defaultSearchRoots());
+        return value;
+    }
+
     static ToolchainPreset gnuPreset(const QString& family,
                                      const QString& toolPrefix)
     {

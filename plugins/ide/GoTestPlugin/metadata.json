@@ -1,0 +1,6 @@
+{
+    "name": "Go Test",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Runs go test in the test explorer: lists Test/Benchmark/Example cases, reruns one case and maps failures to file:line."
+}

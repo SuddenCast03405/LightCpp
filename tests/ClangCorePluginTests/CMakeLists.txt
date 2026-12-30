@@ -8,7 +8,14 @@
 add_executable(ClangCorePluginTests
     ClangConfigDiscoveryTests.cpp
     ClangFormatFormatterTests.cpp
+    ClangToolingTests.cpp
     ClangdLanguageServerTests.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangFormatConfig.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangFormatConfig.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangTidyRunner.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangTidyRunner.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/CompileDatabase.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/CompileDatabase.hpp
     ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangConfigDiscovery.cpp
     ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangConfigDiscovery.hpp
     ${CMAKE_SOURCE_DIR}/plugins/ide/ClangCorePlugin/ClangFormatFormatter.cpp

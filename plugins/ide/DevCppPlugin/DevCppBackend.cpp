@@ -16,6 +16,8 @@
 #include "LightCpp/Plugin/Plugin.hpp"
 #include "LightCpp/Plugin/PluginTypes.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
+#include "LightCpp/Plugin/UiExtensions.hpp"
+#include "DevCppExport.hpp"
 #include "LightCpp/Project/BuildConfiguration.hpp"
 #include "LightCpp/Project/DevCppProject.hpp"
 #include "PluginSupport.hpp"
@@ -24,10 +26,12 @@ namespace LightCpp::Plugins::DevCpp {
 
 class DevCppBackend final : public QObject,
                             public LightCpp::Plugin::Plugin,
-                            public LightCpp::Plugin::ProjectBackend {
+                            public LightCpp::Plugin::ProjectBackend,
+                            public LightCpp::Plugin::MenuBarActionProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend)
+    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
+                 LightCpp::Plugin::MenuBarActionProvider)
 
 public:
     // --- LightCpp::Plugin::Plugin -----------------------------------------
@@ -211,6 +215,36 @@ public:
         // A .dev project is fully described by its own file — nothing to
         // configure before building.
         return {};
+    }
+
+    // --- MenuBarActionProvider --------------------------------------------
+    [[nodiscard]] QList<LightCpp::Plugin::MenuBarAction>
+    menuBarActions() const override
+    {
+        LightCpp::Plugin::MenuBarAction action;
+        action.id = QStringLiteral("export-cmake");
+        action.text = tr("Export to CMakeLists.txt");
+        action.tooltip = tr("Write a CMake project next to the open .dev file");
+        return {action};
+    }
+
+    void triggerMenuBarAction(const QString& id) override
+    {
+        if (id != QLatin1String("export-cmake") || services_ == nullptr) {
+            return;
+        }
+        if (!open_) {
+            services_->log(
+                tr("[DevCppProject] open a .dev project before exporting."));
+            return;
+        }
+        QString error;
+        if (!writeDevCppCMakeLists(project_, /*overwrite=*/false, &error)) {
+            services_->log(QStringLiteral("[DevCppProject] %1").arg(error));
+            return;
+        }
+        services_->log(tr("[DevCppProject] exported %1/CMakeLists.txt")
+                           .arg(project_.projectDir));
     }
 
 private:

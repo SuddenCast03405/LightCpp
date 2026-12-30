@@ -81,6 +81,15 @@ QList<TestCase> Catch2Provider::parseDiscovery(const TestRunOutput& output) cons
         }
         TestCase testCase;
         testCase.name = withoutTags(line);
+        // Tags are what a user filters by; keeping them in the suite column
+        // makes the tree show "[fast]" without changing the runnable name.
+        static const QRegularExpression tagRe(QStringLiteral("\\[([^\\]]+)\\]"));
+        QStringList tags;
+        auto it = tagRe.globalMatch(line);
+        while (it.hasNext()) {
+            tags.append(it.next().captured(1));
+        }
+        testCase.suite = tags.join(QLatin1Char(' '));
         if (!testCase.name.isEmpty()) {
             cases.append(testCase);
         }
@@ -93,10 +102,16 @@ TestCommand Catch2Provider::runCommand(const TestRequest& request) const
     // Colour is left to Catch2's own detection (it disables it when stdout is
     // not a terminal) and stripped anyway: passing a flag that a given Catch2
     // version does not know would turn the run into a usage error.
-    if (request.filter.isEmpty()) {
-        return {request.executable, {}};
+    QStringList arguments;
+    if (!request.seed.isEmpty()) {
+        arguments << QStringLiteral("--rng-seed") << request.seed;
     }
-    return {request.executable, {request.filter}};
+    if (!request.filter.isEmpty()) {
+        arguments << request.filter;
+    } else if (!request.labels.isEmpty()) {
+        arguments << request.labels.join(QLatin1Char(' '));
+    }
+    return {request.executable, arguments};
 }
 
 QList<TestOutcome> Catch2Provider::parseRun(const TestRunOutput& output) const
@@ -155,6 +170,8 @@ QList<TestOutcome> Catch2Provider::parseRun(const TestRunOutput& output) const
         }
     }
 
+    outcomes.append(parseBenchmarks(output.text));
+
     if (outcomes.isEmpty() && (!output.text.isEmpty() || output.exitCode != 0)) {
         TestOutcome outcome;
         outcome.name = QStringLiteral("(whole run)");
@@ -165,6 +182,41 @@ QList<TestOutcome> Catch2Provider::parseRun(const TestRunOutput& output) const
             outcome.message = QStringLiteral("timed out");
         } else if (output.crashed) {
             outcome.message = QStringLiteral("the test binary crashed");
+        }
+        outcomes.append(outcome);
+    }
+    return outcomes;
+}
+
+QList<TestOutcome> Catch2Provider::parseBenchmarks(const QString& text)
+{
+    QList<TestOutcome> outcomes;
+    // Catch2's benchmark table starts with a header naming the columns and
+    // then one row per benchmark. The row begins with the benchmark name and
+    // the first two numbers are samples and iterations; the mean is the first
+    // number on the continuation line. Only the name and the mean are needed
+    // for the panel, so a row is recognised by "  <name>  <int>  <int>".
+    static const QRegularExpression rowRe(
+        QStringLiteral("^\\s{2,}(\\S.*?)\\s{2,}(\\d+)\\s{2,}(\\d+)\\s*$"));
+    static const QRegularExpression meanRe(
+        QStringLiteral("^\\s*(\\d+(?:\\.\\d+)?)\\s+\\d+(?:\\.\\d+)?\\s+"
+                       "\\d+(?:\\.\\d+)?\\s*$"));
+    const QStringList lines = Support::lines(text);
+    for (int i = 0; i < lines.size(); ++i) {
+        const auto row = rowRe.match(lines.at(i));
+        if (!row.hasMatch()) {
+            continue;
+        }
+        TestOutcome outcome;
+        outcome.suite = QStringLiteral("benchmarks");
+        outcome.name = row.captured(1).trimmed();
+        outcome.status = TestStatus::Passed;
+        if (i + 1 < lines.size()) {
+            const auto mean = meanRe.match(lines.at(i + 1));
+            if (mean.hasMatch()) {
+                outcome.message =
+                    QStringLiteral("mean %1 ns").arg(mean.captured(1));
+            }
         }
         outcomes.append(outcome);
     }

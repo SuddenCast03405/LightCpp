@@ -31,6 +31,30 @@
     },
     "settings": [
       {
+        "key": "lightcpp.ccls.cacheDirectory",
+        "type": "string",
+        "default": "",
+        "description": "ccls 索引缓存目录（留空使用项目下的 .ccls-cache）"
+      },
+      {
+        "key": "lightcpp.ccls.threads",
+        "type": "integer",
+        "default": 0,
+        "description": "ccls 索引线程数（0 表示自动）"
+      },
+      {
+        "key": "lightcpp.ccls.diagnosticsOnChange",
+        "type": "boolean",
+        "default": true,
+        "description": "输入时更新诊断"
+      },
+      {
+        "key": "lightcpp.ccls.trackDependency",
+        "type": "boolean",
+        "default": true,
+        "description": "跟踪文件依赖以保持引用准确"
+      },
+      {
         "key": "lightcpp.lsp.engine",
         "type": "string",
         "default": "clangd",

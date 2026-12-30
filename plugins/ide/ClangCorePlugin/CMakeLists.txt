@@ -7,6 +7,9 @@ lightcpp_add_language_plugin(ClangCorePlugin
     SOURCES
         ClangConfigDiscovery.cpp
         ClangCorePlugin.cpp
+        ClangFormatConfig.cpp
         ClangFormatFormatter.cpp
+        ClangTidyRunner.cpp
         ClangdLanguageServer.cpp
+        CompileDatabase.cpp
 )

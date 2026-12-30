@@ -34,6 +34,10 @@ LanguageDescriptor yamlDescriptor()
     d.settingsId = QStringLiteral("lang-yaml");
     d.serverProgram = QStringLiteral("yaml-language-server");
     d.serverArguments = {QStringLiteral("--stdio")};
+    d.formatterProgram = QStringLiteral("prettier");
+    d.formatterBufferArgs = {QStringLiteral("--stdin-filepath"),
+                             QStringLiteral("{file}")};
+    d.formatterFileArgs = {QStringLiteral("--write"), QStringLiteral("{file}")};
     d.highlighter = [](QTextDocument* document)
         -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, yamlHighlightRules());

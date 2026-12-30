@@ -1,5 +1,6 @@
 #include "CtestProvider.hpp"
 
+#include "CtestPresets.hpp"
 #include "TestOutputSupport.hpp"
 
 #include <QRegularExpression>
@@ -62,8 +63,12 @@ TestCommand CtestProvider::discoverCommand(const TestRequest& request) const
     // The build directory is not part of the command: the host runs this with
     // request.workingDirectory as the process' working directory, which is
     // where CTestTestfile.cmake lives.
-    Q_UNUSED(request);
-    return {QStringLiteral("ctest"), {QStringLiteral("-N")}};
+    QStringList arguments{QStringLiteral("-N")};
+    if (!request.labels.isEmpty()) {
+        arguments << QStringLiteral("-L")
+                  << request.labels.join(QLatin1Char('|'));
+    }
+    return {QStringLiteral("ctest"), arguments};
 }
 
 QList<TestCase> CtestProvider::parseDiscovery(const TestRunOutput& output) const
@@ -92,11 +97,56 @@ QList<TestCase> CtestProvider::parseDiscovery(const TestRunOutput& output) const
 
 TestCommand CtestProvider::runCommand(const TestRequest& request) const
 {
-    QStringList arguments{QStringLiteral("--output-on-failure")};
+    const CtestPreset preset =
+        findCtestPreset(request.workingDirectory, request.preset);
+    QStringList arguments;
+    if (preset.outputOnFailure || preset.name.isEmpty()) {
+        arguments << QStringLiteral("--output-on-failure");
+    }
+    if (request.rerunFailed) {
+        arguments << QStringLiteral("--rerun-failed");
+    }
     if (!request.filter.isEmpty()) {
         arguments << QStringLiteral("-R") << filterFor(request.filter);
+    } else if (!preset.includeName.isEmpty()) {
+        arguments << QStringLiteral("-R") << preset.includeName;
     }
-    return {QStringLiteral("ctest"), arguments};
+    if (!request.labels.isEmpty()) {
+        arguments << QStringLiteral("-L")
+                  << request.labels.join(QLatin1Char('|'));
+    } else if (!preset.includeLabels.isEmpty()) {
+        arguments << QStringLiteral("-L")
+                  << preset.includeLabels.join(QLatin1Char('|'));
+    }
+    if (!preset.excludeName.isEmpty()) {
+        arguments << QStringLiteral("-E") << preset.excludeName;
+    }
+    if (!preset.excludeLabels.isEmpty()) {
+        arguments << QStringLiteral("-LE")
+                  << preset.excludeLabels.join(QLatin1Char('|'));
+    }
+    const int jobs = request.jobs > 0 ? request.jobs : preset.jobs;
+    if (jobs > 0) {
+        arguments << QStringLiteral("-j") << QString::number(jobs);
+    }
+    const int timeout =
+        request.timeoutSeconds > 0 ? request.timeoutSeconds
+                                   : preset.timeoutSeconds;
+    if (timeout > 0) {
+        arguments << QStringLiteral("--timeout") << QString::number(timeout);
+    }
+    if (!preset.outputJUnitFile.isEmpty()) {
+        arguments << QStringLiteral("--output-junit")
+                  << preset.outputJUnitFile;
+    }
+
+    TestCommand command{QStringLiteral("ctest"), arguments};
+    command.environment = preset.environment;
+    for (auto it = request.environment.begin();
+         it != request.environment.end(); ++it) {
+        command.environment.insert(it.key(), it.value());
+    }
+    return command;
 }
 
 QList<TestOutcome> CtestProvider::parseRun(const TestRunOutput& output) const

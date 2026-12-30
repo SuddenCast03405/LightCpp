@@ -6,6 +6,8 @@ function(lightcpp_add_simple_language target source metadata)
         ${source}
         SimpleLanguage.cpp
         SimpleLanguage.hpp
+        LanguageSchemaSupport.cpp
+        LanguageSchemaSupport.hpp
         SimpleHighlighter.cpp
         SimpleHighlighter.hpp
         ${metadata}

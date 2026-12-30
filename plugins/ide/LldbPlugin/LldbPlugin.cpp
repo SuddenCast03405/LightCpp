@@ -76,6 +76,39 @@ QString LldbPlugin::resolveExecutable(
     return Support::resolveDebugger(lldbProfile(), searchDirectories);
 }
 
+DebugSessionCapabilities
+LldbPlugin::sessionCapabilities(const QString& profileId) const
+{
+    DebugSessionCapabilities capabilities;
+    if (debuggerDialect(profileId) == nullptr) {
+        return {};
+    }
+    capabilities.supportsConditionalBreakpoints = true;
+    capabilities.supportsFunctionBreakpoints = true;
+    capabilities.supportsWatchpoints = true;
+    capabilities.supportsEvaluateHover = true;
+    capabilities.supportsDisassembly = true;
+    capabilities.supportsMemoryRead = true;
+    capabilities.supportsPrettyPrinters = true;
+    return capabilities;
+}
+
+QList<DataVisualizerRule>
+LldbPlugin::dataVisualizers(const QString& profileId) const
+{
+    if (debuggerDialect(profileId) == nullptr) {
+        return {};
+    }
+    return {
+        {QStringLiteral("^std::__1::basic_string<.*>$"),
+         QStringLiteral("$_s.c_str()"), QStringLiteral("$_s.size()")},
+        {QStringLiteral("^std::__1::vector<.*>$"),
+         QStringLiteral("$_s.size()"), QStringLiteral("$_s")},
+        {QStringLiteral("^QString$"), QStringLiteral("$_s.toStdString()"),
+         QStringLiteral("$_s.size()")},
+    };
+}
+
 const DebuggerDialect*
 LldbPlugin::debuggerDialect(const QString& profileId) const
 {

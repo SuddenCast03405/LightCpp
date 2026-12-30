@@ -41,6 +41,7 @@ inline constexpr char BuildFeatures[] = "build.features";
 inline constexpr char BuildNoDefaultFeatures[] = "build.noDefaultFeatures";
 inline constexpr char BuildStandard[] = "build.standard";
 inline constexpr char ServerArgs[] = "server.args";
+inline constexpr char ServerEnabled[] = "server.enabled";
 inline constexpr char RunArgs[] = "run.args";
 }  // namespace ToolKeys
 
@@ -65,6 +66,8 @@ struct LanguageToolSettings {
     QString standard;
     /// Extra language-server arguments, one per line.
     QStringList serverArgs;
+    /// Whether the plugin should start its language server at all.
+    bool serverEnabled = true;
     /// Extra arguments when the project is run, one per line.
     QStringList runArgs;
 };
@@ -120,6 +123,10 @@ namespace detail {
     out.buildArgs = detail::trimmedLines(values.value(QLatin1String(ToolKeys::BuildArgs)));
     out.environment = detail::trimmedLines(values.value(QLatin1String(ToolKeys::BuildEnv)));
     out.serverArgs = detail::trimmedLines(values.value(QLatin1String(ToolKeys::ServerArgs)));
+    out.serverEnabled =
+        values.value(QLatin1String(ToolKeys::ServerEnabled)).toString()
+            .compare(QLatin1String("off"), Qt::CaseInsensitive)
+        != 0;
     out.runArgs = detail::trimmedLines(values.value(QLatin1String(ToolKeys::RunArgs)));
     out.noDefaultFeatures =
         values.value(QLatin1String(ToolKeys::BuildNoDefaultFeatures)).toBool(false);

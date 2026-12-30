@@ -25,6 +25,12 @@ public:
     [[nodiscard]] TestCommand runCommand(const TestRequest& request) const override;
     [[nodiscard]] QList<TestOutcome>
     parseRun(const TestRunOutput& output) const override;
+
+    /// Benchmark rows from a `--benchmark-samples` run, as test outcomes.
+    /// Public so the host (and the tests) can show them separately from
+    /// assertions.
+    [[nodiscard]] static QList<TestOutcome>
+    parseBenchmarks(const QString& text);
 };
 
 }  // namespace LightCpp::Plugin::Catch2

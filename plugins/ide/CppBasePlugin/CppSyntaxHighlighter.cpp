@@ -71,6 +71,16 @@ CppSyntaxHighlighter::CppSyntaxHighlighter(QTextDocument* parent)
 
     funcFormat_.setForeground(QColor(0xDC, 0xD8, 0x4A));      // yellow
 
+    // Semantic colours: one hue per role, all legible on the dark editor
+    // background and all different from the syntax colours above.
+    macroFormat_.setForeground(QColor(0xC5, 0x86, 0xC0));     // mauve
+    namespaceFormat_.setForeground(QColor(0x4E, 0xC9, 0xB0)); // teal
+    semanticTypeFormat_.setForeground(QColor(0x4F, 0xC1, 0xFF));  // cyan
+    semanticTypeFormat_.setFontItalic(true);
+    memberFormat_.setForeground(QColor(0x9C, 0xDC, 0xFE));    // pale blue
+    localFormat_.setForeground(QColor(0xB5, 0xCE, 0xA8));     // pale green
+    enumeratorFormat_.setForeground(QColor(0xD7, 0xBA, 0x7D));// sand
+
     // --- Rules ---
     // Order is significant: a later setFormat() wins on an overlapping range,
     // so a preprocessor line is coloured first and the word classes paint over
@@ -215,6 +225,43 @@ void CppSyntaxHighlighter::highlightBlock(const QString& text)
                 setFormat(m.capturedStart(), m.capturedLength(), *format);
             }
         }
+    }
+
+    // Semantic roles (type / macro / namespace / member / local / enumerator).
+    // Painted after the keyword passes so a type is not also a keyword, and
+    // before comments/literals so a word inside a comment stays a comment.
+    // A rehighlight that starts at the first block must not inherit the
+    // brace/enum state of whatever was highlighted before it.
+    if (currentBlock().blockNumber() == 0) {
+        semanticContext_ = {};
+    }
+    semanticContext_.startsInBlockComment =
+        previousBlockState() == kBlockCommentState;
+    const QList<Semantic::Span> semantic =
+        Semantic::classifyLine(text, semanticContext_, &semanticContext_);
+    for (const Semantic::Span& span : semantic) {
+        QTextCharFormat format;
+        switch (span.kind) {
+        case Semantic::Kind::Macro:
+            format = macroFormat_;
+            break;
+        case Semantic::Kind::Type:
+            format = semanticTypeFormat_;
+            break;
+        case Semantic::Kind::Namespace:
+            format = namespaceFormat_;
+            break;
+        case Semantic::Kind::Member:
+            format = memberFormat_;
+            break;
+        case Semantic::Kind::Local:
+            format = localFormat_;
+            break;
+        case Semantic::Kind::Enumerator:
+            format = enumeratorFormat_;
+            break;
+        }
+        setFormat(span.start, span.length, format);
     }
 
     // Comments and literals: one setFormat per span, nothing underneath it.

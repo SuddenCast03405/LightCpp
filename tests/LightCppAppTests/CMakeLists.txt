@@ -166,7 +166,9 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/plugins/ide/Catch2Plugin/Catch2Provider.cpp
     ${CMAKE_SOURCE_DIR}/plugins/ide/BoostTestPlugin/BoostTestProvider.cpp
     ${CMAKE_SOURCE_DIR}/plugins/ide/CtestPlugin/CtestProvider.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CtestPlugin/CtestPresets.cpp
     ${CMAKE_SOURCE_DIR}/plugins/ide/TestCorePlugin/GcovLcovProvider.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/TestCorePlugin/CoverageSummary.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/TextColumns.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ToolchainPaths.cpp
     # SettingsDialogTests builds the real dialog: it pulls in the settings

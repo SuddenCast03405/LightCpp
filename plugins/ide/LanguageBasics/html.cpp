@@ -53,6 +53,10 @@ LanguageDescriptor htmlDescriptor()
     d.settingsId = QStringLiteral("lang-html");
     d.serverProgram = QStringLiteral("vscode-html-language-server");
     d.serverArguments = {QStringLiteral("--stdio")};
+    d.formatterProgram = QStringLiteral("prettier");
+    d.formatterBufferArgs = {QStringLiteral("--stdin-filepath"),
+                             QStringLiteral("{file}")};
+    d.formatterFileArgs = {QStringLiteral("--write"), QStringLiteral("{file}")};
     d.highlighter = [](QTextDocument* document)
         -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, htmlHighlightRules());

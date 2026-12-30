@@ -129,6 +129,40 @@ TestCommand GtestProvider::runCommand(const TestRequest& request) const
     return {request.executable, arguments};
 }
 
+QString GtestProvider::structuredOutputFormat() const
+{
+    // gtest writes JUnit XML (--gtest_output=xml:...). The host may capture
+    // it from stdout when the binary is built to do so.
+    return QStringLiteral("junit");
+}
+
+QList<TestOutcome> GtestProvider::parseStructuredOutput(
+    const QString& text) const
+{
+    QList<TestOutcome> outcomes;
+    for (const StructuredTestEvent& event : parseJUnitXmlTestEvents(text)) {
+        if (!event.isValid()) {
+            continue;
+        }
+        TestOutcome outcome;
+        outcome.suite = event.suite;
+        outcome.name = event.suite.isEmpty()
+                           ? event.name
+                           : event.suite + QLatin1Char('.') + event.name;
+        outcome.status = event.status;
+        outcome.durationMs = event.durationMs;
+        outcome.file = event.file;
+        outcome.line = event.line;
+        outcome.message = event.diff.hasDiff()
+                              ? QStringLiteral("expected: %1 | actual: %2")
+                                    .arg(event.diff.expected,
+                                         event.diff.actual)
+                              : event.message;
+        outcomes.append(outcome);
+    }
+    return outcomes;
+}
+
 QList<TestOutcome> GtestProvider::parseRun(const TestRunOutput& output) const
 {
     QList<TestOutcome> outcomes;

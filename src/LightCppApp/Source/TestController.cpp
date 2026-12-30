@@ -89,8 +89,9 @@ void TestController::discover()
         abortWithError(tr("No test executable is configured."));
         return;
     }
-    const LightCpp::Plugin::TestRequest request{executable_, workingDirectory_,
-                                                QString()};
+    LightCpp::Plugin::TestRequest request;
+    request.executable = executable_;
+    request.workingDirectory = workingDirectory_;
     const LightCpp::Plugin::TestCommand command = provider_->discoverCommand(request);
     if (command.isEmpty()) {
         // A real answer, not an error: a plain executable has no way to list
@@ -123,7 +124,10 @@ void TestController::runCase(const QString& name)
         abortWithError(tr("No test executable is configured."));
         return;
     }
-    const LightCpp::Plugin::TestRequest request{executable_, workingDirectory_, name};
+    LightCpp::Plugin::TestRequest request;
+    request.executable = executable_;
+    request.workingDirectory = workingDirectory_;
+    request.filter = name;
     const LightCpp::Plugin::TestCommand command = provider_->runCommand(request);
     if (command.isEmpty()) {
         abortWithError(tr("%1 does not know how to run a test binary.")

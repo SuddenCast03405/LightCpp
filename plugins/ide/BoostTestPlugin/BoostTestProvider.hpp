@@ -24,6 +24,9 @@ public:
     [[nodiscard]] TestCommand runCommand(const TestRequest& request) const override;
     [[nodiscard]] QList<TestOutcome>
     parseRun(const TestRunOutput& output) const override;
+    [[nodiscard]] QString structuredOutputFormat() const override;
+    [[nodiscard]] QList<TestOutcome>
+    parseStructuredOutput(const QString& text) const override;
 };
 
 }  // namespace LightCpp::Plugin::BoostTest

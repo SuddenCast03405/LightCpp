@@ -21,6 +21,7 @@
 
 #include "ClangFormatFormatter.hpp"
 #include "ClangdLanguageServer.hpp"
+#include "LightCpp/Plugin/UiExtensions.hpp"
 #include "LightCpp/Plugin/LanguageServer.hpp"
 #include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
@@ -30,12 +31,14 @@ namespace LightCpp::Plugin::ClangCore {
 class ClangCorePlugin : public QObject,
                         public Plugin,
                         public DocumentFormatter,
-                        public LanguageServerProvider {
+                        public LanguageServerProvider,
+                        public MenuBarActionProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin
                      LightCpp::Plugin::DocumentFormatter
-                     LightCpp::Plugin::LanguageServerProvider)
+                     LightCpp::Plugin::LanguageServerProvider
+                     LightCpp::Plugin::MenuBarActionProvider)
 
 public:
     explicit ClangCorePlugin(QObject* parent = nullptr);
@@ -76,7 +79,13 @@ public:
     [[nodiscard]] LanguageServerLaunch
     launch(const LanguageServerContext& context) const override;
 
+    // --- MenuBarActionProvider --------------------------------------------
+    [[nodiscard]] QList<MenuBarAction> menuBarActions() const override;
+    void triggerMenuBarAction(const QString& id) override;
+
 private:
+    void runClangTidy();
+    void editClangFormatConfig();
     IdeServices* services_ = nullptr;
     ClangFormatFormatter formatter_;
     ClangdLanguageServer server_;

@@ -6,4 +6,5 @@ lightcpp_add_language_plugin(LldbPlugin
     SOURCES
         LldbPlugin.cpp
         LldbDialect.cpp
+        LldbSupport.cpp
 )

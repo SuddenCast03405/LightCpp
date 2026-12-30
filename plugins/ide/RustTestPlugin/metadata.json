@@ -1,0 +1,6 @@
+{
+    "name": "Rust Test",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Runs cargo test in the test explorer: lists libtest cases, reruns one with --exact and jumps to panic locations."
+}

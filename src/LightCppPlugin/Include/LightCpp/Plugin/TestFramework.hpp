@@ -30,6 +30,8 @@
 #include <QStringList>
 #include <QXmlStreamReader>
 
+#include <utility>
+
 namespace LightCpp::Plugin {
 
 /// One test case as the framework names it, before it runs.
@@ -71,10 +73,19 @@ struct TestOutcome {
 
 /// One process invocation the host runs verbatim.
 struct TestCommand {
+    TestCommand() = default;
+    TestCommand(QString program, QStringList arguments)
+        : program(std::move(program)), arguments(std::move(arguments))
+    {
+    }
+
     /// Program to start. Empty means "this framework cannot do that" — the
     /// host then reports it instead of running a guess.
     QString program;
     QStringList arguments;
+    /// Environment overrides for the process; the host applies them on top of
+    /// its own environment.
+    QMap<QString, QString> environment;
 
     [[nodiscard]] bool isEmpty() const { return program.isEmpty(); }
 };
@@ -88,6 +99,21 @@ struct TestRequest {
     /// Empty = every case. Otherwise the framework's own spelling of "just
     /// this one", passed through untouched.
     QString filter;
+    /// Labels / tags to include, in the framework's own spelling. CTest maps
+    /// them to -L, Catch2 to a tag expression.
+    QStringList labels;
+    /// Parallel jobs; 0 = the framework's default.
+    int jobs = 0;
+    /// Per-test timeout in seconds; 0 = the framework's default.
+    int timeoutSeconds = 0;
+    /// Random seed, for frameworks that have one (Catch2 --rng-seed).
+    QString seed;
+    /// Extra environment variables for the test process.
+    QMap<QString, QString> environment;
+    /// Rerun only the cases that failed last time (ctest --rerun-failed).
+    bool rerunFailed = false;
+    /// Named preset from CMakePresets.json / CTestPresets.json.
+    QString preset;
 };
 
 /// Everything one process produced.
@@ -319,6 +345,12 @@ struct FileCoverage {
     /// The line numbers that were never executed — the failure jump target
     /// for "show me what the tests missed".
     QList<int> uncoveredLines;
+    /// Function and branch totals, when the report carries them (lcov FN /
+    /// FNDA / BRDA). Zero means "this format does not say".
+    int functionsFound = 0;
+    int functionsHit = 0;
+    int branchesFound = 0;
+    int branchesHit = 0;
 
     [[nodiscard]] double percent() const
     {
@@ -333,6 +365,10 @@ struct CoverageReport {
     QList<FileCoverage> files;
     int totalLines = 0;
     int totalHit = 0;
+    int totalFunctions = 0;
+    int totalFunctionsHit = 0;
+    int totalBranches = 0;
+    int totalBranchesHit = 0;
     /// The format that was recognised, e.g. "lcov" / "gcov". Empty = nothing
     /// parsed, which is how the host tells "no coverage data" from "0%".
     QString format;

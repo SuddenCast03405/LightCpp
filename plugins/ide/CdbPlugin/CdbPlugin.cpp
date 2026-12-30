@@ -76,6 +76,38 @@ QString CdbPlugin::resolveExecutable(
     return Support::resolveDebugger(cdbProfile(), searchDirectories);
 }
 
+DebugSessionCapabilities
+CdbPlugin::sessionCapabilities(const QString& profileId) const
+{
+    DebugSessionCapabilities capabilities;
+    if (debuggerDialect(profileId) == nullptr) {
+        return {};
+    }
+    capabilities.supportsConditionalBreakpoints = true;
+    capabilities.supportsFunctionBreakpoints = true;
+    capabilities.supportsWatchpoints = true;
+    capabilities.supportsEvaluateHover = true;
+    capabilities.supportsDisassembly = true;
+    capabilities.supportsMemoryRead = true;
+    // cdb reads NatVis declarations; .pdb symbol resolution is its job.
+    capabilities.supportsPrettyPrinters = true;
+    return capabilities;
+}
+
+QList<DataVisualizerRule>
+CdbPlugin::dataVisualizers(const QString& profileId) const
+{
+    if (debuggerDialect(profileId) == nullptr) {
+        return {};
+    }
+    return {
+        {QStringLiteral("^std::basic_string<.*>$"), QStringLiteral("$_s.c_str()"),
+         QStringLiteral("$_s.size()")},
+        {QStringLiteral("^std::vector<.*>$"), QStringLiteral("$_s.size()"),
+         QStringLiteral("$_s")},
+    };
+}
+
 const DebuggerDialect*
 CdbPlugin::debuggerDialect(const QString& profileId) const
 {

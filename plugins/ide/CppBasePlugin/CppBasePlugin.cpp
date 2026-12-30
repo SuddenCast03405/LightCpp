@@ -1,6 +1,8 @@
 #include "CppBasePlugin.hpp"
 
 #include "CppDiagnosticsParser.hpp"
+#include "CppIncludeAssistant.hpp"
+#include "CppSourceSwitch.hpp"
 #include "CppSyntaxHighlighter.hpp"
 #include "PluginSupport.hpp"
 
@@ -159,6 +161,90 @@ QString CppBasePlugin::createProject(const QString& targetDirectory,
     return QFileInfo(QDir(targetDirectory)
                          .filePath(QStringLiteral("CMakeLists.txt")))
         .absoluteFilePath();
+}
+
+QList<MenuBarAction> CppBasePlugin::menuBarActions() const
+{
+    MenuBarAction toggle;
+    toggle.id = QStringLiteral("switch-source");
+    toggle.text = tr("Header/Source");
+    toggle.tooltip = tr("Open the header or source that pairs with this file");
+
+    MenuBarAction includes;
+    includes.id = QStringLiteral("add-includes");
+    includes.text = tr("Add Includes");
+    includes.tooltip =
+        tr("Add standard-library #include lines for symbols this file uses");
+
+    return {toggle, includes};
+}
+
+void CppBasePlugin::triggerMenuBarAction(const QString& id)
+{
+    if (id == QLatin1String("switch-source")) {
+        switchHeaderSource();
+    } else if (id == QLatin1String("add-includes")) {
+        addMissingIncludes();
+    }
+}
+
+void CppBasePlugin::switchHeaderSource()
+{
+    if (services_ == nullptr) {
+        return;
+    }
+    const QString path = services_->activeEditorPath();
+    if (path.isEmpty()) {
+        services_->log(tr("Header/source switch: no active editor."));
+        return;
+    }
+    if (!SourceSwitch::isHeaderPath(path)
+        && !SourceSwitch::isSourcePath(path)) {
+        services_->log(
+            tr("Header/source switch: %1 is not a C/C++ file.")
+                .arg(QFileInfo(path).fileName()));
+        return;
+    }
+    const QString counterpart = SourceSwitch::preferredCounterpart(path);
+    if (counterpart.isEmpty()) {
+        services_->log(
+            tr("Header/source switch: no counterpart for %1.")
+                .arg(QFileInfo(path).fileName()));
+        return;
+    }
+    services_->openFile(counterpart);
+    services_->log(tr("Header/source switch: opened %1.")
+                       .arg(QFileInfo(counterpart).fileName()));
+}
+
+void CppBasePlugin::addMissingIncludes()
+{
+    if (services_ == nullptr) {
+        return;
+    }
+    const QString path = services_->activeEditorPath();
+    const QString text = services_->editorText();
+    if (path.isEmpty() || text.isEmpty()) {
+        services_->log(tr("Add includes: no active C/C++ buffer."));
+        return;
+    }
+    const QList<IncludeAssistant::Suggestion> suggestions =
+        IncludeAssistant::missingIncludes(text);
+    if (suggestions.isEmpty()) {
+        services_->log(tr("Add includes: nothing missing in %1.")
+                           .arg(QFileInfo(path).fileName()));
+        return;
+    }
+    QString updated = text;
+    QStringList added;
+    for (const IncludeAssistant::Suggestion& suggestion : suggestions) {
+        updated = IncludeAssistant::applyInclude(updated, suggestion.header);
+        added.append(suggestion.header);
+    }
+    services_->setEditorText(updated);
+    services_->log(tr("Add includes: %1 added to %2.")
+                       .arg(added.join(QStringLiteral(", ")),
+                            QFileInfo(path).fileName()));
 }
 
 }  // namespace LightCpp::Plugin::CppBase

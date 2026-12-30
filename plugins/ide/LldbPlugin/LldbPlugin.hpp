@@ -52,6 +52,10 @@ public:
                       const QStringList& searchDirectories) const override;
 
     // --- DebuggerInspectorProvider -----------------------------------------
+    [[nodiscard]] DebugSessionCapabilities
+    sessionCapabilities(const QString& profileId) const override;
+    [[nodiscard]] QList<DataVisualizerRule>
+    dataVisualizers(const QString& profileId) const override;
     [[nodiscard]] const DebuggerDialect*
     debuggerDialect(const QString& profileId) const override;
 

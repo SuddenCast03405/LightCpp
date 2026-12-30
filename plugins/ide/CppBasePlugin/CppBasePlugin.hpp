@@ -36,13 +36,15 @@ class CppBasePlugin : public QObject,
                       public Plugin,
                       public SyntaxHighlighterProvider,
                       public DiagnosticsParser,
-                      public ProjectCreator {
+                      public ProjectCreator,
+                      public MenuBarActionProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin
                      LightCpp::Plugin::SyntaxHighlighterProvider
                      LightCpp::Plugin::DiagnosticsParser
-                     LightCpp::Plugin::ProjectCreator)
+                     LightCpp::Plugin::ProjectCreator
+                     LightCpp::Plugin::MenuBarActionProvider)
 
 public:
     explicit CppBasePlugin(QObject* parent = nullptr);
@@ -78,7 +80,16 @@ public:
                                         const QString& projectName,
                                         QString* error) override;
 
+    // --- MenuBarActionProvider --------------------------------------------
+    // Two C/C++ navigation actions that need no language server: switch
+    // between a header and its source, and add the standard includes a file
+    // uses but does not include.
+    [[nodiscard]] QList<MenuBarAction> menuBarActions() const override;
+    void triggerMenuBarAction(const QString& id) override;
+
 private:
+    void switchHeaderSource();
+    void addMissingIncludes();
     IdeServices* services_ = nullptr;
     std::unique_ptr<CppDiagnosticsParser> diagnostics_;
 };

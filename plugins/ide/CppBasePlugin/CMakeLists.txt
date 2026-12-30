@@ -8,6 +8,10 @@ lightcpp_add_language_plugin(CppBasePlugin
     SOURCES
         CppBasePlugin.cpp
         CppDiagnosticsParser.cpp
+        CppEditing.cpp
+        CppIncludeAssistant.cpp
+        CppSemanticClassifier.cpp
+        CppSourceSwitch.cpp
         CppSyntaxHighlighter.cpp
         CppTokenScan.cpp
 )

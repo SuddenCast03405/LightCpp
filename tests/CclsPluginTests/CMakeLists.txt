@@ -5,8 +5,11 @@
 
 add_executable(CclsPluginTests
     CclsLanguageServerTests.cpp
+    CclsIndexConfigTests.cpp
     ${CMAKE_SOURCE_DIR}/plugins/ide/CclsPlugin/CclsLanguageServer.cpp
     ${CMAKE_SOURCE_DIR}/plugins/ide/CclsPlugin/CclsLanguageServer.hpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CclsPlugin/CclsIndexConfig.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CclsPlugin/CclsIndexConfig.hpp
 )
 
 target_include_directories(CclsPluginTests PRIVATE

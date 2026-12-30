@@ -5,6 +5,7 @@
 
 lightcpp_add_language_plugin(CclsPlugin
     SOURCES
+        CclsIndexConfig.cpp
         CclsPlugin.cpp
         CclsLanguageServer.cpp
 )

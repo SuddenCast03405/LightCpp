@@ -55,6 +55,10 @@ public:
     // --- DebuggerInspectorProvider -----------------------------------------
     [[nodiscard]] const DebuggerDialect*
     debuggerDialect(const QString& profileId) const override;
+    [[nodiscard]] DebugSessionCapabilities
+    sessionCapabilities(const QString& profileId) const override;
+    [[nodiscard]] QList<DataVisualizerRule>
+    dataVisualizers(const QString& profileId) const override;
     [[nodiscard]] bool supportsInspection(const QString& profileId) const override;
 
 private:

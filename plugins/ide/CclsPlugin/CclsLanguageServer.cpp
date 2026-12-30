@@ -1,10 +1,10 @@
 #include "CclsLanguageServer.hpp"
 
+#include "CclsIndexConfig.hpp"
+
 #include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QStandardPaths>
+#include <QThread>
 
 namespace LightCpp::Plugin::Ccls {
 
@@ -20,40 +20,21 @@ const QStringList kServerPatterns = {
     QStringLiteral("*.tpp"),
 };
 
-/// Build the --init payload.
-///
-/// Only keys that were actually asked for are inserted. ccls merges this with
-/// the project's .ccls file, and an empty key would override the project's
-/// own setting with nothing — the opposite of what a fallback should do.
-QString initJson(const LanguageServerContext& context)
+/// Read the index settings the host put in `context.settings`. The keys are
+/// short on purpose: the host's settings map already strips the plugin
+/// prefix, and the same names are accepted by both engines so a project can
+/// switch without retyping them.
+CclsIndexSettings indexSettings(const QJsonObject& settings)
 {
-    QJsonObject init;
-
-    if (!context.projectDatabaseDirectory.isEmpty()) {
-        // ccls looks in the working directory by default; a CMake build tree
-        // is elsewhere, and this is the one key that says so.
-        init.insert(QStringLiteral("compilationDatabaseDirectory"),
-                    context.projectDatabaseDirectory);
-    }
-
-    if (!context.toolchainArguments.isEmpty()) {
-        // The selected kit's headers. ccls takes them as clang driver
-        // arguments, which is exactly what the host already resolved —
-        // -isystem / --target / extra flags, in order.
-        QJsonObject clang;
-        QJsonArray extra;
-        for (const QString& argument : context.toolchainArguments) {
-            extra.append(argument);
-        }
-        clang.insert(QStringLiteral("extraArgs"), extra);
-        init.insert(QStringLiteral("clang"), clang);
-    }
-
-    if (init.isEmpty()) {
-        return {};
-    }
-    return QString::fromUtf8(
-        QJsonDocument(init).toJson(QJsonDocument::Compact));
+    CclsIndexSettings result;
+    result.cacheDirectory =
+        settings.value(QStringLiteral("cacheDirectory")).toString();
+    result.threads = settings.value(QStringLiteral("threads")).toInt(0);
+    result.diagnosticsOnChange =
+        settings.value(QStringLiteral("diagnosticsOnChange")).toBool(true);
+    result.trackDependency =
+        settings.value(QStringLiteral("trackDependency")).toBool(true);
+    return result;
 }
 
 }  // namespace
@@ -119,9 +100,25 @@ CclsLanguageServer::launch(const LanguageServerContext& context) const
     // including flags clangd accepts. The JSON is passed as a single argument
     // because QProcess does not go through a shell — quoting it would hand
     // ccls the quotes as part of the value.
-    const QString init = initJson(context);
+    const CclsIndexSettings settings = indexSettings(context.settings);
+    const QString init =
+        initArgument(context, settings, QThread::idealThreadCount());
     if (!init.isEmpty()) {
         result.arguments.append(QStringLiteral("--init=") + init);
+    }
+
+    // Say what the status bar would say, so the launch log and the UI agree.
+    QString database = context.projectDatabaseDirectory;
+    if (database.isEmpty()) {
+        const QString found = findCompilationDatabase(context.rootPath);
+        if (!found.isEmpty()) {
+            database = QFileInfo(found).absolutePath();
+        }
+    }
+    result.notes.append(backendDescription(result.program, settings, database));
+    if (database.isEmpty()) {
+        result.notes.append(QStringLiteral(
+            "ccls: no compile_commands.json; index quality will be limited"));
     }
     return result;
 }
