@@ -6,6 +6,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QStandardPaths>
 
 namespace LightCpp::Plugin::CMakeBackend {
@@ -84,6 +85,26 @@ QStringList buildToolArgsForGenerator(const QString& generator,
     return request.extraMakeArgs;
 }
 
+/// A target name is passed on a command line, so only accept the plain CMake
+/// target spelling. Anything else (an option-like "--config", whitespace,
+/// a path) is ignored and the default target is built instead.
+QString safeTarget(const QString& target)
+{
+    const QString trimmed = target.trimmed();
+    static const QRegularExpression safe(
+        QStringLiteral("^[A-Za-z0-9_][A-Za-z0-9_.+-]*$"));
+    if (trimmed.size() > 200 || !safe.match(trimmed).hasMatch()) {
+        return {};
+    }
+    return trimmed;
+}
+
+bool treeConfigured(const QString& buildTree)
+{
+    return QFileInfo(QDir(buildTree).filePath(QStringLiteral("CMakeCache.txt")))
+        .isFile();
+}
+
 }  // namespace
 
 QString buildTreeFor(const QString& sourceDir, const QString& configuration)
@@ -138,6 +159,12 @@ QList<BuildStep> buildStepsFor(const QString& sourceDir,
     step.program = cmakeProgram(request);
     step.arguments =
         LightCpp::Project::buildArguments(project, toConfiguration(request.configuration));
+    // A selected target narrows the build to that target; empty keeps CMake's
+    // default (all targets).
+    const QString target = safeTarget(request.target);
+    if (!target.isEmpty()) {
+        step.arguments << QStringLiteral("--target") << target;
+    }
     // Forward the kit's extra arguments matching the active generator after
     // "--" so cmake passes them through to Ninja / Make / MSBuild.
     const QStringList extraArgs = buildToolArgsForGenerator(generator, request);
@@ -147,6 +174,69 @@ QList<BuildStep> buildStepsFor(const QString& sourceDir,
     }
     step.workingDirectory = sourceDir;
     step.label = QStringLiteral("cmake --build (%1)").arg(request.configuration);
+    return {step};
+}
+
+QList<BuildStep> cleanStepsFor(const QString& sourceDir,
+                               const BuildRequest& request)
+{
+    const QString tree = buildTreeFor(sourceDir, request.configuration);
+    if (!treeConfigured(tree)) {
+        return {};
+    }
+    BuildStep step;
+    step.program = cmakeProgram(request);
+    step.arguments = {QStringLiteral("--build"), tree,
+                      QStringLiteral("--config"),
+                      toString(toConfiguration(request.configuration)),
+                      QStringLiteral("--target"), QStringLiteral("clean")};
+    const QString target = safeTarget(request.target);
+    if (!target.isEmpty()) {
+        // Cleaning one target only makes sense when the generator supports it;
+        // a build-tool clean of a specific target is not portable, so the
+        // whole tree is cleaned. The log line says so.
+        step.label = QStringLiteral("cmake --build --target clean (%1, all targets)")
+                         .arg(request.configuration);
+    } else {
+        step.label = QStringLiteral("cmake --build --target clean (%1)")
+                         .arg(request.configuration);
+    }
+    step.workingDirectory = sourceDir;
+    return {step};
+}
+
+QList<BuildStep> installStepsFor(const QString& sourceDir,
+                                 const BuildRequest& request)
+{
+    const QString tree = buildTreeFor(sourceDir, request.configuration);
+    if (!treeConfigured(tree)) {
+        return {};
+    }
+    BuildStep step;
+    step.program = cmakeProgram(request);
+    step.arguments = {QStringLiteral("--install"), tree,
+                      QStringLiteral("--config"),
+                      toString(toConfiguration(request.configuration))};
+    step.workingDirectory = sourceDir;
+    step.label = QStringLiteral("cmake --install (%1)").arg(request.configuration);
+    return {step};
+}
+
+QList<BuildStep> deployStepsFor(const QString& sourceDir,
+                                const BuildRequest& request)
+{
+    const QString tree = buildTreeFor(sourceDir, request.configuration);
+    const QString cpackConfig = QDir(tree).filePath(QStringLiteral("CPackConfig.cmake"));
+    if (!QFileInfo(cpackConfig).isFile()) {
+        return {};
+    }
+    BuildStep step;
+    step.program = QStringLiteral("cpack");
+    step.arguments = {QStringLiteral("--config"), cpackConfig,
+                      QStringLiteral("-C"),
+                      toString(toConfiguration(request.configuration))};
+    step.workingDirectory = sourceDir;
+    step.label = QStringLiteral("cpack (%1)").arg(request.configuration);
     return {step};
 }
 
@@ -274,6 +364,38 @@ QList<BuildStep> CMakeProjectPlugin::configureSteps(const BuildRequest& request)
     const QString tree = buildTreeFor(sourceDir_, request.configuration);
     return configureStepsFor(
         sourceDir_, resolveGenerator(tree, request), request);
+}
+
+QList<BuildStep> CMakeProjectPlugin::cleanSteps(const BuildRequest& request)
+{
+    if (!open_) {
+        return {};
+    }
+    return cleanStepsFor(sourceDir_, request);
+}
+
+QList<BuildStep> CMakeProjectPlugin::installSteps(const BuildRequest& request)
+{
+    if (!open_) {
+        return {};
+    }
+    return installStepsFor(sourceDir_, request);
+}
+
+QList<BuildStep> CMakeProjectPlugin::deploySteps(const BuildRequest& request)
+{
+    if (!open_) {
+        return {};
+    }
+    return deployStepsFor(sourceDir_, request);
+}
+
+QStringList CMakeProjectPlugin::buildTargets() const
+{
+    if (!open_) {
+        return {};
+    }
+    return LightCpp::Project::declaredExecutableTargets(sourceDir_);
 }
 
 QString CMakeProjectPlugin::outputPath(const QString& configuration) const

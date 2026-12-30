@@ -66,6 +66,7 @@ add_executable(LightCppAppTests
     ProjectScaffoldingTests.cpp
     ProjectSearchDialogTests.cpp
     ProjectWizardTests.cpp
+    RunConfigurationTests.cpp
     SettingsDialogTests.cpp
     TerminalLaunchTests.cpp
     TranslationTests.cpp
@@ -149,6 +150,8 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/TabTitles.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CustomTitleBar.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/SurfaceCompositor.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/RunConfiguration.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/RunConfiguration.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Theme.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/ProjectScaffolding.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/ProjectScaffolding.cpp

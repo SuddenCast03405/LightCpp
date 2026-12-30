@@ -7,6 +7,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QColorDialog>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDir>
@@ -862,6 +863,12 @@ QWidget* createSettingsPage(QWidget* parent)
     selectorRow->addWidget(selector, 1);
     layout->addLayout(selectorRow);
 
+    auto* customTitleBar = new QCheckBox(
+        QObject::tr("Use the custom title bar (frameless window)"), page);
+    customTitleBar->setObjectName(QStringLiteral("themeCustomTitleBar"));
+    customTitleBar->setChecked(store->useCustomTitleBar);
+    layout->addWidget(customTitleBar);
+
     auto* themeButtons = new QGridLayout;
     auto* newTheme = new QPushButton(QObject::tr("New theme"), page);
     auto* duplicate = new QPushButton(QObject::tr("Duplicate"), page);
@@ -996,6 +1003,11 @@ QWidget* createSettingsPage(QWidget* parent)
         }
     };
 
+    QObject::connect(customTitleBar, &QCheckBox::toggled, page,
+                     [store](bool checked) {
+                         store->useCustomTitleBar = checked;
+                         saveStore(*store);
+                     });
     QObject::connect(selector, &QComboBox::currentIndexChanged, page,
                      [selector, store, refreshAll](int index) {
                          const QString id = selector->itemData(index).toString();

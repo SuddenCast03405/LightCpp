@@ -66,6 +66,9 @@ struct BuildRequest {
     QStringList extraNinjaArgs;   // kit build-tool args for ninja
     QStringList extraMakeArgs;    // kit build-tool args appended to the make step
     QStringList extraMsbuildArgs; // kit build-tool args for msbuild
+    /// Selected build target (for example one executable of a multi-target
+    /// CMake project). Empty means the backend's default target (all).
+    QString target;
 };
 
 /// One error/warning a build produced, as a plugin reports it.

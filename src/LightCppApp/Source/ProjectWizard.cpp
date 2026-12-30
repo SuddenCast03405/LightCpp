@@ -776,7 +776,7 @@ public:
         // The toolbar only lists usable kits, so the wizard starts from the
         // same list instead of showing a wall of kits that cannot build.
         hideUnsuitable_->setChecked(true);
-        selectAll_ = new QCheckBox(tr("Select all kits"), this);
+        selectAll_ = new QCheckBox(tr("Select first suitable kit"), this);
         selectAll_->setObjectName(QStringLiteral("projectWizardSelectAll"));
         filter_ = new QLineEdit(this);
         filter_->setObjectName(QStringLiteral("projectWizardKitFilter"));
@@ -804,9 +804,10 @@ public:
                 [this](const QString&) { applyFilter(); });
         // One project means one kit and one configuration. The kit row is the
         // group (not directly checkable); a check lands on a single
-        // configuration row and clears every other selection. "全选套件" is
-        // kept only as a way to clear the selection or pick the first usable
-        // kit — it never ticks every kit at once.
+        // configuration row and clears every other selection. The checkbox
+        // picks the first usable kit's first configuration, or clears the
+        // selection when unchecked — it never ticks every kit at once, so its
+        // label names exactly what it does.
         connect(selectAll_, &QCheckBox::toggled, this, [this](bool checked) {
             QSignalBlocker blocker(tree_);
             selectFirstVisible();

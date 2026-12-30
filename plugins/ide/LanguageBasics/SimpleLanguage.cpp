@@ -124,13 +124,13 @@ LightCpp::Plugin::PluginSettingsSchema SimpleLanguage::settingsSchema() const
     if (descriptor_.serverProgram.isEmpty()) {
         return schema;
     }
-    schema.title = tr("%1 Toolchains").arg(displayName());
+    schema.title = tr("%1 Tools").arg(displayName());
     schema.category = tr("Languages");
     schema.order = 200;
     schema.fileName = QStringLiteral("settings.json");
 
     LightCpp::Plugin::PluginSettingGroup tools;
-    tools.title = tr("Toolchains");
+    tools.title = tr("Tools");
     tools.description = tr(
         "The language server this plugin starts. Empty means the plugin "
         "resolves the tool from PATH.");

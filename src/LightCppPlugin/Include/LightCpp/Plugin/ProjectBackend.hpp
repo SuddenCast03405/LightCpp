@@ -57,6 +57,39 @@ public:
     [[nodiscard]] virtual QList<BuildStep>
     configureSteps(const BuildRequest& request) = 0;
 
+    /// Steps to run for "Clean Project". The default is empty: a format that
+    /// cannot clean its output says so by offering nothing, and the IDE then
+    /// disables the action instead of running a command that does nothing.
+    [[nodiscard]] virtual QList<BuildStep>
+    cleanSteps(const BuildRequest& request)
+    {
+        (void)request;
+        return {};
+    }
+
+    /// Steps to run for "Install Project". Empty when the format has no
+    /// install step.
+    [[nodiscard]] virtual QList<BuildStep>
+    installSteps(const BuildRequest& request)
+    {
+        (void)request;
+        return {};
+    }
+
+    /// Steps to run for "Deploy Project" (packaging / publishing the build
+    /// output). Empty when the format has no deploy step.
+    [[nodiscard]] virtual QList<BuildStep>
+    deploySteps(const BuildRequest& request)
+    {
+        (void)request;
+        return {};
+    }
+
+    /// Names of the build targets the project offers (for example the
+    /// executables of a multi-target CMake project). Empty means "no target
+    /// choice", which is the common case for single-output formats.
+    [[nodiscard]] virtual QStringList buildTargets() const { return {}; }
+
     /// The file a build in `configuration` produces, or empty when the
     /// backend cannot name one. The summary's outputPath is a snapshot taken
     /// at open time; this answers for the configuration the user actually

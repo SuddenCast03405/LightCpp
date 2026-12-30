@@ -6,16 +6,22 @@
 // and answers each selection with `git show`, so a commit's subject, author,
 // diff and stat are readable in place.
 //
-// Reads are synchronous (the same 5 s guard GitBranchDialog uses for
-// branch/tag/remote/stash); the two mutating actions go through GitClient so
-// one process at a time owns the index.
+// Reads are asynchronous: `git log` and `git show` run in a QProcess and the
+// tree / preview are filled when the answer arrives, so the window stays
+// responsive while git works. A generation counter drops answers that belong
+// to an older selection. The two mutating actions ask for confirmation first
+// (they rewrite the repository) and then go through GitClient so one process
+// at a time owns the index.
 
 #pragma once
 
 #include <QDialog>
 
+#include <functional>
+
 class QLabel;
 class QPlainTextEdit;
+class QProcess;
 class QTreeWidget;
 
 namespace LightCpp::App {
@@ -38,7 +44,9 @@ signals:
 
 private:
     void buildUi();
-    [[nodiscard]] QString read(const QStringList& arguments) const;
+    /// Run git in a child process; `done` gets stdout (empty on failure).
+    void readAsync(const QStringList& arguments,
+                   std::function<void(const QString&)> done);
     void mutate(const QStringList& arguments, const QString& title);
     void refresh();
     void loadSelected();
@@ -52,4 +60,9 @@ private:
     QTreeWidget* commitTree_ = nullptr;
     QPlainTextEdit* preview_ = nullptr;
     QLabel* statusLabel_ = nullptr;
+
+    /// Incremented per log / show request so a late answer cannot overwrite
+    /// a newer one.
+    quint64 logGeneration_ = 0;
+    quint64 previewGeneration_ = 0;
 };

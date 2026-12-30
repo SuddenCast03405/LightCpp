@@ -268,6 +268,20 @@ void TerminalWidget::setExitedWithError(const QString& reason)
     setStatus(reason.isEmpty() ? tr("Process failed to start") : reason);
 }
 
+void TerminalWidget::resetSession()
+{
+    exited_ = false;
+    typed_.clear();
+    userScrolledBack_ = false;
+    setStatus(QString());
+    const Term::EmulatorUpdate ignored =
+        emulator_->feedText(QStringLiteral("\x1b[2J\x1b[H"));
+    Q_UNUSED(ignored)
+    emulator_->setScrollOffset(0);
+    updateScrollBar();
+    scheduleRepaint();
+}
+
 void TerminalWidget::setStatus(const QString& text)
 {
     status_->setText(text);

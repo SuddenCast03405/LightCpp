@@ -61,47 +61,6 @@
         "implementation": "JavascriptPlugin"
       }
     ],
-    "projectBackends": [
-      {
-        "id": "npm",
-        "label": "npm",
-        "descriptors": [
-          "package.json",
-          "package-lock.json"
-        ],
-        "priority": 60,
-        "implementation": "JavascriptPlugin"
-      },
-      {
-        "id": "pnpm",
-        "label": "pnpm",
-        "descriptors": [
-          "pnpm-lock.yaml",
-          "pnpm-workspace.yaml"
-        ],
-        "priority": 90,
-        "implementation": "JavascriptPlugin"
-      },
-      {
-        "id": "yarn",
-        "label": "Yarn",
-        "descriptors": [
-          "yarn.lock"
-        ],
-        "priority": 85,
-        "implementation": "JavascriptPlugin"
-      },
-      {
-        "id": "bun",
-        "label": "Bun",
-        "descriptors": [
-          "bun.lockb",
-          "bun.lock"
-        ],
-        "priority": 86,
-        "implementation": "JavascriptPlugin"
-      }
-    ],
     "buildSystems": [
       {
         "id": "npm",

@@ -9,9 +9,11 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -110,22 +112,40 @@ void GitHistoryDialog::buildUi()
     connect(closeButton, &QPushButton::clicked, this, &QDialog::accept);
 }
 
-QString GitHistoryDialog::read(const QStringList& arguments) const
+void GitHistoryDialog::readAsync(const QStringList& arguments,
+                                std::function<void(const QString&)> done)
 {
     const QString executable = gitPath();
     if (executable.isEmpty()) {
-        return {};
+        done(QString());
+        return;
     }
-    QProcess process;
-    process.setWorkingDirectory(workingDirectory_);
-    process.setProcessChannelMode(QProcess::SeparateChannels);
-    process.start(executable, arguments);
-    if (!process.waitForFinished(5000)) {
-        process.kill();
-        process.waitForFinished(1000);
-        return {};
-    }
-    return QString::fromUtf8(process.readAllStandardOutput());
+    auto* process = new QProcess(this);
+    process->setWorkingDirectory(workingDirectory_);
+    process->setProcessChannelMode(QProcess::SeparateChannels);
+    connect(process,
+            qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+            [process, done](int exitCode, QProcess::ExitStatus status) {
+                const QString text =
+                    (status == QProcess::NormalExit && exitCode == 0)
+                        ? QString::fromUtf8(process->readAllStandardOutput())
+                        : QString();
+                process->deleteLater();
+                done(text);
+            });
+    connect(process, &QProcess::errorOccurred, this,
+            [this, process, done](QProcess::ProcessError error) {
+                if (error != QProcess::FailedToStart) {
+                    return;
+                }
+                // FailedToStart is delivered from inside start(); defer the
+                // cleanup and the callback so the caller never re-enters the
+                // process object while it is still being started.
+                process->deleteLater();
+                QMetaObject::invokeMethod(
+                    this, [done] { done(QString()); }, Qt::QueuedConnection);
+            });
+    process->start(executable, arguments);
 }
 
 void GitHistoryDialog::mutate(const QStringList& arguments, const QString& title)
@@ -145,30 +165,45 @@ void GitHistoryDialog::refresh()
         return;
     }
     const QString sha = selectedSha();
-    commitTree_->clear();
-    const QList<Git::LogEntry> entries = Git::parseLog(read(Git::Commands::log(300)));
-    QTreeWidgetItem* select = nullptr;
-    for (const Git::LogEntry& entry : entries) {
-        auto* item = new QTreeWidgetItem(commitTree_);
-        item->setText(0, entry.shortSha);
-        item->setText(1, entry.date);
-        item->setText(2, entry.author);
-        item->setText(3, entry.subject);
-        item->setToolTip(3, entry.subject);
-        item->setData(0, Qt::UserRole, entry.sha);
-        if (entry.sha == sha) {
-            select = item;
+    const quint64 generation = ++logGeneration_;
+    statusLabel_->setText(tr("Loading..."));
+    readAsync(Git::Commands::log(300), [this, generation, sha](const QString& text) {
+        if (generation != logGeneration_ || commitTree_ == nullptr) {
+            return;
         }
-    }
-    statusLabel_->setText(tr("%n commit(s)", nullptr, static_cast<int>(entries.size())));
-    if (select != nullptr) {
-        commitTree_->setCurrentItem(select);
-    } else if (commitTree_->topLevelItemCount() > 0) {
-        commitTree_->setCurrentItem(commitTree_->topLevelItem(0));
-    } else {
-        preview_->clear();
-    }
-    loadSelected();
+        const QList<Git::LogEntry> entries = Git::parseLog(text);
+        QTreeWidgetItem* select = nullptr;
+        {
+            // Rebuilding the tree must not fire currentItemChanged for every
+            // transient selection; the one loadSelected() below is enough.
+            const QSignalBlocker blocker(commitTree_);
+            commitTree_->clear();
+            for (const Git::LogEntry& entry : entries) {
+                auto* item = new QTreeWidgetItem(commitTree_);
+                item->setText(0, entry.shortSha);
+                item->setText(1, entry.date);
+                item->setText(2, entry.author);
+                item->setText(3, entry.subject);
+                item->setToolTip(3, entry.subject);
+                item->setData(0, Qt::UserRole, entry.sha);
+                if (entry.sha == sha) {
+                    select = item;
+                }
+            }
+            statusLabel_->setText(
+                tr("%n commit(s)", nullptr, static_cast<int>(entries.size())));
+            if (select != nullptr) {
+                commitTree_->setCurrentItem(select);
+            } else if (commitTree_->topLevelItemCount() > 0) {
+                commitTree_->setCurrentItem(commitTree_->topLevelItem(0));
+            }
+        }
+        if (commitTree_->topLevelItemCount() > 0) {
+            loadSelected();
+        } else {
+            preview_->clear();
+        }
+    });
 }
 
 void GitHistoryDialog::loadSelected()
@@ -181,15 +216,22 @@ void GitHistoryDialog::loadSelected()
         preview_->clear();
         return;
     }
-    QString text = read({QStringLiteral("show"), QStringLiteral("--no-color"),
-                         QStringLiteral("--stat"), QStringLiteral("--patch"),
-                         QStringLiteral("--format=medium"), sha});
-    if (text.size() > kMaxPreviewBytes) {
-        text = text.left(kMaxPreviewBytes)
-               + tr("\n\n[truncated — the diff is larger than %1 bytes]")
-                     .arg(kMaxPreviewBytes);
-    }
-    preview_->setPlainText(text);
+    const quint64 generation = ++previewGeneration_;
+    readAsync({QStringLiteral("show"), QStringLiteral("--no-color"),
+               QStringLiteral("--stat"), QStringLiteral("--patch"),
+               QStringLiteral("--format=medium"), sha},
+              [this, generation, sha](QString text) {
+                  if (generation != previewGeneration_ || preview_ == nullptr
+                      || selectedSha() != sha) {
+                      return;
+                  }
+                  if (text.size() > kMaxPreviewBytes) {
+                      text = text.left(kMaxPreviewBytes)
+                             + tr("\n\n[truncated — the diff is larger than %1 bytes]")
+                                   .arg(kMaxPreviewBytes);
+                  }
+                  preview_->setPlainText(text);
+              });
 }
 
 void GitHistoryDialog::onCherryPick()
@@ -198,7 +240,17 @@ void GitHistoryDialog::onCherryPick()
     if (sha.isEmpty()) {
         return;
     }
-    mutate(Git::Commands::cherryPick(sha), tr("git cherry-pick %1").arg(sha.left(12)));
+    const QString title = tr("git cherry-pick %1").arg(sha.left(12));
+    if (QMessageBox::question(
+            this, tr("Cherry-pick commit"),
+            tr("Apply commit %1 on top of the current branch?\n"
+               "This changes the working tree and the current branch.")
+                .arg(sha.left(12)),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+        != QMessageBox::Yes) {
+        return;
+    }
+    mutate(Git::Commands::cherryPick(sha), title);
 }
 
 void GitHistoryDialog::onRevert()
@@ -207,5 +259,15 @@ void GitHistoryDialog::onRevert()
     if (sha.isEmpty()) {
         return;
     }
-    mutate(Git::Commands::revert(sha), tr("git revert %1").arg(sha.left(12)));
+    const QString title = tr("git revert %1").arg(sha.left(12));
+    if (QMessageBox::question(
+            this, tr("Revert commit"),
+            tr("Create a commit that undoes commit %1?\n"
+               "This changes the working tree and adds a commit to the branch.")
+                .arg(sha.left(12)),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+        != QMessageBox::Yes) {
+        return;
+    }
+    mutate(Git::Commands::revert(sha), title);
 }

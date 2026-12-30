@@ -50,6 +50,9 @@ public:
     /// instead of leaving a dead input area looking live.
     void setExited(int exitCode);
     void setExitedWithError(const QString& reason);
+    /// Start a fresh shell session: clear the exited state and status line so
+    /// keystrokes reach the new process and the screen starts clean.
+    void resetSession();
 
     [[nodiscard]] QString title() const { return title_; }
     [[nodiscard]] bool isExited() const { return exited_; }

@@ -1378,6 +1378,30 @@
         <source>git revert %1</source>
         <translation>git revert %1</translation>
     </message>
+    <message>
+        <source>Loading...</source>
+        <translation>正在加载...</translation>
+    </message>
+    <message>
+        <source>Cherry-pick commit</source>
+        <translation>拣选提交（Cherry-pick）</translation>
+    </message>
+    <message>
+        <source>Revert commit</source>
+        <translation>还原提交（Revert）</translation>
+    </message>
+    <message>
+        <source>Apply commit %1 on top of the current branch?
+This changes the working tree and the current branch.</source>
+        <translation>将提交 %1 应用到当前分支之上？
+这会修改工作树和当前分支。</translation>
+    </message>
+    <message>
+        <source>Create a commit that undoes commit %1?
+This changes the working tree and adds a commit to the branch.</source>
+        <translation>创建一个撤销提交 %1 的提交？
+这会修改工作树并在分支上新增一个提交。</translation>
+    </message>
 </context>
 <context>
     <name>GitInitWizard</name>
@@ -2309,6 +2333,10 @@
         <location line="+83"/>
         <source>No build kits are available. Configure toolchains and kits in Settings.</source>
         <translation>没有可用的构建套件。请在设置中配置工具链和套件。</translation>
+    </message>
+    <message>
+        <source>Select first suitable kit</source>
+        <translation>选择首个合适套件</translation>
     </message>
 </context>
 <context>
@@ -3479,6 +3507,14 @@ Program Output: its output is captured in the IDE&apos;s Program Output channel,
         <source>Preferred CMake generator. Leave empty to reuse the existing CMakeCache.txt generator or auto-detect (Ninja if available, otherwise CMake&apos;s default).</source>
         <translation>首选的 CMake 生成器。留空则复用现有 CMakeCache.txt 中的生成器或自动检测（优先使用 Ninja，否则使用 CMake 默认值）。</translation>
     </message>
+    <message>
+        <source>The toolchain this kit inherits, as defined in the Toolchains section of the C/C++ Toolchain page.</source>
+        <translation>此套件继承的工具链，定义在 C/C++ 工具链页面的“工具链”区域。</translation>
+    </message>
+    <message>
+        <source>Kits select the compiler and build tools for a project. Reusable toolchains live in the Toolchains section of the C/C++ Toolchain page; a kit can inherit one and override single tools.</source>
+        <translation>套件为一个项目选择编译器和构建工具。可复用工具链位于 C/C++ 工具链页面的“工具链”区域；套件可以继承一个工具链并覆盖单个工具。</translation>
+    </message>
 </context>
 <context>
     <name>LightCpp::App::TemplatePage</name>
@@ -3585,6 +3621,18 @@ Program Output: its output is captured in the IDE&apos;s Program Output channel,
         <location line="+1"/>
         <source>the adapter recognised no output</source>
         <translation>适配器未识别到输出</translation>
+    </message>
+    <message>
+        <source>The last run had no failures to re-run.</source>
+        <translation>上次运行没有可重跑的失败用例。</translation>
+    </message>
+    <message>
+        <source>benchmark %1: mean %2</source>
+        <translation>基准测试 %1：平均值 %2</translation>
+    </message>
+    <message>
+        <source> (+/- %1)</source>
+        <translation> (+/- %1)</translation>
     </message>
 </context>
 <context>
@@ -3714,6 +3762,22 @@ Program Output: its output is captured in the IDE&apos;s Program Output channel,
         <location line="+3"/>
         <source> — %1</source>
         <translation> — %1</translation>
+    </message>
+    <message>
+        <source>Test preset from CMakePresets.json / CTestPresets.json</source>
+        <translation>来自 CMakePresets.json / CTestPresets.json 的测试预设</translation>
+    </message>
+    <message>
+        <source>serial</source>
+        <translation>串行</translation>
+    </message>
+    <message>
+        <source>Cases run at once (ctest -j); 0 runs them serially</source>
+        <translation>同时运行的用例数（ctest -j）；0 表示串行</translation>
+    </message>
+    <message>
+        <source>(no preset)</source>
+        <translation>（无预设）</translation>
     </message>
 </context>
 <context>
@@ -7011,6 +7075,122 @@ Rebuild it now?</source>
         <source>The subproject directory %1 is not inside the parent project %2.</source>
         <translation>子项目目录 %1 不在父项目 %2 目录内。</translation>
     </message>
+    <message>
+        <source>Project: run the executable from the last build (Ctrl+F6)</source>
+        <translation>项目：运行上次构建生成的可执行文件 (Ctrl+F6)</translation>
+    </message>
+    <message>
+        <source>Restart Shell</source>
+        <translation>重启 Shell</translation>
+    </message>
+    <message>
+        <source>No shell was found.</source>
+        <translation>未找到 Shell。</translation>
+    </message>
+    <message>
+        <source>Rerun &amp;Failed</source>
+        <translation>重跑失败(&amp;F)</translation>
+    </message>
+    <message>
+        <source>Run only the cases that failed in the last run</source>
+        <translation>只运行上次失败的用例</translation>
+    </message>
+    <message>
+        <source>(test presets: %1)</source>
+        <translation>（测试预设：%1）</translation>
+    </message>
+    <message>
+        <source>&amp;Clean Project</source>
+        <translation>清理项目(&amp;C)</translation>
+    </message>
+    <message>
+        <source>Project: remove the build products of the selected configuration</source>
+        <translation>项目：删除所选配置的构建产物</translation>
+    </message>
+    <message>
+        <source>Re&amp;build Project</source>
+        <translation>重新构建项目(&amp;B)</translation>
+    </message>
+    <message>
+        <source>Project: clean, then build</source>
+        <translation>项目：先清理再构建</translation>
+    </message>
+    <message>
+        <source>&amp;Install Project</source>
+        <translation>安装项目(&amp;I)</translation>
+    </message>
+    <message>
+        <source>Project: install the build output to its install prefix</source>
+        <translation>项目：把构建产物安装到安装前缀</translation>
+    </message>
+    <message>
+        <source>&amp;Deploy Project</source>
+        <translation>部署项目(&amp;D)</translation>
+    </message>
+    <message>
+        <source>Project: package the build output for distribution</source>
+        <translation>项目：打包构建产物以便分发</translation>
+    </message>
+    <message>
+        <source>Run Con&amp;figuration...</source>
+        <translation>运行配置(&amp;F)...</translation>
+    </message>
+    <message>
+        <source>Edit the program arguments, working directory and environment variables used when the project runs</source>
+        <translation>编辑运行项目时使用的程序参数、工作目录和环境变量</translation>
+    </message>
+    <message>
+        <source>Project: the build target used by Build, Clean, Rebuild, Install and Deploy</source>
+        <translation>项目：构建、清理、重新构建、安装和部署使用的构建目标</translation>
+    </message>
+    <message>
+        <source>All targets</source>
+        <translation>所有目标</translation>
+    </message>
+    <message>
+        <source>The plugin that opened this project is no longer loaded — cannot continue.</source>
+        <translation>打开此项目的插件已不再加载——无法继续。</translation>
+    </message>
+    <message>
+        <source>build</source>
+        <translation>构建</translation>
+    </message>
+    <message>
+        <source>clean</source>
+        <translation>清理</translation>
+    </message>
+    <message>
+        <source>rebuild</source>
+        <translation>重新构建</translation>
+    </message>
+    <message>
+        <source>install</source>
+        <translation>安装</translation>
+    </message>
+    <message>
+        <source>deploy</source>
+        <translation>部署</translation>
+    </message>
+    <message>
+        <source>No %1 steps for %2 — the required build tools are missing, or the build tree is not configured yet.</source>
+        <translation>没有可用于 %2 的%1步骤——缺少所需的构建工具，或构建目录尚未配置。</translation>
+    </message>
+    <message>
+        <source>Run configuration saved for %1.</source>
+        <translation>已保存 %1 的运行配置。</translation>
+    </message>
+    <message>
+        <source>--- Project %1 succeeded ---</source>
+        <translation>--- 项目%1成功 ---</translation>
+    </message>
+    <message>
+        <source>--- Project %1 failed (exit %2) ---</source>
+        <translation>--- 项目%1失败（退出码 %2）---</translation>
+    </message>
+    <message>
+        <source>Run Configuration</source>
+        <translation>运行配置</translation>
+    </message>
 </context>
 <context>
     <name>MarkdownPreviewDialog</name>
@@ -7598,6 +7778,18 @@ Rebuild it now?</source>
         <source>Images (*.svg *.png *.ico *.xpm);;All files (*)</source>
         <translation>图像 (*.svg *.png *.ico *.xpm);;所有文件 (*)</translation>
     </message>
+    <message>
+        <source>Use the custom title bar (frameless window)</source>
+        <translation>使用自定义标题栏（无边框窗口）</translation>
+    </message>
+    <message>
+        <source>Language server (pyright)</source>
+        <translation>语言服务器（pyright）</translation>
+    </message>
+    <message>
+        <source>pyright-langserver executable; empty = PATH</source>
+        <translation>pyright-langserver 可执行文件；留空则查 PATH</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -7987,6 +8179,10 @@ Rebuild it now?</source>
         <source>%1 — %2% (%3/%4)</source>
         <translation>%1 — %2%（%3/%4）</translation>
     </message>
+    <message>
+        <source>Merged %1 .gcov files.</source>
+        <translation>已合并 %1 个 .gcov 文件。</translation>
+    </message>
 </context>
     <context>
         <name>CppToolchainPlugin</name>
@@ -8028,6 +8224,14 @@ Rebuild it now?</source>
     <message>
         <source>Formatter</source>
         <translation>格式化工具</translation>
+    </message>
+    <message>
+        <source>%1 Tools</source>
+        <translation>%1 工具</translation>
+    </message>
+    <message>
+        <source>Tools</source>
+        <translation>工具</translation>
     </message>
 </context>
 <context>
@@ -8078,6 +8282,62 @@ Rebuild it now?</source>
     <message>
         <source>Markdown plugin ready (highlighting, preview, outline, stats, markdownlint, marksman).</source>
         <translation>Markdown 插件已就绪（高亮、预览、大纲、统计、markdownlint、marksman）。</translation>
+    </message>
+</context>
+
+<context>
+    <name>LightCpp::Plugins::Python::PythonBackend</name>
+    <message>
+        <source>Language server (pyright)</source>
+        <translation>语言服务器（pyright）</translation>
+    </message>
+    <message>
+        <source>pyright-langserver executable; empty = PATH</source>
+        <translation>pyright-langserver 可执行文件；留空则查 PATH</translation>
+    </message>
+</context>
+
+<context>
+    <name>LightCpp::App::RunConfigurationDialog</name>
+    <message>
+        <source>Run Configuration</source>
+        <translation>运行配置</translation>
+    </message>
+    <message>
+        <source>One argument per line; leave empty to use the project default.</source>
+        <translation>每行一个参数；留空则使用项目默认值。</translation>
+    </message>
+    <message>
+        <source>Program &amp;arguments:</source>
+        <translation>程序参数(&amp;A)：</translation>
+    </message>
+    <message>
+        <source>Empty = the project directory</source>
+        <translation>留空 = 项目目录</translation>
+    </message>
+    <message>
+        <source>&amp;Browse...</source>
+        <translation>浏览(&amp;B)...</translation>
+    </message>
+    <message>
+        <source>Working Directory</source>
+        <translation>工作目录</translation>
+    </message>
+    <message>
+        <source>&amp;Working directory:</source>
+        <translation>工作目录(&amp;W)：</translation>
+    </message>
+    <message>
+        <source>One NAME=value per line; empty lines and lines without '=' are ignored.</source>
+        <translation>每行一个 NAME=value；空行和缺少“=”的行会被忽略。</translation>
+    </message>
+    <message>
+        <source>&amp;Environment variables:</source>
+        <translation>环境变量(&amp;E)：</translation>
+    </message>
+    <message>
+        <source>These settings apply when the project is run from the IDE. Relative working directories resolve against the project folder.</source>
+        <translation>这些设置在使用 IDE 运行项目时生效。相对工作目录以项目文件夹为基准解析。</translation>
     </message>
 </context>
 </TS>

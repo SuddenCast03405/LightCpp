@@ -52,22 +52,6 @@
         "kind": "toolchain"
       }
     ],
-    "projectBackends": [
-      {
-        "id": "java",
-        "label": "Java",
-        "descriptors": [
-          "pom.xml",
-          "build.gradle",
-          "build.gradle.kts",
-          "settings.gradle",
-          "settings.gradle.kts",
-          "build.xml"
-        ],
-        "priority": 65,
-        "implementation": "JavaPlugin"
-      }
-    ],
     "buildSystems": [
       {
         "id": "maven",

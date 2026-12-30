@@ -191,13 +191,13 @@ public:
     LightCpp::Plugin::PluginSettingsSchema settingsSchema() const override
     {
         LightCpp::Plugin::PluginSettingsSchema schema;
-        schema.title = tr("Go Toolchains");
+        schema.title = tr("Go Tools");
         schema.category = tr("Languages");
         schema.order = 200;
         schema.fileName = QStringLiteral("settings.json");
 
         LightCpp::Plugin::PluginSettingGroup tools;
-        tools.title = tr("Toolchains");
+        tools.title = tr("Tools");
         tools.description = tr("Executables this plugin starts. Empty means "
                                 "the plugin resolves the tool from PATH.");
         tools.fields = {
