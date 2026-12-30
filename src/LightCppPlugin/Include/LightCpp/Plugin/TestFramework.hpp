@@ -392,6 +392,12 @@ struct FileCoverage {
     /// The line numbers that were never executed — the failure jump target
     /// for "show me what the tests missed".
     QList<int> uncoveredLines;
+    /// Functions and branches, when the report format carries them. Zero
+    /// means the format did not report that dimension, not "none exist".
+    int functionsFound = 0;
+    int functionsHit = 0;
+    int branchesFound = 0;
+    int branchesHit = 0;
 
     [[nodiscard]] double percent() const
     {
@@ -406,6 +412,10 @@ struct CoverageReport {
     QList<FileCoverage> files;
     int totalLines = 0;
     int totalHit = 0;
+    int totalFunctions = 0;
+    int totalFunctionsHit = 0;
+    int totalBranches = 0;
+    int totalBranchesHit = 0;
     /// The format that was recognised, e.g. "lcov" / "gcov". Empty = nothing
     /// parsed, which is how the host tells "no coverage data" from "0%".
     QString format;

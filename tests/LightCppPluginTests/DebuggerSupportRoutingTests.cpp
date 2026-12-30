@@ -91,9 +91,11 @@ TEST(DebuggerSupportRouting, EachPluginCarriesItsOwnLaunchArguments)
         if (profile.id == QStringLiteral("gdb")) {
             // MI is the parseable form; without it the host would be reading
             // a human console.
-            EXPECT_EQ(profile.launchArguments,
+            EXPECT_EQ(profile.launchArguments.mid(0, 2),
                       QStringList({QStringLiteral("--interpreter=mi2"),
                                    QStringLiteral("--quiet")}));
+            EXPECT_TRUE(profile.launchArguments.contains(
+                QStringLiteral("-iex")));
             EXPECT_TRUE(profile.executableNames.contains(QStringLiteral("gdb.exe")));
         } else if (profile.id == QStringLiteral("cdb")) {
             EXPECT_TRUE(profile.launchArguments.contains(QStringLiteral("-lines")));

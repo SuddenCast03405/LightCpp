@@ -43,7 +43,7 @@ TEST(PytestProvider, RunCommandUsesFilterAndLabels)
     LightCpp::Plugin::TestRequest request;
     request.executable = QStringLiteral("/venv/bin/python");
     request.filter = QStringLiteral("tests/test_math.py::test_add");
-    request.labels = {QStringLiteral("slow")};
+    request.label = QStringLiteral("slow");
     const auto command = PyTest::PytestProvider().runCommand(request);
     EXPECT_EQ(command.program, QStringLiteral("/venv/bin/python"));
     EXPECT_TRUE(command.arguments.contains(

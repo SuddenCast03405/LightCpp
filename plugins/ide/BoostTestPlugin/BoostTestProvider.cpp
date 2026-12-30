@@ -162,6 +162,34 @@ TestCommand BoostTestProvider::rerunFailedCommand(const TestRequest& request,
     return runCommand(filtered);
 }
 
+QString BoostTestProvider::structuredOutputFormat() const
+{
+    return QStringLiteral("junit");
+}
+
+QList<TestOutcome> BoostTestProvider::parseStructuredOutput(
+    const QString& text) const
+{
+    QList<TestOutcome> outcomes;
+    for (const StructuredTestEvent& event : parseJUnitXmlTestEvents(text)) {
+        if (!event.isValid()) {
+            continue;
+        }
+        TestOutcome outcome;
+        outcome.suite = event.suite;
+        outcome.name = event.suite.isEmpty()
+                           ? event.name
+                           : event.suite + QLatin1Char('/') + event.name;
+        outcome.status = event.status;
+        outcome.durationMs = event.durationMs;
+        outcome.file = event.file;
+        outcome.line = event.line;
+        outcome.message = event.message;
+        outcomes.append(outcome);
+    }
+    return outcomes;
+}
+
 QList<TestOutcome> BoostTestProvider::parseRun(const TestRunOutput& output) const
 {
     QList<TestOutcome> outcomes;

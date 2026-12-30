@@ -49,13 +49,6 @@ CoverageReport mergeCoverageReports(const QList<CoverageReport>& reports)
             }
             target.linesFound = std::max(target.linesFound, file.linesFound);
             target.linesHit = std::max(target.linesHit, file.linesHit);
-            target.functionsFound =
-                std::max(target.functionsFound, file.functionsFound);
-            target.functionsHit =
-                std::max(target.functionsHit, file.functionsHit);
-            target.branchesFound =
-                std::max(target.branchesFound, file.branchesFound);
-            target.branchesHit = std::max(target.branchesHit, file.branchesHit);
         }
     }
     for (auto it = files.begin(); it != files.end(); ++it) {
@@ -66,10 +59,6 @@ CoverageReport mergeCoverageReports(const QList<CoverageReport>& reports)
         merged.files.append(file);
         merged.totalLines += file.linesFound;
         merged.totalHit += file.linesHit;
-        merged.totalFunctions += file.functionsFound;
-        merged.totalFunctionsHit += file.functionsHit;
-        merged.totalBranches += file.branchesFound;
-        merged.totalBranchesHit += file.branchesHit;
     }
     merged.format = format;
     return merged;
@@ -82,9 +71,6 @@ CoverageDelta compareCoverage(const CoverageReport& before,
     delta.linesPercentBefore = before.percent();
     delta.linesPercentAfter = after.percent();
     delta.linesDelta = after.totalHit - before.totalHit;
-    delta.functionsDelta =
-        after.totalFunctionsHit - before.totalFunctionsHit;
-    delta.branchesDelta = after.totalBranchesHit - before.totalBranchesHit;
     return delta;
 }
 
@@ -93,31 +79,10 @@ QString coverageSummaryText(const CoverageReport& report)
     if (report.isEmpty()) {
         return {};
     }
-    const auto percent = [](int hit, int found) {
-        return found == 0 ? 0.0
-                          : 100.0 * static_cast<double>(hit) /
-                                static_cast<double>(found);
-    };
     QString text = QStringLiteral("lines %1% (%2/%3)")
                        .arg(QString::number(report.percent(), 'f', 1))
                        .arg(report.totalHit)
                        .arg(report.totalLines);
-    if (report.totalFunctions > 0) {
-        text += QStringLiteral(", functions %1% (%2/%3)")
-                    .arg(QString::number(percent(report.totalFunctionsHit,
-                                                 report.totalFunctions),
-                                         'f', 1))
-                    .arg(report.totalFunctionsHit)
-                    .arg(report.totalFunctions);
-    }
-    if (report.totalBranches > 0) {
-        text += QStringLiteral(", branches %1% (%2/%3)")
-                    .arg(QString::number(percent(report.totalBranchesHit,
-                                                 report.totalBranches),
-                                         'f', 1))
-                    .arg(report.totalBranchesHit)
-                    .arg(report.totalBranches);
-    }
     return text;
 }
 

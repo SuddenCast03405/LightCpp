@@ -81,9 +81,9 @@ TestCommand GoTestProvider::runCommand(const TestRequest& request) const
     } else {
         arguments << QStringLiteral("./...");
     }
-    if (request.timeoutSeconds > 0) {
+    if (request.perTestTimeoutSec > 0) {
         arguments << QStringLiteral("-timeout")
-                  << QStringLiteral("%1s").arg(request.timeoutSeconds);
+                  << QStringLiteral("%1s").arg(request.perTestTimeoutSec);
     }
     return {QStringLiteral("go"), arguments};
 }

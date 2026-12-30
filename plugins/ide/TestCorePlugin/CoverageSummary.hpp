@@ -9,9 +9,9 @@
 //   hit       = the larger of the two (covered by either run)
 //   uncovered = lines uncovered in both (a line either run covered is covered)
 //
-// Branch and function totals are merged the same way. A format that does not
-// report them stays at zero, so a gcov-only report merged with an lcov one
-// does not invent branch coverage.
+// Function and branch deltas stay zero: the plugin-facing coverage report
+// carries line data, and the richer branch-aware report lives in
+// LightCppTesting.
 
 #pragma once
 
@@ -42,7 +42,7 @@ struct CoverageDelta {
     const LightCpp::Plugin::CoverageReport& before,
     const LightCpp::Plugin::CoverageReport& after);
 
-/// "lines 82.5% (33/40), functions 70.0% (7/10), branches 50.0% (5/10)".
+/// "lines 82.5% (33/40)".
 [[nodiscard]] QString coverageSummaryText(
     const LightCpp::Plugin::CoverageReport& report);
 

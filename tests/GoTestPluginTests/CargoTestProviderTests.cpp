@@ -23,7 +23,7 @@ TEST(CargoTestProvider, RerunsOneCaseWithExact)
     Rust::CargoTestProvider provider;
     TestRequest request;
     request.filter = QStringLiteral("adds");
-    request.jobs = 2;
+    request.parallelJobs = 2;
     const auto command = provider.runCommand(request);
     EXPECT_EQ(command.program, QStringLiteral("cargo"));
     EXPECT_EQ(command.arguments,

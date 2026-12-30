@@ -90,15 +90,14 @@ TestCommand PytestProvider::runCommand(const TestRequest& request) const
     if (!request.filter.isEmpty()) {
         arguments << request.filter;
     }
-    if (!request.labels.isEmpty()) {
-        arguments << QStringLiteral("-m")
-                  << request.labels.join(QStringLiteral(" and "));
+    if (!request.label.isEmpty()) {
+        arguments << QStringLiteral("-m") << request.label;
     }
-    if (request.timeoutSeconds > 0) {
+    if (request.perTestTimeoutSec > 0) {
         // pytest-timeout is common but optional; passing it only when the
         // user configured a timeout keeps the default run working without it.
         arguments << QStringLiteral("--timeout")
-                  << QString::number(request.timeoutSeconds);
+                  << QString::number(request.perTestTimeoutSec);
     }
     return {python(request), arguments};
 }

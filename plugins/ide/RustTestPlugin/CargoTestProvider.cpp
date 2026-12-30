@@ -81,9 +81,9 @@ TestCommand CargoTestProvider::runCommand(const TestRequest& request) const
         arguments << request.filter;
         libtest << QStringLiteral("--exact");
     }
-    if (request.jobs > 0) {
+    if (request.parallelJobs > 0) {
         libtest << QStringLiteral("--test-threads")
-                << QString::number(request.jobs);
+                << QString::number(request.parallelJobs);
     }
     if (!libtest.isEmpty()) {
         arguments << QStringLiteral("--") << libtest;
