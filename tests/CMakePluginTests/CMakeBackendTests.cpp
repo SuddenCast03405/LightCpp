@@ -333,6 +333,95 @@ TEST(CMakeBackend, OutputPathIsReadFromTheBuildTree)
     EXPECT_TRUE(plugin.outputPath(QStringLiteral("Debug")).isEmpty());
 }
 
+TEST(CMakeBackend, CleanInstallAndDeployFollowTheTreeCapabilities)
+{
+    const QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString root = makeProject(dir);
+    const QString tree = QDir(QDir(root).filePath(QStringLiteral("build")))
+                             .filePath(QStringLiteral("Debug"));
+
+    LightCpp::Plugin::CMakeProjectPlugin plugin;
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(plugin.openProject(QDir(root).filePath(QStringLiteral("CMakeLists.txt")),
+                                   &summary, &error));
+
+    // Before configure there is nothing to clean, install or package.
+    EXPECT_TRUE(plugin.cleanSteps(request(QStringLiteral("Debug"))).isEmpty());
+    EXPECT_TRUE(plugin.installSteps(request(QStringLiteral("Debug"))).isEmpty());
+    EXPECT_TRUE(plugin.deploySteps(request(QStringLiteral("Debug"))).isEmpty());
+
+    writeFile(QDir(tree).filePath(QStringLiteral("CMakeCache.txt")),
+              QByteArray("CMAKE_PROJECT_NAME:STATIC=hello\n"));
+
+    const auto clean = plugin.cleanSteps(request(QStringLiteral("Debug")));
+    ASSERT_EQ(clean.size(), 1);
+    EXPECT_EQ(clean.first().program, QStringLiteral("cmake"));
+    EXPECT_EQ(clean.first().workingDirectory, root);
+    EXPECT_TRUE(clean.first().arguments.contains(QStringLiteral("--build")));
+    EXPECT_TRUE(clean.first().arguments.contains(tree));
+    EXPECT_TRUE(clean.first().arguments.contains(QStringLiteral("clean")));
+
+    const auto install = plugin.installSteps(request(QStringLiteral("Debug")));
+    ASSERT_EQ(install.size(), 1);
+    EXPECT_EQ(install.first().program, QStringLiteral("cmake"));
+    EXPECT_TRUE(install.first().arguments.contains(QStringLiteral("--install")));
+    EXPECT_TRUE(install.first().arguments.contains(tree));
+    EXPECT_TRUE(install.first().arguments.contains(QStringLiteral("Debug")));
+
+    // No CPackConfig.cmake in the tree: Deploy is not offered.
+    EXPECT_TRUE(plugin.deploySteps(request(QStringLiteral("Debug"))).isEmpty());
+    writeFile(QDir(tree).filePath(QStringLiteral("CPackConfig.cmake")),
+              QByteArray("set(CPACK_PACKAGE_NAME hello)\n"));
+    const auto deploy = plugin.deploySteps(request(QStringLiteral("Debug")));
+    ASSERT_EQ(deploy.size(), 1);
+    EXPECT_EQ(deploy.first().program, QStringLiteral("cpack"));
+    EXPECT_TRUE(deploy.first().arguments.contains(
+        QDir(tree).filePath(QStringLiteral("CPackConfig.cmake"))));
+}
+
+TEST(CMakeBackend, BuildTargetIsPassedAndUnsafeNamesAreIgnored)
+{
+    const QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString root = makeProject(dir);
+    writeFile(QDir(root).filePath(QStringLiteral("CMakeLists.txt")),
+              QByteArray("cmake_minimum_required(VERSION 3.20)\n"
+                         "project(hello CXX)\n"
+                         "add_executable(hello main.cpp)\n"
+                         "add_executable(tool tool.cpp)\n"));
+    const QString tree = QDir(QDir(root).filePath(QStringLiteral("build")))
+                             .filePath(QStringLiteral("Debug"));
+    writeFile(QDir(tree).filePath(QStringLiteral("CMakeCache.txt")),
+              QByteArray("CMAKE_PROJECT_NAME:STATIC=hello\n"));
+
+    LightCpp::Plugin::CMakeProjectPlugin plugin;
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(plugin.openProject(QDir(root).filePath(QStringLiteral("CMakeLists.txt")),
+                                   &summary, &error));
+
+    EXPECT_EQ(plugin.buildTargets(),
+              (QStringList{QStringLiteral("hello"), QStringLiteral("tool")}));
+
+    LightCpp::Plugin::BuildRequest r = request(QStringLiteral("Debug"));
+    r.target = QStringLiteral("tool");
+    const auto steps = plugin.buildSteps(r);
+    ASSERT_EQ(steps.size(), 1);
+    const QStringList& args = steps.first().arguments;
+    const qsizetype targetIndex = args.indexOf(QStringLiteral("--target"));
+    ASSERT_GE(targetIndex, 0) << args.join(QLatin1Char(' ')).toStdString();
+    ASSERT_LT(targetIndex + 1, args.size());
+    EXPECT_EQ(args.at(targetIndex + 1), QStringLiteral("tool"));
+
+    // An option-like target must never reach the command line.
+    r.target = QStringLiteral("--config");
+    const auto unsafe = plugin.buildSteps(r);
+    ASSERT_EQ(unsafe.size(), 1);
+    EXPECT_FALSE(unsafe.first().arguments.contains(QStringLiteral("--target")));
+}
+
 TEST(CMakeBackend, LoadsThroughThePluginManagerLikeEveryOtherBackend)
 {
     SilentServices services;

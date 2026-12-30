@@ -28,6 +28,7 @@ class QPaintEvent;
 #include "LightCpp/App/OutputPanel.hpp"
 #include "LightCpp/App/ProcessShutdown.hpp"
 #include "LightCpp/App/ProcessTree.hpp"
+#include "LightCpp/App/RunConfiguration.hpp"
 #include "LightCpp/App/StartupPage.hpp"
 #include "LightCpp/App/TestController.hpp"
 #include "LightCpp/App/TestExplorer.hpp"
@@ -40,6 +41,7 @@ class QPaintEvent;
 #include "LightCpp/Text/Encoding.hpp"
 #include "LightCpp/Testing/TestPresets.hpp"
 #include "LightCpp/Text/TextFile.hpp"
+#include "LightCpp/Workbench/PtyProcess.hpp"
 
 #include <memory>
 #include <optional>
@@ -64,6 +66,7 @@ class QLabel;
 class QListWidget;
 class QTabWidget;
 class QComboBox;
+class QMenuBar;
 class QAction;
 class QActionGroup;
 class QProcess;
@@ -300,6 +303,7 @@ private slots:
     void showMarkdownPreview();
     void showAnalysisPanel();
     void showTerminalPanel();
+    void startEmbeddedTerminal();
     void showTestRunnerPanel();
     void showDebugViewsPanel();
     /// The target hit a breakpoint or signal: jump to the reported position.
@@ -367,6 +371,16 @@ private slots:
     void onBuildAndRunProject();
     void onRunProject();
     void onCloseProject();
+    /// Project: remove build products of the selected configuration.
+    void onCleanProject();
+    /// Project: clean, then build.
+    void onRebuildProject();
+    /// Project: install the build output (backend capability).
+    void onInstallProject();
+    /// Project: package/deploy the build output (backend capability).
+    void onDeployProject();
+    /// Edit the project's run arguments, working directory and environment.
+    void onRunConfiguration();
     /// Load a project from an explicit path — the body of
     /// File > Open Project..., separated out so it takes a path rather than
     /// going through a dialog every time.
@@ -727,6 +741,21 @@ private:
     /// Convert plugin build steps into the internal queue's step type.
     [[nodiscard]] QList<ProjectStep>
     toProjectSteps(const QList<LightCpp::Plugin::BuildStep>& steps) const;
+    /// Which project operation the build queue is running (clean, rebuild,
+    /// install, deploy, or the default empty = build).
+    enum class ProjectOperation { Build, Clean, Rebuild, Install, Deploy };
+    ProjectOperation currentProjectOperation_ = ProjectOperation::Build;
+    /// Fill the backend's steps for `operation` into the queue and start it.
+    void runProjectOperation(ProjectOperation operation);
+    /// Refresh the toolbar target selector from the open backend.
+    void refreshProjectTargets();
+    /// True when the open project is a C/C++ project (what clang-format's
+    /// project-wide formatting applies to).
+    [[nodiscard]] bool projectSupportsCppFormatting() const;
+    /// Close unmodified tabs whose files live under `root` (old project's
+    /// files when switching or closing a project).
+    void closeTabsUnderDirectory(const QString& root,
+                                 const QString& keepRoot = QString());
     /// Resolve the tool paths and configuration a project backend needs.
     [[nodiscard]] LightCpp::Plugin::BuildRequest makeBuildRequest() const;
 
@@ -802,7 +831,8 @@ private:
     /// `arguments` reach the program in every output mode (captured, console
     /// pauser, embedded/external terminal).
     void startProgram(const QString& exePath, const QString& workDir,
-                      const QStringList& arguments = {});
+                      const QStringList& arguments = {},
+                      const QStringList& environment = {});
     /// Create the embedded program runner (a merged-channel QProcess whose
     /// output goes through the run decoder) exactly once. Used both by the
     /// captured Program Output mode and by embedded terminal modes.
@@ -843,13 +873,15 @@ private:
     /// (preferences run.output = "consolePauser"). Nothing is captured; the
     /// console owns the program's input and output.
     void startWithConsolePauser(const QString& exePath, const QString& workDir,
-                                const QStringList& arguments);
+                                const QStringList& arguments,
+                                const QStringList& environment = {});
     /// Launch `exePath` inside a user-defined terminal from the editable
     /// list (preferences run.output = a terminal id). Embedded terminals are
     /// captured by the Program Output channel; non-embedded ones open their
     /// own console window. Either way the IDE keeps no input field.
     void startInTerminal(const QString& exePath, const QString& workDir,
-                         const QStringList& arguments);
+                         const QStringList& arguments,
+                         const QStringList& environment = {});
     /// The system's default console code page as an iconv name ("GBK" on
     /// zh-CN Windows). Console-backed run modes compile the program's
     /// narrow literals for it, since their output lands in a real console
@@ -1081,6 +1113,9 @@ private:
     AnalysisPanel* analysisPanel_ = nullptr;
     QDialog* terminalDialog_ = nullptr;
     TerminalWidget* terminalWidget_ = nullptr;
+    /// The real pseudo-terminal session (POSIX). Null when the platform has no
+    /// pty implementation; `terminalProcess_` is the pipe-based fallback then.
+    std::unique_ptr<LightCpp::Workbench::Terminal::PtyProcess> terminalPty_;
     QProcess* terminalProcess_ = nullptr;
     QDialog* testRunnerDialog_ = nullptr;
     TestExplorerPanel* testRunnerPanel_ = nullptr;
@@ -1190,6 +1225,11 @@ private:
     QAction* actBuildProject_ = nullptr;
     QAction* actBuildRunProject_ = nullptr;
     QAction* actRunProject_ = nullptr;
+    QAction* actCleanProject_ = nullptr;
+    QAction* actRebuildProject_ = nullptr;
+    QAction* actInstallProject_ = nullptr;
+    QAction* actDeployProject_ = nullptr;
+    QAction* actRunConfig_ = nullptr;
     QAction* actCloseProject_ = nullptr;
     QAction* actGitRefresh_ = nullptr;
     QAction* actGitStageAll_ = nullptr;
@@ -1279,6 +1319,17 @@ private:
     /// Set by "Build and Run Project": the next successful build starts the
     /// program instead of stopping at the build log.
     bool runAfterProjectBuild_ = false;
+    /// Selected build target from the toolbar (empty = all/default).
+    QString projectTarget_;
+    /// Toolbar target selector.
+    QComboBox* projectTargetCombo_ = nullptr;
+    /// The window's one QMenuBar. Kept as a member because the frameless
+    /// chrome wrapper becomes the menu widget: QWidget::menuBar() would
+    /// otherwise create a fresh QMenuBar and replace (deleting) the wrapper.
+    QMenuBar* hostMenuBar_ = nullptr;
+    /// Run settings for the open project (arguments, working directory,
+    /// environment), loaded when the project opens.
+    LightCpp::App::ProjectRunConfiguration runConfig_;
 
     /// MSVC located at start-up, in the background. cl.exe cannot be launched
     /// bare — it needs INCLUDE/LIB pointing at both its own toolset and the

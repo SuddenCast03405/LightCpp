@@ -1504,6 +1504,10 @@ MainWindow::~MainWindow()
     if (pluginManager_ != nullptr) {
         pluginManager_->shutdownPlugins();
     }
+    if (terminalPty_ != nullptr) {
+        terminalPty_->stop();
+        terminalPty_.reset();
+    }
     if (terminalProcess_ != nullptr
         && terminalProcess_->state() != QProcess::NotRunning) {
         terminalProcess_->terminate();
@@ -3127,11 +3131,11 @@ void MainWindow::registerCommand(const QString& pluginName, const QString& id,
         pluginsMenu_ = new QMenu(tr("&Plugins"), this);
         pluginsMenu_->setObjectName(QStringLiteral("menuPlugins"));
         // Insert before Help, so plugin commands sit with the other tools.
-        const QList<QAction*> menuActions = menuBar()->actions();
+        const QList<QAction*> menuActions = hostMenuBar_->actions();
         if (!menuActions.isEmpty()) {
-            menuBar()->insertMenu(menuActions.last(), pluginsMenu_);
+            hostMenuBar_->insertMenu(menuActions.last(), pluginsMenu_);
         } else {
-            menuBar()->addMenu(pluginsMenu_);
+            hostMenuBar_->addMenu(pluginsMenu_);
         }
     }
     auto* action = new QAction(label, pluginsMenu_);
@@ -3163,7 +3167,7 @@ void MainWindow::removePluginCommands(const QString& pluginName)
         // No plugin registers a command any more: an empty submenu is worse
         // than none at all, so the Plugins menu itself goes away too.
         if (QAction* menuAction = pluginsMenu_->menuAction()) {
-            menuBar()->removeAction(menuAction);
+            hostMenuBar_->removeAction(menuAction);
         }
         pluginsMenu_->deleteLater();
         pluginsMenu_ = nullptr;
@@ -3895,24 +3899,49 @@ void MainWindow::updateCustomTitleBarChrome(bool enableFrameless)
             connect(customTitleBar_,
                     &LightCpp::App::CustomTitleBar::closeRequested,
                     this, &MainWindow::close);
-            auto* chrome = new QWidget(this);
-            chrome->setObjectName(QStringLiteral("framelessChromeWidget"));
-            auto* chromeLayout = new QVBoxLayout(chrome);
-            chromeLayout->setContentsMargins(0, 0, 0, 0);
-            chromeLayout->setSpacing(0);
-            chromeLayout->addWidget(customTitleBar_);
-            if (QMenuBar* mb = menuBar()) {
-                chromeLayout->addWidget(mb);
-            }
-            setMenuWidget(chrome);
         }
+        // Always rebuild the chrome wrapper: after leaving frameless mode the
+        // old wrapper is gone, and the title bar and menu bar must be moved
+        // into the new one.
+        auto* chrome = new QWidget(this);
+        chrome->setObjectName(QStringLiteral("framelessChromeWidget"));
+        auto* chromeLayout = new QVBoxLayout(chrome);
+        chromeLayout->setContentsMargins(0, 0, 0, 0);
+        chromeLayout->setSpacing(0);
+        chromeLayout->addWidget(customTitleBar_);
+        if (QMenuBar* mb = hostMenuBar_) {
+            chromeLayout->addWidget(mb);
+        }
+        setMenuWidget(chrome);
         customTitleBar_->show();
         setWindowFlag(Qt::FramelessWindowHint, true);
+        // Changing a window flag hides the window; show it again so enabling
+        // the custom title bar does not make the main window disappear.
+        show();
     } else {
+        // Put the menu bar back where QMainWindow expects it and drop the
+        // chrome wrapper; hide (not delete) the title bar, which is reused if
+        // the option is enabled again.
+        QMenuBar* mb = hostMenuBar_;
+        if (mb != nullptr) {
+            mb->setParent(this);
+        }
         if (customTitleBar_ != nullptr) {
+            customTitleBar_->setParent(this);
             customTitleBar_->hide();
         }
+        const QPointer<QWidget> oldChrome = menuWidget();
+        setMenuWidget(nullptr);
+        if (mb != nullptr) {
+            setMenuBar(mb);
+            mb->setVisible(true);
+        }
+        if (oldChrome != nullptr && oldChrome != mb
+            && oldChrome != customTitleBar_) {
+            oldChrome->deleteLater();
+        }
         setWindowFlag(Qt::FramelessWindowHint, false);
+        show();
     }
 }
 
@@ -4802,7 +4831,7 @@ QString MainWindow::registerPluginMenuBar(
         }
     }
     QAction* before = nullptr;
-    for (QAction* existing : menuBar()->actions()) {
+    for (QAction* existing : hostMenuBar_->actions()) {
         if (!beforeMenuId.isEmpty()
             && existing->objectName() == beforeMenuId) {
             before = existing;
@@ -4810,7 +4839,7 @@ QString MainWindow::registerPluginMenuBar(
         }
     }
     if (before == nullptr && !beforeMenuId.isEmpty()) {
-        for (QAction* existing : menuBar()->actions()) {
+        for (QAction* existing : hostMenuBar_->actions()) {
             QMenu* candidate = existing->menu();
             if (candidate != nullptr
                 && candidate->objectName() == beforeMenuId) {
@@ -4820,7 +4849,7 @@ QString MainWindow::registerPluginMenuBar(
         }
     }
     if (before == nullptr) {
-        for (QAction* existing : menuBar()->actions()) {
+        for (QAction* existing : hostMenuBar_->actions()) {
             QMenu* candidate = existing->menu();
             if (candidate != nullptr
                 && candidate->objectName() == QLatin1String("menuHelp")) {
@@ -4830,9 +4859,9 @@ QString MainWindow::registerPluginMenuBar(
         }
     }
     if (before != nullptr) {
-        menuBar()->insertMenu(before, menu);
+        hostMenuBar_->insertMenu(before, menu);
     } else {
-        menuBar()->addMenu(menu);
+        hostMenuBar_->addMenu(menu);
     }
     PluginWidgetRecord record;
     record.pluginName = pluginName;
@@ -4925,7 +4954,7 @@ void MainWindow::removePluginUi(const QString& pluginName)
             }
         } else if (record.kind == QLatin1String("menubar")) {
             if (auto* menu = qobject_cast<QMenu*>(widget); menu != nullptr) {
-                menuBar()->removeAction(menu->menuAction());
+                hostMenuBar_->removeAction(menu->menuAction());
                 menu->deleteLater();
             }
         }
@@ -5727,7 +5756,7 @@ void MainWindow::installPluginUiExtensions()
         }
         auto* menu = new QMenu(provider->title(), this);
         menu->setObjectName(provider->menuId());
-        const QList<QAction*> existing = menuBar()->actions();
+        const QList<QAction*> existing = hostMenuBar_->actions();
         QAction* before = nullptr;
         if (!provider->beforeMenuId().isEmpty()) {
             for (QAction* action : existing) {
@@ -5741,9 +5770,9 @@ void MainWindow::installPluginUiExtensions()
             before = existing.last();  // before Help
         }
         if (before != nullptr) {
-            menuBar()->insertMenu(before, menu);
+            hostMenuBar_->insertMenu(before, menu);
         } else {
-            menuBar()->addMenu(menu);
+            hostMenuBar_->addMenu(menu);
         }
         provider->populateMenu(menu, this);
     }
@@ -5752,13 +5781,13 @@ void MainWindow::installPluginUiExtensions()
     // A plain clickable item next to the menus (no dropdown): the "Submit"
     // button a judging plugin needs. Inserted before Help like plugin menus.
     const auto insertBeforeHelp = [this](QAction* action) {
-        for (QAction* existing : menuBar()->actions()) {
+        for (QAction* existing : hostMenuBar_->actions()) {
             if (existing->objectName() == QLatin1String("menuHelp")) {
-                menuBar()->insertAction(existing, action);
+                hostMenuBar_->insertAction(existing, action);
                 return;
             }
         }
-        menuBar()->addAction(action);
+        hostMenuBar_->addAction(action);
     };
     for (LightCpp::Plugin::MenuBarActionProvider* provider :
          pluginManager_->menuBarActionProviders()) {
@@ -6231,6 +6260,7 @@ LightCpp::Plugin::BuildRequest MainWindow::makeBuildRequest() const
                                      QStringLiteral("cmake"));
     request.ninja = resolveBuildTool(QStringLiteral("ninja"),
                                      QStringLiteral("ninja"));
+    request.target = projectTarget_;
     return request;
 }
 
@@ -7018,7 +7048,7 @@ void MainWindow::createActions()
            "(Ctrl+Shift+B)"));
     connect(actBuildProject_, &QAction::triggered, this, &MainWindow::onBuildProject);
 
-    actBuildRunProject_ = new QAction(QIcon::fromTheme(QStringLiteral("run-build")),
+    actBuildRunProject_ = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-start")),
                                       tr("Build and &Run Project"), this);
     actBuildRunProject_->setShortcut(QKeySequence(QStringLiteral("Shift+F6")));
     actBuildRunProject_->setStatusTip(
@@ -7038,8 +7068,38 @@ void MainWindow::createActions()
     actRunProject_->setStatusTip(
         tr("Project: run the last build without rebuilding"));
     actRunProject_->setToolTip(
-        tr("Project: run the executable from the last build (F6)"));
+        tr("Project: run the executable from the last build (Ctrl+F6)"));
     connect(actRunProject_, &QAction::triggered, this, &MainWindow::onRunProject);
+
+    actCleanProject_ = new QAction(QIcon::fromTheme(QStringLiteral("edit-clear-all")),
+                                   tr("&Clean Project"), this);
+    actCleanProject_->setStatusTip(
+        tr("Project: remove the build products of the selected configuration"));
+    connect(actCleanProject_, &QAction::triggered, this, &MainWindow::onCleanProject);
+
+    actRebuildProject_ = new QAction(tr("Re&build Project"), this);
+    actRebuildProject_->setStatusTip(tr("Project: clean, then build"));
+    connect(actRebuildProject_, &QAction::triggered, this,
+            &MainWindow::onRebuildProject);
+
+    actInstallProject_ = new QAction(tr("&Install Project"), this);
+    actInstallProject_->setStatusTip(
+        tr("Project: install the build output to its install prefix"));
+    connect(actInstallProject_, &QAction::triggered, this,
+            &MainWindow::onInstallProject);
+
+    actDeployProject_ = new QAction(tr("&Deploy Project"), this);
+    actDeployProject_->setStatusTip(
+        tr("Project: package the build output for distribution"));
+    connect(actDeployProject_, &QAction::triggered, this,
+            &MainWindow::onDeployProject);
+
+    actRunConfig_ = new QAction(tr("Run Con&figuration..."), this);
+    actRunConfig_->setStatusTip(
+        tr("Edit the program arguments, working directory and environment "
+           "variables used when the project runs"));
+    connect(actRunConfig_, &QAction::triggered, this,
+            &MainWindow::onRunConfiguration);
 
     actCloseProject_ = new QAction(tr("&Close Project"), this);
     actCloseProject_->setStatusTip(tr("Forget the open project and its build tree"));
@@ -7179,6 +7239,11 @@ void MainWindow::createActions()
         {actBuildProject_, "actionBuildProject"},
         {actBuildRunProject_, "actionBuildRunProject"},
         {actRunProject_, "actionRunProject"},
+        {actCleanProject_, "actionCleanProject"},
+        {actRebuildProject_, "actionRebuildProject"},
+        {actInstallProject_, "actionInstallProject"},
+        {actDeployProject_, "actionDeployProject"},
+        {actRunConfig_, "actionRunConfiguration"},
         {actCloseProject_, "actionCloseProject"},
         {actGitRefresh_, "actionGitRefresh"},
         {actGitStageAll_, "actionGitStageAll"},
@@ -7226,18 +7291,14 @@ void MainWindow::syncSidePanelToggles()
 
 void MainWindow::createMenuBar()
 {
+    hostMenuBar_ = QMainWindow::menuBar();
     // Every menu carries a stable objectName: plugins address menus by id
     // (ide.ui.setMenuTitle("menuFile", ...)), so the ids are contract.
-    auto* fileMenu = menuBar()->addMenu(tr("&File"));
+    auto* fileMenu = hostMenuBar_->addMenu(tr("&File"));
     fileMenu->setObjectName(QStringLiteral("menuFile"));
     fileMenu->addAction(actNew_);
     fileMenu->addAction(actOpen_);
     fileMenu->addAction(actOpenFolder_);
-    fileMenu->addSeparator();
-    // Project entry points live here: "open/new" are File operations first,
-    // the Project menu keeps the build/run half of the workflow.
-    fileMenu->addAction(actOpenProject_);
-    fileMenu->addAction(actNewProject_);
     fileMenu->addSeparator();
     fileMenu->addAction(actSave_);
     fileMenu->addAction(actSaveAs_);
@@ -7245,7 +7306,7 @@ void MainWindow::createMenuBar()
     fileMenu->addSeparator();
     fileMenu->addAction(actExit_);
 
-    auto* editMenu = menuBar()->addMenu(tr("&Edit"));
+    auto* editMenu = hostMenuBar_->addMenu(tr("&Edit"));
     editMenu->setObjectName(QStringLiteral("menuEdit"));
     editMenu->addAction(actUndo_);
     editMenu->addAction(actRedo_);
@@ -7258,8 +7319,6 @@ void MainWindow::createMenuBar()
     editMenu->addAction(actFindNext_);
     editMenu->addAction(actFindPrev_);
     editMenu->addAction(actReplace_);
-    editMenu->addSeparator();
-    editMenu->addAction(actSearchInProject_);
     editMenu->addSeparator();
     editMenu->addAction(actSwitchHeaderSource_);
     editMenu->addSeparator();
@@ -7288,18 +7347,32 @@ void MainWindow::createMenuBar()
     editMenu->addSeparator();
     editMenu->addAction(actSettings_);
 
-    auto* projectMenu = menuBar()->addMenu(tr("&Project"));
+    auto* projectMenu = hostMenuBar_->addMenu(tr("&Project"));
     projectMenu->setObjectName(QStringLiteral("menuProject"));
+    // One home for the whole project workflow: create, open, search, build,
+    // run, stop, format and close all sit in the Project menu instead of
+    // being split across File, Edit, View and Tools.
+    projectMenu->addAction(actNewProject_);
+    projectMenu->addAction(actOpenProject_);
+    projectMenu->addAction(actCloseProject_);
+    projectMenu->addSeparator();
+    projectMenu->addAction(actSearchInProject_);
+    projectMenu->addSeparator();
     projectMenu->addAction(actConfigureProject_);
     projectMenu->addAction(actBuildProject_);
+    projectMenu->addAction(actRebuildProject_);
+    projectMenu->addAction(actCleanProject_);
     projectMenu->addAction(actBuildRunProject_);
     projectMenu->addAction(actRunProject_);
+    projectMenu->addAction(actStopRun_);
+    projectMenu->addAction(actRunConfig_);
+    projectMenu->addSeparator();
+    projectMenu->addAction(actInstallProject_);
+    projectMenu->addAction(actDeployProject_);
     projectMenu->addSeparator();
     projectMenu->addAction(actFormatProject_);
-    projectMenu->addSeparator();
-    projectMenu->addAction(actCloseProject_);
 
-    auto* toolsMenu = menuBar()->addMenu(tr("&Tools"));
+    auto* toolsMenu = hostMenuBar_->addMenu(tr("&Tools"));
     toolsMenu->setObjectName(QStringLiteral("menuTools"));
     toolsMenu->addAction(actSyntaxCheck_);
     toolsMenu->addAction(actReloadSettings_);
@@ -7313,7 +7386,7 @@ void MainWindow::createMenuBar()
     toolsMenu->addAction(actOpenAnalysisPanel_);
     toolsMenu->addAction(actOpenTerminalPanel_);
 
-    auto* debugMenu = menuBar()->addMenu(tr("&Debug"));
+    auto* debugMenu = hostMenuBar_->addMenu(tr("&Debug"));
     debugMenu->setObjectName(QStringLiteral("menuDebug"));
     debugMenu->addAction(actToggleBreakpoint_);
     debugMenu->addSeparator();
@@ -7340,7 +7413,7 @@ void MainWindow::createMenuBar()
     // created first, so Alt+T always opened Tools and the Tests menu had no
     // keyboard route at all. "&Tests" underlined T; the F/E/P/T/D/V/G/H of
     // the other menus leave S free, so the "s" carries the mnemonic (Alt+S).
-    auto* testMenu = menuBar()->addMenu(tr("Te&sts"));
+    auto* testMenu = hostMenuBar_->addMenu(tr("Te&sts"));
     testMenu->setObjectName(QStringLiteral("menuTests"));
     testMenu->addAction(actTestRefresh_);
     testMenu->addSeparator();
@@ -7353,7 +7426,7 @@ void MainWindow::createMenuBar()
     testMenu->addAction(actTestCoverage_);
     testMenu->addAction(actOpenTestRunnerPanel_);
 
-    auto* viewMenu = menuBar()->addMenu(tr("&View"));
+    auto* viewMenu = hostMenuBar_->addMenu(tr("&View"));
     viewMenu->setObjectName(QStringLiteral("menuView"));
     viewMenu->addAction(actToggleExplorer_);
     if (actToggleProjectPanel_ != nullptr) {
@@ -7380,7 +7453,7 @@ void MainWindow::createMenuBar()
     viewMenu->addAction(actCommandPalette_);
     viewMenu->addAction(actMarkdownPreview_);
 
-    auto* gitMenu = menuBar()->addMenu(tr("&Git"));
+    auto* gitMenu = hostMenuBar_->addMenu(tr("&Git"));
     gitMenu->setObjectName(QStringLiteral("menuGit"));
     gitMenu->addAction(actGitRefresh_);
     gitMenu->addSeparator();
@@ -7397,7 +7470,7 @@ void MainWindow::createMenuBar()
     gitMenu->addAction(actGitClone_);
     gitMenu->addAction(actGitInit_);
 
-    auto* helpMenu = menuBar()->addMenu(tr("&Help"));
+    auto* helpMenu = hostMenuBar_->addMenu(tr("&Help"));
     helpMenu->setObjectName(QStringLiteral("menuHelp"));
     helpMenu->addAction(actAbout_);
 }
@@ -7420,6 +7493,24 @@ void MainWindow::createToolBar()
     tb->addAction(actBuildProject_);
     tb->addAction(actBuildRunProject_);
     tb->addAction(actRunProject_);
+    tb->addSeparator();
+    projectTargetCombo_ = new QComboBox(tb);
+    projectTargetCombo_->setObjectName(QStringLiteral("projectTargetCombo"));
+    projectTargetCombo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    projectTargetCombo_->setToolTip(
+        tr("Project: the build target used by Build, Clean, Rebuild, Install "
+           "and Deploy"));
+    projectTargetCombo_->addItem(tr("All targets"), QString());
+    projectTargetCombo_->setEnabled(false);
+    connect(projectTargetCombo_, &QComboBox::currentIndexChanged, this,
+            [this](int) {
+        if (projectTargetCombo_ == nullptr) {
+            return;
+        }
+        projectTarget_ = projectTargetCombo_->currentData().toString();
+        updateProjectActions();
+    });
+    tb->addWidget(projectTargetCombo_);
 
     // Everything past the spacer goes to the far right, which is where a
     // build configuration belongs: it is a setting, not an action.
@@ -8913,6 +9004,8 @@ void MainWindow::refreshProjectManager()
     projectManager_->setFileTypeLabels(policy.typeLabels);
     projectManager_->setProject(projectDisplayName(), root,
                                 ProjectManager::collectProjectFiles(root, policy));
+    // Editing CMakeLists.txt in the project panel can add or remove targets.
+    refreshProjectTargets();
     updateWindowTitle();
 }
 
@@ -11035,8 +11128,18 @@ void MainWindow::onCloseProject()
     if (projectKind_ == ProjectKind::None) {
         return;
     }
+    // A program started from this project does not get to outlive it: closing
+    // the project stops the run, the same as Tools > Stop Program would.
+    const bool programRunning = runner_ != nullptr
+        && runner_->state() != QProcess::NotRunning;
+    const bool terminalRunning = terminalRunner_ != nullptr
+        && terminalRunner_->state() != QProcess::NotRunning;
+    if (programRunning || terminalRunning) {
+        onStopProgram();
+    }
     outputPanel_->showChannel(OutputPanel::ChannelBuild);
     const QString previous = projectRootDirectory();
+    closeTabsUnderDirectory(previous);
     clearProjectState();
     syncLanguageServerForProjectChange(previous);
     // No project, no overlay: the project's config/ stops applying here.
@@ -11055,6 +11158,14 @@ void MainWindow::clearProjectState()
     pluginSummary_ = {};
     projectPath_.clear();
     lastProjectExe_.clear();
+    runConfig_ = {};
+    projectTarget_.clear();
+    if (projectTargetCombo_ != nullptr) {
+        const QSignalBlocker blocker(projectTargetCombo_);
+        projectTargetCombo_->clear();
+        projectTargetCombo_->addItem(tr("All targets"), QString());
+        projectTargetCombo_->setEnabled(false);
+    }
     if (projectManager_ != nullptr) {
         projectManager_->clearProject();
     }
@@ -11073,6 +11184,7 @@ void MainWindow::clearProjectState()
 
 void MainWindow::onConfigureProject()
 {
+    currentProjectOperation_ = ProjectOperation::Build;
     outputPanel_->showChannel(OutputPanel::ChannelBuild);
     if (projectKind_ == ProjectKind::None) {
         outputPanel_->appendBuildOutput(tr("No project is open."));
@@ -11103,6 +11215,7 @@ void MainWindow::onConfigureProject()
 
 void MainWindow::onBuildProject()
 {
+    currentProjectOperation_ = ProjectOperation::Build;
     runAfterProjectBuild_ = false;
     projectSteps_ = projectBuildSteps();
     if (!projectSteps_.isEmpty()) {
@@ -11117,6 +11230,7 @@ void MainWindow::onBuildAndRunProject()
         outputPanel_->appendBuildOutput(tr("No project is open."));
         return;
     }
+    currentProjectOperation_ = ProjectOperation::Build;
     // The run is armed before the build starts: finishProjectBuild() checks
     // this flag and would otherwise have to know who asked for the build.
     runAfterProjectBuild_ = true;
@@ -11157,7 +11271,9 @@ void MainWindow::onRunProject()
     }
     // A backend that names a runner (an interpreter) also names its working
     // set: the project root, so relative paths in the script resolve the way
-    // the user expects. Compiled binaries run next to their output.
+    // the user expects. Compiled binaries run next to their output. The
+    // project's saved run configuration overrides arguments, working
+    // directory and environment when it is not empty.
     QStringList arguments;
     QString workDir = QFileInfo(target).absolutePath();
     if (projectKind_ == ProjectKind::Plugin && hasPluginProject_) {
@@ -11166,7 +11282,179 @@ void MainWindow::onRunProject()
             workDir = pluginSummary_.projectDir;
         }
     }
-    startProgram(target, workDir, arguments);
+    if (!runConfig_.arguments.isEmpty()) {
+        arguments = runConfig_.arguments;
+    }
+    const QString configuredDir = runConfig_.workingDirectory.trimmed();
+    if (!configuredDir.isEmpty()) {
+        const QString baseDir = projectRootDirectory();
+        workDir = QFileInfo(configuredDir).isAbsolute()
+                      ? configuredDir
+                      : QDir(baseDir).absoluteFilePath(configuredDir);
+    }
+    startProgram(target, workDir, arguments, runConfig_.environment);
+}
+
+void MainWindow::runProjectOperation(ProjectOperation operation)
+{
+    outputPanel_->showChannel(OutputPanel::ChannelBuild);
+    if (projectKind_ == ProjectKind::None) {
+        outputPanel_->appendBuildOutput(tr("No project is open."));
+        return;
+    }
+    LightCpp::Plugin::ProjectBackend* backend =
+        hasPluginProject_ && pluginManager_ != nullptr
+            ? pluginManager_->backendFor(pluginSummary_.filePath)
+            : nullptr;
+    if (backend == nullptr) {
+        outputPanel_->appendBuildOutput(
+            tr("The plugin that opened this project is no longer loaded — "
+               "cannot continue."));
+        return;
+    }
+    const LightCpp::Plugin::BuildRequest request = makeBuildRequest();
+    QList<LightCpp::Plugin::BuildStep> steps;
+    QString label;
+    switch (operation) {
+    case ProjectOperation::Build:
+        steps = backend->buildSteps(request);
+        label = tr("build");
+        break;
+    case ProjectOperation::Clean:
+        steps = backend->cleanSteps(request);
+        label = tr("clean");
+        break;
+    case ProjectOperation::Rebuild:
+        steps = backend->cleanSteps(request);
+        steps.append(backend->buildSteps(request));
+        label = tr("rebuild");
+        break;
+    case ProjectOperation::Install:
+        steps = backend->installSteps(request);
+        label = tr("install");
+        break;
+    case ProjectOperation::Deploy:
+        steps = backend->deploySteps(request);
+        label = tr("deploy");
+        break;
+    }
+    if (steps.isEmpty()) {
+        outputPanel_->appendBuildOutput(
+            tr("No %1 steps for %2 — the required build tools are missing, "
+               "or the build tree is not configured yet.")
+                .arg(label, projectDisplayName()));
+        return;
+    }
+    currentProjectOperation_ = operation;
+    runAfterProjectBuild_ = false;
+    projectSteps_ = toProjectSteps(steps);
+    startProjectBuildSteps();
+}
+
+void MainWindow::onCleanProject()
+{
+    runProjectOperation(ProjectOperation::Clean);
+}
+
+void MainWindow::onRebuildProject()
+{
+    runProjectOperation(ProjectOperation::Rebuild);
+}
+
+void MainWindow::onInstallProject()
+{
+    runProjectOperation(ProjectOperation::Install);
+}
+
+void MainWindow::onDeployProject()
+{
+    runProjectOperation(ProjectOperation::Deploy);
+}
+
+void MainWindow::onRunConfiguration()
+{
+    if (projectKind_ == ProjectKind::None) {
+        outputPanel_->showChannel(OutputPanel::ChannelBuild);
+        outputPanel_->appendBuildOutput(tr("No project is open."));
+        return;
+    }
+    LightCpp::App::RunConfigurationDialog dialog(runConfig_, projectRootDirectory(),
+                                                 this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    runConfig_ = dialog.configuration();
+    QString error;
+    if (!LightCpp::App::RunConfigurationStore::saveForProject(projectPath_,
+                                                              runConfig_,
+                                                              &error)) {
+        QMessageBox::warning(this, tr("Run Configuration"), error);
+        return;
+    }
+    outputPanel_->showChannel(OutputPanel::ChannelBuild);
+    outputPanel_->appendBuildOutput(
+        tr("Run configuration saved for %1.").arg(projectDisplayName()));
+}
+
+bool MainWindow::projectSupportsCppFormatting() const
+{
+    if (projectKind_ != ProjectKind::Plugin || projectPath_.isEmpty()) {
+        return false;
+    }
+    const QString name = QFileInfo(projectPath_).fileName().toLower();
+    return name == QLatin1String("cmakelists.txt")
+           || name == QLatin1String("makefile")
+           || name == QLatin1String("gnumakefile")
+           || name.endsWith(QLatin1String(".dev"))
+           || name.endsWith(QLatin1String(".dsp"))
+           || name.endsWith(QLatin1String(".vcxproj"))
+           || name.endsWith(QLatin1String(".pro"));
+}
+
+void MainWindow::closeTabsUnderDirectory(const QString& root,
+                                         const QString& keepRoot)
+{
+    if (root.isEmpty() || tabWidget_ == nullptr) {
+        return;
+    }
+    const QString cleanRoot = QDir::cleanPath(QFileInfo(root).absoluteFilePath());
+    const QString prefix = cleanRoot.endsWith(QLatin1Char('/'))
+                               ? cleanRoot
+                               : cleanRoot + QLatin1Char('/');
+    const QString cleanKeep = keepRoot.isEmpty()
+                                  ? QString()
+                                  : QDir::cleanPath(
+                                        QFileInfo(keepRoot).absoluteFilePath());
+    const QString keepPrefix = cleanKeep.isEmpty()
+                                   ? QString()
+                                   : (cleanKeep.endsWith(QLatin1Char('/'))
+                                          ? cleanKeep
+                                          : cleanKeep + QLatin1Char('/'));
+    for (int i = tabWidget_->count() - 1; i >= 0; --i) {
+        QWidget* page = tabWidget_->widget(i);
+        if (page == nullptr) {
+            continue;
+        }
+        QString path;
+        bool modified = false;
+        if (auto* ed = qobject_cast<CodeEditor*>(page)) {
+            path = ed->filePath();
+            modified = ed->isModified();
+        } else if (pluginEditors_.contains(page)) {
+            path = page->property("path").toString();
+            auto* handle = pluginEditors_.value(page);
+            modified = handle != nullptr && handle->isModified();
+        }
+        if (path.isEmpty() || modified) {
+            // Unsaved work is never discarded by a project switch.
+            continue;
+        }
+        const QString clean = QDir::cleanPath(path);
+        if (clean.startsWith(prefix)
+            && (keepPrefix.isEmpty() || !clean.startsWith(keepPrefix))) {
+            onCloseTab(i);
+        }
+    }
 }
 
 QString MainWindow::projectRunTarget() const
@@ -11229,6 +11517,16 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
         projectKind_ = ProjectKind::Plugin;
         projectPath_ = info.absoluteFilePath();
         lastProjectExe_ = summary.outputPath;
+        runConfig_ = LightCpp::App::RunConfigurationStore::loadForProject(
+            projectPath_);
+        // Switching projects closes the previous project's unmodified tabs so
+        // the editor does not strand files the user has left behind.
+        const QString newRoot = QDir::cleanPath(projectRootDirectory());
+        if (!previousRoot.isEmpty()
+            && QDir::cleanPath(previousRoot) != newRoot) {
+            // A project opened inside the previous folder keeps its own tabs.
+            closeTabsUnderDirectory(previousRoot, newRoot);
+        }
         // The format that claimed the file names the banner; every backend
         // that fills formatName gets "X project opened", the rest stay
         // generic rather than claiming a format they are not.
@@ -11267,6 +11565,7 @@ void MainWindow::openProjectFile(const QString& path, bool showInExplorer)
     // The descriptor goes on top of the recent list (the start-up page
     // routes it back through openFromRecent on the next launch).
     noteRecentFile(info.absoluteFilePath());
+    refreshProjectTargets();
     updateProjectActions();
     syncGitWorkingDirectory();
     // The project's own config/ directory (if any) now overlays the
@@ -11498,25 +11797,40 @@ void MainWindow::finishProjectBuild(bool succeeded, int exitCode)
     // user by starting a program.
     const bool runAfterBuild = succeeded && runAfterProjectBuild_;
     runAfterProjectBuild_ = false;
+    const QString operationLabel =
+        currentProjectOperation_ == ProjectOperation::Clean
+            ? tr("clean")
+            : currentProjectOperation_ == ProjectOperation::Rebuild
+                  ? tr("rebuild")
+                  : currentProjectOperation_ == ProjectOperation::Install
+                        ? tr("install")
+                        : currentProjectOperation_ == ProjectOperation::Deploy
+                              ? tr("deploy")
+                              : tr("build");
     if (succeeded) {
-        outputPanel_->appendBuildOutput(tr("--- Project build succeeded ---"));
-        // Resolve what to run. The build tree is the authority: the IDE may not
-        // have been the one that produced the binary.
-        if (hasPluginProject_) {
-            lastProjectExe_ = pluginSummary_.outputPath;
-            if (pluginManager_ != nullptr) {
-                if (auto* backend = pluginManager_->backendFor(pluginSummary_.filePath)) {
-                    const QString resolved =
-                        backend->outputPath(currentBuildConfigurationName());
-                    if (!resolved.isEmpty()) {
-                        lastProjectExe_ = resolved;
+        outputPanel_->appendBuildOutput(
+            tr("--- Project %1 succeeded ---").arg(operationLabel));
+        // A clean removed the binary; there is nothing to run until the next
+        // build, so do not re-resolve or advertise a target.
+        if (currentProjectOperation_ != ProjectOperation::Clean) {
+            // Resolve what to run. The build tree is the authority: the IDE may
+            // not have been the one that produced the binary.
+            if (hasPluginProject_) {
+                lastProjectExe_ = pluginSummary_.outputPath;
+                if (pluginManager_ != nullptr) {
+                    if (auto* backend = pluginManager_->backendFor(pluginSummary_.filePath)) {
+                        const QString resolved =
+                            backend->outputPath(currentBuildConfigurationName());
+                        if (!resolved.isEmpty()) {
+                            lastProjectExe_ = resolved;
+                        }
                     }
                 }
             }
-        }
-        const QString runTarget = projectRunTarget();
-        if (!runTarget.isEmpty()) {
-            outputPanel_->appendBuildOutput(tr("Run Project will start: %1").arg(runTarget));
+            const QString runTarget = projectRunTarget();
+            if (!runTarget.isEmpty()) {
+                outputPanel_->appendBuildOutput(tr("Run Project will start: %1").arg(runTarget));
+            }
         }
         // A successful build may have just written the project's compilation
         // database (G10): clangd reads that once at launch, so a server that
@@ -11527,7 +11841,9 @@ void MainWindow::finishProjectBuild(bool succeeded, int exitCode)
         reloadLanguageServerForCompileDatabase();
     } else {
         outputPanel_->appendBuildOutput(
-            tr("--- Project build failed (exit %1) ---").arg(exitCode));
+            tr("--- Project %1 failed (exit %2) ---")
+                .arg(operationLabel)
+                .arg(exitCode));
         // Failed builds jump the panel to the parsed problem list.
         if (!compilerProblems_.isEmpty()) {
             outputPanel_->showChannel(OutputPanel::ChannelProblemsCompiler);
@@ -11642,6 +11958,30 @@ void MainWindow::syncLanguageServerForProjectChange(const QString& previousRoot)
     }
 }
 
+void MainWindow::refreshProjectTargets()
+{
+    if (projectTargetCombo_ == nullptr) {
+        return;
+    }
+    QStringList targets;
+    if (hasPluginProject_ && pluginManager_ != nullptr) {
+        if (auto* backend = pluginManager_->backendFor(pluginSummary_.filePath)) {
+            targets = backend->buildTargets();
+        }
+    }
+    const QString previous = projectTarget_;
+    const QSignalBlocker blocker(projectTargetCombo_);
+    projectTargetCombo_->clear();
+    projectTargetCombo_->addItem(tr("All targets"), QString());
+    for (const QString& target : targets) {
+        projectTargetCombo_->addItem(target, target);
+    }
+    const int index = projectTargetCombo_->findData(previous);
+    projectTargetCombo_->setCurrentIndex(index >= 0 ? index : 0);
+    projectTarget_ = projectTargetCombo_->currentData().toString();
+    projectTargetCombo_->setEnabled(!targets.isEmpty());
+}
+
 void MainWindow::updateProjectActions()
 {
     const bool hasProject = (projectKind_ != ProjectKind::None);
@@ -11652,14 +11992,47 @@ void MainWindow::updateProjectActions()
     const QString runTarget = projectRunTarget();
     const bool hasRunTarget = hasProject && runnable && !runTarget.isEmpty()
                               && QFileInfo::exists(runTarget);
+    LightCpp::Plugin::ProjectBackend* backend =
+        hasPluginProject_ && pluginManager_ != nullptr
+            ? pluginManager_->backendFor(pluginSummary_.filePath)
+            : nullptr;
+    // Capability-driven actions: offered only when the loaded backend actually
+    // answers with steps. An enabled action that does nothing is worse than a
+    // greyed-out one.
+    bool hasConfigure = false;
+    bool hasClean = false;
+    bool hasBuild = false;
+    bool hasInstall = false;
+    bool hasDeploy = false;
+    if (backend != nullptr) {
+        const LightCpp::Plugin::BuildRequest request = makeBuildRequest();
+        hasConfigure = !backend->configureSteps(request).isEmpty();
+        hasClean = !backend->cleanSteps(request).isEmpty();
+        hasBuild = !backend->buildSteps(request).isEmpty();
+        hasInstall = !backend->installSteps(request).isEmpty();
+        hasDeploy = !backend->deploySteps(request).isEmpty();
+    }
     if (actConfigureProject_ != nullptr) {
-        // Configure is offered whenever a backend is loaded for this project:
-        // whether it has anything to do is the backend's answer, not a format
-        // the IDE recognises.
-        actConfigureProject_->setEnabled(hasPluginProject_);
+        actConfigureProject_->setEnabled(backend != nullptr && hasConfigure);
     }
     if (actBuildProject_ != nullptr) {
         actBuildProject_->setEnabled(hasProject);
+    }
+    if (actCleanProject_ != nullptr) {
+        actCleanProject_->setEnabled(backend != nullptr && hasClean);
+    }
+    if (actRebuildProject_ != nullptr) {
+        actRebuildProject_->setEnabled(backend != nullptr
+                                       && (hasBuild || hasClean));
+    }
+    if (actInstallProject_ != nullptr) {
+        actInstallProject_->setEnabled(backend != nullptr && hasInstall);
+    }
+    if (actDeployProject_ != nullptr) {
+        actDeployProject_->setEnabled(backend != nullptr && hasDeploy);
+    }
+    if (actRunConfig_ != nullptr) {
+        actRunConfig_->setEnabled(hasProject);
     }
     if (actBuildRunProject_ != nullptr) {
         // Unlike Run, this one does not need an output yet: building it is
@@ -11673,7 +12046,10 @@ void MainWindow::updateProjectActions()
         actCloseProject_->setEnabled(hasProject);
     }
     if (actFormatProject_ != nullptr) {
-        actFormatProject_->setEnabled(hasProject);
+        // Project-wide formatting only applies to C/C++ projects: a Python or
+        // Java project has no C/C++ files for clang-format to touch.
+        actFormatProject_->setEnabled(hasProject && clangFormatEnabled_
+                                      && projectSupportsCppFormatting());
     }
 }
 
@@ -13294,7 +13670,8 @@ QProcess* MainWindow::ensureTerminalRunner()
 }
 
 void MainWindow::startProgram(const QString& exePath, const QString& workDir,
-                              const QStringList& arguments)
+                              const QStringList& arguments,
+                              const QStringList& environment)
 {
     if (exePath.isEmpty() || !QFileInfo::exists(exePath)) {
         outputPanel_->appendProgramOutput(
@@ -13305,11 +13682,11 @@ void MainWindow::startProgram(const QString& exePath, const QString& workDir,
     // its own console via ConsolePauser.exe, or inside a terminal from the
     // editable list (embedded: captured, non-embedded: its own console).
     if (programOutputMode_ == QLatin1String("consolePauser")) {
-        startWithConsolePauser(exePath, workDir, arguments);
+        startWithConsolePauser(exePath, workDir, arguments, environment);
         return;
     }
     if (programOutputMode_ != QLatin1String("program")) {
-        startInTerminal(exePath, workDir, arguments);
+        startInTerminal(exePath, workDir, arguments, environment);
         return;
     }
     QProcess* runner = ensureProgramRunner();
@@ -13332,6 +13709,12 @@ void MainWindow::startProgram(const QString& exePath, const QString& workDir,
     }
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     prependToPath(env, runtimeBinDir);
+    for (const QString& entry : environment) {
+        const qsizetype equals = entry.indexOf(QLatin1Char('='));
+        if (equals > 0) {
+            env.insert(entry.left(equals), entry.mid(equals + 1));
+        }
+    }
     runner_->setProcessEnvironment(env);
     runner_->setWorkingDirectory(workDir);
 
@@ -13449,13 +13832,15 @@ bool MainWindow::startDetachedInNewConsole(const QString& program,
 
 void MainWindow::startWithConsolePauser(const QString& exePath,
                                         const QString& workDir,
-                                        const QStringList& arguments)
+                                        const QStringList& arguments,
+                                        const QStringList& environment)
 {
     outputPanel_->showChannel(OutputPanel::ChannelProgram);
 #ifndef Q_OS_WIN
     Q_UNUSED(exePath);
     Q_UNUSED(workDir);
     Q_UNUSED(arguments);
+    Q_UNUSED(environment);
     outputPanel_->appendProgramOutput(
         tr("Console Pauser is only available on Windows. Select Program Output or a terminal instead."));
     return;
@@ -13479,6 +13864,12 @@ void MainWindow::startWithConsolePauser(const QString& exePath,
     }
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     prependToPath(env, runtimeBinDir);
+    for (const QString& entry : environment) {
+        const qsizetype equals = entry.indexOf(QLatin1Char('='));
+        if (equals > 0) {
+            env.insert(entry.left(equals), entry.mid(equals + 1));
+        }
+    }
 
     // ConsolePauser.exe <filename> <parameters> — the program itself comes
     // first, then its arguments. Launched via `cmd /c start`: the console
@@ -13533,7 +13924,8 @@ QString MainWindow::resolveConsolePauser(const QString& exePath) const
 }
 
 void MainWindow::startInTerminal(const QString& exePath, const QString& workDir,
-                                 const QStringList& arguments)
+                                 const QStringList& arguments,
+                                 const QStringList& environment)
 {
     outputPanel_->showChannel(OutputPanel::ChannelProgram);
 
@@ -13564,6 +13956,12 @@ void MainWindow::startInTerminal(const QString& exePath, const QString& workDir,
     }
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     prependToPath(env, runtimeBinDir);
+    for (const QString& entry : environment) {
+        const qsizetype equals = entry.indexOf(QLatin1Char('='));
+        if (equals > 0) {
+            env.insert(entry.left(equals), entry.mid(equals + 1));
+        }
+    }
 
     const QString terminalLabel =
         runTerminalName_.isEmpty() ? program : runTerminalName_;
@@ -14209,7 +14607,13 @@ void MainWindow::requestCompletionFor(CodeEditor* ed, int line, int column,
     if (actSyntaxCheck_ == nullptr || !actSyntaxCheck_->isChecked()) {
         return;
     }
-    if (!lsp_->isStarting()) {
+    // A launch without a program means the language server is not installed.
+    // Starting it on every keystroke only repeats the same failure into the
+    // output channel; configureLanguageServer() already reported it once.
+    if (!lsp_->isStarting() && !lsp_->isRunning()) {
+        if (!lsp_->launch().isValid()) {
+            return;
+        }
         lsp_->start();
     }
     const quint64 generation = lastCompletion_.generation;
@@ -14290,7 +14694,8 @@ bool MainWindow::scheduleCompletionRetry()
         // there — a server that never came back up. An empty popup with no
         // explanation is the other half of R2-08.
         if (lsp_ != nullptr && completionBackend_ != QStringLiteral("libclang")
-            && !lsp_->isRunning() && !lsp_->isStarting()) {
+            && lsp_->launch().isValid() && !lsp_->isRunning()
+            && !lsp_->isStarting()) {
             statusBar()->showMessage(
                 tr("Completion unavailable: the language server is not "
                    "running"),
@@ -14330,13 +14735,19 @@ bool MainWindow::scheduleCompletionRetry()
         }
         // Bring the server back up if it is gone — but leave a process that is
         // already hand-shaking alone, or start() would tear it down and begin
-        // again.
-        if (!lsp_->isStarting()) {
+        // again. A launch without a program means the language server is not
+        // installed: configureLanguageServer() already reported that once, so
+        // do not call start() again on every keystroke and do not claim the
+        // server is starting.
+        if (!lsp_->isStarting() && lsp_->launch().isValid()) {
             lsp_->start();
         }
         if (lsp_->isRunning()) {
             requestLspCompletion(editor);
             return;
+        }
+        if (!lsp_->isStarting()) {
+            return;  // no server configured, or start() failed
         }
         // Still hand-shaking. This is where the old code gave up: it tested
         // isRunning() straight after start(), which is false for the whole
@@ -15174,7 +15585,12 @@ void MainWindow::applyPreferences()
     clangFormatFallbackStyle_ = resolvedClangFormatFallbackStyle();
     actFormat_->setEnabled(clangFormatEnabled_);
     actFormatFolder_->setEnabled(clangFormatEnabled_);
-    actFormatProject_->setEnabled(clangFormatEnabled_);
+    // Closing the project disables this action; applyPreferences() must not
+    // turn it back on while no project is open, or clicking it formats an
+    // empty folder path.
+    actFormatProject_->setEnabled(clangFormatEnabled_
+                                  && projectKind_ != ProjectKind::None
+                                  && projectSupportsCppFormatting());
     applyFormatterProvider();
 
     // --- tool paths --------------------------------------------------------
@@ -15192,6 +15608,17 @@ void MainWindow::applyPreferences()
     }
 
     // --- window chrome ----------------------------------------------------
+    // The custom (frameless) title bar follows the theme store, so toggling
+    // it in Settings applies at once instead of on the next plugin reload.
+    bool wantsFrameless = LightCpp::App::Theme::loadStore().useCustomTitleBar;
+    if (pluginManager_ != nullptr) {
+        if (auto* titleProvider = pluginManager_->titleBarContent()) {
+            if (titleProvider->prefersFramelessTitleBar()) {
+                wantsFrameless = true;
+            }
+        }
+    }
+    updateCustomTitleBarChrome(wantsFrameless);
     updateWindowTitle();
 }
 
@@ -15448,6 +15875,11 @@ void MainWindow::noteLargeFile(const QString& path, const QString& feature)
 
 void MainWindow::showCommandPalette()
 {
+    // A popup (for example the View drop-down that launched this action) must
+    // not stay open behind the palette: two popups grab the keyboard at once.
+    if (QWidget* popup = QApplication::activePopupWidget()) {
+        popup->close();
+    }
     QList<QAction*> collected;
     QSet<QAction*> seen;
     const auto visit = [&](auto&& self, QMenu* menu) -> void {
@@ -15466,8 +15898,8 @@ void MainWindow::showCommandPalette()
             }
         }
     };
-    if (menuBar() != nullptr) {
-        for (QAction* top : menuBar()->actions()) {
+    if (hostMenuBar_ != nullptr) {
+        for (QAction* top : hostMenuBar_->actions()) {
             visit(visit, top->menu());
         }
     }
@@ -15551,41 +15983,113 @@ void MainWindow::showTerminalPanel()
         auto* layout = new QVBoxLayout(terminalDialog_);
         layout->setContentsMargins(0, 0, 0, 0);
         terminalWidget_ = new TerminalWidget(tr("Terminal"), terminalDialog_);
-        layout->addWidget(terminalWidget_);
-        terminalProcess_ = new QProcess(terminalDialog_);
+        layout->addWidget(terminalWidget_, 1);
+
+        // Explicit buttons: a shell that exits (or fails to start) must leave
+        // a visible way to get a new one and to close the panel.
+        auto* buttons = new QHBoxLayout();
+        buttons->setContentsMargins(6, 4, 6, 4);
+        auto* restartButton = new QPushButton(tr("Restart Shell"), terminalDialog_);
+        restartButton->setObjectName(QStringLiteral("terminalRestartButton"));
+        auto* closeButton = new QPushButton(tr("Close"), terminalDialog_);
+        closeButton->setObjectName(QStringLiteral("terminalCloseButton"));
+        buttons->addStretch(1);
+        buttons->addWidget(restartButton);
+        buttons->addWidget(closeButton);
+        layout->addLayout(buttons);
+
+        // A real pseudo-terminal: the shell sees a tty, so it prints a prompt,
+        // echoes input, runs full-screen programs and delivers Ctrl+C to the
+        // foreground process. Without it the child sits in a pipe with no
+        // prompt and no response to typed input. Where the platform has no pty
+        // implementation the pipe fallback below keeps the old behaviour and
+        // says that it is a fallback.
+        if (LightCpp::Workbench::Terminal::PtyProcess::isSupported()) {
+            terminalPty_ =
+                std::make_unique<LightCpp::Workbench::Terminal::PtyProcess>();
+            terminalPty_->setDataHandler([this](const QByteArray& bytes) {
+                if (terminalWidget_ != nullptr) {
+                    terminalWidget_->feed(bytes);
+                }
+            });
+            terminalPty_->setFinishHandler([this](int exitCode) {
+                if (terminalWidget_ != nullptr) {
+                    terminalWidget_->setExited(exitCode);
+                }
+            });
+            terminalPty_->setFailureHandler([this](const QString& reason) {
+                if (terminalWidget_ != nullptr) {
+                    terminalWidget_->setExitedWithError(reason);
+                }
+            });
+            connect(terminalWidget_, &TerminalWidget::gridResized, this,
+                    [this](int columns, int rows) {
+                        if (terminalPty_ != nullptr && terminalPty_->isRunning()) {
+                            terminalPty_->resize(columns, rows);
+                        }
+                    });
+        } else {
+            terminalProcess_ = new QProcess(terminalDialog_);
+            connect(terminalProcess_, &QProcess::readyReadStandardOutput,
+                    this, [this] {
+                        if (terminalWidget_ != nullptr
+                            && terminalProcess_ != nullptr) {
+                            terminalWidget_->feed(
+                                terminalProcess_->readAllStandardOutput());
+                        }
+                    });
+            connect(terminalProcess_, &QProcess::readyReadStandardError, this,
+                    [this] {
+                        if (terminalWidget_ != nullptr
+                            && terminalProcess_ != nullptr) {
+                            terminalWidget_->feed(
+                                terminalProcess_->readAllStandardError());
+                        }
+                    });
+            connect(terminalProcess_,
+                    qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
+                    this, [this](int exitCode, QProcess::ExitStatus) {
+                        if (terminalWidget_ != nullptr) {
+                            terminalWidget_->setExited(exitCode);
+                        }
+                    });
+            connect(terminalProcess_, &QProcess::errorOccurred, this,
+                    [this](QProcess::ProcessError) {
+                        if (terminalWidget_ != nullptr
+                            && terminalProcess_ != nullptr) {
+                            terminalWidget_->setExitedWithError(
+                                terminalProcess_->errorString());
+                        }
+                    });
+        }
 
         connect(terminalWidget_, &TerminalWidget::bytesTyped, this,
                 [this](const QByteArray& bytes) {
+                    if (terminalPty_ != nullptr && terminalPty_->isRunning()) {
+                        terminalPty_->write(bytes);
+                        return;
+                    }
                     if (terminalProcess_ != nullptr
                         && terminalProcess_->state() == QProcess::Running) {
                         terminalProcess_->write(bytes);
                     }
                 });
-        connect(terminalProcess_, &QProcess::readyReadStandardOutput, this, [this] {
-            if (terminalWidget_ != nullptr && terminalProcess_ != nullptr) {
-                terminalWidget_->feed(terminalProcess_->readAllStandardOutput());
+        connect(restartButton, &QPushButton::clicked, this, [this] {
+            if (terminalPty_ != nullptr && terminalPty_->isRunning()) {
+                terminalPty_->stop();
             }
-        });
-        connect(terminalProcess_, &QProcess::readyReadStandardError, this, [this] {
-            if (terminalWidget_ != nullptr && terminalProcess_ != nullptr) {
-                terminalWidget_->feed(terminalProcess_->readAllStandardError());
+            if (terminalProcess_ != nullptr
+                && terminalProcess_->state() != QProcess::NotRunning) {
+                terminalProcess_->kill();
             }
+            startEmbeddedTerminal();
         });
-        connect(terminalProcess_,
-                qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
-                [this](int exitCode, QProcess::ExitStatus) {
-                    if (terminalWidget_ != nullptr) {
-                        terminalWidget_->setExited(exitCode);
-                    }
-                });
-        connect(terminalProcess_, &QProcess::errorOccurred, this,
-                [this](QProcess::ProcessError) {
-                    if (terminalWidget_ != nullptr && terminalProcess_ != nullptr) {
-                        terminalWidget_->setExitedWithError(
-                            terminalProcess_->errorString());
-                    }
-                });
+        connect(closeButton, &QPushButton::clicked, terminalDialog_,
+                &QDialog::reject);
         connect(terminalDialog_, &QDialog::finished, this, [this] {
+            if (terminalPty_ != nullptr) {
+                terminalPty_->stop();
+            }
             if (terminalProcess_ != nullptr
                 && terminalProcess_->state() != QProcess::NotRunning) {
                 terminalProcess_->terminate();
@@ -15595,34 +16099,67 @@ void MainWindow::showTerminalPanel()
             }
         });
     }
-    if (terminalProcess_ != nullptr
-        && terminalProcess_->state() == QProcess::NotRunning) {
-        const QString workDir = projectRootDirectory().isEmpty()
-                                    ? QDir::homePath()
-                                    : projectRootDirectory();
-        terminalProcess_->setWorkingDirectory(workDir);
-#ifdef Q_OS_WIN
-        const QString shell =
-            QStandardPaths::findExecutable(QStringLiteral("powershell.exe"));
-        if (!shell.isEmpty()) {
-            terminalProcess_->start(shell, {QStringLiteral("-NoLogo")});
-        } else {
-            terminalProcess_->start(QStringLiteral("cmd.exe"), {});
-        }
-#else
-        QString shell = qEnvironmentVariable("SHELL");
-        if (shell.isEmpty() || !QFileInfo::exists(shell)) {
-            shell = QStandardPaths::findExecutable(QStringLiteral("bash"));
-        }
-        if (shell.isEmpty()) {
-            shell = QStringLiteral("/bin/sh");
-        }
-        terminalProcess_->start(shell, {});
-#endif
+    const bool running = terminalPty_ != nullptr && terminalPty_->isRunning();
+    if (!running
+        && (terminalProcess_ == nullptr
+            || terminalProcess_->state() == QProcess::NotRunning)) {
+        startEmbeddedTerminal();
     }
     terminalDialog_->show();
     terminalDialog_->raise();
     terminalDialog_->activateWindow();
+}
+
+void MainWindow::startEmbeddedTerminal()
+{
+    if (terminalWidget_ == nullptr) {
+        return;
+    }
+    terminalWidget_->resetSession();
+    const QString workDir = projectRootDirectory().isEmpty()
+                                ? QDir::homePath()
+                                : projectRootDirectory();
+#ifdef Q_OS_WIN
+    const bool windowsHost = true;
+#else
+    const bool windowsHost = false;
+#endif
+    const QStringList shells = LightCpp::Workbench::Terminal::candidateShells(
+        windowsHost, qgetenv("SHELL"));
+    if (terminalPty_ != nullptr) {
+        if (shells.isEmpty()) {
+            terminalWidget_->setExitedWithError(tr("No shell was found."));
+            return;
+        }
+        const LightCpp::Workbench::Terminal::PtyCommand command =
+            LightCpp::Workbench::Terminal::shellCommand(shells.first(), false,
+                                                       workDir);
+        const QSize grid = terminalWidget_->gridSize();
+        if (!terminalPty_->start(command, std::max(1, grid.width()),
+                                 std::max(1, grid.height()))) {
+            terminalWidget_->setExitedWithError(terminalPty_->lastError());
+        }
+        return;
+    }
+    if (terminalProcess_ == nullptr) {
+        return;
+    }
+    terminalProcess_->setWorkingDirectory(workDir);
+    QString shell = shells.isEmpty() ? QString() : shells.first();
+    if (shell.isEmpty()) {
+        terminalWidget_->setExitedWithError(tr("No shell was found."));
+        return;
+    }
+    if (!QFileInfo(shell).isAbsolute()) {
+        shell = QStandardPaths::findExecutable(shell);
+    }
+    if (shell.isEmpty()) {
+        terminalWidget_->setExitedWithError(tr("No shell was found."));
+        return;
+    }
+    const LightCpp::Workbench::Terminal::PtyCommand command =
+        LightCpp::Workbench::Terminal::shellCommand(shell, false, workDir);
+    terminalProcess_->start(command.program, command.arguments);
 }
 
 void MainWindow::showTestRunnerPanel()

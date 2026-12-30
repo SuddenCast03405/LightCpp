@@ -87,29 +87,35 @@ QList<Branch> parseBranches(const QString& text)
                 continue;
             }
         }
-        const QStringList parts = rest.split(QRegularExpression(QStringLiteral("\\s+")),
-                                             Qt::SkipEmptyParts);
-        if (parts.size() < 2) {
+        // Only the branch name and the short sha are fixed tokens. The
+        // subject starts after them, so it must be cut out of the line rather
+        // than taken from the whole line: otherwise every row's Subject reads
+        // "master a24ead0 init demo-py" and repeats the branch column.
+        static const QRegularExpression head(
+            QStringLiteral("^(\\S+)\\s+(\\S+)(?:\\s+(.*))?$"));
+        const auto headMatch = head.match(rest);
+        if (!headMatch.hasMatch()) {
             continue;
         }
-        branch.name = parts.at(0);
-        branch.sha = parts.at(1);
+        branch.name = headMatch.captured(1);
+        branch.sha = headMatch.captured(2);
         if (branch.name.startsWith(QLatin1String("remotes/"))) {
             branch.isRemote = true;
             branch.name = branch.name.mid(8);
         }
 
+        QString subjectStart = headMatch.captured(3).trimmed();
         // The upstream is the bracketed token, and it is the only part that
         // can contain a space (", behind 1") — so read it by brackets.
-        const qsizetype open = rest.indexOf(QLatin1Char('['));
-        const qsizetype close = rest.indexOf(QLatin1Char(']'), open + 1);
-        QString subjectStart = rest;
-        if (open >= 0 && close > open) {
-            const QString body = rest.mid(open + 1, close - open - 1);
-            const qsizetype colon = body.indexOf(QLatin1Char(':'));
-            branch.upstream = (colon > 0 ? body.left(colon) : body).trimmed();
-            parseTracking(body, branch);
-            subjectStart = rest.mid(close + 1);
+        if (subjectStart.startsWith(QLatin1Char('['))) {
+            const qsizetype close = subjectStart.indexOf(QLatin1Char(']'));
+            if (close > 0) {
+                const QString body = subjectStart.mid(1, close - 1);
+                const qsizetype colon = body.indexOf(QLatin1Char(':'));
+                branch.upstream = (colon > 0 ? body.left(colon) : body).trimmed();
+                parseTracking(body, branch);
+                subjectStart = subjectStart.mid(close + 1);
+            }
         }
         branch.subject = subjectStart.trimmed();
         branches.append(branch);

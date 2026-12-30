@@ -6,11 +6,17 @@
 #include <gtest/gtest.h>
 
 #include <QApplication>
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QTreeWidget>
+
+#include <functional>
 
 #include "LightCpp/App/GitBranchDialog.hpp"
 #include "LightCpp/App/GitClient.hpp"
@@ -142,9 +148,23 @@ TEST(GitDialogsTest, HistoryDialogShowsCommitsAndTheSelectedDiff)
     ASSERT_NE(commits, nullptr);
     ASSERT_NE(preview, nullptr);
 
-    ASSERT_EQ(commits->topLevelItemCount(), 1);
+    // The dialog reads git asynchronously, so wait for the log and then the
+    // selected diff instead of assuming both landed during construction.
+    const auto waitFor = [](const std::function<bool()>& ready) {
+        QElapsedTimer timer;
+        timer.start();
+        while (!ready() && timer.elapsed() < 5000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            QThread::msleep(10);
+        }
+        return ready();
+    };
+    ASSERT_TRUE(waitFor([&] { return commits->topLevelItemCount() == 1; }));
     EXPECT_NE(commits->topLevelItem(0)->text(3).indexOf(QStringLiteral("initial commit")),
               -1);
+    ASSERT_TRUE(waitFor([&] {
+        return preview->toPlainText().contains(QStringLiteral("diff --git"));
+    }));
     EXPECT_NE(preview->toPlainText().indexOf(QStringLiteral("diff --git")), -1);
     EXPECT_NE(preview->toPlainText().indexOf(QStringLiteral("a.txt")), -1);
 }

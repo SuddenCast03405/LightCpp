@@ -115,6 +115,8 @@ set(LIGHTCPP_APP_SOURCES
     Source/MainWindow.cpp
     Source/ProjectFileFilters.cpp
     Source/TabTitles.cpp
+    Source/RunConfiguration.cpp
+    Include/LightCpp/App/RunConfiguration.hpp
     Source/Theme.cpp
     Source/WindowTitle.cpp
     Source/Translation.cpp

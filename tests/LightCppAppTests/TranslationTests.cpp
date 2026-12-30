@@ -128,8 +128,8 @@ TEST(TranslationTest, MenuMnemonicsAndPluginPageTitlesAreTranslated)
     EXPECT_EQ(translator.translate("LightCpp::App::SettingsDialog", "General"),
               QStringLiteral("常规"));
     // Plugin-contributed settings page titles follow the same language.
-    EXPECT_EQ(translator.translate("PluginManager", "%1 Toolchains"),
-              QStringLiteral("%1 工具链"));
+    EXPECT_EQ(translator.translate("PluginManager", "%1 Tools"),
+              QStringLiteral("%1 工具"));
     EXPECT_EQ(translator.translate("CppToolchainPlugin", "C/C++ Toolchain"),
               QStringLiteral("C/C++ 工具链"));
     EXPECT_EQ(translator.translate("LightCpp::App::SettingsDialog",

@@ -12,7 +12,13 @@ namespace {
 /// exactly the case for a tab whose file was deleted.
 QStringList componentsOf(const QString& path)
 {
-    return QDir::cleanPath(path).split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    // Normalize backslashes first: on Linux QDir::cleanPath keeps them as
+    // literal characters, so a Windows-style path from a project file or a
+    // session would produce one unsplittable component and two tabs with the
+    // same name would never disambiguate.
+    QString normalized = path;
+    normalized.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    return QDir::cleanPath(normalized).split(QLatin1Char('/'), Qt::SkipEmptyParts);
 }
 
 /// "b/main.cpp" at depth 2, "a/b/main.cpp" at depth 3, and so on. Depth 1 is

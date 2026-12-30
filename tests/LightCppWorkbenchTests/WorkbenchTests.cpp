@@ -231,8 +231,11 @@ TEST(GitModel, BranchListCarriesUpstreamAndAheadBehind)
     EXPECT_EQ(branches.at(0).ahead, 2);
     EXPECT_EQ(branches.at(0).behind, 1);
     EXPECT_EQ(branches.at(0).subject, QStringLiteral("Add feature"));
+    EXPECT_EQ(branches.at(0).sha, QStringLiteral("abc1234"));
     EXPECT_EQ(branches.at(1).upstream, QStringLiteral("origin/dev"));
+    EXPECT_EQ(branches.at(1).subject, QStringLiteral("Work in progress"));
     EXPECT_EQ(branches.at(2).upstream, QString());
+    EXPECT_EQ(branches.at(2).subject, QStringLiteral("No upstream here"));
 }
 
 TEST(GitModel, RemoteBranchesAndDetachedHeadAreNamed)

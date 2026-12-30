@@ -25,6 +25,11 @@ int fuzzyScore(const QString& needle, const QString& haystack)
     int score = 0;
     int hayIndex = 0;
     int previousMatch = -2;
+    // A scattered subsequence match ("abc" matching every third letter of a
+    // long label) is not a match a person meant. The needle must contain at
+    // least one real signal: a consecutive pair, or a character that starts a
+    // word. A single character must start a word (or the label).
+    bool hasStrongMatch = false;
     for (const QChar ch : lowerNeedle) {
         if (ch.isSpace()) {
             continue;
@@ -37,20 +42,27 @@ int fuzzyScore(const QString& needle, const QString& haystack)
         // more strongly than a scattered match.
         if (found == previousMatch + 1) {
             score += 8;
+            hasStrongMatch = true;
         }
         // A match at the start of a word is the next strongest signal.
         if (found == 0) {
             score += 12;
+            hasStrongMatch = true;
         } else if (lowerHay.at(found - 1) == QLatin1Char(' ')
                    || lowerHay.at(found - 1) == QLatin1Char('/')
                    || lowerHay.at(found - 1) == QLatin1Char('&')
-                   || lowerHay.at(found - 1) == QLatin1Char('.')) {
+                   || lowerHay.at(found - 1) == QLatin1Char('.')
+                   || lowerHay.at(found - 1) == QLatin1Char('-')) {
             score += 6;
+            hasStrongMatch = true;
         } else {
             score += 1;
         }
         previousMatch = static_cast<int>(found);
         hayIndex = static_cast<int>(found) + 1;
+    }
+    if (!hasStrongMatch) {
+        return -1;
     }
     // A shorter haystack is a better fit for the same subsequence.
     score -= static_cast<int>(haystack.size()) / 8;

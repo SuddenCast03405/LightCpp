@@ -326,6 +326,80 @@ TEST(ProjectManagerTest, CreateRenameDeleteDriveTheTreeAndEmitSignals)
     EXPECT_GE(changed, 3);
 }
 
+TEST(ProjectManagerTest, CMakeProjectSourceChangesSyncCMakeLists)
+{
+    QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    QDir root(temp.path());
+    ASSERT_TRUE(writeFile(
+        root.filePath(QStringLiteral("CMakeLists.txt")),
+        QByteArrayLiteral("cmake_minimum_required(VERSION 3.20)\n"
+                          "project(demo CXX)\n"
+                          "add_executable(demo\n"
+                          "    main.cpp\n"
+                          ")\n")));
+    ASSERT_TRUE(writeFile(root.filePath(QStringLiteral("main.cpp")),
+                          QByteArrayLiteral("int main() {}\n")));
+
+    ProjectManager manager;
+    manager.setProject(QStringLiteral("Demo"), temp.path(),
+                       ProjectManager::collectProjectFiles(temp.path()));
+
+    // New source joins the first target's source list.
+    QString path;
+    QString error;
+    ASSERT_TRUE(manager.createFileIn(temp.path(), QStringLiteral("util.cpp"),
+                                     &path, &error))
+        << error.toStdString();
+    QString lists = QString::fromUtf8(
+        [&] {
+            QFile file(root.filePath(QStringLiteral("CMakeLists.txt")));
+            file.open(QIODevice::ReadOnly);
+            return file.readAll();
+        }());
+    EXPECT_TRUE(lists.contains(QStringLiteral("util.cpp"))) << lists.toStdString();
+
+    // A non-source file does not enter the target.
+    ASSERT_TRUE(manager.createFileIn(temp.path(), QStringLiteral("notes.md"),
+                                     &path, &error))
+        << error.toStdString();
+    lists = QString::fromUtf8(
+        [&] {
+            QFile file(root.filePath(QStringLiteral("CMakeLists.txt")));
+            file.open(QIODevice::ReadOnly);
+            return file.readAll();
+        }());
+    EXPECT_FALSE(lists.contains(QStringLiteral("notes.md"))) << lists.toStdString();
+
+    // Rename rewrites the entry.
+    QString renamed;
+    ASSERT_TRUE(manager.renameEntry(root.filePath(QStringLiteral("util.cpp")),
+                                    QStringLiteral("tools.cpp"), &renamed, &error))
+        << error.toStdString();
+    lists = QString::fromUtf8(
+        [&] {
+            QFile file(root.filePath(QStringLiteral("CMakeLists.txt")));
+            file.open(QIODevice::ReadOnly);
+            return file.readAll();
+        }());
+    EXPECT_TRUE(lists.contains(QStringLiteral("tools.cpp"))) << lists.toStdString();
+    EXPECT_FALSE(lists.contains(QStringLiteral("util.cpp"))) << lists.toStdString();
+
+    // Delete removes the entry. A headless machine without a trash refuses
+    // the delete, in which case the entry correctly stays.
+    error.clear();
+    if (manager.deleteEntry(renamed, &error)) {
+        lists = QString::fromUtf8(
+            [&] {
+                QFile file(root.filePath(QStringLiteral("CMakeLists.txt")));
+                file.open(QIODevice::ReadOnly);
+                return file.readAll();
+            }());
+        EXPECT_FALSE(lists.contains(QStringLiteral("tools.cpp"))) << lists.toStdString();
+        EXPECT_TRUE(lists.contains(QStringLiteral("main.cpp"))) << lists.toStdString();
+    }
+}
+
 TEST(ProjectManagerTest, RefusesOverwriteThroughPublicApi)
 {
     QTemporaryDir temp;

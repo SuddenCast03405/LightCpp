@@ -56,17 +56,6 @@
         "implementation": "HtmlPlugin"
       }
     ],
-    "projectBackends": [
-      {
-        "id": "static-html",
-        "label": "静态 HTML 站点",
-        "descriptors": [
-          "index.html"
-        ],
-        "priority": 40,
-        "implementation": "HtmlPlugin"
-      }
-    ],
     "buildSystems": [
       {
         "id": "html",

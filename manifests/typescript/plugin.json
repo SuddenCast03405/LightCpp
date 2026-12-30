@@ -66,18 +66,6 @@
         "implementation": "TypescriptPlugin"
       }
     ],
-    "projectBackends": [
-      {
-        "id": "ts-project",
-        "label": "TypeScript 项目",
-        "descriptors": [
-          "tsconfig.json",
-          "package.json"
-        ],
-        "priority": 95,
-        "implementation": "TypescriptPlugin"
-      }
-    ],
     "buildSystems": [
       {
         "id": "tsc",

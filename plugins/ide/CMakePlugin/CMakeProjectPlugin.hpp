@@ -48,6 +48,22 @@ configureStepsFor(const QString& sourceDir, const QString& generator,
 [[nodiscard]] QList<BuildStep> buildStepsFor(const QString& sourceDir,
                                              const BuildRequest& request);
 
+/// The clean command line (`cmake --build <tree> --target clean`). Empty
+/// until the build tree has been configured — there is nothing to clean
+/// before a cache exists.
+[[nodiscard]] QList<BuildStep> cleanStepsFor(const QString& sourceDir,
+                                             const BuildRequest& request);
+
+/// The install command line (`cmake --install <tree>`). Empty until the
+/// build tree has been configured.
+[[nodiscard]] QList<BuildStep> installStepsFor(const QString& sourceDir,
+                                              const BuildRequest& request);
+
+/// The packaging command line (`cpack --config <tree>/CPackConfig.cmake`),
+/// or empty when the project declares no CPack configuration.
+[[nodiscard]] QList<BuildStep> deployStepsFor(const QString& sourceDir,
+                                              const BuildRequest& request);
+
 }  // namespace LightCpp::Plugin::CMakeBackend
 
 namespace LightCpp::Plugin {
@@ -83,6 +99,13 @@ public:
     buildSteps(const BuildRequest& request) override;
     [[nodiscard]] QList<BuildStep>
     configureSteps(const BuildRequest& request) override;
+    [[nodiscard]] QList<BuildStep>
+    cleanSteps(const BuildRequest& request) override;
+    [[nodiscard]] QList<BuildStep>
+    installSteps(const BuildRequest& request) override;
+    [[nodiscard]] QList<BuildStep>
+    deploySteps(const BuildRequest& request) override;
+    [[nodiscard]] QStringList buildTargets() const override;
     [[nodiscard]] QString outputPath(const QString& configuration) const override;
 
 private:

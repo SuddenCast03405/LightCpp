@@ -2,6 +2,7 @@
 
 #include "LightCpp/App/CompileDatabase.hpp"
 #include "LightCpp/App/FileOperations.hpp"
+#include "LightCpp/Project/CMakeListsEditor.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -603,6 +604,14 @@ bool ProjectManager::createFileIn(const QString& directory, const QString& name,
     if (resultPath != nullptr) {
         *resultPath = path;
     }
+    // A CMake project only compiles what CMakeLists.txt lists, so a new source
+    // created here joins the first target's source list. Non-source files and
+    // folders without a CMakeLists.txt are left alone.
+    if (hasProject_ && QFileInfo(QDir(rootDirectory_)
+                                     .filePath(QStringLiteral("CMakeLists.txt")))
+                            .isFile()) {
+        LightCpp::Project::addCMakeSource(rootDirectory_, path);
+    }
     pendingSelection_ = path;
     emit entryCreated(path);
     emit projectFilesChanged();
@@ -645,6 +654,13 @@ bool ProjectManager::renameEntry(const QString& path, const QString& newName,
     if (resultPath != nullptr) {
         *resultPath = newPath;
     }
+    // Keep CMakeLists.txt in step: a renamed source under a CMake project must
+    // not leave the target pointing at a file that no longer exists.
+    if (hasProject_ && QFileInfo(QDir(rootDirectory_)
+                                     .filePath(QStringLiteral("CMakeLists.txt")))
+                            .isFile()) {
+        LightCpp::Project::renameCMakeSource(rootDirectory_, path, newPath);
+    }
     pendingSelection_ = newPath;
     emit entryRenamed(path, newPath);
     emit projectFilesChanged();
@@ -659,6 +675,11 @@ bool ProjectManager::deleteEntry(const QString& path, QString* error)
             *error = localError;
         }
         return false;
+    }
+    if (hasProject_ && QFileInfo(QDir(rootDirectory_)
+                                     .filePath(QStringLiteral("CMakeLists.txt")))
+                            .isFile()) {
+        LightCpp::Project::removeCMakeSource(rootDirectory_, path);
     }
     emit entryDeleted(path);
     emit projectFilesChanged();

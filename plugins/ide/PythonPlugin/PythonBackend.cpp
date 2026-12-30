@@ -169,13 +169,13 @@ public:
     LightCpp::Plugin::PluginSettingsSchema settingsSchema() const override
     {
         LightCpp::Plugin::PluginSettingsSchema schema;
-        schema.title = tr("Python Toolchains");
+        schema.title = tr("Python Tools");
         schema.category = tr("Languages");
         schema.order = 200;
         schema.fileName = QStringLiteral("settings.json");
 
         LightCpp::Plugin::PluginSettingGroup tools;
-        tools.title = tr("Toolchains");
+        tools.title = tr("Tools");
         tools.description = tr("Executables this plugin starts. Empty means "
                                 "the plugin resolves the tool from PATH.");
         tools.fields = {
@@ -184,8 +184,8 @@ public:
                                tr("python executable used to run and check sources; "
                                   "empty = PATH")),
             Support::pathField(Support::ToolKeys::LanguageServer,
-                               tr("Language server (pylsp)"),
-                               tr("pylsp executable; empty = PATH")),
+                               tr("Language server (pyright)"),
+                               tr("pyright-langserver executable; empty = PATH")),
         };
         schema.groups.append(tools);
 
