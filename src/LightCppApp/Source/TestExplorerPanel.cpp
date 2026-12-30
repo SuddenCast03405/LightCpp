@@ -38,6 +38,7 @@ void TestExplorerPanel::buildUi()
     projectPath_ = new QLineEdit(this);
     projectPath_->setPlaceholderText(tr("Path to CMakeLists.txt"));
     buildPath_ = new QLineEdit(this);
+    buildPath_->setObjectName(QStringLiteral("testBuildPathEdit"));
     buildPath_->setPlaceholderText(tr("Build directory"));
     frameworkBox_ = new QComboBox(this);
     for (Testing::TestFramework framework :
@@ -60,6 +61,7 @@ void TestExplorerPanel::buildUi()
     rerunButton_ = new QPushButton(tr("Rerun Failed"), this);
     stopButton_ = new QPushButton(tr("Stop"), this);
     coverageButton_ = new QPushButton(tr("Coverage…"), this);
+    coverageButton_->setObjectName(QStringLiteral("testCoverageButton"));
     timeoutSpin_ = new QSpinBox(this);
     timeoutSpin_->setRange(1, 120);
     timeoutSpin_->setValue(5);
@@ -98,11 +100,13 @@ void TestExplorerPanel::buildUi()
     layout->addWidget(tree_, 3);
 
     log_ = new QPlainTextEdit(this);
+    log_->setObjectName(QStringLiteral("testPanelLog"));
     log_->setReadOnly(true);
     log_->setMaximumBlockCount(4000);
     layout->addWidget(log_, 2);
 
     summary_ = new QLabel(tr("No project loaded."), this);
+    summary_->setObjectName(QStringLiteral("testPanelSummary"));
     summary_->setWordWrap(true);
     layout->addWidget(summary_);
 
@@ -447,14 +451,24 @@ void TestExplorerPanel::showCoverage()
         log_->appendPlainText(tr("No coverage.info in %1. Run: lcov --capture "
                                  "--directory <build> --output-file coverage.info")
                                   .arg(build));
+        // gcov writes one .gcov per source file, so reading the first one
+        // would report a single file's coverage as the project's. Every file
+        // is parsed and the results are merged: a line covered in any of them
+        // is covered.
         const QStringList gcovFiles = QDir(build).entryList({QStringLiteral("*.gcov")},
                                                            QDir::Files);
-        if (!gcovFiles.isEmpty()) {
-            QFile file(QDir(build).filePath(gcovFiles.first()));
+        QList<Testing::CoverageReport> reports;
+        for (const QString& name : gcovFiles) {
+            QFile file(QDir(build).filePath(name));
             if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-                coverage_ = Testing::parseGcov(QString::fromUtf8(file.readAll()),
-                                               gcovFiles.first());
+                reports.append(
+                    Testing::parseGcov(QString::fromUtf8(file.readAll()), name));
             }
+        }
+        coverage_ = Testing::mergeCoverage(reports);
+        if (reports.size() > 1) {
+            log_->appendPlainText(
+                tr("Merged %1 .gcov files.").arg(reports.size()));
         }
     }
     if (coverage_.isEmpty()) {

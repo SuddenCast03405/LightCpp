@@ -67,6 +67,71 @@ TEST(TestExplorerTest, FrameworksFillTheComboAndSelectionRoundTrips)
     EXPECT_EQ(explorer.currentFramework(), QStringLiteral("ctest"));
 }
 
+TEST(TestExplorerTest, ThePresetRowAppearsOnlyWhenTheBuildTreeHasPresets)
+{
+    TestExplorer explorer;
+    auto* row = explorer.findChild<QWidget*>(QStringLiteral("testRunOptionsRow"));
+    auto* combo = explorer.findChild<QComboBox*>(QStringLiteral("testPresetCombo"));
+    ASSERT_NE(row, nullptr);
+    ASSERT_NE(combo, nullptr);
+    // A binary project has no CMakePresets.json, and a control that can only
+    // say "none" is noise in a 260 px sidebar.
+    EXPECT_FALSE(row->isVisibleTo(&explorer));
+    EXPECT_TRUE(explorer.currentPreset().isEmpty());
+
+    explorer.setRunPresets({QStringLiteral("fast"), QStringLiteral("ci")});
+    EXPECT_TRUE(row->isVisibleTo(&explorer));
+    EXPECT_EQ(combo->count(), 3);  // "(no preset)" + the two from the file
+    EXPECT_TRUE(explorer.currentPreset().isEmpty());
+
+    combo->setCurrentIndex(combo->findData(QStringLiteral("ci")));
+    EXPECT_EQ(explorer.currentPreset(), QStringLiteral("ci"));
+
+    // Reading the presets again keeps the selection instead of resetting it
+    // to "no preset" every time the executable field is edited.
+    explorer.setRunPresets({QStringLiteral("fast"), QStringLiteral("ci")});
+    EXPECT_EQ(explorer.currentPreset(), QStringLiteral("ci"));
+
+    explorer.setRunPresets({});
+    EXPECT_FALSE(row->isVisibleTo(&explorer));
+    EXPECT_TRUE(explorer.currentPreset().isEmpty());
+}
+
+TEST(TestExplorerTest, TheJobCountReportsZeroAsTheSerialDefault)
+{
+    TestExplorer explorer;
+    auto* spin = explorer.findChild<QSpinBox*>(QStringLiteral("testJobsSpin"));
+    ASSERT_NE(spin, nullptr);
+    EXPECT_EQ(explorer.parallelJobs(), 0);
+    explorer.setParallelJobs(8);
+    EXPECT_EQ(explorer.parallelJobs(), 8);
+    // Negative input is "no preference", not a negative -j.
+    explorer.setParallelJobs(-2);
+    EXPECT_EQ(explorer.parallelJobs(), 0);
+}
+
+TEST(TestExplorerTest, ThePresetAndJobCountAnnounceThemselves)
+{
+    TestExplorer explorer;
+    explorer.setRunPresets({QStringLiteral("fast")});
+    int changes = 0;
+    QObject::connect(&explorer, &TestExplorer::runOptionsChanged, [&changes] {
+        ++changes;
+    });
+    auto* combo = explorer.findChild<QComboBox*>(QStringLiteral("testPresetCombo"));
+    ASSERT_NE(combo, nullptr);
+    combo->setCurrentIndex(combo->findData(QStringLiteral("fast")));
+    EXPECT_EQ(changes, 1);
+    explorer.setParallelJobs(4);
+    // setParallelJobs() is the programmatic path: it must not look like a
+    // user edit, or restoring a setup would announce a change it did not make.
+    EXPECT_EQ(changes, 1);
+    auto* spin = explorer.findChild<QSpinBox*>(QStringLiteral("testJobsSpin"));
+    ASSERT_NE(spin, nullptr);
+    spin->setValue(2);
+    EXPECT_EQ(changes, 2);
+}
+
 TEST(TestExplorerTest, CasesAreGroupedUnderTheirSuite)
 {
     TestExplorer explorer;
@@ -188,6 +253,42 @@ TEST(TestExplorerTest, TheRunButtonsEmitAndGoDarkWhileBusy)
     EXPECT_TRUE(stopButton->isEnabled());
     stopButton->click();
     EXPECT_EQ(stop, 1);
+}
+
+TEST(TestExplorerTest, RerunFailedOnlyComesAliveAfterAFailure)
+{
+    // The button asks a different question from "Rerun": only what broke. It
+    // is meaningless before a run and after a green one, and clicking it must
+    // not be possible then — a disabled button is the honest state.
+    TestExplorer explorer;
+    explorer.setCases({makeCase(QString(), QStringLiteral("Math.Adds")),
+                       makeCase(QString(), QStringLiteral("Math.Divides"))});
+
+    int requested = 0;
+    QObject::connect(&explorer, &TestExplorer::rerunFailedRequested,
+                     [&requested] { ++requested; });
+
+    auto* button =
+        explorer.findChild<QPushButton*>(QStringLiteral("testRerunFailedButton"));
+    ASSERT_NE(button, nullptr);
+    EXPECT_FALSE(button->isEnabled());
+
+    explorer.setOutcomes({makeOutcome(QStringLiteral("Math.Adds"),
+                                      TestStatus::Passed),
+                          makeOutcome(QStringLiteral("Math.Divides"),
+                                      TestStatus::Passed)});
+    EXPECT_FALSE(button->isEnabled());
+
+    explorer.setOutcomes({makeOutcome(QStringLiteral("Math.Divides"),
+                                      TestStatus::Failed)});
+    EXPECT_TRUE(button->isEnabled());
+    button->click();
+    EXPECT_EQ(requested, 1);
+
+    // A discovery puts the tree back to "not run", so there is nothing to
+    // re-run any more.
+    explorer.clearOutcomes();
+    EXPECT_FALSE(button->isEnabled());
 }
 
 TEST(TestExplorerTest, DoubleClickingAFailureAsksForItsSourceLine)

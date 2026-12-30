@@ -38,6 +38,7 @@ class QPaintEvent;
 #include "LightCpp/Project/GitStatus.hpp"
 #include "LightCpp/Settings/SettingsStore.hpp"
 #include "LightCpp/Text/Encoding.hpp"
+#include "LightCpp/Testing/TestPresets.hpp"
 #include "LightCpp/Text/TextFile.hpp"
 
 #include <memory>
@@ -1068,6 +1069,9 @@ private:
     /// The Tests page: setup, case tree, run log and coverage summary. The
     /// process lives in the controller, not here.
     LightCpp::App::TestExplorer* testExplorer_ = nullptr;
+    /// The test presets read from the build tree, in file order. Refreshed
+    /// when the executable changes, because that is what names the tree.
+    QList<LightCpp::Testing::CtestPreset> testPresets_;
     LightCpp::App::TestController* testController_ = nullptr;
     /// The debugger's raw console in its own window (Debug > Debug Console).
     /// Created on first use, kept afterwards so closing and reopening it does
@@ -1149,6 +1153,7 @@ private:
     QAction* actTestRunAll_ = nullptr;
     QAction* actTestRunSelected_ = nullptr;
     QAction* actTestRerun_ = nullptr;
+    QAction* actTestRerunFailed_ = nullptr;
     QAction* actTestStop_ = nullptr;
     QAction* actTestCoverage_ = nullptr;   // load an lcov / gcov report
     QAction* actToggleBreakpoint_ = nullptr;  // F9
@@ -1588,6 +1593,10 @@ private:
     void configureTestExplorer();
     /// Push the panel's setup into the controller (adapter, binary, timeout).
     void applyTestSetup();
+    /// Re-read the build tree's CTest presets and hand their names to the
+    /// panel. Cheap (two small JSON files) and called whenever the executable
+    /// path changes, because for CTest that path *is* the build tree.
+    void reloadTestPresets();
     /// Ask for a coverage report file and show its totals in the panel.
     void loadCoverageReport();
     /// Bring the Tests page to the front. Every test action calls it: a run

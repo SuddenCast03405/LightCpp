@@ -42,6 +42,14 @@ const QRegularExpression& failureLocation()
     return re;
 }
 
+/// `/src/math_test.cpp:14` on its own — the first line of a report's failure
+/// message, which does not repeat the word "Failure" the log line carries.
+const QRegularExpression& bareLocation()
+{
+    static const QRegularExpression re(QStringLiteral("^(.*):(\\d+)$"));
+    return re;
+}
+
 /// `Suite.Case` -> `Suite`; empty when the name carries no dot.
 QString suiteOf(const QString& name)
 {
@@ -126,7 +134,143 @@ TestCommand GtestProvider::runCommand(const TestRequest& request) const
     if (!request.filter.isEmpty()) {
         arguments << QStringLiteral("--gtest_filter=%1").arg(filterFor(request.filter));
     }
+    if (!request.structuredOutputPath.isEmpty()) {
+        // gtest writes the report as it goes, so a run killed by the timeout
+        // still leaves the cases it reached. The host treats a truncated
+        // report as "no report" rather than as a shorter green run.
+        arguments << QStringLiteral("--gtest_output=xml:%1")
+                         .arg(request.structuredOutputPath);
+    }
     return {request.executable, arguments};
+}
+
+TestCommand GtestProvider::rerunFailedCommand(const TestRequest& request,
+                                             const QStringList& failed) const
+{
+    if (failed.isEmpty()) {
+        return {};
+    }
+    // gtest's filter is a colon-separated list of patterns, so one invocation
+    // re-runs exactly the cases that failed.
+    TestRequest filtered = request;
+    filtered.filter = failed.join(QLatin1Char(':'));
+    return runCommand(filtered);
+}
+
+QString GtestProvider::structuredOutputFormat() const
+{
+    return QStringLiteral("gtest-xml");
+}
+
+QList<TestOutcome> GtestProvider::parseStructuredOutput(const QString& text) const
+{
+    QList<TestOutcome> outcomes;
+    if (text.trimmed().isEmpty()) {
+        return outcomes;
+    }
+
+    QXmlStreamReader reader(text);
+    QString suite;
+    QString file;
+    int line = 0;
+    qint64 durationMs = -1;
+    QString name;
+    QString failureMessage;
+    bool inCase = false;
+    bool failed = false;
+    bool skipped = false;
+    QString detail;
+
+    while (!reader.atEnd()) {
+        reader.readNext();
+        if (reader.hasError()) {
+            // Half a file is worse than none: the cases it does contain would
+            // look like the whole run. The caller keeps the text parse.
+            return {};
+        }
+        if (reader.isStartElement()) {
+            const auto element = reader.name();
+            if (element == QLatin1String("testsuite")) {
+                suite = reader.attributes().value(QLatin1String("name")).toString();
+            } else if (element == QLatin1String("testcase")) {
+                const QXmlStreamAttributes attributes = reader.attributes();
+                suite = attributes.value(QLatin1String("classname")).toString();
+                const QString caseName =
+                    attributes.value(QLatin1String("name")).toString();
+                name = suite.isEmpty() ? caseName
+                                       : suite + QLatin1Char('.') + caseName;
+                file = attributes.value(QLatin1String("file")).toString();
+                line = attributes.value(QLatin1String("line")).toInt();
+                // gtest writes seconds with sub-millisecond precision, and a
+                // fast case is "0." rather than absent: that is a duration of
+                // zero, not "the framework did not say".
+                bool hasTime = false;
+                const double seconds =
+                    attributes.value(QLatin1String("time")).toDouble(&hasTime);
+                durationMs = hasTime
+                                 ? static_cast<qint64>(seconds * 1000.0 + 0.5)
+                                 : -1;
+                failureMessage.clear();
+                failed = false;
+                skipped = false;
+                detail.clear();
+                inCase = true;
+            } else if (inCase && element == QLatin1String("failure")) {
+                failed = true;
+                failureMessage =
+                    reader.attributes().value(QLatin1String("message")).toString();
+            } else if (inCase && (element == QLatin1String("skipped")
+                                  || element == QLatin1String("disabled"))) {
+                skipped = true;
+            }
+        } else if (inCase && reader.isCharacters()) {
+            detail += reader.text().toString();
+        } else if (reader.isEndElement()) {
+            if (reader.name() != QLatin1String("testcase") || !inCase) {
+                continue;
+            }
+            TestOutcome outcome;
+            outcome.name = name;
+            outcome.suite = suite;
+            outcome.durationMs = durationMs;
+            outcome.file = file;
+            outcome.line = line;
+            if (skipped) {
+                outcome.status = TestStatus::Skipped;
+            } else if (failed) {
+                outcome.status = TestStatus::Failed;
+                // The attribute carries "file:line" then the assertion text;
+                // the CDATA body repeats it with the full multi-line detail.
+                // One line is what the tree shows, so the body only fills in
+                // when the attribute was empty.
+                const QString source =
+                    failureMessage.isEmpty() ? detail : failureMessage;
+                const QStringList lines = Support::lines(source);
+                for (const QString& raw : lines) {
+                    const QString candidate = raw.trimmed();
+                    if (candidate.isEmpty()
+                        || candidate == QLatin1String("Failure")) {
+                        continue;
+                    }
+                    if (const auto location = bareLocation().match(candidate);
+                        location.hasMatch()) {
+                        if (outcome.file.isEmpty()) {
+                            outcome.file = location.captured(1).trimmed();
+                            outcome.line = location.captured(2).toInt();
+                        }
+                        continue;
+                    }
+                    outcome.message = Support::oneLine(candidate);
+                    break;
+                }
+            } else {
+                outcome.status = TestStatus::Passed;
+            }
+            outcomes.append(outcome);
+            inCase = false;
+        }
+    }
+    return outcomes;
 }
 
 QList<TestOutcome> GtestProvider::parseRun(const TestRunOutput& output) const

@@ -149,6 +149,19 @@ TestCommand BoostTestProvider::runCommand(const TestRequest& request) const
     return {request.executable, arguments};
 }
 
+TestCommand BoostTestProvider::rerunFailedCommand(const TestRequest& request,
+                                                 const QStringList& failed) const
+{
+    if (failed.isEmpty()) {
+        return {};
+    }
+    // `--run_test=a,b` is Boost.Test's union of paths; a path is the case's
+    // full "suite/case" name, which is what the discovery prints.
+    TestRequest filtered = request;
+    filtered.filter = failed.join(QLatin1Char(','));
+    return runCommand(filtered);
+}
+
 QList<TestOutcome> BoostTestProvider::parseRun(const TestRunOutput& output) const
 {
     QList<TestOutcome> outcomes;

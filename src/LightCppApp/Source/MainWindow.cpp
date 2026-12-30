@@ -1099,10 +1099,15 @@ MainWindow::MainWindow(QWidget* parent)
             testController_, &LightCpp::App::TestController::runCase);
     connect(testExplorer_, &LightCpp::App::TestExplorer::rerunRequested,
             testController_, &LightCpp::App::TestController::rerun);
+    connect(testExplorer_, &LightCpp::App::TestExplorer::rerunFailedRequested,
+            testController_, &LightCpp::App::TestController::rerunFailed);
     connect(testExplorer_, &LightCpp::App::TestExplorer::stopRequested,
             testController_, &LightCpp::App::TestController::stop);
+    connect(testExplorer_, &LightCpp::App::TestExplorer::runOptionsChanged, this,
+            [this] { applyTestSetup(); });
     connect(testExplorer_, &LightCpp::App::TestExplorer::setupChanged, this,
             [this] {
+                reloadTestPresets();
                 applyTestSetup();
                 QJsonObject setup;
                 setup.insert(QStringLiteral("framework"),
@@ -6633,6 +6638,12 @@ void MainWindow::createActions()
     connect(actTestRerun_, &QAction::triggered, testExplorer_,
             &LightCpp::App::TestExplorer::rerunRequested);
 
+    actTestRerunFailed_ = new QAction(tr("Rerun &Failed"), this);
+    actTestRerunFailed_->setStatusTip(
+        tr("Run only the cases that failed in the last run"));
+    connect(actTestRerunFailed_, &QAction::triggered, testExplorer_,
+            &LightCpp::App::TestExplorer::rerunFailedRequested);
+
     actTestStop_ = new QAction(tr("S&top Tests"), this);
     actTestStop_->setStatusTip(tr("Kill the running test process"));
     actTestStop_->setEnabled(false);
@@ -7122,6 +7133,7 @@ void MainWindow::createActions()
         {actTestRunAll_, "actionTestRunAll"},
         {actTestRunSelected_, "actionTestRunSelected"},
         {actTestRerun_, "actionTestRerun"},
+        {actTestRerunFailed_, "actionTestRerunFailed"},
         {actTestStop_, "actionTestStop"},
         {actTestCoverage_, "actionTestCoverage"},
         {actSettings_, "actionSettings"},
@@ -7335,6 +7347,7 @@ void MainWindow::createMenuBar()
     testMenu->addAction(actTestRunAll_);
     testMenu->addAction(actTestRunSelected_);
     testMenu->addAction(actTestRerun_);
+    testMenu->addAction(actTestRerunFailed_);
     testMenu->addAction(actTestStop_);
     testMenu->addSeparator();
     testMenu->addAction(actTestCoverage_);
@@ -14711,6 +14724,7 @@ void MainWindow::configureTestExplorer()
         saved.value(QStringLiteral("framework")).toString(),
         saved.value(QStringLiteral("executable")).toString(),
         saved.value(QStringLiteral("timeoutMs")).toInt(120000));
+    reloadTestPresets();
     applyTestSetup();
 
     if (frameworks.isEmpty()) {
@@ -14736,6 +14750,45 @@ void MainWindow::applyTestSetup()
     testController_->setExecutable(testExplorer_->executable());
     testController_->setWorkingDirectory(testExplorer_->workingDirectory());
     testController_->setTimeoutMs(testExplorer_->timeoutMs());
+
+    // The preset supplies what the file's authors chose; the job spin box
+    // overrides it, because "run this once on four cores" is a per-run
+    // decision the file cannot know about.
+    LightCpp::Testing::CtestPreset preset;
+    const QString presetName = testExplorer_->currentPreset();
+    for (const LightCpp::Testing::CtestPreset& candidate : testPresets_) {
+        if (!presetName.isEmpty() && candidate.name == presetName) {
+            preset = candidate;
+            break;
+        }
+    }
+    const int jobs = testExplorer_->parallelJobs() > 0 ? testExplorer_->parallelJobs()
+                                                       : preset.parallelJobs;
+    testController_->setRunOptions(jobs, preset.timeoutSec,
+                                   preset.labels.join(QLatin1Char('|')),
+                                   preset.environment);
+}
+
+void MainWindow::reloadTestPresets()
+{
+    if (testExplorer_ == nullptr) {
+        return;
+    }
+    // The panel's executable field holds the build directory for CTest, which
+    // is exactly where CMake writes CTestPresets.json; for the other three it
+    // is a binary path and the load finds nothing, which is not an error.
+    QString error;
+    testPresets_ = LightCpp::Testing::loadCtestPresets(testExplorer_->executable(),
+                                                       &error);
+    QStringList names;
+    names.reserve(testPresets_.size());
+    for (const LightCpp::Testing::CtestPreset& preset : testPresets_) {
+        names.append(preset.name);
+    }
+    testExplorer_->setRunPresets(names);
+    if (!error.isEmpty()) {
+        testExplorer_->appendLog(tr("(test presets: %1)").arg(error));
+    }
 }
 
 void MainWindow::showTestsPanel()

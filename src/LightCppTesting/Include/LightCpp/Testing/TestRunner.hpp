@@ -63,6 +63,9 @@ struct TestRunPlan {
     /// decided — `planRun()` / `planRunAll()` always fill it in from
     /// `defaultTimeoutMs()`, and a hand-built plan must set it itself.
     int timeoutMs = 0;
+    /// Extra environment for the child, as KEY=VALUE entries. Empty means
+    /// "inherit the IDE's", which is what a plan built by hand gets.
+    QStringList environment;
 
     /// The plan as one line of text, for the log and for the user to copy.
     ///
@@ -71,6 +74,21 @@ struct TestRunPlan {
     /// wall of quotes; an empty argument becomes `""` rather than vanishing,
     /// because an empty positional argument is meaningful to Catch2.
     [[nodiscard]] QString commandLine() const;
+};
+
+/// The knobs a runner exposes beyond "which case": how many cases at once,
+/// how long one case may take, which label to select, and what environment the
+/// child needs. Kept as one struct so a preset can be applied to a plan in one
+/// call instead of four positional arguments that are easy to transpose.
+struct TestRunOptions {
+    /// `ctest -j N`; 0 leaves the runner's default (serial for ctest).
+    int parallelJobs = 0;
+    /// `ctest --timeout S`, per case; 0 leaves it to the runner.
+    int perTestTimeoutSec = 0;
+    /// `ctest -L <label>`; empty selects every label.
+    QString label;
+    /// KEY=VALUE entries added to the child's environment.
+    QStringList environment;
 };
 
 /// The arguments that select exactly `test` under `framework`, or nothing when
@@ -87,16 +105,24 @@ struct TestRunPlan {
 /// nothing and exit 0.
 [[nodiscard]] QStringList rerunFailedArguments(TestFramework framework, const TestRun& run);
 
+/// `ctest --rerun-failed` — the build tree's own record of the last failed
+/// run, which also covers cases the IDE never saw (a run started from a
+/// terminal). Preferred over replaying `rerunFailedArguments` when the last
+/// run in this build directory is known to be the one being repeated.
+[[nodiscard]] QStringList ctestRerunFailedArguments();
+
 /// The plan that runs `test` alone. `executable` is ignored for a CTest
 /// project (ctest is the program); `buildDirectory` is ignored for the other
 /// three, which run in the executable's own directory.
 [[nodiscard]] TestRunPlan planRun(TestFramework framework, const QString& executable,
-                                  const QString& buildDirectory, const TestCase& test);
+                                  const QString& buildDirectory, const TestCase& test,
+                                  const TestRunOptions& options = {});
 
 /// The plan that runs every test in the project. A test binary needs no
 /// arguments at all — its default is "all of them".
 [[nodiscard]] TestRunPlan planRunAll(TestFramework framework, const QString& executable,
-                                     const QString& buildDirectory);
+                                     const QString& buildDirectory,
+                                     const TestRunOptions& options = {});
 
 /// How long a run of `framework` may take before it is killed: five minutes
 /// for a test binary, twenty for ctest.

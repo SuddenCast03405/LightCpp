@@ -22,6 +22,10 @@ public:
     parseDiscovery(const TestRunOutput& output) const override;
 
     [[nodiscard]] TestCommand runCommand(const TestRequest& request) const override;
+    /// Boost.Test takes a comma-separated `--run_test` list.
+    [[nodiscard]] TestCommand
+    rerunFailedCommand(const TestRequest& request,
+                       const QStringList& failed) const override;
     [[nodiscard]] QList<TestOutcome>
     parseRun(const TestRunOutput& output) const override;
 };

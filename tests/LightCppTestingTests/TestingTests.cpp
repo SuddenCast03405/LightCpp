@@ -11,10 +11,14 @@
 
 #include <gtest/gtest.h>
 
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QTemporaryDir>
 
 #include "LightCpp/Testing/CoverageReport.hpp"
 #include "LightCpp/Testing/TestModel.hpp"
+#include "LightCpp/Testing/TestPresets.hpp"
 #include "LightCpp/Testing/TestRunner.hpp"
 
 namespace {
@@ -448,6 +452,103 @@ TEST(TestCoverage, AMergedLcovRecordCountsALineOnce)
     EXPECT_TRUE(report.files.first().uncoveredLines.isEmpty());
 }
 
+TEST(TestCoverage, ShardsOfOneBuildAddUpTheirCoveredLines)
+{
+    // Two shards of the same build: each covers a different line. A line is
+    // covered when *any* shard ran it, so the merged report is 2/3, not 1/3
+    // and not 2/3-double-counted.
+    const CoverageReport first = parseLcov(QStringLiteral(
+        "SF:src/a.cpp\n"
+        "DA:3,1\n"
+        "DA:4,0\n"
+        "DA:7,0\n"
+        "LF:3\n"
+        "LH:1\n"
+        "end_of_record\n"));
+    const CoverageReport second = parseLcov(QStringLiteral(
+        "SF:src/a.cpp\n"
+        "DA:3,0\n"
+        "DA:4,5\n"
+        "DA:7,0\n"
+        "LF:3\n"
+        "LH:1\n"
+        "end_of_record\n"));
+
+    const CoverageReport merged = mergeCoverage({first, second});
+    ASSERT_EQ(merged.files.size(), 1);
+    const FileCoverage& file = merged.files.first();
+    EXPECT_EQ(file.linesFound, 3);
+    EXPECT_EQ(file.linesHit, 2);
+    EXPECT_EQ(file.uncoveredLines, QList<int>{7});
+    EXPECT_EQ(merged.linesFound, 3);
+    EXPECT_EQ(merged.linesHit, 2);
+}
+
+TEST(TestCoverage, MergingTheSameReportTwiceDoesNotDoubleTheCoverage)
+{
+    const CoverageReport report = parseLcov(QStringLiteral(
+        "SF:src/a.cpp\n"
+        "DA:3,1\n"
+        "DA:4,0\n"
+        "LF:2\n"
+        "LH:1\n"
+        "BRF:4\n"
+        "BRH:2\n"
+        "end_of_record\n"));
+    const CoverageReport merged = mergeCoverage({report, report});
+    ASSERT_EQ(merged.files.size(), 1);
+    EXPECT_EQ(merged.linesFound, 2);
+    EXPECT_EQ(merged.linesHit, 1);
+    // Branches have no per-branch data, so the counter takes the maximum: a
+    // sum would report eight branches for a file that has four.
+    EXPECT_EQ(merged.branchesFound, 4);
+    EXPECT_EQ(merged.branchesHit, 2);
+}
+
+TEST(TestCoverage, ReportsOfDifferentBuildsErrTowardsLessCoverage)
+{
+    // The two reports disagree about how many executable lines the file has,
+    // so they are not the same version. The merge keeps the larger file and
+    // the lines neither report covered.
+    const CoverageReport first = parseLcov(QStringLiteral(
+        "SF:src/a.cpp\n"
+        "DA:3,1\n"
+        "DA:4,0\n"
+        "LF:2\n"
+        "LH:1\n"
+        "end_of_record\n"));
+    const CoverageReport second = parseLcov(QStringLiteral(
+        "SF:src/a.cpp\n"
+        "DA:4,0\n"
+        "DA:5,0\n"
+        "DA:6,0\n"
+        "LF:3\n"
+        "LH:0\n"
+        "end_of_record\n"));
+
+    const CoverageReport merged = mergeCoverage({first, second});
+    ASSERT_EQ(merged.files.size(), 1);
+    EXPECT_EQ(merged.files.first().linesFound, 3);
+    EXPECT_EQ(merged.files.first().uncoveredLines, QList<int>{4});
+    EXPECT_EQ(merged.files.first().linesHit, 2);
+}
+
+TEST(TestCoverage, ReportsWithoutRowsMergeTheirTotals)
+{
+    CoverageReport first;
+    first.linesFound = 10;
+    first.linesHit = 4;
+    CoverageReport second;
+    second.linesFound = 8;
+    second.linesHit = 6;
+    const CoverageReport merged = mergeCoverage({first, second});
+    EXPECT_TRUE(merged.files.isEmpty());
+    EXPECT_EQ(merged.linesFound, 10);
+    EXPECT_EQ(merged.linesHit, 6);
+    EXPECT_TRUE(mergeCoverage({}).files.isEmpty());
+    EXPECT_EQ(mergeCoverage({}).linesFound, 0);
+}
+
 TEST(TestCoverage, GcovSkipsCommentsAndCountsExcludedLinesOut)
 {
     const CoverageReport report = parseGcov(QStringLiteral(
@@ -510,4 +611,156 @@ TEST(TestCoverage, TheLcovInvocationsUseTheAgreedPaths)
     EXPECT_EQ(genhtmlArguments(QStringLiteral("out.info"), QStringLiteral("/tmp/html")),
               (QStringList{QStringLiteral("out.info"),
                            QStringLiteral("--output-directory"), QStringLiteral("/tmp/html")}));
+}
+
+// ---------------------------------------------------------------------------
+// CTest presets and run options
+// ---------------------------------------------------------------------------
+
+TEST(TestRunner, ACtestPlanCarriesThePresetOptions)
+{
+    // A preset is four independent knobs. They must reach the command line in
+    // ctest's spelling, and an unset one must contribute nothing at all.
+    TestRunOptions options;
+    options.label = QStringLiteral("unit");
+    options.parallelJobs = 4;
+    options.perTestTimeoutSec = 30;
+    options.environment = QStringList{QStringLiteral("ASAN_OPTIONS=detect_leaks=1")};
+
+    const TestRunPlan plan = planRunAll(TestFramework::CTest, QStringLiteral("/tmp/b2"),
+                                        QStringLiteral("/tmp/b2"), options);
+    EXPECT_EQ(plan.program, QStringLiteral("ctest"));
+    EXPECT_EQ(plan.arguments,
+              (QStringList{QStringLiteral("--test-dir"), QStringLiteral("/tmp/b2"),
+                           QStringLiteral("--output-on-failure"),
+                           QStringLiteral("-L"), QStringLiteral("unit"),
+                           QStringLiteral("-j"), QStringLiteral("4"),
+                           QStringLiteral("--timeout"), QStringLiteral("30")}));
+    EXPECT_EQ(plan.environment, options.environment);
+}
+
+TEST(TestRunner, AnUnsetOptionIsNotAZeroArgument)
+{
+    // `--timeout 0` means "no limit" and `-j 0` means "unbounded" to ctest;
+    // neither is what "the user set nothing" means.
+    const TestRunPlan plan = planRunAll(TestFramework::CTest, QStringLiteral("/tmp/b2"),
+                                        QStringLiteral("/tmp/b2"));
+    EXPECT_EQ(plan.arguments,
+              (QStringList{QStringLiteral("--test-dir"), QStringLiteral("/tmp/b2"),
+                           QStringLiteral("--output-on-failure")}));
+    EXPECT_TRUE(plan.environment.isEmpty());
+}
+
+TEST(TestRunner, RerunFailedHasItsOwnCtestSpelling)
+{
+    EXPECT_EQ(ctestRerunFailedArguments(),
+              (QStringList{QStringLiteral("--rerun-failed"),
+                           QStringLiteral("--output-on-failure")}));
+}
+
+namespace {
+
+/// Write `text` as `directory/fileName` and return the directory.
+QString writePresets(const QTemporaryDir& directory, const QString& fileName,
+                     const QByteArray& text)
+{
+    QFile file(QDir(directory.path()).filePath(fileName));
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        return {};
+    }
+    file.write(text);
+    file.close();
+    return directory.path();
+}
+
+}  // namespace
+
+TEST(TestPresets, TheGeneratedFileIsReadFirst)
+{
+    QTemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    const QString path = writePresets(directory, QStringLiteral("CTestPresets.json"), R"({
+  "testPresets": [
+    {
+      "name": "fast",
+      "configurePreset": "debug",
+      "execution": { "jobs": 8, "timeout": 20,
+                     "environment": { "ASAN_OPTIONS": "detect_leaks=0" } },
+      "output": { "outputOnFailure": false },
+      "filter": { "include": { "label": ["unit", "fast"] } }
+    },
+    { "name": "all" }
+  ]
+})");
+    ASSERT_FALSE(path.isEmpty());
+
+    QString error;
+    const QList<CtestPreset> presets = loadCtestPresets(path, &error);
+    EXPECT_TRUE(error.isEmpty());
+    ASSERT_EQ(presets.size(), 2);
+
+    const CtestPreset& fast = presets.at(0);
+    EXPECT_EQ(fast.name, QStringLiteral("fast"));
+    EXPECT_EQ(fast.configurePreset, QStringLiteral("debug"));
+    EXPECT_EQ(fast.parallelJobs, 8);
+    EXPECT_EQ(fast.timeoutSec, 20);
+    EXPECT_FALSE(fast.outputOnFailure);
+    EXPECT_EQ(fast.labels, (QStringList{QStringLiteral("unit"),
+                                        QStringLiteral("fast")}));
+    EXPECT_EQ(fast.environment,
+              QStringList{QStringLiteral("ASAN_OPTIONS=detect_leaks=0")});
+
+    // A preset that says nothing gets the defaults, not zeros: the absence of
+    // `outputOnFailure` must not switch the transcript off.
+    const CtestPreset& all = presets.at(1);
+    EXPECT_EQ(all.parallelJobs, 0);
+    EXPECT_TRUE(all.outputOnFailure);
+    EXPECT_TRUE(all.labels.isEmpty());
+}
+
+TEST(TestPresets, TheSourceFileIsUsedWhenTheBuildTreeHasNone)
+{
+    QTemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    const QString path = writePresets(directory, QStringLiteral("CMakePresets.json"), R"({
+  "version": 6,
+  "testPresets": [
+    { "name": "ci", "configurePreset": "ci",
+      "execution": { "jobs": "4", "timeout": 600 },
+      "filter": { "include": { "name": "Math\\..*" } } }
+  ]
+})");
+    ASSERT_FALSE(path.isEmpty());
+
+    const QList<CtestPreset> presets = loadCtestPresets(path);
+    ASSERT_EQ(presets.size(), 1);
+    // `jobs` may be spelled as a string in the schema.
+    EXPECT_EQ(presets.at(0).parallelJobs, 4);
+    EXPECT_EQ(presets.at(0).nameFilter, QStringLiteral("Math\\..*"));
+    EXPECT_TRUE(presets.at(0).environment.isEmpty());
+}
+
+TEST(TestPresets, NoFileIsNotAnError)
+{
+    QTemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    QString error;
+    EXPECT_TRUE(loadCtestPresets(directory.path(), &error).isEmpty());
+    EXPECT_TRUE(error.isEmpty());
+    // An empty path is "nothing to read", not "read the current directory".
+    EXPECT_TRUE(loadCtestPresets(QString(), &error).isEmpty());
+}
+
+TEST(TestPresets, ABrokenFileSaysWhy)
+{
+    QTemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    const QString path =
+        writePresets(directory, QStringLiteral("CMakePresets.json"),
+                     QByteArray("{ \"testPresets\": [ }"));
+    ASSERT_FALSE(path.isEmpty());
+
+    QString error;
+    EXPECT_TRUE(loadCtestPresets(path, &error).isEmpty());
+    EXPECT_TRUE(error.contains(QLatin1String("CMakePresets.json")));
 }

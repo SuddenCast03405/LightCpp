@@ -4,6 +4,8 @@
 
 #include <QRegularExpression>
 
+#include <optional>
+
 namespace LightCpp::Plugin::Catch2 {
 
 namespace {
@@ -47,6 +49,44 @@ QString withoutTags(const QString& name)
     return text.trimmed();
 }
 
+/// One `[tag]` occurrence; Catch2 never nests brackets.
+const QRegularExpression& tagPattern()
+{
+    static const QRegularExpression re(QStringLiteral("\\[([^\\[\\]]*)\\]"));
+    return re;
+}
+
+/// Nanoseconds in one of Catch2's duration spellings. The table is printed in
+/// whatever unit keeps the numbers readable, so "2.5 us" and "1.2 ms" both
+/// have to become nanoseconds before they can be compared.
+double durationToNanoseconds(double value, const QString& unit)
+{
+    if (unit == QLatin1String("us")) {
+        return value * 1000.0;
+    }
+    if (unit == QLatin1String("ms")) {
+        return value * 1000.0 * 1000.0;
+    }
+    if (unit == QLatin1String("s")) {
+        return value * 1000.0 * 1000.0 * 1000.0;
+    }
+    return value;  // "ns"
+}
+
+/// The first `<number> <unit>` duration on `line`, in nanoseconds. A line
+/// without a unit is not a measurement and yields nothing.
+std::optional<double> firstDuration(const QString& line)
+{
+    static const QRegularExpression re(
+        QStringLiteral("([0-9]+(?:\\.[0-9]+)?)\\s*(ns|us|ms|s)\\b"));
+    const auto match = re.match(line);
+    if (!match.hasMatch()) {
+        return std::nullopt;
+    }
+    return durationToNanoseconds(match.captured(1).toDouble(),
+                                 match.captured(2));
+}
+
 }  // namespace
 
 QString Catch2Provider::id() const
@@ -80,7 +120,13 @@ QList<TestCase> Catch2Provider::parseDiscovery(const TestRunOutput& output) cons
             continue;
         }
         TestCase testCase;
-        testCase.name = withoutTags(line);
+        testCase.name = splitTags(line, &testCase.tags);
+        // The first tag doubles as the suite heading, so `[integration]`
+        // tests are one collapsible group instead of a flat list. A case with
+        // no tags stays at the top level.
+        if (!testCase.tags.isEmpty()) {
+            testCase.suite = testCase.tags.first();
+        }
         if (!testCase.name.isEmpty()) {
             cases.append(testCase);
         }
@@ -88,15 +134,125 @@ QList<TestCase> Catch2Provider::parseDiscovery(const TestRunOutput& output) cons
     return cases;
 }
 
+QString Catch2Provider::splitTags(const QString& line, QStringList* tags)
+{
+    if (tags != nullptr) {
+        tags->clear();
+        auto it = tagPattern().globalMatch(line);
+        while (it.hasNext()) {
+            const QString tag = it.next().captured(1).trimmed();
+            if (!tag.isEmpty()) {
+                tags->append(tag);
+            }
+        }
+    }
+    return withoutTags(line);
+}
+
+QString Catch2Provider::tagFilter(const QString& tag)
+{
+    QString name = tag.trimmed();
+    if (name.startsWith(QLatin1Char('[')) && name.endsWith(QLatin1Char(']'))) {
+        return name;
+    }
+    return QLatin1Char('[') + name + QLatin1Char(']');
+}
+
 TestCommand Catch2Provider::runCommand(const TestRequest& request) const
 {
     // Colour is left to Catch2's own detection (it disables it when stdout is
     // not a terminal) and stripped anyway: passing a flag that a given Catch2
     // version does not know would turn the run into a usage error.
-    if (request.filter.isEmpty()) {
-        return {request.executable, {}};
+    QStringList arguments;
+    if (!request.filter.isEmpty()) {
+        arguments << request.filter;
     }
-    return {request.executable, {request.filter}};
+    if (request.randomSeed > 0) {
+        // A pinned seed is what makes a random-order or random-data failure
+        // reproducible, so it is passed on every run rather than only when
+        // the user asked for shuffling.
+        arguments << QStringLiteral("--rng-seed")
+                  << QString::number(request.randomSeed);
+    }
+    return {request.executable, arguments};
+}
+
+QList<BenchmarkResult> Catch2Provider::parseBenchmarks(
+    const TestRunOutput& output) const
+{
+    // Catch2 3.x prints one table for the whole run:
+    //
+    //   benchmark name        samples    iterations          estimated
+    //                  mean          low mean      high mean
+    //                std dev       low std dev    high std dev
+    //   ---------------------------------------------------------------
+    //   push_back                 100             5     1.234 ms
+    //                        2.468 us      2.400 us      2.560 us
+    //                        0.400 us      0.300 us      0.550 us
+    //
+    // The header is what anchors the parse: without "samples" on a line the
+    // numbers below it are assertion text, not measurements.
+    QList<BenchmarkResult> results;
+    const QStringList lines = Support::lines(output.text);
+    int i = 0;
+    for (; i < lines.size(); ++i) {
+        const QString header = lines.at(i);
+        if (header.contains(QLatin1String("samples"))
+            && header.contains(QLatin1String("iterations"))) {
+            ++i;
+            break;
+        }
+    }
+    if (i >= lines.size()) {
+        return results;
+    }
+
+    // Skip the two unit captions and the rule between them and the data.
+    while (i < lines.size()
+           && (lines.at(i).contains(QLatin1String("std dev"))
+               || lines.at(i).contains(QLatin1String("mean"))
+               || isRule(lines.at(i)))) {
+        ++i;
+    }
+
+    // Each benchmark is three lines: name + counts + estimate, then mean/low/
+    // high, then the standard deviations. A blank line ends the table.
+    while (i + 2 < lines.size()) {
+        const QString nameLine = lines.at(i);
+        if (nameLine.trimmed().isEmpty() || isRule(nameLine)) {
+            break;
+        }
+        BenchmarkResult result;
+        // The name is everything before the first run of spaces followed by a
+        // digit: benchmark names contain single spaces, the columns do not.
+        const int gap = nameLine.indexOf(
+            QRegularExpression(QStringLiteral("\\s{2,}(?=[0-9])")));
+        result.name = (gap > 0 ? nameLine.left(gap) : nameLine).trimmed();
+        if (const auto mean = firstDuration(lines.at(i + 1))) {
+            result.meanNs = static_cast<qint64>(*mean);
+        }
+        if (const auto dev = firstDuration(lines.at(i + 2))) {
+            result.stdDevNs = static_cast<qint64>(*dev);
+        }
+        if (result.isValid()) {
+            results.append(result);
+        }
+        i += 3;
+    }
+    return results;
+}
+
+TestCommand Catch2Provider::rerunFailedCommand(const TestRequest& request,
+                                              const QStringList& failed) const
+{
+    if (failed.isEmpty()) {
+        return {};
+    }
+    // A comma is Catch2's "or" inside one test spec, so one invocation can
+    // re-run exactly the failed cases.
+    TestRequest filtered = request;
+    filtered.filter = failed.join(QLatin1Char(','));
+    return runCommand(filtered);
 }
 
 QList<TestOutcome> Catch2Provider::parseRun(const TestRunOutput& output) const

@@ -134,6 +134,38 @@ void TestExplorer::buildUi()
     setupRow2->addWidget(browseButton_, 0);
     layout->addLayout(setupRow2);
 
+    // --- run options row ---------------------------------------------------
+    // A build tree that ships CMakePresets.json already says how its tests are
+    // meant to be run; picking the preset here is what makes the IDE run them
+    // the same way. Hidden when there is nothing to pick, so a plain binary
+    // project keeps the two-row setup it had.
+    runOptionsRow_ = new QWidget(this);
+    runOptionsRow_->setObjectName(QStringLiteral("testRunOptionsRow"));
+    auto* runOptionsLayout = new QHBoxLayout(runOptionsRow_);
+    runOptionsLayout->setContentsMargins(0, 0, 0, 0);
+    runOptionsLayout->setSpacing(4);
+
+    presetCombo_ = new QComboBox(runOptionsRow_);
+    presetCombo_->setObjectName(QStringLiteral("testPresetCombo"));
+    presetCombo_->setToolTip(
+        tr("Test preset from CMakePresets.json / CTestPresets.json"));
+    connect(presetCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int) { emit runOptionsChanged(); });
+
+    jobsSpin_ = new QSpinBox(runOptionsRow_);
+    jobsSpin_->setObjectName(QStringLiteral("testJobsSpin"));
+    jobsSpin_->setRange(0, 64);
+    jobsSpin_->setValue(0);
+    jobsSpin_->setSpecialValueText(tr("serial"));
+    jobsSpin_->setToolTip(tr("Cases run at once (ctest -j); 0 runs them serially"));
+    connect(jobsSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this,
+            [this](int) { emit runOptionsChanged(); });
+
+    runOptionsLayout->addWidget(presetCombo_, 1);
+    runOptionsLayout->addWidget(jobsSpin_, 0);
+    runOptionsRow_->setVisible(false);
+    layout->addWidget(runOptionsRow_);
+
     // --- action row --------------------------------------------------------
     discoverButton_ = new QPushButton(tr("Refresh"), this);
     discoverButton_->setObjectName(QStringLiteral("testDiscoverButton"));
@@ -156,6 +188,14 @@ void TestExplorer::buildUi()
         }
     });
 
+    rerunFailedButton_ = new QPushButton(tr("Rerun Failed"), this);
+    rerunFailedButton_->setObjectName(QStringLiteral("testRerunFailedButton"));
+    rerunFailedButton_->setToolTip(
+        tr("Run only the cases that failed in the last run"));
+    rerunFailedButton_->setEnabled(false);
+    connect(rerunFailedButton_, &QPushButton::clicked, this,
+            [this] { emit rerunFailedRequested(); });
+
     rerunButton_ = new QPushButton(tr("Rerun"), this);
     rerunButton_->setObjectName(QStringLiteral("testRerunButton"));
     rerunButton_->setToolTip(tr("Repeat the last run, including its filter"));
@@ -176,7 +216,8 @@ void TestExplorer::buildUi()
     actionRow->addWidget(runAllButton_, 0, 1);
     actionRow->addWidget(runCaseButton_, 1, 0, 1, 2);
     actionRow->addWidget(rerunButton_, 2, 0);
-    actionRow->addWidget(stopButton_, 2, 1);
+    actionRow->addWidget(rerunFailedButton_, 2, 1);
+    actionRow->addWidget(stopButton_, 3, 0, 1, 2);
     actionRow->setColumnStretch(0, 1);
     actionRow->setColumnStretch(1, 1);
     layout->addLayout(actionRow);
@@ -329,6 +370,48 @@ int TestExplorer::timeoutMs() const
     return timeoutSpin_->value() * 1000;
 }
 
+void TestExplorer::setRunPresets(const QStringList& names)
+{
+    const QString previous = currentPreset();
+    const QSignalBlocker blocker(presetCombo_);
+    presetCombo_->clear();
+    if (!names.isEmpty()) {
+        // The empty first entry is "no preset": the file's presets are
+        // suggestions, and a run that selects none must stay possible.
+        presetCombo_->addItem(tr("(no preset)"), QString());
+        for (const QString& name : names) {
+            presetCombo_->addItem(name, name);
+        }
+    }
+    if (!previous.isEmpty()) {
+        const int index = presetCombo_->findData(previous);
+        if (index >= 0) {
+            presetCombo_->setCurrentIndex(index);
+        }
+    }
+    runOptionsRow_->setVisible(!names.isEmpty());
+    // The job count belongs to the same row: with no presets there is still a
+    // meaningful `ctest -j`, but it is noise for the other three frameworks,
+    // so it is shown exactly when a CTest-style preset row is.
+    jobsSpin_->setVisible(!names.isEmpty());
+}
+
+QString TestExplorer::currentPreset() const
+{
+    return presetCombo_->currentData().toString();
+}
+
+void TestExplorer::setParallelJobs(int jobs)
+{
+    const QSignalBlocker blocker(jobsSpin_);
+    jobsSpin_->setValue(jobs > 0 ? jobs : 0);
+}
+
+int TestExplorer::parallelJobs() const
+{
+    return jobsSpin_->value();
+}
+
 void TestExplorer::setCases(const QList<LightCpp::Plugin::TestCase>& cases)
 {
     tree_->clear();
@@ -359,6 +442,7 @@ void TestExplorer::setCases(const QList<LightCpp::Plugin::TestCase>& cases)
     elapsedMs_ = 0;
     hasRun_ = false;
     updateSummary();
+    rerunFailedButton_->setEnabled(false);
     applyFilter(filterEdit_->text());
 }
 
@@ -426,6 +510,8 @@ void TestExplorer::setOutcomes(
         }
     }
     updateSummary();
+    // "Rerun Failed" only means something once something failed.
+    rerunFailedButton_->setEnabled(!busy_ && failed_ > 0);
 }
 
 void TestExplorer::clearOutcomes()
@@ -441,6 +527,7 @@ void TestExplorer::clearOutcomes()
     elapsedMs_ = 0;
     hasRun_ = false;
     updateSummary();
+    rerunFailedButton_->setEnabled(false);
 }
 
 QList<LightCpp::Plugin::TestCase> TestExplorer::cases() const
@@ -467,6 +554,7 @@ void TestExplorer::setBusy(bool busy)
     discoverButton_->setEnabled(!busy);
     runAllButton_->setEnabled(!busy);
     rerunButton_->setEnabled(!busy);
+    rerunFailedButton_->setEnabled(!busy && failed_ > 0);
     stopButton_->setEnabled(busy);
     frameworkCombo_->setEnabled(!busy);
     executableEdit_->setEnabled(!busy);
