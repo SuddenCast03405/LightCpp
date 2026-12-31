@@ -3634,6 +3634,22 @@ Program Output: its output is captured in the IDE&apos;s Program Output channel,
         <source> (+/- %1)</source>
         <translation> (+/- %1)</translation>
     </message>
+    <message>
+        <source>(cannot create a directory for the %1 report; reading the plain output instead)</source>
+        <translation>（无法为 %1 报告创建目录；改为读取纯文本输出）</translation>
+    </message>
+    <message>
+        <source>No test framework adapter is loaded, so the failed cases cannot be re-run.</source>
+        <translation>未加载测试框架适配器，无法重新运行失败的用例。</translation>
+    </message>
+    <message>
+        <source>%1 cannot select several cases in one run; re-run them one at a time.</source>
+        <translation>%1 无法在一次运行中选择多个用例；请逐个重新运行。</translation>
+    </message>
+    <message>
+        <source>(the %1 report was empty or unreadable; using the plain output)</source>
+        <translation>（%1 报告为空或不可读；改用纯文本输出）</translation>
+    </message>
 </context>
 <context>
     <name>LightCpp::App::TestExplorer</name>
@@ -3779,6 +3795,14 @@ Program Output: its output is captured in the IDE&apos;s Program Output channel,
         <source>(no preset)</source>
         <translation>（无预设）</translation>
     </message>
+    <message>
+        <source>Rerun Failed</source>
+        <translation>重新运行失败项</translation>
+    </message>
+    <message>
+        <source>Run only the cases that failed in the last run</source>
+        <translation>仅运行上次运行中失败的用例</translation>
+    </message>
 </context>
 <context>
     <name>LightCpp::Plugin::CppBase::CppBasePlugin</name>
@@ -3869,6 +3893,50 @@ Program Output: its output is captured in the IDE&apos;s Program Output channel,
         <location line="+3"/>
         <source>Zig</source>
         <translation>Zig</translation>
+    </message>
+    <message>
+        <source>INI</source>
+        <translation>INI</translation>
+    </message>
+    <message>
+        <source>%1 Tools</source>
+        <translation>%1 工具</translation>
+    </message>
+    <message>
+        <source>Languages</source>
+        <translation>语言</translation>
+    </message>
+    <message>
+        <source>Tools</source>
+        <translation>工具</translation>
+    </message>
+    <message>
+        <source>The language server this plugin starts. Empty means the plugin resolves the tool from PATH.</source>
+        <translation>此插件启动的语言服务器。留空表示由插件从 PATH 解析工具。</translation>
+    </message>
+    <message>
+        <source>Language server (%1)</source>
+        <translation>语言服务器 (%1)</translation>
+    </message>
+    <message>
+        <source>Executable of the language server; empty = PATH</source>
+        <translation>语言服务器可执行文件；留空 = PATH</translation>
+    </message>
+    <message>
+        <source>Language server</source>
+        <translation>语言服务器</translation>
+    </message>
+    <message>
+        <source>Arguments appended to the language-server command line, one per line.</source>
+        <translation>追加到语言服务器命令行的参数，每行一个。</translation>
+    </message>
+    <message>
+        <source>Extra arguments</source>
+        <translation>额外参数</translation>
+    </message>
+    <message>
+        <source>One argument per line</source>
+        <translation>每行一个参数</translation>
     </message>
 </context>
 <context>
@@ -5529,7 +5597,7 @@ A .clang-format in the project wins.</source>
     <message>
         <location line="+33"/>
         <source>&amp;Folding</source>
-        <translation>折叠(&amp;O)</translation>
+        <translation>折叠选项(&amp;L)</translation>
     </message>
     <message>
         <location line="+10"/>
@@ -7191,6 +7259,82 @@ Rebuild it now?</source>
         <source>Run Configuration</source>
         <translation>运行配置</translation>
     </message>
+    <message>
+        <source>Select Debug &amp;Target...</source>
+        <translation>选择调试目标(&amp;T)...</translation>
+    </message>
+    <message>
+        <source>Pick the executable Start Debugging runs instead of the last build</source>
+        <translation>选择“开始调试”要运行的可执行文件，而不是上次构建的产物</translation>
+    </message>
+    <message>
+        <source>Select Debug Target</source>
+        <translation>选择调试目标</translation>
+    </message>
+    <message>
+        <source>Executables (*.exe *.out *.app);;All files (*)</source>
+        <translation>可执行文件 (*.exe *.out *.app);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>Debug target: %1</source>
+        <translation>调试目标：%1</translation>
+    </message>
+    <message>
+        <source>&amp;Notifications...</source>
+        <translation>通知(&amp;N)...</translation>
+    </message>
+    <message>
+        <source>Open the notification history and re-run a notification&apos;s actions</source>
+        <translation>打开通知历史并重新执行通知中的操作</translation>
+    </message>
+    <message>
+        <source>The active file is outside the open Git repository</source>
+        <translation>当前文件不在打开的 Git 仓库内</translation>
+    </message>
+    <message>
+        <source>The active file is outside the repository; showing the whole working tree instead.</source>
+        <translation>当前文件不在仓库内；改为显示整个工作树。</translation>
+    </message>
+    <message>
+        <source>Save the file before setting a breakpoint</source>
+        <translation>设置断点前请先保存文件</translation>
+    </message>
+    <message>
+        <source>Clangd Output</source>
+        <translation>Clangd 输出</translation>
+    </message>
+    <message>
+        <source>No language server for .%1 files found</source>
+        <translation>未找到 .%1 文件的语言服务器</translation>
+    </message>
+    <message>
+        <source>Install the .%1 language server or configure it in the plugin&apos;s settings. Syntax checking stays off until one is available.</source>
+        <translation>请安装 .%1 语言服务器，或在插件设置中配置它。在可用之前语法检查将保持关闭。</translation>
+    </message>
+    <message>
+        <source>Open a Markdown file before previewing it</source>
+        <translation>预览前请先打开 Markdown 文件</translation>
+    </message>
+    <message>
+        <source>Markdown Preview needs a Markdown file (.md, .markdown)</source>
+        <translation>Markdown 预览需要 Markdown 文件（.md、.markdown）</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Notifications</source>
+        <translation>通知</translation>
+    </message>
+    <message>
+        <source>Notifications (%1)</source>
+        <translation>通知 (%1)</translation>
+    </message>
+    <message>
+        <source>Open the notification history</source>
+        <translation>打开通知历史</translation>
+    </message>
 </context>
 <context>
     <name>MarkdownPreviewDialog</name>
@@ -7790,6 +7934,38 @@ Rebuild it now?</source>
         <source>pyright-langserver executable; empty = PATH</source>
         <translation>pyright-langserver 可执行文件；留空则查 PATH</translation>
     </message>
+    <message>
+        <source>Python Source</source>
+        <translation>Python 源码</translation>
+    </message>
+    <message>
+        <source>Go Source</source>
+        <translation>Go 源码</translation>
+    </message>
+    <message>
+        <source>Rust Source</source>
+        <translation>Rust 源码</translation>
+    </message>
+    <message>
+        <source>Zig Source</source>
+        <translation>Zig 源码</translation>
+    </message>
+    <message>
+        <source>Java Source</source>
+        <translation>Java 源码</translation>
+    </message>
+    <message>
+        <source>JavaScript Source</source>
+        <translation>JavaScript 源码</translation>
+    </message>
+    <message>
+        <source>TypeScript Source</source>
+        <translation>TypeScript 源码</translation>
+    </message>
+    <message>
+        <source>Config</source>
+        <translation>配置</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -8338,6 +8514,37 @@ Rebuild it now?</source>
     <message>
         <source>These settings apply when the project is run from the IDE. Relative working directories resolve against the project folder.</source>
         <translation>这些设置在使用 IDE 运行项目时生效。相对工作目录以项目文件夹为基准解析。</translation>
+    </message>
+</context>
+<context>
+    <name>LightCpp::App::NotificationCenter</name>
+    <message>
+        <location filename="../Source/NotificationCenter.cpp" line="+254"/>
+        <source>Notifications</source>
+        <translation>通知</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Clear History</source>
+        <translation>清空历史</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>No notifications yet.</source>
+        <translation>暂无通知。</translation>
+    </message>
+</context>
+<context>
+    <name>NotificationCenter</name>
+    <message>
+        <location filename="../Source/NotificationCenter.cpp" line="-216"/>
+        <source>Dismiss</source>
+        <translation>关闭</translation>
     </message>
 </context>
 </TS>

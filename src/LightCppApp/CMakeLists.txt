@@ -76,6 +76,8 @@ set(LIGHTCPP_APP_SOURCES
     Source/DebuggerController.cpp
     Source/AnalysisPanel.cpp
     Source/CommandPalette.cpp
+    Source/NotificationCenter.cpp
+    Include/LightCpp/App/NotificationCenter.hpp
     Source/Debug/DebugBreakpoints.cpp
     Source/Debug/DebugViews.cpp
     Source/Debug/DebugViewsModel.cpp

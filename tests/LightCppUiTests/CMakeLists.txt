@@ -6,8 +6,11 @@
 
 add_executable(LightCppUiTests
     main.cpp
+    NotificationCenterTests.cpp
     OutputPanelTests.cpp
     PluginSettingsPageTests.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/NotificationCenter.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/NotificationCenter.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/OutputPanel.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/OutputPanel.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/SurfaceCompositor.cpp

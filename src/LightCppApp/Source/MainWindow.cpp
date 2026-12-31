@@ -11,6 +11,7 @@
 #include "LightCpp/App/Debug/DebugViewsModel.hpp"
 #include "LightCpp/App/DebugViewsPanel.hpp"
 #include "LightCpp/App/MarkdownPreviewDialog.hpp"
+#include "LightCpp/App/NotificationCenter.hpp"
 #include "LightCpp/App/TerminalWidget.hpp"
 #include "LightCpp/App/TestExplorerPanel.hpp"
 #include "LightCpp/App/MainWindow.hpp"
@@ -497,6 +498,8 @@ MainWindow::MainWindow(QWidget* parent)
     connect(lsp_, &LightCpp::App::LanguageServerClient::serverStarted, this,
             [this] {
         appendServerProcessLog(tr("language server started"));
+        lastLanguageServerError_.clear();
+        updateEditActions();
         // A fresh server process has no documents open, so the host's record
         // of them starts empty too. Re-open only the tabs that belong to the
         // current project: a tab carrying the previous project's file must
@@ -763,9 +766,14 @@ MainWindow::MainWindow(QWidget* parent)
             &MainWindow::onLspFormattingReady);
     connect(lsp_, &LightCpp::App::LanguageServerClient::serverFailed,
             this, [this](const QString& message) {
-        appendServerProcessLog(tr("language server error: %1").arg(message));
-        // Surface the reason instead of leaving the user with a silent pane.
-        outputPanel_->showChannel(serverProcessLogChannel());
+        const bool repeated = message == lastLanguageServerError_;
+        lastLanguageServerError_ = message;
+        if (!repeated) {
+            appendServerProcessLog(
+                tr("language server error: %1").arg(message));
+            // Surface the reason instead of leaving the user with a silent pane.
+            outputPanel_->showChannel(serverProcessLogChannel());
+        }
         // Deliberately does NOT clear the Syntax Check toggle (R2-23). The
         // toggle is the user's wish and the engine follows it, not the other
         // way round: unchecking here ran stop(), which wiped every diagnostic
@@ -5029,33 +5037,29 @@ QString MainWindow::toolsDirectory() const
     return dir;
 }
 
-void MainWindow::ensureNotificationLayer()
+void MainWindow::ensureNotificationCenter()
 {
-    if (notificationLayer_ != nullptr) {
+    if (notificationCenter_ != nullptr) {
         return;
     }
-    QWidget* host = centralWidget() != nullptr ? centralWidget() : this;
-    notificationLayer_ = new QWidget(host);
-    notificationLayer_->setObjectName(QStringLiteral("notificationLayer"));
-    // The layer spans the editor area but must not eat clicks meant for it.
-    notificationLayer_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-    auto* layout = new QVBoxLayout(notificationLayer_);
-    layout->setContentsMargins(12, 12, 12, 12);
-    layout->setSpacing(8);
-    layout->addStretch(1);
-    notificationLayer_->setGeometry(host->rect());
-    notificationLayer_->show();
-    notificationLayer_->raise();
-    host->installEventFilter(this);
+    notificationCenter_ = new LightCpp::App::NotificationCenter(this, this);
+    connect(notificationCenter_, &LightCpp::App::NotificationCenter::actionRequested,
+            this, &MainWindow::runNotificationAction);
+    connect(notificationCenter_,
+            &LightCpp::App::NotificationCenter::activeCountChanged, this,
+            [this] {
+                if (statusNotifications_ == nullptr) {
+                    return;
+                }
+                const int active = notificationCenter_->activeCount();
+                statusNotifications_->setText(
+                    active > 0 ? tr("Notifications (%1)").arg(active)
+                               : tr("Notifications"));
+            });
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
-    if (notificationLayer_ != nullptr && watched == notificationLayer_->parentWidget()
-        && event->type() == QEvent::Resize) {
-        notificationLayer_->setGeometry(notificationLayer_->parentWidget()->rect());
-        notificationLayer_->raise();
-    }
     return QMainWindow::eventFilter(watched, event);
 }
 
@@ -5127,79 +5131,8 @@ void MainWindow::dropEvent(QDropEvent* event)
 void MainWindow::showNotification(
     const QString& pluginName, const LightCpp::Plugin::Notification& notification)
 {
-    ensureNotificationLayer();
-    auto* layout = qobject_cast<QVBoxLayout*>(notificationLayer_->layout());
-    if (layout == nullptr) {
-        return;
-    }
-    // Same plugin + id means "update", not "stack another copy".
-    const QString objectName =
-        QStringLiteral("notification.%1.%2").arg(pluginName, notification.id);
-    for (QWidget* existing : findChildren<QWidget*>(objectName)) {
-        notificationToasts_.removeAll(existing);
-        existing->deleteLater();
-    }
-
-    auto* toast = new QFrame(notificationLayer_);
-    toast->setObjectName(objectName);
-    toast->setFrameShape(QFrame::StyledPanel);
-    toast->setProperty("toastCard", true);
-    toast->setMinimumWidth(320);
-    toast->setMaximumWidth(420);
-    auto* toastLayout = new QVBoxLayout(toast);
-    toastLayout->setContentsMargins(12, 10, 12, 10);
-    toastLayout->setSpacing(6);
-
-    auto* title = new QLabel(notification.title, toast);
-    QFont titleFont = title->font();
-    titleFont.setBold(true);
-    title->setFont(titleFont);
-    title->setWordWrap(true);
-    toastLayout->addWidget(title);
-    if (!notification.message.isEmpty()) {
-        auto* message = new QLabel(notification.message, toast);
-        message->setWordWrap(true);
-        message->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        toastLayout->addWidget(message);
-    }
-    if (!notification.actions.isEmpty()) {
-        auto* buttons = new QHBoxLayout;
-        buttons->setSpacing(6);
-        for (const LightCpp::Plugin::NotificationAction& action :
-             notification.actions) {
-            auto* button = new QPushButton(action.label, toast);
-            button->setCursor(Qt::PointingHandCursor);
-            connect(button, &QPushButton::clicked, this,
-                    [this, pluginName, action] {
-                        runNotificationAction(pluginName, action);
-                    });
-            buttons->addWidget(button);
-        }
-        buttons->addStretch(1);
-        auto* dismiss = new QPushButton(tr("Dismiss"), toast);
-        connect(dismiss, &QPushButton::clicked, toast, &QWidget::deleteLater);
-        buttons->addWidget(dismiss);
-        toastLayout->addLayout(buttons);
-    } else {
-        auto* dismiss = new QPushButton(tr("Dismiss"), toast);
-        connect(dismiss, &QPushButton::clicked, toast, &QWidget::deleteLater);
-        toastLayout->addWidget(dismiss, 0, Qt::AlignRight);
-    }
-    notificationToasts_.append(toast);
-    // The list is a member of this window, and it is destructed before the
-    // QObject children (the toast included). Do NOT reach it from a lambda
-    // that is connected to the toast's destroyed() signal: during the
-    // window's teardown that signal fires after the member is gone, so
-    // touching the list is a use-after-free and made the process abort on
-    // exit after any notification had been shown. The vector is only read
-    // while the window is alive (new notifications), so a destroyed toast is
-    // left as a stale pointer only until the whole window goes away -- which
-    // is exactly what every other widget pointer in this class does.
-    // Insert above the trailing stretch so toasts stack upward from the
-    // bottom-right corner.
-    layout->insertWidget(layout->count() - 1, toast, 0, Qt::AlignRight);
-    toast->show();
-    notificationLayer_->raise();
+    ensureNotificationCenter();
+    notificationCenter_->post(pluginName, notification);
 }
 
 void MainWindow::runNotificationAction(
@@ -6565,6 +6498,26 @@ void MainWindow::createActions()
     connect(actDebugStart_, &QAction::triggered,
             this, &MainWindow::onStartDebugging);
 
+    actDebugSelectTarget_ = new QAction(tr("Select Debug &Target..."), this);
+    actDebugSelectTarget_->setStatusTip(
+        tr("Pick the executable Start Debugging runs instead of the last build"));
+    connect(actDebugSelectTarget_, &QAction::triggered, this, [this] {
+        const QString startDir = !debugTargetOverride_.isEmpty()
+                                     ? QFileInfo(debugTargetOverride_).absolutePath()
+                                     : (projectRootDirectory().isEmpty()
+                                            ? QDir::currentPath()
+                                            : projectRootDirectory());
+        const QString chosen = QFileDialog::getOpenFileName(
+            this, tr("Select Debug Target"), startDir,
+            tr("Executables (*.exe *.out *.app);;All files (*)"));
+        if (chosen.isEmpty()) {
+            return;
+        }
+        debugTargetOverride_ = QDir::fromNativeSeparators(chosen);
+        statusBar()->showMessage(
+            tr("Debug target: %1").arg(QDir::toNativeSeparators(chosen)), 5000);
+    });
+
     actDebugStop_ = new QAction(tr("Stop &Debugging"), this);
     actDebugStop_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+F5")));
     actDebugStop_->setStatusTip(tr("End the debug session"));
@@ -6747,6 +6700,14 @@ void MainWindow::createActions()
     connect(actMarkdownPreview_, &QAction::triggered,
             this, &MainWindow::showMarkdownPreview);
 
+    actNotificationCenter_ = new QAction(tr("&Notifications..."), this);
+    actNotificationCenter_->setStatusTip(
+        tr("Open the notification history and re-run a notification's actions"));
+    connect(actNotificationCenter_, &QAction::triggered, this, [this] {
+        ensureNotificationCenter();
+        notificationCenter_->showHistory();
+    });
+
     actOpenAnalysisPanel_ = new QAction(tr("Static &Analysis..."), this);
     actOpenAnalysisPanel_->setStatusTip(
         tr("Run cppcheck, clang-tidy, scan-build and complexity analysis"));
@@ -6857,6 +6818,8 @@ void MainWindow::createActions()
     connect(actUndo_, &QAction::triggered, this, [this] {
         if (CodeEditor* ed = currentEditor()) {
             ed->undo();
+        } else {
+            dispatchPluginEdit("undo");
         }
     });
 
@@ -6867,6 +6830,8 @@ void MainWindow::createActions()
     connect(actRedo_, &QAction::triggered, this, [this] {
         if (CodeEditor* ed = currentEditor()) {
             ed->redo();
+        } else {
+            dispatchPluginEdit("redo");
         }
     });
 
@@ -6876,6 +6841,8 @@ void MainWindow::createActions()
     connect(actCut_, &QAction::triggered, this, [this] {
         if (CodeEditor* ed = currentEditor()) {
             ed->cut();
+        } else {
+            dispatchPluginEdit("cut");
         }
     });
 
@@ -6885,6 +6852,8 @@ void MainWindow::createActions()
     connect(actCopy_, &QAction::triggered, this, [this] {
         if (CodeEditor* ed = currentEditor()) {
             ed->copy();
+        } else {
+            dispatchPluginEdit("copy");
         }
     });
 
@@ -6894,6 +6863,8 @@ void MainWindow::createActions()
     connect(actPaste_, &QAction::triggered, this, [this] {
         if (CodeEditor* ed = currentEditor()) {
             ed->paste();
+        } else {
+            dispatchPluginEdit("paste");
         }
     });
 
@@ -7198,6 +7169,7 @@ void MainWindow::createActions()
         {actStopRun_, "actionStopRun"},
         {actToggleBreakpoint_, "actionToggleBreakpoint"},
         {actDebugStart_, "actionDebugStart"},
+        {actDebugSelectTarget_, "actionDebugSelectTarget"},
         {actDebugStop_, "actionDebugStop"},
         {actDebugContinue_, "actionDebugContinue"},
         {actDebugPause_, "actionDebugPause"},
@@ -7216,6 +7188,7 @@ void MainWindow::createActions()
         {actOpenConfigDir_, "actionOpenConfigDir"},
         {actCommandPalette_, "actionCommandPalette"},
         {actMarkdownPreview_, "actionMarkdownPreview"},
+        {actNotificationCenter_, "actionNotificationCenter"},
         {actOpenAnalysisPanel_, "actionOpenAnalysisPanel"},
         {actOpenTerminalPanel_, "actionOpenTerminalPanel"},
         {actOpenTestRunnerPanel_, "actionOpenTestRunnerPanel"},
@@ -7407,6 +7380,7 @@ void MainWindow::createMenuBar()
     debugMenu->addAction(actToggleBreakpoint_);
     debugMenu->addSeparator();
     debugMenu->addAction(actDebugStart_);
+    debugMenu->addAction(actDebugSelectTarget_);
     if (actDebugAttach_ != nullptr) {
         debugMenu->addAction(actDebugAttach_);
     }
@@ -7468,6 +7442,7 @@ void MainWindow::createMenuBar()
     viewMenu->addSeparator();
     viewMenu->addAction(actCommandPalette_);
     viewMenu->addAction(actMarkdownPreview_);
+    viewMenu->addAction(actNotificationCenter_);
 
     auto* gitMenu = hostMenuBar_->addMenu(tr("&Git"));
     gitMenu->setObjectName(QStringLiteral("menuGit"));
@@ -7859,6 +7834,8 @@ void MainWindow::invalidateBuiltExecutables()
     const bool hadOne = !lastProjectExe_.isEmpty() || !lastBuildExe_.isEmpty();
     lastProjectExe_.clear();
     lastBuildExe_.clear();
+    lastSingleBuildMs_ = 0;
+    lastProjectBuildMs_ = 0;
     if (hadOne && outputPanel_ != nullptr) {
         outputPanel_->appendBuildOutput(
             tr("Build output for the previous selection dropped — build again "
@@ -7920,7 +7897,20 @@ void MainWindow::createStatusBar()
     connect(fileTypeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &MainWindow::onFileTypeChanged);
 
+    // Clickable entry point to the notification history, kept beside the
+    // other permanent widgets so it is reachable even after every toast has
+    // auto-dismissed.
+    statusNotifications_ = new QToolButton(this);
+    statusNotifications_->setObjectName(QStringLiteral("statusNotifications"));
+    statusNotifications_->setAutoRaise(true);
+    statusNotifications_->setText(tr("Notifications"));
+    statusNotifications_->setToolTip(tr("Open the notification history"));
+    connect(statusNotifications_, &QToolButton::clicked, this, [this] {
+        ensureNotificationCenter();
+        notificationCenter_->showHistory();
+    });
     statusBar()->addWidget(statusFile_, 3);
+    statusBar()->addPermanentWidget(statusNotifications_);
     // statusGit_ is NOT added here: a hidden permanent widget still leaves
     // its separator behind in the status bar, so the slot is inserted only
     // when a repository actually reports in (onGitStatusReady) and removed
@@ -8754,9 +8744,15 @@ void MainWindow::onSaveAs()
 
 void MainWindow::onSaveAll()
 {
+    // Save every tab without stranding the user on the last one: switching
+    // tabs just to save stole focus and moved the caret's file on screen.
+    const int activeIndex = tabWidget_->currentIndex();
     for (int i = 0; i < tabWidget_->count(); ++i) {
         tabWidget_->setCurrentIndex(i);
         onSaveFile();
+    }
+    if (activeIndex >= 0 && activeIndex < tabWidget_->count()) {
+        tabWidget_->setCurrentIndex(activeIndex);
     }
 }
 
@@ -9130,7 +9126,15 @@ CodeEditor* MainWindow::currentEditor() const
 
 void MainWindow::updateEditActions()
 {
-    const bool hasEditor = currentEditor() != nullptr;
+    // A plugin-provided editor can be the active tab too: save, save-as and
+    // close already accept it, so the five edit actions must not be greyed
+    // out just because there is no CodeEditor behind the tab. They forward
+    // to the focused widget of that page (see dispatchPluginEdit).
+    const bool hasCodeEditor = currentEditor() != nullptr;
+    QWidget* const page = tabWidget_ != nullptr ? tabWidget_->currentWidget()
+                                                : nullptr;
+    const bool hasPluginEditor = page != nullptr && pluginEditors_.contains(page);
+    const bool hasEditor = hasCodeEditor || hasPluginEditor;
     actUndo_->setEnabled(hasEditor);
     actRedo_->setEnabled(hasEditor);
     actCut_->setEnabled(hasEditor);
@@ -9138,6 +9142,64 @@ void MainWindow::updateEditActions()
     // Paste also needs something on the clipboard.
     actPaste_->setEnabled(hasEditor
                           && !QGuiApplication::clipboard()->text().isEmpty());
+    updateNavigationActions();
+    updateGitDiffActionsState();
+}
+
+void MainWindow::updateNavigationActions()
+{
+    // These actions used to be enabled unconditionally and then silently
+    // return when there was no editor, no running server, or the file was
+    // not one the server serves. Greying them out tells the user up front
+    // that there is nothing to navigate from.
+    if (actGotoDeclaration_ == nullptr) {
+        return;
+    }
+    const CodeEditor* ed = currentEditor();
+    const bool syntaxOn = actSyntaxCheck_ != nullptr
+                          && actSyntaxCheck_->isChecked();
+    const bool lspRunning = lsp_ != nullptr && lsp_->isRunning();
+    const QString lintPath = ed != nullptr ? ed->lintPath() : QString();
+    const bool languageServed =
+        ed != nullptr && !lintPath.isEmpty() && usesLanguageServer(lintPath);
+    const bool canQuery = syntaxOn && lspRunning && languageServed;
+    // Declaration / implementation / references additionally lean on the
+    // clangd index, which the user can switch off.
+    const bool canNavigate = canQuery && clangdNavigationEnabled_;
+    actGotoDeclaration_->setEnabled(canNavigate);
+    if (actGotoImplementation_ != nullptr) {
+        actGotoImplementation_->setEnabled(canNavigate);
+    }
+    actFindReferences_->setEnabled(canNavigate);
+    if (actGoToSymbol_ != nullptr) {
+        actGoToSymbol_->setEnabled(canQuery);
+    }
+    if (actRenameSymbol_ != nullptr) {
+        actRenameSymbol_->setEnabled(canQuery);
+    }
+    if (actQuickFix_ != nullptr) {
+        actQuickFix_->setEnabled(canQuery);
+    }
+}
+
+bool MainWindow::dispatchPluginEdit(const char* method)
+{
+    if (method == nullptr || tabWidget_ == nullptr) {
+        return false;
+    }
+    QWidget* page = tabWidget_->currentWidget();
+    if (page == nullptr || !pluginEditors_.contains(page)) {
+        return false;
+    }
+    QWidget* target = page->focusWidget();
+    if (target == nullptr) {
+        target = page;
+    }
+    // QPlainTextEdit / QTextEdit / QLineEdit all expose undo, redo, cut,
+    // copy and paste as invokable slots; a plugin editor built from them
+    // answers through the focus widget. A custom widget that does not is
+    // left alone (returns false rather than pretending it edited text).
+    return QMetaObject::invokeMethod(target, method, Qt::DirectConnection);
 }
 
 void MainWindow::onSearchInProject()
@@ -10421,6 +10483,7 @@ void MainWindow::onSyntaxCheckToggled(bool enabled)
         diagnosticsByFile_.clear();
         rebuildProblems();
     }
+    updateNavigationActions();
 }
 
 // ---------------------------------------------------------------------------
@@ -11833,6 +11896,7 @@ void MainWindow::finishProjectBuild(bool succeeded, int exitCode)
             // not have been the one that produced the binary.
             if (hasPluginProject_) {
                 lastProjectExe_ = pluginSummary_.outputPath;
+                lastProjectBuildMs_ = QDateTime::currentMSecsSinceEpoch();
                 if (pluginManager_ != nullptr) {
                     if (auto* backend = pluginManager_->backendFor(pluginSummary_.filePath)) {
                         const QString resolved =
@@ -12237,12 +12301,7 @@ void MainWindow::setGitActionsEnabled()
     if (actGitLog_ != nullptr) {
         actGitLog_->setEnabled(inRepository_);
     }
-    if (actGitDiff_ != nullptr) {
-        actGitDiff_->setEnabled(inRepository_);
-    }
-    if (actGitDiffStaged_ != nullptr) {
-        actGitDiffStaged_->setEnabled(inRepository_);
-    }
+    updateGitDiffActionsState();
     if (actGitBranches_ != nullptr) {
         actGitBranches_->setEnabled(inRepository_);
     }
@@ -12253,6 +12312,62 @@ void MainWindow::setGitActionsEnabled()
         actGitInit_->setEnabled(!inRepository_);
     }
     updateGitCommitButton();
+}
+
+namespace {
+
+/// True when `file` lies inside `dir` (both normalised absolute paths). A
+/// file from outside the repository must not be passed to `git diff --`:
+/// git rejects it with "is outside repository".
+bool pathInsideDirectory(const QString& file, const QString& dir)
+{
+    if (file.isEmpty() || dir.isEmpty()) {
+        return false;
+    }
+    const QString normalizedFile =
+        QDir::cleanPath(QFileInfo(file).absoluteFilePath());
+    const QString normalizedDir =
+        QDir::cleanPath(QDir(dir).absolutePath());
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity kCase = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity kCase = Qt::CaseSensitive;
+#endif
+    if (normalizedFile.compare(normalizedDir, kCase) == 0) {
+        return false;
+    }
+    const QString prefix = normalizedDir.endsWith(QLatin1Char('/'))
+                               ? normalizedDir
+                               : normalizedDir + QLatin1Char('/');
+    return normalizedFile.startsWith(prefix, kCase);
+}
+
+}  // namespace
+
+void MainWindow::updateGitDiffActionsState()
+{
+    if (actGitDiff_ == nullptr) {
+        return;
+    }
+    const QString activeFile = activeEditorPath();
+    // With no active file the diff covers the whole working tree, which is a
+    // legitimate answer; with one, it must belong to the open repository.
+    const bool fileAllowed =
+        activeFile.isEmpty()
+        || pathInsideDirectory(activeFile, gitWorkingDirectory());
+    const bool canDiff = inRepository_ && fileAllowed;
+    actGitDiff_->setEnabled(canDiff);
+    if (actGitDiffStaged_ != nullptr) {
+        actGitDiffStaged_->setEnabled(canDiff
+                                      && gitStatus_.stagedCount() > 0);
+    }
+    if (!canDiff && !activeFile.isEmpty() && inRepository_) {
+        actGitDiff_->setStatusTip(
+            tr("The active file is outside the open Git repository"));
+    } else {
+        actGitDiff_->setStatusTip(
+            tr("Show the unstaged changes of the active file"));
+    }
 }
 
 void MainWindow::updateGitPanelState()
@@ -12695,6 +12810,12 @@ void MainWindow::onGitCommandFinished(const QString& title, const QString& text,
         pendingCloneTarget_.clear();
         if (exitCode == 0) {
             openFolder(target);
+        } else {
+            // The wizard pointed git at the clone's parent; a failed clone
+            // never calls openFolder(), so that pointer would stay and every
+            // later Git menu action would keep running in the wrong folder.
+            git_->setWorkingDirectory(gitWorkingDirectory());
+            git_->refreshStatus();
         }
     }
 
@@ -12703,6 +12824,9 @@ void MainWindow::onGitCommandFinished(const QString& title, const QString& text,
         pendingInitTarget_.clear();
         if (exitCode == 0) {
             openFolder(target);
+        } else {
+            git_->setWorkingDirectory(gitWorkingDirectory());
+            git_->refreshStatus();
         }
     }
 
@@ -12840,9 +12964,21 @@ void MainWindow::showGitDiff(bool staged)
     }
     // Narrowing to the active file is what makes the command useful from the
     // editor; with nothing open it shows the whole tree, which is still the
-    // right answer to "what have I changed".
-    if (CodeEditor* ed = currentEditor(); ed != nullptr && !ed->filePath().isEmpty()) {
-        args << QStringLiteral("--") << QDir::fromNativeSeparators(ed->filePath());
+    // right answer to "what have I changed". Only narrow to a file that
+    // actually belongs to the repository — `git diff -- <outside file>`
+    // fails with "is outside repository".
+    const QString activeFile = activeEditorPath();
+    if (!activeFile.isEmpty()) {
+        if (pathInsideDirectory(activeFile, gitWorkingDirectory())) {
+            args << QStringLiteral("--")
+                 << QDir::fromNativeSeparators(
+                        QFileInfo(activeFile).absoluteFilePath());
+        } else {
+            outputPanel_->showChannel(OutputPanel::ChannelGit);
+            outputPanel_->appendGitOutput(
+                tr("The active file is outside the repository; showing the "
+                   "whole working tree instead."));
+        }
     }
     git_->run(args, staged ? tr("git diff --staged") : tr("git diff"));
 }
@@ -13438,6 +13574,7 @@ void MainWindow::onCompileCurrentFile()
         tr("--- Compiling: %1 %2 ---")
             .arg(compilerBanner, args.join(QStringLiteral(" "))));
     lastBuildExe_ = outExe;
+    lastSingleBuildMs_ = QDateTime::currentMSecsSinceEpoch();
     lastCompilerPath_ = compilerExe;
     compiler_->start(compilerExe, args);
     updateRunActionStates();
@@ -14124,9 +14261,12 @@ void MainWindow::updateRunActionStates()
     const bool paused = debugging && debugger_->isPaused();
     if (actDebugContinue_) actDebugContinue_->setEnabled(paused);
     if (actDebugPause_)    actDebugPause_->setEnabled(debugging && !paused);
-    if (actDebugStepOver_) actDebugStepOver_->setEnabled(debugging);
-    if (actDebugStepInto_) actDebugStepInto_->setEnabled(debugging);
-    if (actDebugStepOut_)  actDebugStepOut_->setEnabled(debugging);
+    // Stepping is only legal while the target is stopped. Enabling these on
+    // "debugging" alone sent a step command to a target that was running at
+    // full speed, which the debugger rejects.
+    if (actDebugStepOver_) actDebugStepOver_->setEnabled(paused);
+    if (actDebugStepInto_) actDebugStepInto_->setEnabled(paused);
+    if (actDebugStepOut_)  actDebugStepOut_->setEnabled(paused);
 }
 
 // ---------------------------------------------------------------------------
@@ -14141,7 +14281,14 @@ void MainWindow::onToggleBreakpoint()
     }
     const int line = ed->textCursor().blockNumber();
     const QString path = QDir::fromNativeSeparators(ed->lintPath());
-    const QString key = path + QLatin1Char(':') + QString::number(line);
+    const QString key = LightCpp::App::Debug::lineBreakpointKey(path, line);
+    if (key.isEmpty()) {
+        // An unsaved buffer has no path a debugger could stop in. The old
+        // code built a bare ":<line>" key, which every untitled tab shared.
+        statusBar()->showMessage(
+            tr("Save the file before setting a breakpoint"), 4000);
+        return;
+    }
     if (breakpointKeys_.contains(key)) {
         breakpointKeys_.remove(key);
         if (debugger_ != nullptr) {
@@ -14164,6 +14311,12 @@ void MainWindow::syncBreakpointMarkers()
             continue;
         }
         const QString path = QDir::fromNativeSeparators(ed->lintPath());
+        // Skip unsaved buffers: an empty path would make prefix ":" match
+        // every other path-less buffer and paint its markers across tabs.
+        if (path.isEmpty()) {
+            ed->setBreakpointLines({});
+            continue;
+        }
         const QString prefix = path + QLatin1Char(':');
         QSet<int> lines;
         for (const QString& key : std::as_const(breakpointKeys_)) {
@@ -14180,8 +14333,27 @@ void MainWindow::onStartDebugging()
     if (debugger_ == nullptr || debugger_->isRunning()) {
         return;
     }
-    const QString exe = lastProjectExe_.isEmpty() ? lastBuildExe_
-                                                  : lastProjectExe_;
+    // Prefer an explicit target picked from Debug > Select Debug Target,
+    // else whichever executable the IDE built most recently: a single-file
+    // compile after a project build must debug that file's output, not the
+    // project binary from yesterday.
+    QString exe = debugTargetOverride_;
+    if (!exe.isEmpty() && !QFileInfo::exists(exe)) {
+        debugTargetOverride_.clear();
+        exe.clear();
+    }
+    if (exe.isEmpty()) {
+        const bool projectHasExe = !lastProjectExe_.isEmpty();
+        const bool singleHasExe = !lastBuildExe_.isEmpty();
+        if (projectHasExe && singleHasExe) {
+            exe = lastSingleBuildMs_ > lastProjectBuildMs_ ? lastBuildExe_
+                                                           : lastProjectExe_;
+        } else if (projectHasExe) {
+            exe = lastProjectExe_;
+        } else {
+            exe = lastBuildExe_;
+        }
+    }
     if (exe.isEmpty() || !QFileInfo::exists(exe)) {
         outputPanel_->appendDebugOutput(
             tr("Nothing to debug yet — compile first (F7)."));
@@ -14954,28 +15126,46 @@ bool MainWindow::configureLanguageServer()
                            || suffix == QLatin1String("h")
                            || suffix == QLatin1String("hpp")
                            || suffix == QLatin1String("c");
-    if (!launch.isValid() && cppFamily && !lspMissingNotified_) {
-        lspMissingNotified_ = true;
+    const QString missingKey = cppFamily ? QStringLiteral("cpp") : suffix;
+    if (!launch.isValid() && !lspMissingNotified_.contains(missingKey)) {
+        lspMissingNotified_.insert(missingKey);
         LightCpp::Plugin::Notification notification;
-        notification.id = QStringLiteral("missing-language-server");
-        notification.title = tr("No C/C++ language server found");
-        notification.message =
-            tr("clangd could not be located. Pick an installed clangd in the "
-               "C/C++ toolchain settings, or download it.");
-        LightCpp::Plugin::NotificationAction settings;
-        settings.label = tr("Locate clangd...");
-        settings.kind = LightCpp::Plugin::NotificationAction::Kind::Settings;
-        settings.payload = QStringLiteral("cpp-toolchain");
-        notification.actions.append(settings);
-        LightCpp::Plugin::NotificationAction download;
-        download.label = tr("Download clangd...");
-        download.kind = LightCpp::Plugin::NotificationAction::Kind::Url;
-        download.payload =
-            QStringLiteral("https://github.com/clangd/clangd/releases");
-        download.confirmation =
-            tr("Open the clangd releases page in your browser?");
-        notification.actions.append(download);
-        showNotification(QStringLiteral("clang-core"), notification);
+        if (cppFamily) {
+            notification.id = QStringLiteral("missing-language-server");
+            notification.title = tr("No C/C++ language server found");
+            notification.message =
+                tr("clangd could not be located. Pick an installed clangd in "
+                   "the C/C++ toolchain settings, or download it.");
+            LightCpp::Plugin::NotificationAction settings;
+            settings.label = tr("Locate clangd...");
+            settings.kind = LightCpp::Plugin::NotificationAction::Kind::Settings;
+            settings.payload = QStringLiteral("cpp-toolchain");
+            notification.actions.append(settings);
+            LightCpp::Plugin::NotificationAction download;
+            download.label = tr("Download clangd...");
+            download.kind = LightCpp::Plugin::NotificationAction::Kind::Url;
+            download.payload =
+                QStringLiteral("https://github.com/clangd/clangd/releases");
+            download.confirmation =
+                tr("Open the clangd releases page in your browser?");
+            notification.actions.append(download);
+            showNotification(QStringLiteral("clang-core"), notification);
+        } else {
+            // Every language gets the same one-per-session explanation: a
+            // missing Python/Go/Rust server used to be silent here, leaving
+            // only the raw error lines and a stuck "Waiting for the language
+            // server" hint.
+            notification.id =
+                QStringLiteral("missing-language-server.%1").arg(missingKey);
+            notification.title =
+                tr("No language server for .%1 files found").arg(suffix);
+            notification.message =
+                tr("Install the .%1 language server or configure it in the "
+                   "plugin's settings. Syntax checking stays off until one is "
+                   "available.")
+                    .arg(suffix);
+            showNotification(QStringLiteral("language-server"), notification);
+        }
     }
 
     const LightCpp::Plugin::LanguageServerLaunch previous = lsp_->launch();
@@ -15000,6 +15190,7 @@ bool MainWindow::configureLanguageServer()
             appendLanguageServerLog(note);
         }
     }
+    updateNavigationActions();
     return changed;
 }
 
@@ -15931,6 +16122,21 @@ void MainWindow::showMarkdownPreview()
 {
     CodeEditor* editor = currentEditor();
     if (editor == nullptr) {
+        statusBar()->showMessage(
+            tr("Open a Markdown file before previewing it"), 4000);
+        return;
+    }
+    // The preview only means something for a Markdown document; opening a
+    // .cpp file in the Markdown renderer just drew its source as prose.
+    const QString suffix = QFileInfo(editor->filePath()).suffix().toLower();
+    const bool isMarkdown =
+        suffix == QLatin1String("md") || suffix == QLatin1String("markdown")
+        || suffix == QLatin1String("mdown") || suffix == QLatin1String("mkd")
+        || suffix == QLatin1String("mkdn");
+    if (!isMarkdown) {
+        statusBar()->showMessage(
+            tr("Markdown Preview needs a Markdown file (.md, .markdown)"),
+            4000);
         return;
     }
     const bool darkBackground = palette().color(QPalette::Window).lightnessF() < 0.5;

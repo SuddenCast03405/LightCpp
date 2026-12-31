@@ -143,6 +143,12 @@ private:
 // Dialect: one breakpoint -> console commands
 // ---------------------------------------------------------------------------
 
+/// Key used by the host's line-breakpoint map: `path` + ':' + `line`, or
+/// empty when `path` is empty. An unsaved buffer has no file the debugger
+/// could stop in, and a bare ":<line>" key would collide with every other
+/// untitled tab on the same line.
+[[nodiscard]] QString lineBreakpointKey(const QString& path, int line);
+
 /// The commands that arm `bp` from scratch.
 [[nodiscard]] QStringList armCommands(DebuggerController::Backend backend,
                                       const Breakpoint& bp);
