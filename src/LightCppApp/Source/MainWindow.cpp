@@ -6266,25 +6266,46 @@ LightCpp::Plugin::BuildRequest MainWindow::makeBuildRequest() const
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
-    // Prompt to save modified files.
+    // Prompt to save modified files. Both the built-in code editors and the
+    // plugin-provided editors in pluginEditors_ can hold unsaved changes;
+    // checking only CodeEditor silently discarded a plugin editor's buffer on
+    // exit even though single-tab close and Save/Save As handled it.
     for (int i = 0; i < tabWidget_->count(); ++i) {
-        if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
-            if (ed->isModified()) {
-                tabWidget_->setCurrentIndex(i);
-                const auto reply = QMessageBox::warning(
-                    this, tr("Unsaved Changes"),
-                    tr("File \"%1\" has unsaved changes. Save?")
-                        .arg(tabWidget_->tabText(i)),
-                    QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
-                if (reply == QMessageBox::Yes) {
-                    onSaveFile();
-                } else if (reply == QMessageBox::Cancel) {
-                    // No restart either: the user asked to stay here.
+        QWidget* page = tabWidget_->widget(i);
+        bool modified = false;
+        if (auto* ed = qobject_cast<CodeEditor*>(page)) {
+            modified = ed->isModified();
+        } else if (LightCpp::Plugin::EditorHandle* handle =
+                       pluginEditors_.value(page, nullptr)) {
+            modified = handle->isModified();
+        }
+        if (!modified) {
+            continue;
+        }
+        tabWidget_->setCurrentIndex(i);
+        const auto reply = QMessageBox::warning(
+            this, tr("Unsaved Changes"),
+            tr("File \"%1\" has unsaved changes. Save?")
+                .arg(tabWidget_->tabText(i)),
+            QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
+        if (reply == QMessageBox::Yes) {
+            onSaveFile();
+            // Saving a plugin editor without a path opens the Save dialog;
+            // if that is cancelled (or the write fails) the buffer is still
+            // dirty, so keep the window open instead of losing the edits.
+            if (LightCpp::Plugin::EditorHandle* handle =
+                    pluginEditors_.value(page, nullptr)) {
+                if (handle->isModified()) {
                     restartPending_ = false;
                     event->ignore();
                     return;
                 }
             }
+        } else if (reply == QMessageBox::Cancel) {
+            // No restart either: the user asked to stay here.
+            restartPending_ = false;
+            event->ignore();
+            return;
         }
     }
     // The close is going ahead, so nothing the user is about to lose may be
@@ -6413,15 +6434,6 @@ void MainWindow::createActions()
 
     // Panel visibility. The panels are part of the window layout, so these
     // simply show/hide them — no docking, no floating windows.
-    actToggleExplorer_ = new QAction(tr("&Explorer Panel"), this);
-    actToggleExplorer_->setCheckable(true);
-    actToggleExplorer_->setChecked(true);
-    actToggleExplorer_->setShortcut(QKeySequence(QStringLiteral("Ctrl+B")));
-    // The Explorer now lives inside the vertical side tabs, so the toggle
-    // shows and hides the whole activity bar.
-    connect(actToggleExplorer_, &QAction::toggled,
-            sideTabs_, &QWidget::setVisible);
-
     actToggleOutput_ = new QAction(tr("&Output Panel"), this);
     actToggleOutput_->setCheckable(true);
     actToggleOutput_->setChecked(true);
@@ -6429,12 +6441,13 @@ void MainWindow::createActions()
     connect(actToggleOutput_, &QAction::toggled,
             outputPanel_, &QWidget::setVisible);
 
-    // The remaining activity-bar pages (Project, Git, Debug, Tests, Outline,
-    // Plugins) are reachable from the View menu too (F4). Each entry is
-    // checkable and checked while that page is the visible one: picking a
-    // row switches the rail to that page (and re-shows the pane if it was
-    // collapsed), and picking the already-checked row again collapses the
-    // pane without changing which page is current.
+    // Every activity-bar page (Explorer, Project, Git, Debug, Tests, Outline,
+    // Plugins) is reachable from the View menu too (F4) and toggles the same
+    // way: picking a row switches the rail to that page and re-shows the pane
+    // if it was collapsed; picking the already-checked row again collapses
+    // the pane without hiding the rail, so the other pages stay reachable.
+    // Each entry is checkable and checked while that page is the visible one;
+    // syncSidePanelToggles() keeps the ticks in step with the rail.
     const auto makePanelToggle = [this](QAction*& action, const QString& text,
                                         QWidget* page, const QString& shortcut) {
         action = new QAction(text, this);
@@ -6456,6 +6469,8 @@ void MainWindow::createActions()
         });
         return action;
     };
+    makePanelToggle(actToggleExplorer_, tr("&Explorer Panel"), fileExplorer_,
+                    QStringLiteral("Ctrl+B"));
     makePanelToggle(actToggleProjectPanel_, tr("&Project Panel"),
                     projectManager_, QString());
     makePanelToggle(actToggleGitPanel_, tr("&Git Panel"), gitPanel_, QString());
@@ -7269,6 +7284,7 @@ void MainWindow::syncSidePanelToggles()
     }
     const bool paneVisible = sideTabs_->panelVisible();
     const QList<QPair<QAction*, QWidget*>> pages = {
+        {actToggleExplorer_, fileExplorer_},
         {actToggleProjectPanel_, projectManager_},
         {actToggleGitPanel_, gitPanel_},
         {actToggleDebugPanel_,
