@@ -36,6 +36,9 @@ QString SimpleLanguage::displayName() const
     // most locales, but the entries must exist so the UI never falls back to
     // an ambiguous dynamic translation.
     const QString& name = descriptor_.displayName;
+    if (name == QLatin1String("Assembly")) {
+        return tr("Assembly");
+    }
     if (name == QLatin1String("JSON")) {
         return tr("JSON");
     }

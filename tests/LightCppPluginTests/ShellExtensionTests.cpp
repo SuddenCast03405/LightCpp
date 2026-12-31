@@ -14,7 +14,10 @@
 #include <QFileInfo>
 #include <QString>
 #include <QStringList>
+#include <QSyntaxHighlighter>
+#include <QSysInfo>
 #include <QTemporaryDir>
+#include <QTextDocument>
 
 namespace {
 
@@ -180,5 +183,48 @@ TEST(ShellExtensions, DocumentLanguagesHighlightAndServe)
             << "no language server for " << item.file.toStdString();
         EXPECT_EQ(server->id(), item.serverId);
         EXPECT_EQ(server->languageId(), item.languageId);
+    }
+}
+
+TEST(ShellExtensions, AssemblyIsHighlightedOnlyOnX86AndArmHosts)
+{
+    const QString arch = QSysInfo::currentCpuArchitecture().toLower();
+    const bool supported = arch == QStringLiteral("x86_64")
+                           || arch == QStringLiteral("i386")
+                           || arch == QStringLiteral("arm")
+                           || arch == QStringLiteral("arm64");
+
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    loadAll(&manager, &services);
+    if (manager.loaded().isEmpty()) {
+        GTEST_SKIP() << "no IDE plugins were built in "
+                     << LIGHTCPP_BUILT_PLUGIN_DIR;
+    }
+
+    const QStringList files = {QStringLiteral("boot.asm"), QStringLiteral("crt0.s"),
+                               QStringLiteral("startup.S")};
+    for (const QString& file : files) {
+        const auto* provider = manager.highlighterFor(file);
+        if (!supported) {
+            EXPECT_EQ(provider, nullptr) << "asm claimed on " << arch.toStdString();
+            continue;
+        }
+        ASSERT_NE(provider, nullptr) << "no highlighter for " << file.toStdString();
+        EXPECT_EQ(provider->languageId(), QStringLiteral("asm"));
+        EXPECT_TRUE(provider->filePatterns().contains(
+            QStringLiteral("*.") + QFileInfo(file).suffix()))
+            << "provider does not claim " << file.toStdString();
+
+        QTextDocument document;
+        QSyntaxHighlighter* highlighter = provider->createHighlighter(&document);
+        EXPECT_NE(highlighter, nullptr);
+        delete highlighter;
+
+        // 汇编没有语言服务器：插件只报告 asm languageId，且不声明可用的服务器。
+        const auto* server = manager.languageServerFor(file);
+        ASSERT_NE(server, nullptr);
+        EXPECT_EQ(server->id(), QStringLiteral("asm"));
+        EXPECT_FALSE(server->isAvailable());
     }
 }

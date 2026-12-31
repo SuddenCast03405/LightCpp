@@ -12,6 +12,7 @@
 
 #include "LightCpp/Plugin/LanguageHighlighter.hpp"
 
+#include <QList>
 #include <QRegularExpression>
 #include <QSet>
 #include <QString>
@@ -29,6 +30,11 @@ struct HighlightRules {
     QSet<QString> keywords;
     QSet<QString> types;
     QString lineComment;
+    /// 额外的行注释前缀：一门语言可能有多种写法（汇编的 ; / // / @）。
+    QStringList lineComments;
+    /// 只在行首（允许前导空白）才算注释的前缀，例如 Arm GNU as 的 #，
+    /// 同一字符出现在立即数位置时不能被当成注释。
+    QStringList lineStartComments;
     QString blockCommentStart;
     QString blockCommentEnd;
     QStringList stringDelimiters;
@@ -61,6 +67,8 @@ private:
     QRegularExpression keywordPattern_;
     QRegularExpression typePattern_;
     QRegularExpression numberPattern_;
+    QStringList lineCommentMarkers_;
+    QList<QRegularExpression> lineStartCommentPatterns_;
 
     QTextCharFormat keywordFormat_;
     QTextCharFormat typeFormat_;

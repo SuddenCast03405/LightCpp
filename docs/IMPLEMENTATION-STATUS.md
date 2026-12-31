@@ -37,15 +37,15 @@
 - 本表按域拆分 `lightcpp.1.md` 的条目，与 `catalog/features.json` 的 **189 条功能**（12 域、40 功能集、61 清单组件）**不逐条一一对应**：`catalog` 是权威计数，本表按规划原文粒度拆分为 188 条作为阅读辅助。
 - 「声明」的 102 条里，19 条属于**已注册原生实现、但只暴露引擎名**的插件（`cmake` / `make` / `meson` / `ninja` / `gdb` / `clang-core` / `cpp-base` / `test-core`），其余 83 条属于 15 个纯清单插件与尚未落地的能力条目。
 
-## 一、语言与编辑器基础（5 条：实现 1 / 骨架 1 / 声明 3）
+## 一、语言与编辑器基础（5 条：实现 4 / 骨架 1 / 声明 0）
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
 | `lang.cpp.highlight` C/C++ 语法高亮 | 实现 | 实际编译的高亮器为 `plugins/ide/CppBasePlugin/CppSyntaxHighlighter.cpp`：关键字 / 类型 / 字符串 / 注释 / 预处理 / 数字 / 函数名 / `todo` **八类**格式（`src/LightCppApp/Source/CppSyntaxHighlighter.cpp` 未加入 `CMakeLists.txt`） |
 | `lang.buildfile.highlight` 构建描述文件高亮 | 骨架 | `.cmake` / `CMakeLists.txt` / `Makefile` / `*.ninja` 走通用 C++ 高亮规则；`meson.build`、`BUILD`、`.clangd`、`.clang-format` 未注册语言映射 |
-| `lang.asm.highlight` 汇编高亮（x86 / Arm） | 声明 | `asm` 为纯清单插件；`CppSyntaxHighlighter` 只按 C++ 词表着色，没有 x86 / Arm 助记符规则 |
-| `lang.asm.compile` 汇编编译与目标文件产出 | 声明 | 无独立汇编编译路径，只能依赖构建系统自身规则 |
-| `lang.asm.limit` 非 x86/Arm 不提供汇编支持 | 声明 | 仅由 `catalog/invariants.json` 记录约束，运行时无架构探测 |
+| `lang.asm.highlight` 汇编高亮（x86 / Arm） | 实现 | `plugins/ide/LanguageBasics/asm.cpp` 为 `.asm` / `.s` / `.S` 注册规则高亮器：x86/x86_64 与 Arm/AArch64 助记符、寄存器、汇编器指令，`;` / `//` / `@` 行注释与 Arm 行首 `#` 注释；宿主架构由 `QSysInfo::currentCpuArchitecture()` 判断，非 x86/Arm 时不安装高亮器 |
+| `lang.asm.compile` 汇编编译与目标文件产出 | 实现 | `plugins/kernel/AsmPlugin/AsmSpec.cpp` 的 `planCompile()` 生成目标文件命令：gcc/clang 走 `-c -o <stem>.o`（x86 追加 `-m32`），NASM 走 `-f elf32/elf64`，MSVC 走 `ml` / `ml64` / `armasm64` 并产出 `.obj`；`AsmPlugin` 注册汇编器、构建系统与诊断解析贡献点 |
+| `lang.asm.limit` 非 x86/Arm 不提供汇编支持 | 实现 | `AsmSpec` 的 `architectureFromName` / `architectureFromTriple` / `hostArchitecture` 在运行期归一与探测架构，`isSupported` 之外的架构由 `planCompile` 返回 `supported=false` 并说明原因；IDE 侧高亮工厂同样不安装高亮器 |
 
 ## 二、项目与文件管理（4 条：实现 3 / 骨架 1）
 

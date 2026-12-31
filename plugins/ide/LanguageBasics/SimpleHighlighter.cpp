@@ -67,6 +67,19 @@ SimpleHighlighter::SimpleHighlighter(QTextDocument* document,
     if (!rules_.numberPattern.isEmpty()) {
         numberPattern_ = QRegularExpression(rules_.numberPattern);
     }
+
+    // 多个行注释前缀合并成一个列表，取行内最早出现的那个作为注释起点。
+    if (!rules_.lineComment.isEmpty()) {
+        lineCommentMarkers_.append(rules_.lineComment);
+    }
+    lineCommentMarkers_.append(rules_.lineComments);
+    for (const QString& marker : rules_.lineStartComments) {
+        if (marker.isEmpty()) {
+            continue;
+        }
+        lineStartCommentPatterns_.append(
+            QRegularExpression(QStringLiteral("^\\s*") + QRegularExpression::escape(marker)));
+    }
 }
 
 QString SimpleHighlighter::highlighterName() const
@@ -198,10 +211,22 @@ void SimpleHighlighter::paintBlockComment(const QString& text)
 
 void SimpleHighlighter::paintLineComment(const QString& text)
 {
-    if (rules_.lineComment.isEmpty()) {
-        return;
+    int start = -1;
+    for (const QString& marker : lineCommentMarkers_) {
+        const int index = static_cast<int>(text.indexOf(marker));
+        if (index >= 0 && (start < 0 || index < start)) {
+            start = index;
+        }
     }
-    const int start = static_cast<int>(text.indexOf(rules_.lineComment));
+    for (const QRegularExpression& pattern : lineStartCommentPatterns_) {
+        const QRegularExpressionMatch match = pattern.match(text);
+        if (match.hasMatch()) {
+            const int index = static_cast<int>(match.capturedStart());
+            if (start < 0 || index < start) {
+                start = index;
+            }
+        }
+    }
     if (start >= 0) {
         setFormat(start, static_cast<int>(text.length()) - start, commentFormat_);
     }

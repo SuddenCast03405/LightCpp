@@ -1,5 +1,5 @@
 // SimpleLanguage — the shared implementation behind the small language
-// plugins (JSON, YAML, CSS, HTML, JavaScript, TypeScript, Java).
+// plugins (Assembly, JSON, YAML, CSS, HTML, JavaScript, TypeScript, Java).
 //
 // Each plugin supplies only data: the extensions it claims, the LSP
 // languageId, the server executable and a highlighter factory. File
