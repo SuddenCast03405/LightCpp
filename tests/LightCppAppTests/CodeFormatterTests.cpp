@@ -32,6 +32,7 @@
 #include <QObject>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QtGlobal>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -317,30 +318,49 @@ TEST(CodeFormatterTool, ThePluginCommandLineRoundTripsTheBuffer)
     // with the buffer on stdin and the formatted text read back from stdout.
     // A two-line sh script stands in for the tool, so no gofmt, rustfmt or
     // prettier has to be installed.
-    if (QStandardPaths::findExecutable(QStringLiteral("sh")).isEmpty()) {
-        GTEST_SKIP() << "no sh on this machine";
+    //
+    // Only the shell's own builtins appear in the script, so it does not
+    // depend on coreutils being installed next to it.
+    // Windows cannot start a script as a process: QProcess needs a shell to
+    // interpret it, and the tool a language plugin declares is always a real
+    // executable. The command-table half is still covered by
+    // LanguageToolsTests everywhere; the process half runs on Linux and macOS.
+#ifdef Q_OS_WIN
+    const QString blocker = QStringLiteral("a shell script is not a process "
+                                          "on Windows");
+#else
+    const QString blocker =
+        QStandardPaths::findExecutable(QStringLiteral("sh")).isEmpty()
+            ? QStringLiteral("no sh on this machine")
+            : QString();
+#endif
+    if (!blocker.isEmpty()) {
+        GTEST_SKIP() << blocker.toStdString();
     }
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
-    const QString tool = dir.filePath(QStringLiteral("fakefmt"));
+    const QString script = dir.filePath(QStringLiteral("fakefmt"));
     {
-        QFile script(tool);
-        ASSERT_TRUE(script.open(QIODevice::WriteOnly));
-        // Upper-casing is visible and reversible: if the text comes back
-        // changed, it went through the child process and came back via stdout.
-        script.write("#!/bin/sh\ntr 'a-z' 'A-Z'\n");
+        QFile file(script);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        // Appends a "!" to every line: a visible, reversible change that
+        // proves the text went through the child process and came back.
+        file.write("while IFS= read -r line; do printf '%s!\\n' \"$line\"; done\n");
     }
-    ASSERT_TRUE(QFileInfo(tool).exists());
-    QFile::setPermissions(tool, QFile::permissions(tool)
-                                    | QFileDevice::ExeOwner
-                                    | QFileDevice::ExeGroup
-                                    | QFileDevice::ExeOther);
+    ASSERT_TRUE(QFileInfo(script).exists());
 
-    // gofmt's declaration: no arguments, stdin to stdout.
-    LightCpp::Plugins::Support::ToolFormatter provider(
-        QStringLiteral("go"),
-        LightCpp::Plugins::Support::goFormatterSpecs(),
-        [tool] { return tool; });
+    // The declaration a plugin makes for a tool that reads stdin and writes
+    // stdout: the executable plus the arguments that put it in that mode.
+    LightCpp::Plugins::Support::FormatterTool tool;
+    tool.executable = QStringLiteral("sh");
+    tool.bufferArguments = {script};
+    tool.fileArguments = {script};
+    LightCpp::Plugins::Support::FormatterSpec spec;
+    spec.id = QStringLiteral("fakefmt");
+    spec.filePatterns = {QStringLiteral("*.go")};
+    spec.tools = {tool};
+    const LightCpp::Plugins::Support::ToolFormatter provider(
+        QStringLiteral("go"), {spec});
     ASSERT_TRUE(provider.isAvailable(FormatOptions{}));
 
     CodeFormatter formatter;
@@ -367,7 +387,7 @@ TEST(CodeFormatterTool, ThePluginCommandLineRoundTripsTheBuffer)
     QObject::disconnect(onFailed);
 
     EXPECT_TRUE(failure.isEmpty()) << failure.toStdString();
-    EXPECT_EQ(answer, QStringLiteral("HELLO\n"));
+    EXPECT_EQ(answer, QStringLiteral("hello!\n"));
 }
 
 int main(int argc, char** argv)
