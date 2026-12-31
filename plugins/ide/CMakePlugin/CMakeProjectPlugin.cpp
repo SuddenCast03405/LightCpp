@@ -138,7 +138,11 @@ QList<BuildStep> configureStepsFor(const QString& sourceDir,
         step.arguments.append(
             QStringLiteral("-DCMAKE_MAKE_PROGRAM=%1").arg(request.make));
     }
-    for (const QString& rawArg : request.extraCmakeArgs) {
+    // The kit's arguments first, then what the IDE's Build page adds (compiler
+    // options, the cross toolchain file, the compiler launcher). Both are
+    // cache variables and neither may be passed twice: a repeated -D is not an
+    // error to CMake, it just makes the last one win, which is the order here.
+    for (const QString& rawArg : request.extraCmakeArgs + request.configureArgs) {
         const QString arg = rawArg.trimmed();
         if (!arg.isEmpty() && !step.arguments.contains(arg)) {
             step.arguments.append(arg);
@@ -164,6 +168,12 @@ QList<BuildStep> buildStepsFor(const QString& sourceDir,
     const QString target = safeTarget(request.target);
     if (!target.isEmpty()) {
         step.arguments << QStringLiteral("--target") << target;
+    }
+    // --parallel is a `cmake --build` option, so it goes before the "--"
+    // passthrough: after it, the generator would read it as its own argument.
+    if (request.parallelJobs > 0) {
+        step.arguments << QStringLiteral("--parallel")
+                       << QString::number(request.parallelJobs);
     }
     // Forward the kit's extra arguments matching the active generator after
     // "--" so cmake passes them through to Ninja / Make / MSBuild.

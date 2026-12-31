@@ -907,6 +907,93 @@ TEST(SettingsJson, StartupPagePrefsParseAndRoundTrip)
 // Store: layers, merging, resolution
 // ---------------------------------------------------------------------------
 
+TEST(SettingsJson, BuildServiceParsesAndRoundTrips)
+{
+    // Absent -> host build, parallel with the tool's own default, no launcher,
+    // no log, no compiler options.
+    Preferences fresh;
+    fromJson(QJsonObject{{"type", "preferences"}}, fresh);
+    EXPECT_TRUE(fresh.build.defines.isEmpty());
+    EXPECT_TRUE(fresh.build.parallelBuild);
+    EXPECT_EQ(fresh.build.parallelJobs, 0);
+    EXPECT_FALSE(fresh.build.launcherEnabled);
+    EXPECT_FALSE(fresh.build.cross.enabled);
+    EXPECT_FALSE(fresh.build.saveBuildLog);
+
+    QJsonObject document = examplePreferencesJson();
+    document.insert(
+        "build",
+        QJsonObject{
+            {"singleFileOutputDirectory", "E:/out"},
+            {"compileOptions",
+             QJsonObject{{"defines", QJsonArray{"FOO=1", "BAR"}},
+                         {"includePaths", QJsonArray{"E:/inc"}},
+                         {"libraries", QJsonArray{"fmt"}},
+                         {"libraryPaths", QJsonArray{"E:/lib"}},
+                         {"flags", QJsonArray{"-Wall", "-Wextra"}}}},
+            {"parallel", QJsonObject{{"enabled", false}, {"jobs", 6}}},
+            {"cache", QJsonObject{{"enabled", true}, {"program", "ccache"}}},
+            {"cross",
+             QJsonObject{{"enabled", true},
+                         {"name", "aarch64-linux-gnu"},
+                         {"systemName", "Linux"},
+                         {"processor", "aarch64"},
+                         {"cCompiler", "/usr/bin/aarch64-linux-gnu-gcc"},
+                         {"cxxCompiler", "/usr/bin/aarch64-linux-gnu-g++"},
+                         {"sysroot", "/usr/aarch64-linux-gnu"},
+                         {"toolchainFile", "E:/cfg/toolchains/aarch64.cmake"}}},
+            {"log", QJsonObject{{"save", true}, {"directory", "E:/logs"}}},
+        });
+    Preferences prefs;
+    fromJson(document, prefs);
+    EXPECT_EQ(prefs.build.defines, (QStringList{"FOO=1", "BAR"}));
+    EXPECT_EQ(prefs.build.compileFlags, (QStringList{"-Wall", "-Wextra"}));
+    EXPECT_FALSE(prefs.build.parallelBuild);
+    EXPECT_EQ(prefs.build.parallelJobs, 6);
+    EXPECT_TRUE(prefs.build.launcherEnabled);
+    EXPECT_EQ(prefs.build.launcherPath, "ccache");
+    EXPECT_TRUE(prefs.build.cross.enabled);
+    EXPECT_EQ(prefs.build.cross.processor, "aarch64");
+    EXPECT_EQ(prefs.build.cross.toolchainFile,
+              "E:/cfg/toolchains/aarch64.cmake");
+    EXPECT_TRUE(prefs.build.saveBuildLog);
+    EXPECT_EQ(prefs.build.buildLogDirectory, "E:/logs");
+
+    const Preferences roundTripped = [&] {
+        Preferences p;
+        fromJson(toJson(prefs), p);
+        return p;
+    }();
+    EXPECT_EQ(roundTripped.build.defines, prefs.build.defines);
+    EXPECT_EQ(roundTripped.build.includePaths, prefs.build.includePaths);
+    EXPECT_EQ(roundTripped.build.libraries, prefs.build.libraries);
+    EXPECT_EQ(roundTripped.build.libraryPaths, prefs.build.libraryPaths);
+    EXPECT_EQ(roundTripped.build.compileFlags, prefs.build.compileFlags);
+    EXPECT_EQ(roundTripped.build.parallelBuild, prefs.build.parallelBuild);
+    EXPECT_EQ(roundTripped.build.parallelJobs, prefs.build.parallelJobs);
+    EXPECT_EQ(roundTripped.build.launcherEnabled, prefs.build.launcherEnabled);
+    EXPECT_EQ(roundTripped.build.launcherPath, prefs.build.launcherPath);
+    EXPECT_EQ(roundTripped.build.cross.systemName, prefs.build.cross.systemName);
+    EXPECT_EQ(roundTripped.build.cross.cxxCompiler,
+              prefs.build.cross.cxxCompiler);
+    EXPECT_EQ(roundTripped.build.cross.toolchainFile,
+              prefs.build.cross.toolchainFile);
+    EXPECT_EQ(roundTripped.build.saveBuildLog, prefs.build.saveBuildLog);
+    EXPECT_EQ(roundTripped.build.buildLogDirectory,
+              prefs.build.buildLogDirectory);
+
+    // Wrong types -> untouched defaults, never a half-applied block.
+    Preferences guarded;
+    fromJson(QJsonObject{{"type", "preferences"},
+                          {"build", QJsonObject{{"parallel", 7},
+                                                {"compileOptions", "nope"},
+                                                {"cross", QJsonObject{{"enabled", 1}}}}}},
+             guarded);
+    EXPECT_TRUE(guarded.build.parallelBuild);
+    EXPECT_TRUE(guarded.build.defines.isEmpty());
+    EXPECT_FALSE(guarded.build.cross.enabled);
+}
+
 TEST(SettingsStore, MissingDirectoriesAreNotAnError)
 {
     SettingsStore store;

@@ -158,6 +158,9 @@ private:
     /// The per-backend debugger page (launch arguments, symbol paths,
     /// environment, pretty printing).
     QWidget* buildDebuggerPage();
+    /// The Build page: compiler options, parallelism, the compiler launcher
+    /// (ccache/sccache), the cross toolchain and the build log.
+    QWidget* buildBuildPage();
     /// Wrap a page in a frameless, resizable scroll area.
     QWidget* wrapInScroll(QWidget* page);
     /// The scope combo changed: offer to save the layer being left, then
@@ -199,6 +202,26 @@ private:
     /// Explain what the selected backend will actually do (cdb has no
     /// pretty-printer) under the fields.
     void updateDebuggerHints();
+    /// Fill/read the Build page's widgets.
+    void loadBuildPage(const LightCpp::Settings::BuildService& build);
+    void commitBuildPage(LightCpp::Settings::BuildService* build);
+    /// Look for ccache/sccache and write what was found into the launcher
+    /// field and its hint.
+    void detectBuildLaunchers();
+    /// Write the cross toolchain file the fields describe, fill the path when
+    /// it was empty, and report the outcome in the page's hint.
+    void generateCrossToolchainFile();
+    /// `config/toolchains/<name>.cmake` for a toolchain the user has not
+    /// given a path to.
+    [[nodiscard]] QString defaultCrossToolchainPath(
+        const LightCpp::Settings::CrossBuildSettings& cross) const;
+    /// Write `cross` to `path` through the workbench generator. Returns false
+    /// and shows why in the page's hint when the fields are incomplete or the
+    /// file cannot be written.
+    bool writeCrossToolchainFile(
+        const QString& path, const LightCpp::Settings::CrossBuildSettings& cross);
+    /// Say why a cross build will not happen, or what it will do.
+    void updateBuildHints();
     /// Sync the run-output combo with the terminal table: the two fixed
     /// entries stay first, then one entry per table row (data = terminal id).
     /// The current selection survives when its id is still present.
@@ -457,6 +480,30 @@ private:
     QPlainTextEdit* debuggerEnvironment_ = nullptr;
     QCheckBox* debuggerPretty_ = nullptr;
     QLabel* debuggerHint_ = nullptr;
+
+    // --- build page ----------------------------------------------------------
+    /// One entry per line, like the kit's flag editors.
+    QPlainTextEdit* buildDefines_ = nullptr;
+    QPlainTextEdit* buildIncludePaths_ = nullptr;
+    QPlainTextEdit* buildLibraryPaths_ = nullptr;
+    QPlainTextEdit* buildLibraries_ = nullptr;
+    QPlainTextEdit* buildFlags_ = nullptr;
+    QCheckBox* buildParallel_ = nullptr;
+    QSpinBox* buildJobs_ = nullptr;
+    QCheckBox* buildLauncherEnabled_ = nullptr;
+    QLineEdit* buildLauncherPath_ = nullptr;
+    QLabel* buildLauncherHint_ = nullptr;
+    QCheckBox* buildCrossEnabled_ = nullptr;
+    QLineEdit* buildCrossName_ = nullptr;
+    QLineEdit* buildCrossSystemName_ = nullptr;
+    QLineEdit* buildCrossProcessor_ = nullptr;
+    QLineEdit* buildCrossCCompiler_ = nullptr;
+    QLineEdit* buildCrossCxxCompiler_ = nullptr;
+    QLineEdit* buildCrossSysroot_ = nullptr;
+    QLineEdit* buildCrossToolchainFile_ = nullptr;
+    QLabel* buildCrossHint_ = nullptr;
+    QCheckBox* buildSaveLog_ = nullptr;
+    QLineEdit* buildLogDirectory_ = nullptr;
 };
 
 }  // namespace LightCpp::App

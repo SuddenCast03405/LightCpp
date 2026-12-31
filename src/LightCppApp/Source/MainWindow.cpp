@@ -19,6 +19,7 @@
 #include "LightCpp/App/BatchFormatter.hpp"
 #include "LightCpp/App/CodeEditor.hpp"
 #include "LightCpp/App/CodeFormatter.hpp"
+#include "LightCpp/App/CompileCommandDialog.hpp"
 #include "LightCpp/App/CompileDatabase.hpp"
 #include "LightCpp/App/CompileDatabaseWatch.hpp"
 #include "LightCpp/App/ConsoleDecoder.hpp"
@@ -26,6 +27,7 @@
 #include "LightCpp/App/FileExplorer.hpp"
 #include "LightCpp/App/ProjectManager.hpp"
 #include "LightCpp/App/WindowTitle.hpp"
+#include "LightCpp/Workbench/BuildOptions.hpp"
 #include <QPaintEvent>
 #include <QPainter>
 #include "LightCpp/Plugin/IdeUiExtension.hpp"
@@ -94,6 +96,7 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QDateTime>
+#include <QThread>
 #include <QFile>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -174,6 +177,20 @@ namespace {
 // are fallbacks — a kit or a setting names the tools first — and every answer
 // is a path that exists, so "empty" stays an honest "not found" here.
 namespace ToolchainPaths = LightCpp::App::ToolchainPaths;
+
+// The Build page's compiler options, as the workbench struct that knows how to
+// spell them for a compiler and for a CMake configure step.
+LightCpp::Workbench::Build::CompileOptions compileOptionsFrom(
+    const LightCpp::Settings::BuildService& build)
+{
+    LightCpp::Workbench::Build::CompileOptions options;
+    options.defines = build.defines;
+    options.includePaths = build.includePaths;
+    options.libraries = build.libraries;
+    options.libraryPaths = build.libraryPaths;
+    options.flags = build.compileFlags;
+    return options;
+}
 
 /// Puts `dir` in front of the child's PATH. Empty means the toolchain was not
 /// found: an empty element on PATH is not "nothing", Windows reads it as the
@@ -6240,7 +6257,106 @@ LightCpp::Plugin::BuildRequest MainWindow::makeBuildRequest() const
     request.ninja = resolveBuildTool(QStringLiteral("ninja"),
                                      QStringLiteral("ninja"));
     request.target = projectTarget_;
+    applyBuildServiceSettings(&request);
     return request;
+}
+
+void MainWindow::applyBuildServiceSettings(
+    LightCpp::Plugin::BuildRequest* request) const
+{
+    if (request == nullptr || settings_ == nullptr) {
+        return;
+    }
+    const LightCpp::Settings::BuildService build = settings_->preferences().build;
+
+    // Compiler options are cache variables, so they belong to the configure
+    // step: that is the only place they can change what the compiler is told,
+    // and every backend that has no configure step (make, MSBuild, a plain
+    // descriptor) correctly ignores them.
+    const auto kit = activeKit();
+    request->configureArgs += compileOptionsFrom(build).toCMakeArguments(
+        kit.has_value() && isMsvcKit(*kit));
+
+    // A cross build exists only when CMake is handed the toolchain file at
+    // configure time. A path that does not exist is not passed: CMake would
+    // stop with "Could not find toolchain file", which says nothing about the
+    // page the user has to fix. reportBuildServiceSetup() names it instead.
+    const QString toolchainFile = build.cross.toolchainFile.trimmed();
+    if (build.cross.enabled && !toolchainFile.isEmpty()
+        && QFileInfo::exists(toolchainFile)) {
+        request->configureArgs
+            << QStringLiteral("-DCMAKE_TOOLCHAIN_FILE=%1").arg(toolchainFile);
+    }
+
+    if (build.launcherEnabled) {
+        QString launcher = build.launcherPath.trimmed();
+        if (launcher.isEmpty()) {
+            const QList<LightCpp::Workbench::Build::CompilerLauncher> launchers =
+                LightCpp::Workbench::Build::detectLaunchers({});
+            for (const LightCpp::Workbench::Build::CompilerLauncher& candidate :
+                 launchers) {
+                if (candidate.isValid()) {
+                    launcher = candidate.path;
+                    break;
+                }
+            }
+        }
+        if (!launcher.isEmpty()) {
+            request->configureArgs
+                << QStringLiteral("-DCMAKE_C_COMPILER_LAUNCHER=%1").arg(launcher)
+                << QStringLiteral("-DCMAKE_CXX_COMPILER_LAUNCHER=%1").arg(launcher);
+        }
+    }
+
+    if (build.parallelBuild) {
+        const int jobs = build.parallelJobs > 0 ? build.parallelJobs
+                                               : QThread::idealThreadCount();
+        if (jobs > 0) {
+            request->parallelJobs = jobs;
+        }
+    }
+}
+
+void MainWindow::reportBuildServiceSetup()
+{
+    if (settings_ == nullptr || outputPanel_ == nullptr) {
+        return;
+    }
+    const LightCpp::Settings::BuildService build = settings_->preferences().build;
+    // A host build says nothing: the tool's own output is complete, and a line
+    // per build would be noise.
+    if (build.cross.enabled) {
+        const QString toolchainFile = build.cross.toolchainFile.trimmed();
+        if (toolchainFile.isEmpty()) {
+            outputPanel_->appendBuildOutput(
+                tr("Cross build is enabled but no toolchain file was generated "
+                   "yet: configuring a host build. Press Generate on the Build "
+                   "page (Settings > Build)."));
+        } else if (!QFileInfo::exists(toolchainFile)) {
+            outputPanel_->appendBuildOutput(
+                tr("Cross toolchain file %1 does not exist: configuring a host "
+                   "build. Press Generate on the Build page to rewrite it.")
+                    .arg(QDir::toNativeSeparators(toolchainFile)));
+        } else {
+            outputPanel_->appendBuildOutput(
+                tr("Cross build: -DCMAKE_TOOLCHAIN_FILE=%1")
+                    .arg(QDir::toNativeSeparators(toolchainFile)));
+        }
+    }
+
+    const auto kit = activeKit();
+    const QStringList optionArgs = compileOptionsFrom(build).toCMakeArguments(
+        kit.has_value() && isMsvcKit(*kit));
+    if (!optionArgs.isEmpty()) {
+        outputPanel_->appendBuildOutput(
+            tr("Compiler options from the Build page: %1")
+                .arg(optionArgs.join(QLatin1Char(' '))));
+    }
+    const LightCpp::Plugin::BuildRequest request = makeBuildRequest();
+    if (build.parallelBuild && request.parallelJobs > 0) {
+        outputPanel_->appendBuildOutput(
+            tr("Building with %1 parallel jobs").arg(request.parallelJobs));
+    }
 }
 
 void MainWindow::closeEvent(QCloseEvent* event)
@@ -7132,6 +7248,14 @@ void MainWindow::createActions()
     connect(actDeployProject_, &QAction::triggered, this,
             &MainWindow::onDeployProject);
 
+    actShowCompileCommand_ =
+        new QAction(tr("Show &Compile Command"), this);
+    actShowCompileCommand_->setStatusTip(
+        tr("Project: the command compile_commands.json records for the "
+           "current file"));
+    connect(actShowCompileCommand_, &QAction::triggered, this,
+            &MainWindow::onShowCompileCommand);
+
     actRunConfig_ = new QAction(tr("Run Con&figuration..."), this);
     actRunConfig_->setStatusTip(
         tr("Edit the program arguments, working directory and environment "
@@ -7283,6 +7407,7 @@ void MainWindow::createActions()
         {actRebuildProject_, "actionRebuildProject"},
         {actInstallProject_, "actionInstallProject"},
         {actDeployProject_, "actionDeployProject"},
+        {actShowCompileCommand_, "actionShowCompileCommand"},
         {actRunConfig_, "actionRunConfiguration"},
         {actCloseProject_, "actionCloseProject"},
         {actGitRefresh_, "actionGitRefresh"},
@@ -7410,6 +7535,8 @@ void MainWindow::createMenuBar()
     projectMenu->addSeparator();
     projectMenu->addAction(actInstallProject_);
     projectMenu->addAction(actDeployProject_);
+    projectMenu->addSeparator();
+    projectMenu->addAction(actShowCompileCommand_);
     projectMenu->addSeparator();
     projectMenu->addAction(actFormatProject_);
 
@@ -11806,6 +11933,10 @@ void MainWindow::startProjectBuildSteps()
     // resurface mixed into the new ones.
     clearCompilerProblems();
     projectLineTail_.clear();
+    // Where this build's output starts in the Build Log channel: the "save the
+    // build log" setting writes this build, not the channel's whole history.
+    buildLogStartOffset_ = outputPanel_->buildOutputText().size();
+    reportBuildServiceSetup();
 
     if (projectProcess_ == nullptr) {
         projectProcess_ = new QProcess(this);
@@ -11993,10 +12124,109 @@ void MainWindow::finishProjectBuild(bool succeeded, int exitCode)
             outputPanel_->showChannel(OutputPanel::ChannelProblemsCompiler);
         }
     }
+    saveProjectBuildLog(operationLabel);
     updateProjectActions();
     if (runAfterBuild) {
         onRunProject();
     }
+}
+
+void MainWindow::saveProjectBuildLog(const QString& operation)
+{
+    if (settings_ == nullptr || outputPanel_ == nullptr) {
+        return;
+    }
+    const LightCpp::Settings::BuildService build = settings_->preferences().build;
+    if (!build.saveBuildLog) {
+        return;
+    }
+    QString directory = build.buildLogDirectory.trimmed();
+    if (directory.isEmpty()) {
+        // The project folder, not the build tree: the App layer does not know
+        // where a plugin's build tree is, and the project folder is always
+        // writable next to the sources the build came from.
+        directory = projectRootDirectory();
+    }
+    if (directory.isEmpty()) {
+        return;  // a single-file build with no project has nowhere to go
+    }
+    // Only this build's share of the channel: the panel keeps the output of
+    // every earlier build too, and a log that starts with yesterday's build is
+    // not a log of this one.
+    QString text = outputPanel_->buildOutputText();
+    if (buildLogStartOffset_ > 0 && buildLogStartOffset_ < text.size()) {
+        text = text.mid(buildLogStartOffset_);
+    }
+    QString stem = projectDisplayName();
+    if (stem.isEmpty()) {
+        stem = QStringLiteral("project");
+    }
+    if (!operation.isEmpty()) {
+        stem += QLatin1Char('-') + operation;
+    }
+    const QString path = QDir(directory).filePath(
+        LightCpp::Workbench::Build::buildLogFileName(
+            stem, QDateTime::currentDateTime().toString(
+                      QStringLiteral("yyyyMMdd-HHmmss"))));
+    QString error;
+    if (!LightCpp::Workbench::Build::writeBuildLog(path, text, &error)) {
+        outputPanel_->appendBuildOutput(
+            tr("Cannot write the build log to %1: %2")
+                .arg(QDir::toNativeSeparators(path), error));
+        return;
+    }
+    outputPanel_->appendBuildOutput(
+        tr("Build log written to %1").arg(QDir::toNativeSeparators(path)));
+}
+
+void MainWindow::onShowCompileCommand()
+{
+    const QString file = activeEditorPath();
+    if (file.isEmpty()) {
+        QMessageBox::information(
+            this, tr("Show Compile Command"),
+            tr("Open a source file first: a compile command belongs to one "
+               "translation unit."));
+        return;
+    }
+    const QString root = projectRootDirectory();
+    const QString directory =
+        root.isEmpty()
+            ? QString()
+            : LightCpp::App::CompileDatabase::findProjectDirectory(root);
+    if (directory.isEmpty()) {
+        QMessageBox::information(
+            this, tr("Show Compile Command"),
+            tr("No compile_commands.json was found for %1. Configure the "
+               "project: CMake writes the database while configuring.")
+                .arg(QDir::toNativeSeparators(root)));
+        return;
+    }
+    QFile database(QDir(directory).filePath(QStringLiteral("compile_commands.json")));
+    if (!database.open(QIODevice::ReadOnly)) {
+        QMessageBox::warning(
+            this, tr("Show Compile Command"),
+            tr("Cannot read %1: %2")
+                .arg(QDir::toNativeSeparators(database.fileName()),
+                     database.errorString()));
+        return;
+    }
+    const LightCpp::Workbench::Build::CompileCommandEntry entry =
+        LightCpp::Workbench::Build::compileCommandFor(
+            QString::fromUtf8(database.readAll()), file);
+    if (!entry.valid) {
+        QMessageBox::information(
+            this, tr("Show Compile Command"),
+            tr("%1 is not in the compilation database. Only files the build "
+               "compiles have a command.")
+                .arg(QFileInfo(file).fileName()));
+        return;
+    }
+    auto* dialog = new CompileCommandDialog(
+        file, entry.directory,
+        LightCpp::Workbench::Build::compileCommandText(entry), this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->show();
 }
 
 void MainWindow::reloadLanguageServerForCompileDatabase()
@@ -12174,6 +12404,11 @@ void MainWindow::updateProjectActions()
     }
     if (actDeployProject_ != nullptr) {
         actDeployProject_->setEnabled(backend != nullptr && hasDeploy);
+    }
+    if (actShowCompileCommand_ != nullptr) {
+        // Not tied to the backend: any project whose generator wrote a
+        // compilation database can answer, whatever plugin built it.
+        actShowCompileCommand_->setEnabled(hasProject);
     }
     if (actRunConfig_ != nullptr) {
         actRunConfig_->setEnabled(hasProject);

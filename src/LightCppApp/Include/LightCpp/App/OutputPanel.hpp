@@ -87,6 +87,9 @@ public:
     void appendLibClangOutput(const QString& text);
     /// Append a line to the compiler / IDE log.
     void appendBuildOutput(const QString& text);
+    /// Everything the Build Log channel currently holds — what "save the
+    /// build log" writes to disk.
+    [[nodiscard]] QString buildOutputText() const;
     /// Append a line of output produced by the running program.
     void appendProgramOutput(const QString& text);
     /// Append a line to the git channel.

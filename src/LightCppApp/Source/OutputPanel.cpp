@@ -262,6 +262,11 @@ void OutputPanel::appendBuildOutput(const QString& text)
     buildLog_->appendPlainText(text);
 }
 
+QString OutputPanel::buildOutputText() const
+{
+    return buildLog_->toPlainText();
+}
+
 void OutputPanel::appendProgramOutput(const QString& text)
 {
     programOutput_->appendPlainText(text);

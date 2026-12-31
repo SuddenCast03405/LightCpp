@@ -62,12 +62,14 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/ProjectScaffolding.hpp
     Include/LightCpp/App/ProjectWizard.hpp
     Include/LightCpp/App/SettingsDialog.hpp
+    Include/LightCpp/App/CompileCommandDialog.hpp
     Include/LightCpp/App/StartupPage.hpp
     Include/LightCpp/App/ToolchainHeaders.hpp
     Include/LightCpp/App/ToolchainPaths.hpp
     Source/BatchFormatter.cpp
     Source/CodeEditor.cpp
     Source/CodeFormatter.cpp
+    Source/CompileCommandDialog.cpp
     Source/CompileDatabase.cpp
     Source/CompileDatabaseWatch.cpp
     Source/CompletionPopup.cpp

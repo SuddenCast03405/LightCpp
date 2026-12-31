@@ -108,6 +108,19 @@ const Format* formatFor(const QString& fileName)
     return nullptr;
 }
 
+/// Make and Ninja both take the job count as a leading switch. It goes first
+/// so a kit's own `-j` in the extra arguments cannot silently win.
+QStringList withJobCount(const LightCpp::Plugin::BuildRequest& request,
+                         const QStringList& arguments)
+{
+    if (request.parallelJobs <= 0) {
+        return arguments;
+    }
+    QStringList withJobs{QStringLiteral("-j%1").arg(request.parallelJobs)};
+    withJobs += arguments;
+    return withJobs;
+}
+
 QStringList sourceSuffixes(Kind kind)
 {
     switch (kind) {
@@ -454,8 +467,8 @@ public:
                 log(tr("Cannot build: make was not found on PATH."));
                 return {};
             }
-            return {makeStep(make, request.extraMakeArgs, projectDir_,
-                             tr("make"))};
+            return {makeStep(make, withJobCount(request, request.extraMakeArgs),
+                             projectDir_, tr("make"))};
         }
         case Kind::Meson:
             return mesonSteps(request);
@@ -467,8 +480,9 @@ public:
                 log(tr("Cannot build: Ninja (ninja) was not found on PATH."));
                 return {};
             }
-            return {makeStep(ninja, request.extraNinjaArgs, projectDir_,
-                             tr("ninja"))};
+            return {makeStep(ninja,
+                             withJobCount(request, request.extraNinjaArgs),
+                             projectDir_, tr("ninja"))};
         }
         case Kind::Bazel:
             return singleStep(

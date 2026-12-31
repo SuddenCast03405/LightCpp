@@ -396,6 +396,9 @@ private slots:
     void onDeployProject();
     /// Edit the project's run arguments, working directory and environment.
     void onRunConfiguration();
+    /// Project > Show Compile Command: what compile_commands.json says the
+    /// active file is compiled with.
+    void onShowCompileCommand();
     /// Load a project from an explicit path — the body of
     /// File > Open Project..., separated out so it takes a path rather than
     /// going through a dialog every time.
@@ -802,6 +805,18 @@ private:
                                  const QString& keepRoot = QString());
     /// Resolve the tool paths and configuration a project backend needs.
     [[nodiscard]] LightCpp::Plugin::BuildRequest makeBuildRequest() const;
+    /// Add what the Build page's settings contribute to `request`: the
+    /// compiler options and the cross toolchain file as extra configure
+    /// arguments, and the job count. Silent — it runs on every capability
+    /// check, so it must not log.
+    void applyBuildServiceSettings(LightCpp::Plugin::BuildRequest* request) const;
+    /// Say once, at the start of a build, what those settings will do (or why
+    /// a cross build will not happen). The flags never appear in the tool's
+    /// own output, so this is the only place they are visible.
+    void reportBuildServiceSetup();
+    /// Write the Build Log channel to `<folder>/build-<timestamp>.log` when
+    /// the Build page asks for it.
+    void saveProjectBuildLog(const QString& operation);
 
     /// The steps that make up "build the open project" for the selected
     /// configuration, or an empty list with a reason in the Build Log.
@@ -1275,6 +1290,7 @@ private:
     QAction* actRebuildProject_ = nullptr;
     QAction* actInstallProject_ = nullptr;
     QAction* actDeployProject_ = nullptr;
+    QAction* actShowCompileCommand_ = nullptr;
     QAction* actRunConfig_ = nullptr;
     QAction* actCloseProject_ = nullptr;
     QAction* actGitRefresh_ = nullptr;
@@ -1503,6 +1519,10 @@ private:
     /// compiler process; a chunk can end mid-line).
     QString compilerLineTail_;
     QString projectLineTail_;
+    /// Length of the Build Log channel when the current project build
+    /// started; "save the build log" writes from here, so the file holds this
+    /// build and not the channel's history.
+    int buildLogStartOffset_ = 0;
     /// Working directory of the build in flight — compiler log lines with
     /// relative paths are resolved against it.
     QString currentBuildWorkingDir_;
