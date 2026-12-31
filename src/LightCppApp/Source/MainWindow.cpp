@@ -6434,15 +6434,6 @@ void MainWindow::createActions()
 
     // Panel visibility. The panels are part of the window layout, so these
     // simply show/hide them — no docking, no floating windows.
-    actToggleExplorer_ = new QAction(tr("&Explorer Panel"), this);
-    actToggleExplorer_->setCheckable(true);
-    actToggleExplorer_->setChecked(true);
-    actToggleExplorer_->setShortcut(QKeySequence(QStringLiteral("Ctrl+B")));
-    // The Explorer now lives inside the vertical side tabs, so the toggle
-    // shows and hides the whole activity bar.
-    connect(actToggleExplorer_, &QAction::toggled,
-            sideTabs_, &QWidget::setVisible);
-
     actToggleOutput_ = new QAction(tr("&Output Panel"), this);
     actToggleOutput_->setCheckable(true);
     actToggleOutput_->setChecked(true);
@@ -6450,12 +6441,13 @@ void MainWindow::createActions()
     connect(actToggleOutput_, &QAction::toggled,
             outputPanel_, &QWidget::setVisible);
 
-    // The remaining activity-bar pages (Project, Git, Debug, Tests, Outline,
-    // Plugins) are reachable from the View menu too (F4). Each entry is
-    // checkable and checked while that page is the visible one: picking a
-    // row switches the rail to that page (and re-shows the pane if it was
-    // collapsed), and picking the already-checked row again collapses the
-    // pane without changing which page is current.
+    // Every activity-bar page (Explorer, Project, Git, Debug, Tests, Outline,
+    // Plugins) is reachable from the View menu too (F4) and toggles the same
+    // way: picking a row switches the rail to that page and re-shows the pane
+    // if it was collapsed; picking the already-checked row again collapses
+    // the pane without hiding the rail, so the other pages stay reachable.
+    // Each entry is checkable and checked while that page is the visible one;
+    // syncSidePanelToggles() keeps the ticks in step with the rail.
     const auto makePanelToggle = [this](QAction*& action, const QString& text,
                                         QWidget* page, const QString& shortcut) {
         action = new QAction(text, this);
@@ -6477,6 +6469,8 @@ void MainWindow::createActions()
         });
         return action;
     };
+    makePanelToggle(actToggleExplorer_, tr("&Explorer Panel"), fileExplorer_,
+                    QStringLiteral("Ctrl+B"));
     makePanelToggle(actToggleProjectPanel_, tr("&Project Panel"),
                     projectManager_, QString());
     makePanelToggle(actToggleGitPanel_, tr("&Git Panel"), gitPanel_, QString());
@@ -7290,6 +7284,7 @@ void MainWindow::syncSidePanelToggles()
     }
     const bool paneVisible = sideTabs_->panelVisible();
     const QList<QPair<QAction*, QWidget*>> pages = {
+        {actToggleExplorer_, fileExplorer_},
         {actToggleProjectPanel_, projectManager_},
         {actToggleGitPanel_, gitPanel_},
         {actToggleDebugPanel_,
