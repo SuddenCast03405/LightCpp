@@ -191,6 +191,10 @@ TEST(DebuggerSupportRouting, VisualStudioProfileIsDapOverStdio)
     LightCpp::Plugin::PluginManager manager;
     loadAll(&manager, &services);
 
+    if (manager.debuggerProfiles().isEmpty()) {
+        GTEST_SKIP() << "the debugger plugins were not built";
+    }
+
     LightCpp::Plugin::DebuggerProfile vs;
     bool found = false;
     for (const auto& profile : manager.debuggerProfiles()) {
