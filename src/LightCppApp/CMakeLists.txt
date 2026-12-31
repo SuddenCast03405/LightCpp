@@ -13,6 +13,7 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/CommandPalette.hpp
     Include/LightCpp/App/Debug/DapProtocol.hpp
     Include/LightCpp/App/Debug/DebugBreakpoints.hpp
+    Include/LightCpp/App/Debug/DebuggerSettings.hpp
     Include/LightCpp/App/Debug/DebugViews.hpp
     Include/LightCpp/App/Debug/DebugViewsModel.hpp
     Include/LightCpp/App/Debug/GdbMi.hpp
@@ -81,6 +82,7 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/NotificationCenter.hpp
     Source/Debug/DapProtocol.cpp
     Source/Debug/DebugBreakpoints.cpp
+    Source/Debug/DebuggerSettings.cpp
     Source/Debug/DebugViews.cpp
     Source/Debug/DebugViewsModel.cpp
     Source/Debug/GdbMi.cpp

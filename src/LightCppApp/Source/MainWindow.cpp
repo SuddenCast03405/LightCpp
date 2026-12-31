@@ -8,6 +8,7 @@
 #include "LightCpp/App/AnalysisPanel.hpp"
 #include "LightCpp/App/CommandPalette.hpp"
 #include "LightCpp/App/Debug/DebugBreakpoints.hpp"
+#include "LightCpp/App/Debug/DebuggerSettings.hpp"
 #include "LightCpp/App/Debug/DebugViewsModel.hpp"
 #include "LightCpp/App/DebugViewsPanel.hpp"
 #include "LightCpp/App/MarkdownPreviewDialog.hpp"
@@ -14386,6 +14387,9 @@ void MainWindow::onStartDebugging()
         pluginManager_ != nullptr ? pluginManager_->identifyDebugger(debugger)
                                   : QString();
     applyDebuggerProtocol(profileId);
+    // After the protocol: a DAP adapter must not inherit gdb's arguments, and
+    // the settings block is keyed by the final backend.
+    applyDebuggerUserSettings();
     inspector_->setDialect(
         pluginManager_ != nullptr && !profileId.isEmpty()
             ? pluginManager_->debuggerDialectFor(profileId)
@@ -14531,6 +14535,7 @@ void MainWindow::onAttachDebugging()
     debugger_->setDebuggerPath(path);
     debugger_->setLaunchArguments(debuggerLaunchArguments(path));
     applyDebuggerProtocol(profileId);
+    applyDebuggerUserSettings();
     inspector_->setDialect(pluginManager_->debuggerDialectFor(profileId));
     inspector_->setCurrentThread(0);
     inspector_->setCurrentFrame(-1);
@@ -14725,6 +14730,17 @@ QStringList MainWindow::debuggerLaunchArguments(const QString& program) const
         }
     }
     return {};
+}
+
+void MainWindow::applyDebuggerUserSettings()
+{
+    if (debugger_ == nullptr || settings_ == nullptr) {
+        return;
+    }
+    // preferences() returns a copy; passing the member of that temporary to a
+    // const reference parameter keeps it alive for the duration of the call.
+    LightCpp::App::Debug::applyDebuggerSettings(
+        settings_->preferences().debugger, *debugger_);
 }
 
 void MainWindow::applyDebuggerProtocol(const QString& profileId)

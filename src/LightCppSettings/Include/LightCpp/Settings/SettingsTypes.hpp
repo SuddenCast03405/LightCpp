@@ -218,6 +218,82 @@ struct RunTerminal {
     bool embedded = true; ///< true: captured in the Program Output channel
 };
 
+/// One debugger backend's user settings, edited on the settings dialog's
+/// Debugger page.
+///
+/// The three console debuggers accept different command-line options and
+/// different symbol commands, so every field belongs to exactly one backend
+/// instead of being shared and guessed at run time.
+struct DebuggerBackendSettings {
+    /// Extra command-line arguments, inserted before the target path so they
+    /// are read as debugger options rather than as the inferior's arguments.
+    QStringList extraArguments;
+    /// Directories searched for separate debug info / symbols.
+    QStringList symbolSearchPaths;
+    /// Environment for the debugger process, one "NAME=VALUE" per entry.
+    QStringList environment;
+    /// Ask the backend to pretty-print containers and smart pointers.
+    /// cdb has no equivalent (its visualisers are natvis); stored but unused.
+    bool prettyPrinting = true;
+};
+
+/// The per-backend blocks behind the Debugger settings page.
+struct DebuggerService {
+    DebuggerBackendSettings gdb;
+    DebuggerBackendSettings lldb;
+    DebuggerBackendSettings cdb;
+
+    /// The block for "gdb" / "lldb" / "cdb" (case-insensitive; a trailing
+    /// ".exe" is ignored), or nullptr for anything else — callers that do not
+    /// know the backend must not silently edit another one's settings.
+    [[nodiscard]] DebuggerBackendSettings* forBackend(const QString& backendId)
+    {
+        switch (backendIndex(backendId)) {
+        case 1:  return &gdb;
+        case 2:  return &lldb;
+        case 3:  return &cdb;
+        default: return nullptr;
+        }
+    }
+    [[nodiscard]] const DebuggerBackendSettings* forBackend(
+        const QString& backendId) const
+    {
+        switch (backendIndex(backendId)) {
+        case 1:  return &gdb;
+        case 2:  return &lldb;
+        case 3:  return &cdb;
+        default: return nullptr;
+        }
+    }
+
+    /// The canonical id used by this struct and by the settings page.
+    [[nodiscard]] static QString backendKey(const QString& backendId)
+    {
+        QString id = backendId.trimmed().toLower();
+        if (id.endsWith(QLatin1String(".exe"))) {
+            id.chop(4);
+        }
+        return id;
+    }
+
+private:
+    /// 1 = gdb, 2 = lldb, 3 = cdb, 0 = anything else.
+    [[nodiscard]] static int backendIndex(const QString& backendId)
+    {
+        const QString id = backendKey(backendId);
+        if (id == QLatin1String("gdb")) {
+            return 1;
+        }
+        if (id == QLatin1String("lldb")) {
+            return 2;
+        }
+        if (id == QLatin1String("cdb")) {
+            return 3;
+        }
+        return 0;
+    }
+};
+
 /// Two host-native shells every configuration starts with (deletable
 /// copies in the user's list; the function returns fresh values each call).
 inline QList<RunTerminal> defaultRunTerminals()
@@ -310,6 +386,9 @@ struct Preferences {
     ClangFormatService clangFormat;
     /// Code-completion engine selection + failure retry policy.
     CompletionService completion;
+
+    /// Per-backend debugger launch/symbol settings (Debugger page).
+    DebuggerService debugger;
 
     /// Global formatting style: "file" = keep the built-in fallback,
     /// otherwise the --fallback-style passed to clang-format.

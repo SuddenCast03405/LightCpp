@@ -101,9 +101,9 @@
 | `clang.discovery.scan` 扫描项目根及父目录配置 | 骨架 | 只向上查找 `.clang-format`；`.clang-tidy` 仅作为 clangd 参数透传，不解析 |
 | `clang.discovery.apply` 自动应用规则 | 骨架 | 依赖 clangd 自身行为，IDE 无「已应用规则」反馈 |
 
-## 五、调试器（34 条：实现 0 / 骨架 9 / 声明 25）
+## 五、调试器（34 条：实现 0 / 骨架 11 / 声明 23）
 
-`DebuggerController.cpp`（1008 行）驱动 GDB / LLDB / cdb 的 MI 或批处理输出；**0.5.1 已接线** `Debug/GdbMi.cpp`、`Debug/DebugViews.cpp`、`Debug/DebugViewsModel.cpp`、`Debug/DebugBreakpoints.cpp` 以及 8 页签 `DebugViewsPanel.cpp`（773 行）和 `DebugView.cpp` / `DebugInspector.cpp` / `DebugLogWindow.cpp`。
+`DebuggerController.cpp`（1008 行）驱动 GDB / LLDB / cdb 的 MI 或批处理输出；**0.5.1 已接线** `Debug/GdbMi.cpp`、`Debug/DebugViews.cpp`、`Debug/DebugViewsModel.cpp`、`Debug/DebugBreakpoints.cpp` 以及 8 页签 `DebugViewsPanel.cpp`（773 行）和 `DebugView.cpp` / `DebugInspector.cpp` / `DebugLogWindow.cpp`。设置对话框新增「Debugger」页（`SettingsDialog::buildDebuggerPage` + `Debug/DebuggerSettings.cpp`），按 GDB / LLDB / cdb 分别保存附加参数、符号搜索目录、环境变量与 pretty-printing，由 `MainWindow::applyDebuggerUserSettings` 在启动/附加前推入控制器。
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
@@ -134,9 +134,9 @@
 | `debug.attach.process` 进程附加 | 声明 | 无 attach 入口 |
 | `debug.attach.core` core 文件加载 | 声明 | 无 |
 | `debug.attach.remote` 远程调试 | 声明 | 无 |
-| `debug.symbol.load` 符号加载 | 声明 | 依赖后端默认行为，IDE 无符号路径管理 |
+| `debug.symbol.load` 符号加载 | 骨架 | 设置对话框「Debugger」页可按后端配置符号搜索目录；`DebugSymbols::startupCommands` 在程序加载前下发 `set debug-file-directory` / `.sympath+`，尚无真机联调 |
 | `debug.symbol.sourcemap` 源码映射 | 声明 | 无 |
-| `debug.symbol.pretty` pretty-printer | 声明 | 无配置入口 |
+| `debug.symbol.pretty` pretty-printer | 骨架 | 设置页的复选框对 GDB / LLDB 在启动前下发 `-enable-pretty-printing` / `type synthetic enable`；cdb 用 natvis，复选框置灰 |
 | `debug.symbol.stl` STL 容器展开 | 声明 | 后端默认能力，IDE 无展开 UI |
 | `debug.symbol.smartptr` 智能指针展开 | 声明 | 同上 |
 | `debug.symbol.enum` 枚举显示 | 声明 | 同上 |
