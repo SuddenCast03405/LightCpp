@@ -6974,16 +6974,16 @@ Rebuild it now?</source>
         <translation>单文件：编译当前文件，然后运行</translation>
     </message>
     <message>
-        <source>Single file: compile, then run its program (F5)</source>
-        <translation>单文件：编译并运行其生成的程序（F5）</translation>
+        <source>Single file: compile, then run its program (Ctrl+F5)</source>
+        <translation>单文件：编译并运行其生成的程序（Ctrl+F5）</translation>
     </message>
     <message>
         <source>Single file: run the last build without rebuilding</source>
         <translation>单文件：运行上次构建的结果，不重新构建</translation>
     </message>
     <message>
-        <source>Single file: run the program from the last build (Ctrl+F5)</source>
-        <translation>单文件：运行上次构建生成的程序（Ctrl+F5）</translation>
+        <source>Single file: run the program from the last build (F5)</source>
+        <translation>单文件：运行上次构建生成的程序（F5）</translation>
     </message>
     <message>
         <source>Project: create or refresh the build tree for the selected configuration</source>

@@ -6457,21 +6457,25 @@ void MainWindow::createActions()
     // --- compile & run / run -------------------------------------------
     actCompileRun_ = new QAction(QIcon::fromTheme(QStringLiteral("run-build")),
                                  tr("Compile && &Run"), this);
-    actCompileRun_->setShortcut(QKeySequence(Qt::Key_F5));
+    // Ctrl+F5 (not F5): on the mainstream layouts Ctrl+F5 is the
+    // build-then-run gesture while F5 is plain Run; this IDE's debugger is F4,
+    // so the two single-file actions follow that convention. F5 was bound to
+    // the build-and-run action here, which had it the other way round.
+    actCompileRun_->setShortcut(QKeySequence(QStringLiteral("Ctrl+F5")));
     actCompileRun_->setStatusTip(
         tr("Single file: compile the active file, then run it"));
     actCompileRun_->setToolTip(
-        tr("Single file: compile, then run its program (F5)"));
+        tr("Single file: compile, then run its program (Ctrl+F5)"));
     connect(actCompileRun_, &QAction::triggered,
             this, &MainWindow::onCompileAndRun);
 
     actRun_ = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-start")),
                           tr("&Run"), this);
-    actRun_->setShortcut(QKeySequence(QStringLiteral("Ctrl+F5")));
+    actRun_->setShortcut(QKeySequence(Qt::Key_F5));
     actRun_->setStatusTip(
         tr("Single file: run the last build without rebuilding"));
     actRun_->setToolTip(
-        tr("Single file: run the program from the last build (Ctrl+F5)"));
+        tr("Single file: run the program from the last build (F5)"));
     connect(actRun_, &QAction::triggered,
             this, &MainWindow::onRunCurrentFile);
 
