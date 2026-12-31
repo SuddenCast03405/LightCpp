@@ -135,4 +135,22 @@ TEST(TranslationTest, MenuMnemonicsAndPluginPageTitlesAreTranslated)
     EXPECT_EQ(translator.translate("LightCpp::App::SettingsDialog",
                                    "Inherited: %1"),
               QStringLiteral("继承：%1"));
+    // The Folding submenu used to share both its label and its mnemonic with
+    // the first item inside it ("折叠(&O)") and collide with Format Document's
+    // (&F), so the Edit menu could not be driven from the keyboard.
+    const QString folding =
+        translator.translate("MainWindow", "&Folding");
+    EXPECT_EQ(folding, QStringLiteral("折叠选项(&L)"));
+    EXPECT_NE(folding, translator.translate("MainWindow", "&Fold"));
+    EXPECT_EQ(translator.translate("MainWindow", "&Format Document"),
+              QStringLiteral("格式化文档(&F)"));
+    // Project workflow actions keep distinct mnemonics after translation.
+    EXPECT_EQ(translator.translate("MainWindow", "&Configure Project"),
+              QStringLiteral("配置项目(&C)"));
+    EXPECT_EQ(translator.translate("MainWindow", "&Close Project"),
+              QStringLiteral("关闭项目(&X)"));
+    EXPECT_EQ(translator.translate("MainWindow", "Run Pro&ject"),
+              QStringLiteral("运行项目(&J)"));
+    EXPECT_EQ(translator.translate("MainWindow", "Format Pro&ject Files"),
+              QStringLiteral("格式化项目文件(&G)"));
 }

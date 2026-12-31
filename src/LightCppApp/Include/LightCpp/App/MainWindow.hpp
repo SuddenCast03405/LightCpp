@@ -81,6 +81,8 @@ class QTreeWidgetItem;
 class QNetworkAccessManager;
 class QSplitter;
 namespace LightCpp::App {
+
+class NotificationCenter;
 class BatchFormatter;
 namespace Debug {
 class BreakpointModel;
@@ -424,10 +426,11 @@ private slots:
     void onGitCommandFinished(const QString& title, const QString& text, int exitCode);
 
 private:
-    /// Bottom-right notification surface: created lazily, one toast per
-    /// plugin-owned prompt. Actions are executed here so a plugin can never
-    /// open a link or run a program without the user's confirmation.
-    void ensureNotificationLayer();
+    /// Bottom-right notification surface (a separate top-level card window
+    /// with a history dialog): created lazily, one card per plugin-owned
+    /// prompt. Actions are executed here so a plugin can never open a link or
+    /// run a program without the user's confirmation.
+    void ensureNotificationCenter();
     void runNotificationAction(const QString& pluginName,
                                const LightCpp::Plugin::NotificationAction& action);
     void createActions();
@@ -445,6 +448,15 @@ private:
     [[nodiscard]] bool formattingAvailable() const;
     /// Grey the clipboard actions out when no editor tab is current.
     void updateEditActions();
+    /// Enable the language-server navigation actions only while there is an
+    /// active buffer the running server actually serves.
+    void updateNavigationActions();
+    /// Enable the Git diff actions only when the active file belongs to the
+    /// open repository (and, for the staged diff, when something is staged).
+    void updateGitDiffActionsState();
+    /// Forward an edit action (undo/redo/cut/copy/paste) to the focused widget
+    /// of a plugin-provided editor, which has no CodeEditor behind it.
+    bool dispatchPluginEdit(const char* method);
     /// One entry in the status-bar file-type picker. `extension` is the
     /// canonical extension (leading dot included, e.g. ".cpp"); `aliases`
     /// holds every extension that belongs to the same language variant,
@@ -1155,6 +1167,7 @@ private:
     QAction* actOpenConfigDir_ = nullptr;   // open the config folder in Explorer
     QAction* actCommandPalette_ = nullptr;
     QAction* actMarkdownPreview_ = nullptr;
+    QAction* actNotificationCenter_ = nullptr;
     QAction* actOpenAnalysisPanel_ = nullptr;
     QAction* actOpenTerminalPanel_ = nullptr;
     QAction* actOpenTestRunnerPanel_ = nullptr;
@@ -1181,6 +1194,7 @@ private:
     QAction* actDebugPause_ = nullptr;     // interrupt a running target (F6)
     QAction* actDebugAttach_ = nullptr;    // attach to a pid / core / stub
     QAction* actDebugLogWindow_ = nullptr; // the raw console window
+    QAction* actDebugSelectTarget_ = nullptr;  // Debug > Select Debug Target...
     QAction* actDebugStepOver_ = nullptr;  // F10
     QAction* actDebugStepInto_ = nullptr;  // F11
     QAction* actDebugStepOut_ = nullptr;   // Shift+F11
@@ -1257,11 +1271,13 @@ private:
     /// only this flag can, and re-inserting without it would double-insert.
     bool gitSlotInserted_ = false;
 
-    // --- plugin notifications (bottom-right prompts) ---
-    QWidget* notificationLayer_ = nullptr;
-    QList<QWidget*> notificationToasts_;
-    /// One missing-language-server prompt per session is enough.
-    bool lspMissingNotified_ = false;
+    // --- plugin notifications (bottom-right prompt window + history) ---
+    LightCpp::App::NotificationCenter* notificationCenter_ = nullptr;
+    /// One missing-language-server prompt per language per session is enough.
+    QSet<QString> lspMissingNotified_;
+    /// Last server-failure text, so the same message is not logged every time
+    /// a retry re-triggers the identical failure (it used to flood the pane).
+    QString lastLanguageServerError_;
 
     // --- git panel ---
     QWidget* gitPanel_ = nullptr;
@@ -1283,6 +1299,7 @@ private:
     QPointer<GitBranchDialog> gitBranchDialog_;
     QPointer<GitHistoryDialog> gitHistoryDialog_;
     QPushButton* gitCreateRepositoryButton_ = nullptr;
+    QToolButton* statusNotifications_ = nullptr;
     QToolButton* gitStageAllButton_ = nullptr;
     QToolButton* gitUnstageAllButton_ = nullptr;
     QToolButton* gitRefreshButton_ = nullptr;
@@ -1316,6 +1333,9 @@ private:
     QList<ProjectStep> projectSteps_;
     /// Binary the last project build produced, i.e. what "Run Project" starts.
     QString lastProjectExe_;
+    QString debugTargetOverride_;
+    qint64 lastSingleBuildMs_ = 0;
+    qint64 lastProjectBuildMs_ = 0;
     /// Set by "Build and Run Project": the next successful build starts the
     /// program instead of stopping at the build log.
     bool runAfterProjectBuild_ = false;

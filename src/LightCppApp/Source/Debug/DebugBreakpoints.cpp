@@ -8,6 +8,18 @@
 #include <algorithm>
 
 namespace LightCpp::App::Debug {
+
+QString lineBreakpointKey(const QString& path, int line)
+{
+    // Normalise both separator spellings so a Windows-style path and its
+    // slash spelling share one key on every host.
+    QString normalized = QDir::fromNativeSeparators(path.trimmed());
+    normalized.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    if (normalized.isEmpty()) {
+        return {};
+    }
+    return normalized + QLatin1Char(':') + QString::number(line);
+}
 namespace {
 
 using LightCpp::App::DebuggerController;

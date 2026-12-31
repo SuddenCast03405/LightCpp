@@ -45,6 +45,23 @@ Breakpoint lineBreakpoint(const QString& file, int line)
 
 }  // namespace
 
+TEST(DebugBreakpoints, EmptyPathHasNoLineBreakpointKey)
+{
+    // An unsaved buffer has no path; a ":<line>" key would make every
+    // untitled tab on the same line share one breakpoint.
+    EXPECT_TRUE(
+        LightCpp::App::Debug::lineBreakpointKey(QString(), 4).isEmpty());
+    EXPECT_TRUE(LightCpp::App::Debug::lineBreakpointKey(QStringLiteral("  "), 4)
+                    .isEmpty());
+    EXPECT_EQ(LightCpp::App::Debug::lineBreakpointKey(
+                  QStringLiteral("E:\\src\\a.cpp"), 4),
+              QStringLiteral("E:/src/a.cpp:4"));
+    EXPECT_NE(LightCpp::App::Debug::lineBreakpointKey(
+                  QStringLiteral("a.cpp"), 4),
+              LightCpp::App::Debug::lineBreakpointKey(
+                  QStringLiteral("b.cpp"), 4));
+}
+
 TEST(DebugBreakpoints, ALineBreakpointIsOneBasedInEveryDialect)
 {
     const Breakpoint bp = lineBreakpoint(QStringLiteral("E:/src/a.cpp"), 7);
