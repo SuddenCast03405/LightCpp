@@ -170,10 +170,12 @@ public:
 
     /// Pause the running target (the Pause button).
     ///
-    /// `interruptCommand` is the plugin's spelling of it. The controller
-    /// gates the call — only a session that is running and not already
-    /// stopped may be interrupted — because "interrupt" on an idle debugger
-    /// produces an error record that would surface as a spurious failure.
+    /// `interruptCommand` is the plugin's spelling of it; a DAP session
+    /// ignores it and sends the protocol's `pause` request instead. The
+    /// controller gates the call — only a session that is running and not
+    /// already stopped may be interrupted — because "interrupt" on an idle
+    /// debugger produces an error record that would surface as a spurious
+    /// failure.
     void interrupt(const QString& interruptCommand);
 
     /// True while the target is stopped at a breakpoint / after a pause.

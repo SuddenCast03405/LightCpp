@@ -6563,13 +6563,15 @@ void MainWindow::createActions()
         }
         // Which command interrupts is the plugin's answer: gdb needs
         // -exec-interrupt (and mi-async, set at session start), lldb says
-        // "process interrupt", cdb says "Break".
+        // "process interrupt", cdb says "Break". A DAP session has no console
+        // spelling — the controller sends the protocol's `pause` request — so
+        // an empty command is expected there.
         const QString command =
             inspector_ != nullptr && inspector_->hasDialect()
                 ? pluginManager_->debuggerInterruptCommand(
                       pluginManager_->identifyDebugger(debugger_->debuggerPath()))
                 : QString();
-        if (command.isEmpty()) {
+        if (command.isEmpty() && !debugger_->isDapSession()) {
             outputPanel_->appendDebugOutput(
                 tr("(This debugger's plugin cannot pause a running target.)"));
             return;
@@ -14368,7 +14370,8 @@ void MainWindow::onStartDebugging()
     if (debugger.isEmpty()) {
         outputPanel_->appendDebugOutput(
             tr("No debugger found. Set one in the active kit or install "
-               "GDB/LLDB (or the Windows SDK cdb debugger for MSVC kits)."));
+               "GDB/LLDB (or cdb / the VS Code C++ extension's vsdbg for "
+               "MSVC kits)."));
         outputPanel_->showChannel(OutputPanel::ChannelDebug);
         return;
     }
@@ -14463,7 +14466,8 @@ void MainWindow::onAttachDebugging()
     if (path.isEmpty()) {
         outputPanel_->appendDebugOutput(
             tr("No debugger found. Set one in the active kit or install "
-               "GDB/LLDB (or the Windows SDK cdb debugger for MSVC kits)."));
+               "GDB/LLDB (or cdb / the VS Code C++ extension's vsdbg for "
+               "MSVC kits)."));
         outputPanel_->showChannel(OutputPanel::ChannelDebug);
         return;
     }
@@ -14677,10 +14681,18 @@ QString MainWindow::resolveDebuggerPath() const
         }
 #endif
         if (activeKitIsMsvc()) {
-            // Only cdb understands MSVC symbols; an unrelated GDB would open
-            // the binary and report nothing useful.
-            return pluginManager_->resolveDebugger(QStringLiteral("cdb"),
-                                                   directories);
+            // cdb and vsdbg both read MSVC symbols; an unrelated GDB would
+            // open the binary and report nothing useful. cdb ships with the
+            // Windows SDK debuggers and vsdbg with the VS Code extensions, so
+            // either one is a valid MSVC debugger on a machine that has only
+            // that one installed.
+            const QString cdb =
+                pluginManager_->resolveDebugger(QStringLiteral("cdb"),
+                                                directories);
+            return cdb.isEmpty()
+                       ? pluginManager_->resolveDebugger(QStringLiteral("vs"),
+                                                         directories)
+                       : cdb;
         }
         for (const LightCpp::Plugin::DebuggerProfile& profile :
              pluginManager_->debuggerProfiles()) {
