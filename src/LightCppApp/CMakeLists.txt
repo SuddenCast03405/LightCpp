@@ -32,6 +32,8 @@ set(LIGHTCPP_APP_SOURCES
     Include/LightCpp/App/FindScan.hpp
     Include/LightCpp/App/GitClient.hpp
     Include/LightCpp/App/GitInitWizard.hpp
+    Include/LightCpp/App/GitCommitDialog.hpp
+    Include/LightCpp/App/HeaderSourceSwitch.hpp
     Include/LightCpp/App/GitBranchDialog.hpp
     Include/LightCpp/App/GitHistoryDialog.hpp
     Include/LightCpp/App/GitCommandPolicy.hpp
@@ -102,6 +104,8 @@ set(LIGHTCPP_APP_SOURCES
     Source/GitInitWizard.cpp
     Source/GitBranchDialog.cpp
     Source/GitHistoryDialog.cpp
+    Source/GitCommitDialog.cpp
+    Source/HeaderSourceSwitch.cpp
     Source/KitToolchainOptions.cpp
     Source/LegacyLanguageService.cpp
     Source/LspResponse.cpp

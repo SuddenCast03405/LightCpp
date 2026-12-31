@@ -8,6 +8,8 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QTemporaryDir>
+#include <QApplication>
+#include <QStyleOptionViewItem>
 #include <QTreeWidget>
 
 using LightCpp::App::ProjectWizard;
@@ -362,4 +364,45 @@ TEST(ProjectWizardTests, ManagementPageReportsTheChosenSubproject)
 
     subproject->setCurrentIndex(0);
     EXPECT_TRUE(wizard.projectResult().subprojectRoot.isEmpty());
+}
+
+TEST(ProjectWizardTests, TemplateRowsCarryTheirOwnTextInsteadOfItemWidgets)
+{
+    const QVector<ProjectWizardTemplate> templates{
+        templateFor(QStringLiteral("Console"), QStringLiteral("C++"), {},
+                    {QStringLiteral("Console")}, false, true),
+        templateFor(QStringLiteral("Rust binary"), QStringLiteral("Rust"), {},
+                    {QStringLiteral("Console")}, false, false)};
+
+    ProjectWizard wizard(templates, {}, QStringLiteral("/tmp"), QString(), nullptr);
+    auto* list =
+        wizard.findChild<QListWidget*>(QStringLiteral("projectTemplateList"));
+    ASSERT_NE(list, nullptr);
+    ASSERT_EQ(list->count(), templates.size());
+
+    // The row text is in the item itself. The old rows put it into a child
+    // widget via setItemWidget, which the list's accessible interface (and
+    // therefore AT-SPI) could not read back.
+    for (int i = 0; i < list->count(); ++i) {
+        QListWidgetItem* item = list->item(i);
+        EXPECT_EQ(list->itemWidget(item), nullptr);
+        EXPECT_EQ(item->text(), templates.at(i).name);
+        EXPECT_EQ(item->data(Qt::AccessibleTextRole).toString(),
+                  templates.at(i).name);
+        EXPECT_EQ(item->data(Qt::AccessibleDescriptionRole).toString(),
+                  templates.at(i).description);
+        QStyleOptionViewItem option;
+        option.font = list->font();
+        option.rect = QRect(0, 0, 400, 100);
+        EXPECT_GT(list->itemDelegate()
+                      ->sizeHint(option, list->model()->index(i, 0))
+                      .height(),
+                  0);
+    }
+
+    // Painting the rows goes through the delegate: make sure it draws the
+    // real widget rather than throwing the text away.
+    wizard.show();
+    QApplication::processEvents();
+    EXPECT_FALSE(list->viewport()->grab().isNull());
 }

@@ -642,8 +642,8 @@ QWidget* SettingsDialog::buildKitsPage()
            "the kit names itself still win."));
     kitToolchainId_ = makeCombo(QStringLiteral("kit.toolchainId"), false);
     kitToolchainId_->setToolTip(
-        tr("The toolchain this kit inherits, as defined in the Toolchains "
-           "section of the C/C++ Toolchain page."));
+        tr("The toolchain this kit inherits, as defined in the toolchain "
+           "registry on the C/C++ Toolchain page."));
     auto* inheritRow = new QHBoxLayout;
     inheritRow->addWidget(kitInheritToolchain_);
     inheritRow->addWidget(kitToolchainId_, 1);
@@ -829,9 +829,10 @@ QWidget* SettingsDialog::buildKitsPage()
     rowLayout->setStretchFactor(1, 1);
     rowLayout->setSizes({200, 620});
     auto* kitHint = new QLabel(
-        tr("Kits select the compiler and build tools for a project. Reusable "
-           "toolchains live in the Toolchains section of the C/C++ Toolchain "
-           "page; a kit can inherit one and override single tools."),
+        tr("Kits select the compiler and build tools for a project. The "
+           "reusable toolchain registry lives on the C/C++ Toolchain page; a "
+           "kit inherits one and can override single tools. Each language's "
+           "settings page can override individual executables on top."),
         page);
     kitHint->setObjectName(QStringLiteral("kits.intro"));
     kitHint->setWordWrap(true);

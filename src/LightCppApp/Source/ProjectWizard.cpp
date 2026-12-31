@@ -19,6 +19,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QPainter>
 #include <QResizeEvent>
 #include <QShortcut>
 #include <QShowEvent>
@@ -26,6 +27,7 @@
 #include <QSizePolicy>
 #include <QStandardPaths>
 #include <QStyle>
+#include <QStyledItemDelegate>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
@@ -136,6 +138,156 @@ QIcon templateIcon(QWidget* widget, const QString& name)
     return style->standardIcon(QStyle::SP_FileIcon);
 }
 
+/// Item data roles for the template list. DisplayRole carries the name (so
+/// accessible clients read it straight from the row); description and tags
+/// live in custom roles and are painted by TemplateRowDelegate.
+constexpr int kTemplateDescriptionRole = Qt::UserRole + 1;
+constexpr int kTemplateTagsRole = Qt::UserRole + 2;
+
+/// Paints one template row: icon, bold title, wrapped description and an
+/// optional tags badge. Painting instead of setItemWidget keeps the text in
+/// the item itself — an item widget puts the text in child QLabels that the
+/// list's accessible interface (and therefore AT-SPI) does not expose.
+class TemplateRowDelegate final : public QStyledItemDelegate {
+public:
+    explicit TemplateRowDelegate(QObject* parent = nullptr)
+        : QStyledItemDelegate(parent) {}
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option,
+               const QModelIndex& index) const override
+    {
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+
+        const QPalette palette = option.palette;
+        const bool selected = (option.state & QStyle::State_Selected) != 0;
+        const bool hovered = (option.state & QStyle::State_MouseOver) != 0;
+        const QColor base = palette.color(QPalette::Base);
+        const bool lightBase = base.lightness() > 128;
+        if (selected) {
+            painter->fillRect(option.rect,
+                              lightBase ? QColor(0xdb, 0xe8, 0xf7)
+                                        : palette.color(QPalette::Highlight));
+        } else if (hovered) {
+            painter->fillRect(option.rect,
+                              lightBase ? QColor(0xef, 0xf4, 0xfb)
+                                        : palette.color(QPalette::Highlight)
+                                              .lighter(150));
+        }
+
+        painter->translate(option.rect.topLeft());
+        const RowLayout row = layoutFor(option, index);
+        if (!row.icon.isNull()) {
+            const QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
+            icon.paint(painter, row.icon);
+        }
+
+        // On a light base the selection is painted as a pale blue wash, so
+        // the text stays the dark normal colour; the platform's highlighted
+        // text colour is only for the dark/themed highlight fill.
+        const bool highlightedFill = selected && !lightBase;
+        const QColor text = highlightedFill
+                                ? palette.color(QPalette::HighlightedText)
+                                : palette.color(QPalette::Text);
+        const QColor dim = lightBase ? QColor(0x5a, 0x62, 0x70)
+                                     : QColor(text.red(), text.green(),
+                                              text.blue(), 180);
+
+        QFont titleFont = option.font;
+        titleFont.setBold(true);
+        painter->setFont(titleFont);
+        painter->setPen(text);
+        painter->drawText(
+            row.title, Qt::AlignLeft | Qt::AlignVCenter,
+            QFontMetrics(titleFont).elidedText(
+                index.data(Qt::DisplayRole).toString(), Qt::ElideRight,
+                row.title.width()));
+
+        const QString description = index.data(kTemplateDescriptionRole).toString();
+        if (!description.isEmpty()) {
+            painter->setFont(option.font);
+            painter->setPen(dim);
+            painter->drawText(row.description, Qt::TextWordWrap, description);
+        }
+
+        const QString tags = index.data(kTemplateTagsRole).toString();
+        if (!tags.isEmpty()) {
+            const QColor bg = lightBase ? QColor(0xed, 0xf3, 0xfb)
+                                        : palette.color(QPalette::Mid);
+            const QColor border = lightBase ? QColor(0xd4, 0xe2, 0xf5)
+                                            : palette.color(QPalette::Mid)
+                                                  .lighter(140);
+            const QColor fg = lightBase ? QColor(0x2d, 0x5c, 0x9e) : text;
+            painter->setPen(QPen(border, 1));
+            painter->setBrush(bg);
+            painter->drawRoundedRect(QRectF(row.tags).adjusted(0.5, 0.5, -0.5, -0.5),
+                                     6, 6);
+            painter->setPen(fg);
+            painter->drawText(row.tags, Qt::AlignCenter, tags);
+        }
+        painter->restore();
+    }
+
+    [[nodiscard]] QSize sizeHint(const QStyleOptionViewItem& option,
+                                 const QModelIndex& index) const override
+    {
+        return QSize(0, layoutFor(option, index).height);
+    }
+
+private:
+    struct RowLayout {
+        QRect icon;
+        QRect title;
+        QRect description;
+        QRect tags;
+        int height = 0;
+    };
+
+    /// Row geometry from the option's width: the row's width is the view's,
+    /// so the wrapped description's height depends on it.
+    [[nodiscard]] static RowLayout layoutFor(const QStyleOptionViewItem& option,
+                                             const QModelIndex& index)
+    {
+        RowLayout out;
+        const int width = option.rect.width() > 0 ? option.rect.width() : 420;
+        int x = 8;
+        const QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
+        if (!icon.isNull()) {
+            const int side = option.decorationSize.isValid()
+                                 ? qMax(16, option.decorationSize.width())
+                                 : 24;
+            out.icon = QRect(x, 8, side, side);
+            x += side + 10;
+        }
+        const int textWidth = qMax(80, width - x - 8);
+        QFont titleFont = option.font;
+        titleFont.setBold(true);
+        const QFontMetrics titleMetrics(titleFont);
+        int y = 8;
+        out.title = QRect(x, y, textWidth, titleMetrics.height());
+        y += titleMetrics.height() + 2;
+
+        const QString description = index.data(kTemplateDescriptionRole).toString();
+        if (!description.isEmpty()) {
+            const QFontMetrics metrics(option.font);
+            const QRect needed = metrics.boundingRect(
+                QRect(0, 0, textWidth, 4000), Qt::TextWordWrap, description);
+            out.description = QRect(x, y, textWidth, needed.height());
+            y += needed.height() + 4;
+        }
+        const QString tags = index.data(kTemplateTagsRole).toString();
+        if (!tags.isEmpty()) {
+            const QFontMetrics metrics(option.font);
+            const int tagWidth =
+                qMin(textWidth, metrics.horizontalAdvance(tags) + 14);
+            out.tags = QRect(x, y, tagWidth, metrics.height() + 4);
+            y += out.tags.height();
+        }
+        out.height = y + 8;
+        return out;
+    }
+};
+
 class TemplatePage final : public QWizardPage {
 public:
     TemplatePage(const QVector<ProjectWizardTemplate>* templates,
@@ -178,9 +330,11 @@ public:
         list_->setSelectionMode(QAbstractItemView::SingleSelection);
         list_->setSpacing(2);
         list_->setUniformItemSizes(false);
-        list_->setStyleSheet(QStringLiteral(
-            "QListWidget { border: 1px solid #c9ced6; }"
-            "QListWidget::item:selected { background: #dbe8f7; color: #1f1f1f; }"));
+        list_->setStyleSheet(
+            QStringLiteral("QListWidget { border: 1px solid #c9ced6; }"));
+        // One delegate paints the whole row so the item keeps its own text
+        // (see TemplateRowDelegate).
+        list_->setItemDelegate(new TemplateRowDelegate(list_));
         layout->addWidget(list_, 1);
 
         populateFilters();
@@ -276,45 +430,18 @@ private:
             if (item.requiresQt && !qtAvailable()) {
                 continue;
             }
+            // The text lives on the item itself (DisplayRole + accessible
+            // roles), not in an item widget: that is what lets AT-SPI and
+            // every other accessible client read the row.
             auto* row = new QListWidgetItem(list_);
             row->setData(Qt::UserRole, i);
-            // The visible text lives in the item widget; without these roles
-            // an AT-SPI client sees an unnamed list item.
+            row->setText(item.name);
             row->setData(Qt::AccessibleTextRole, item.name);
             row->setData(Qt::AccessibleDescriptionRole, item.description);
+            row->setData(kTemplateDescriptionRole, item.description);
+            row->setData(kTemplateTagsRole,
+                         item.tags.isEmpty() ? QString() : tagText(item.tags));
             row->setIcon(templateIcon(this, item.icon));
-
-            auto* widget = new QWidget(list_);
-            widget->setAttribute(Qt::WA_TransparentForMouseEvents);
-            auto* rowLayout = new QVBoxLayout(widget);
-            rowLayout->setContentsMargins(4, 4, 8, 4);
-            rowLayout->setSpacing(2);
-
-            auto* title = new QLabel(item.name, widget);
-            title->setStyleSheet(
-                QStringLiteral("color: #1f1f1f; background: transparent;"));
-            QFont titleFont = title->font();
-            titleFont.setBold(true);
-            title->setFont(titleFont);
-            rowLayout->addWidget(title);
-
-            auto* description = new QLabel(item.description, widget);
-            description->setWordWrap(true);
-            description->setStyleSheet(QStringLiteral(
-                "color: #5a6270; background: transparent;"));
-            rowLayout->addWidget(description);
-
-            if (!item.tags.isEmpty()) {
-                auto* tags = new QLabel(tagText(item.tags), widget);
-                tags->setStyleSheet(
-                    QStringLiteral("color: #2d5c9e; background: #edf3fb; "
-                                   "border: 1px solid #d4e2f5; "
-                                   "border-radius: 6px; padding: 2px 6px;"));
-                tags->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-                rowLayout->addWidget(tags, 0, Qt::AlignLeft);
-            }
-            list_->setItemWidget(row, widget);
-            row->setSizeHint(QSize(0, qMax(92, widget->sizeHint().height() + 8)));
         }
         QTimer::singleShot(0, this, [this] { updateRowHeights(); });
     }
@@ -337,28 +464,11 @@ private:
         if (list_ == nullptr) {
             return;
         }
-        const int viewportWidth = list_->viewport()->width();
-        const int iconPadding = list_->iconSize().isValid()
-                                    ? list_->iconSize().width() + 20
-                                    : 44;
-        const int availableWidth = qMax(180, viewportWidth - iconPadding);
-        for (int i = 0; i < list_->count(); ++i) {
-            QListWidgetItem* row = list_->item(i);
-            QWidget* widget = list_->itemWidget(row);
-            if (widget == nullptr) {
-                continue;
-            }
-            if (QLayout* layout = widget->layout()) {
-                layout->activate();
-            }
-            int height = widget->sizeHint().height();
-            if (widget->hasHeightForWidth()) {
-                height = qMax(height, widget->heightForWidth(availableWidth));
-            }
-            // Leave room for the bordered tags badge so its bottom edge never clips.
-            row->setSizeHint(QSize(0, qMax(88, height + 8)));
-        }
+        // Row heights depend on the viewport width because the description
+        // wraps; asking the view to re-layout re-queries the delegate's
+        // sizeHint() with the current width.
         list_->doItemsLayout();
+        list_->viewport()->update();
     }
 
     void applyFilters()

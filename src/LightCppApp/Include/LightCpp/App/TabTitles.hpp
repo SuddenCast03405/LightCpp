@@ -21,4 +21,11 @@ namespace LightCpp::App {
 /// opened twice) the labels are identical too.
 [[nodiscard]] QStringList disambiguatedTabTitles(const QStringList& paths);
 
+/// True when `path` names a file inside `directory` (not the directory
+/// itself). Both sides are normalised first, so a Windows-style path with
+/// backslashes is understood on every host, and the comparison ignores case
+/// on Windows where the filesystem does.
+[[nodiscard]] bool pathIsUnderDirectory(const QString& path,
+                                        const QString& directory);
+
 }  // namespace LightCpp::App

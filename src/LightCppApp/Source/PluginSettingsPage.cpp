@@ -27,15 +27,17 @@ PluginSettingsPage::PluginSettingsPage(
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(10);
 
-    // Every language plugin gets its own Toolchains section: fields that name
-    // a tool (toolRole is set) are grouped there instead of staying scattered
-    // through the language's other groups. This is the per-language
-    // "Toolchains" page the IDE no longer owns itself.
+    // Fields that name an executable (toolRole is set) are collected into one
+    // group per language page instead of staying scattered through the
+    // language's other groups. The group is deliberately not called
+    // "Toolchains": the reusable compiler/toolchain registry lives with the
+    // C/C++ Toolchain page and "Kits" selects it; these fields only override
+    // single executables for this language.
     LightCpp::Plugin::PluginSettingGroup toolchains;
-    toolchains.title = tr("Toolchains");
+    toolchains.title = tr("Executable overrides");
     toolchains.description =
-        tr("Executables this language's plugins use. Empty means the IDE "
-           "resolves the tool from the active kit and PATH.");
+        tr("Optional per-tool executable paths that override the active kit's "
+           "toolchain and PATH for this language. Leave empty to use the kit.");
     for (LightCpp::Plugin::PluginSettingGroup& group : schema_.groups) {
         QList<LightCpp::Plugin::PluginSettingField> kept;
         for (const LightCpp::Plugin::PluginSettingField& field : group.fields) {

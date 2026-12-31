@@ -35,6 +35,16 @@ AboutInfo buildAboutInfo()
         QString::fromUtf8(LIGHTCPP_ABOUT_COMPILER_PROBE);
     info.hasCompiler =
         !info.compilerPath.isEmpty() || !info.compilerName.isEmpty();
+
+    // The project lives on GitHub; the trunk is `master`. Kept here rather
+    // than in the dialog so the links are part of what AboutInfoTests checks.
+    static const QString home =
+        QStringLiteral("https://github.com/SuddenCast03405/LightCpp");
+    info.homepageUrl = home;
+    info.docsUrl = home + QStringLiteral("/tree/master/docs");
+    info.releasesUrl = home + QStringLiteral("/releases");
+    info.licenseName = QStringLiteral("GNU General Public License v3.0");
+    info.licenseUrl = home + QStringLiteral("/blob/master/LICENSE");
     return info;
 }
 
@@ -69,6 +79,46 @@ QString aboutHtml(const AboutInfo& info)
     html += row(tr("Qt version"), info.qtVersion);
     html += row(tr("Qt ABI"), info.qtAbi);
     html += QStringLiteral("</table>");
+
+    // Where the project lives, how it is licensed and where updates come
+    // from. A build that knows no URLs (a snapshot without them) simply
+    // shows no project table rather than dead links.
+    if (!info.licenseName.isEmpty() || !info.homepageUrl.isEmpty()
+        || !info.docsUrl.isEmpty() || !info.releasesUrl.isEmpty()) {
+        const auto link = [](const QString& url, const QString& text) {
+            if (url.isEmpty()) {
+                return text.toHtmlEscaped();
+            }
+            return QStringLiteral("<a href='%1'>%2</a>")
+                .arg(url.toHtmlEscaped(), text.toHtmlEscaped());
+        };
+        const auto linkedRow = [&link](const QString& label, const QString& url) {
+            return QStringLiteral("<tr><td style='padding-right:14px;color:#666;'>%1"
+                                  "</td><td>%2</td></tr>")
+                .arg(label.toHtmlEscaped(), link(url, url));
+        };
+        html += QStringLiteral("<h4 style='margin-bottom:2px;'>%1</h4>")
+                    .arg(tr("Project"));
+        html += QStringLiteral("<table cellspacing='0' cellpadding='2'>");
+        if (!info.licenseName.isEmpty()) {
+            html += QStringLiteral("<tr><td style='padding-right:14px;color:#666;'>%1"
+                                   "</td><td>%2</td></tr>")
+                        .arg(tr("License").toHtmlEscaped(),
+                             info.licenseUrl.isEmpty()
+                                 ? info.licenseName.toHtmlEscaped()
+                                 : link(info.licenseUrl, info.licenseName));
+        }
+        if (!info.homepageUrl.isEmpty()) {
+            html += linkedRow(tr("Project homepage"), info.homepageUrl);
+        }
+        if (!info.docsUrl.isEmpty()) {
+            html += linkedRow(tr("Documentation"), info.docsUrl);
+        }
+        if (!info.releasesUrl.isEmpty()) {
+            html += linkedRow(tr("Updates"), info.releasesUrl);
+        }
+        html += QStringLiteral("</table>");
+    }
 
     html += QStringLiteral("<h4 style='margin-bottom:2px;'>%1</h4>")
                 .arg(tr("IDE build compiler"));

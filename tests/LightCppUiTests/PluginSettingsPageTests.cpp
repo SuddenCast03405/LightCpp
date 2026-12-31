@@ -9,6 +9,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QGroupBox>
 #include <QLineEdit>
 #include <gtest/gtest.h>
 
@@ -124,4 +125,28 @@ TEST(PluginSettingsPage, TheSchemaKeepsItsIdentity)
     EXPECT_EQ(page.schema().pluginId, QStringLiteral("cpp-support"));
     EXPECT_EQ(page.schema().title, QStringLiteral("C/C++"));
     EXPECT_FALSE(page.schema().isEmpty());
+}
+
+TEST(PluginSettingsPage, ToolFieldsLiveInAnExecutableOverridesGroup)
+{
+    // A language page's "tool" fields (toolRole set) are collected into one
+    // group. It must not be titled "Toolchains": that name belongs to the
+    // reusable registry a Kit inherits from, and two different things with
+    // the same name on two pages is what made the settings look duplicated.
+    PluginSettingsSchema schema = cppSchema();
+    PluginSettingField compiler = text(QStringLiteral("runner.path"),
+                                       QStringLiteral("运行器"), QStringLiteral("path"));
+    compiler.toolRole = QStringLiteral("runner");
+    schema.groups.first().fields.append(compiler);
+
+    PluginSettingsPage page(schema, QJsonObject{});
+    const QList<QGroupBox*> boxes = page.findChildren<QGroupBox*>();
+    bool sawOverrides = false;
+    for (QGroupBox* box : boxes) {
+        EXPECT_NE(box->title(), QStringLiteral("Toolchains"));
+        if (box->title() == QStringLiteral("Executable overrides")) {
+            sawOverrides = true;
+        }
+    }
+    EXPECT_TRUE(sawOverrides);
 }

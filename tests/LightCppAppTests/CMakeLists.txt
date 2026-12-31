@@ -33,6 +33,8 @@ add_executable(LightCppAppTests
     CodeEditorTests.cpp
     CodeFormatterTests.cpp
     GitInitWizardTests.cpp
+    HeaderSourceSwitchTests.cpp
+    DefaultSettingsTests.cpp
     FileExplorerTests.cpp
     FileOperationsTests.cpp
     ThemeTests.cpp
@@ -78,6 +80,8 @@ add_executable(LightCppAppTests
     TextColumnsTests.cpp
     ToolchainPathsTests.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/AboutInfo.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/DefaultSettings.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/DefaultSettings.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/CodeFormatter.cpp
     # CodeEditor's bracket input logic is widget code: compile the real class
     # so the pairing/dedent regressions run against it.
@@ -126,6 +130,10 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/GitBranchDialog.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitHistoryDialog.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/GitHistoryDialog.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/GitCommitDialog.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/GitCommitDialog.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/HeaderSourceSwitch.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/HeaderSourceSwitch.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/KitToolchainOptions.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/LspResponse.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/MsvcNames.cpp

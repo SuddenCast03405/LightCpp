@@ -127,3 +127,34 @@ TEST(AboutInfo, ProbeOutputAndValuesAreHtmlEscaped)
     EXPECT_TRUE(html.contains(QStringLiteral("&lt;gcc&gt;&amp; output")));
     EXPECT_FALSE(html.contains(QStringLiteral("<gcc>& output")));
 }
+
+TEST(AboutInfo, TheBoxNamesTheLicenseAndLinksHomeDocsAndUpdates)
+{
+    const AboutInfo info = LightCpp::App::buildAboutInfo();
+    const QString html = LightCpp::App::aboutHtml(info);
+
+    // Licence: the project is GPL-3.0; the box has to say so and link to the
+    // licence text.
+    EXPECT_TRUE(html.contains(QStringLiteral("GNU General Public License")))
+        << html.toStdString();
+    EXPECT_NE(html.indexOf(QStringLiteral("/blob/master/LICENSE")), -1);
+
+    // Entry points beyond the version numbers: project home, documentation
+    // and where releases (updates) are published.
+    EXPECT_NE(html.indexOf(QStringLiteral("href='")), -1);
+    EXPECT_NE(html.indexOf(QStringLiteral("/tree/master/docs")), -1);
+    EXPECT_NE(html.indexOf(QStringLiteral("/releases")), -1);
+    EXPECT_NE(html.indexOf(QStringLiteral("https://github.com/")), -1);
+    EXPECT_EQ(info.homepageUrl,
+              QStringLiteral("https://github.com/SuddenCast03405/LightCpp"));
+}
+
+TEST(AboutInfo, NoProjectLinksWhenTheBuildProvidesNone)
+{
+    AboutInfo bare;
+    bare.appVersion = QStringLiteral("0.0.0");
+    const QString html = LightCpp::App::aboutHtml(bare);
+    // No URLs means no dead links: the project table is simply absent.
+    EXPECT_TRUE(html.contains(QStringLiteral("0.0.0")));
+    EXPECT_EQ(html.indexOf(QStringLiteral("href=")), -1);
+}

@@ -32,8 +32,10 @@
 #include "LightCpp/App/FindBar.hpp"
 #include "LightCpp/App/GitBranchDialog.hpp"
 #include "LightCpp/App/GitClient.hpp"
+#include "LightCpp/App/GitCommitDialog.hpp"
 #include "LightCpp/App/GitHistoryDialog.hpp"
 #include "LightCpp/App/GitInitWizard.hpp"
+#include "LightCpp/App/HeaderSourceSwitch.hpp"
 #include "LightCpp/App/OutputPanel.hpp"
 #include "LightCpp/App/LspLocationsDialog.hpp"
 #include "LightCpp/App/ProjectSearchDialog.hpp"
@@ -6333,6 +6335,37 @@ LightCpp::App::ProcessShutdownReport MainWindow::stopChildProcesses()
 // ---------------------------------------------------------------------------
 // UI setup
 // ---------------------------------------------------------------------------
+namespace {
+// "Build and Run" needs an icon of its own: "run-build" is the Build action
+// and "media-playback-start" is the Run action, so reusing either made two
+// neighbouring toolbar buttons look identical (review P3-3). Compose the
+// build glyph with a small play badge in the corner instead; when the
+// platform theme has no build icon to compose from, fall back to plain play.
+QIcon buildAndRunIcon(const QWidget* widget)
+{
+    const QIcon buildIcon = QIcon::fromTheme(QStringLiteral("run-build"));
+    const QIcon playIcon = QIcon::fromTheme(QStringLiteral("media-playback-start"));
+    QPixmap build = buildIcon.pixmap(QSize(32, 32));
+    const QPixmap play = playIcon.pixmap(QSize(16, 16));
+    if (build.isNull() || play.isNull()) {
+        return playIcon;
+    }
+    QPainter painter(&build);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    const QRect badge(16, 16, 16, 16);
+    // A small disc in the window colour masks the cog lines behind the play
+    // triangle so the badge stays legible over the build glyph.
+    QColor backdrop = widget->palette().color(QPalette::Window);
+    backdrop.setAlpha(220);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(backdrop);
+    painter.drawEllipse(badge.adjusted(0, 0, -2, -2));
+    painter.drawPixmap(badge, play);
+    painter.end();
+    return QIcon(build);
+}
+} // namespace
+
 void MainWindow::createActions()
 {
     actNew_ = new QAction(QIcon::fromTheme(QStringLiteral("document-new")), tr("&New"), this);
@@ -6436,10 +6469,17 @@ void MainWindow::createActions()
         syncSidePanelToggles();
     }
 
-    actSyntaxCheck_ = new QAction(tr("&Syntax Check"), this);
+    // A switch, not a command: it keeps the language server running in the
+    // background so errors are underlined while typing. Named accordingly so
+    // it is not mistaken for the one-shot Compile Current File (F7) that
+    // sits in the same menu.
+    actSyntaxCheck_ = new QAction(tr("&Background Syntax Check (clangd)"), this);
     actSyntaxCheck_->setCheckable(true);
-    actSyntaxCheck_->setStatusTip(tr("Run the language server in the background and underline "
-                                      "errors and warnings as you type"));
+    actSyntaxCheck_->setStatusTip(
+        tr("Toggle: keep the language server running in the background and "
+           "underline errors and warnings as you type"));
+    actSyntaxCheck_->setToolTip(
+        tr("Toggle background diagnostics from the language server"));
     connect(actSyntaxCheck_, &QAction::toggled,
             this, &MainWindow::onSyntaxCheckToggled);
 
@@ -6790,14 +6830,22 @@ void MainWindow::createActions()
 
     actFindNext_ = new QAction(tr("Find &Next"), this);
     actFindNext_->setShortcut(QKeySequence::FindNext);  // F3
+    actFindNext_->setStatusTip(
+        tr("Jump to the next match of the open search (F3)"));
     connect(actFindNext_, &QAction::triggered, this, [this] {
-        findBar_->findNext();
+        if (findBar_ != nullptr && findBar_->isVisible()) {
+            findBar_->findNext();
+        }
     });
 
     actFindPrev_ = new QAction(tr("Find &Previous"), this);
     actFindPrev_->setShortcut(QKeySequence::FindPrevious);  // Shift+F3
+    actFindPrev_->setStatusTip(
+        tr("Jump to the previous match of the open search (Shift+F3)"));
     connect(actFindPrev_, &QAction::triggered, this, [this] {
-        findBar_->findPrev();
+        if (findBar_ != nullptr && findBar_->isVisible()) {
+            findBar_->findPrev();
+        }
     });
 
     actReplace_ = new QAction(tr("&Replace..."), this);
@@ -6972,11 +7020,15 @@ void MainWindow::createActions()
         }
     });
 
-    // Greyed out until an editor tab becomes current; the tab switch below
-    // and the clipboard changes re-evaluate it.
+    // Greyed out until an editor tab becomes current; the tab switch below,
+    // the clipboard changes and the find bar's open/query state re-evaluate it.
     updateEditActions();
     connect(QGuiApplication::clipboard(), &QClipboard::dataChanged,
             this, &MainWindow::updateEditActions);
+    if (findBar_ != nullptr) {
+        connect(findBar_, &FindBar::stateChanged, this,
+                &MainWindow::updateEditActions);
+    }
 
     // --- code formatting ------------------------------------------------
     actFormat_ = new QAction(tr("&Format Document"), this);
@@ -7038,7 +7090,9 @@ void MainWindow::createActions()
            "(Ctrl+Shift+B)"));
     connect(actBuildProject_, &QAction::triggered, this, &MainWindow::onBuildProject);
 
-    actBuildRunProject_ = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-start")),
+    // Its own composed icon: Build already owns "run-build" and Run owns
+    // "media-playback-start" (review P3-3).
+    actBuildRunProject_ = new QAction(buildAndRunIcon(this),
                                       tr("Build and &Run Project"), this);
     actBuildRunProject_->setShortcut(QKeySequence(QStringLiteral("Shift+F6")));
     actBuildRunProject_->setStatusTip(
@@ -7367,10 +7421,10 @@ void MainWindow::createMenuBar()
 
     auto* toolsMenu = hostMenuBar_->addMenu(tr("&Tools"));
     toolsMenu->setObjectName(QStringLiteral("menuTools"));
-    toolsMenu->addAction(actSyntaxCheck_);
-    toolsMenu->addAction(actReloadSettings_);
-    toolsMenu->addAction(actOpenConfigDir_);
-    toolsMenu->addSeparator();
+    // One-shot commands first (compile / run the current file), then the
+    // panels, and only then the settings-style items. The background syntax
+    // check is a persistent switch and lives with the settings, not next to
+    // the one-shot compile — the two used to look like alternatives.
     toolsMenu->addAction(actCompile_);
     toolsMenu->addAction(actCompileRun_);
     toolsMenu->addAction(actRun_);
@@ -7378,6 +7432,10 @@ void MainWindow::createMenuBar()
     toolsMenu->addSeparator();
     toolsMenu->addAction(actOpenAnalysisPanel_);
     toolsMenu->addAction(actOpenTerminalPanel_);
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(actSyntaxCheck_);
+    toolsMenu->addAction(actReloadSettings_);
+    toolsMenu->addAction(actOpenConfigDir_);
 
     auto* debugMenu = hostMenuBar_->addMenu(tr("&Debug"));
     debugMenu->setObjectName(QStringLiteral("menuDebug"));
@@ -8494,7 +8552,13 @@ void MainWindow::onSaveFile()
     }
 
     CodeEditor* ed = currentEditor();
-    if (!ed) return;
+    if (!ed) {
+        // Reachable through a plugin's action call even while the menu item
+        // is greyed out; say why nothing happened instead of returning mute.
+        statusBar()->showMessage(
+            tr("Nothing to save: no editor is open."), 4000);
+        return;
+    }
 
     QString path = ed->filePath();
     if (path.isEmpty()) {
@@ -8707,6 +8771,8 @@ void MainWindow::onSaveAs()
 
     CodeEditor* ed = currentEditor();
     if (ed == nullptr) {
+        statusBar()->showMessage(
+            tr("Nothing to save: no editor is open."), 4000);
         return;
     }
     const FileTypeInfo* type = fileTypeForEditor(ed);
@@ -8750,9 +8816,28 @@ void MainWindow::onSaveAll()
 {
     // Save every tab without stranding the user on the last one: switching
     // tabs just to save stole focus and moved the caret's file on screen.
-    const int activeIndex = tabWidget_->currentIndex();
+    // Only editor tabs are visited — the start page owns no buffer, and
+    // making it current just to skip it was a no-op that still moved the
+    // active tab around.
+    QList<int> documentTabs;
     for (int i = 0; i < tabWidget_->count(); ++i) {
-        tabWidget_->setCurrentIndex(i);
+        QWidget* const tab = tabWidget_->widget(i);
+        if (tab != nullptr
+            && (qobject_cast<CodeEditor*>(tab) != nullptr
+                || pluginEditors_.contains(tab))) {
+            documentTabs.append(i);
+        }
+    }
+    if (documentTabs.isEmpty()) {
+        statusBar()->showMessage(
+            tr("Nothing to save: no editor is open."), 4000);
+        return;
+    }
+    const int activeIndex = tabWidget_->currentIndex();
+    for (int i : documentTabs) {
+        if (i != activeIndex) {
+            tabWidget_->setCurrentIndex(i);
+        }
         onSaveFile();
     }
     if (activeIndex >= 0 && activeIndex < tabWidget_->count()) {
@@ -9114,6 +9199,16 @@ void MainWindow::onAbout()
     browser->setHtml(LightCpp::App::aboutHtml(info));
     layout->addWidget(browser, 1);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    // An explicit way out of the box: without it "is there a newer build?"
+    // meant closing About and hunting for the repository by hand.
+    QPushButton* updates = buttons->addButton(
+        tr("Check for &Updates..."), QDialogButtonBox::ActionRole);
+    updates->setEnabled(!info.releasesUrl.isEmpty());
+    connect(updates, &QPushButton::clicked, &dialog, [&info] {
+        if (!info.releasesUrl.isEmpty()) {
+            QDesktopServices::openUrl(QUrl(info.releasesUrl));
+        }
+    });
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addWidget(buttons);
     dialog.resize(760, 640);
@@ -9146,6 +9241,30 @@ void MainWindow::updateEditActions()
     // Paste also needs something on the clipboard.
     actPaste_->setEnabled(hasEditor
                           && !QGuiApplication::clipboard()->text().isEmpty());
+    // Save / Save As follow the active tab; Save All only needs one document
+    // somewhere. Both stay greyed out while only the start page is open —
+    // the actions used to be clickable and then did nothing at all (M11).
+    actSave_->setEnabled(hasEditor);
+    actSaveAs_->setEnabled(hasEditor);
+    int documentCount = 0;
+    if (tabWidget_ != nullptr) {
+        for (int i = 0; i < tabWidget_->count(); ++i) {
+            QWidget* const tab = tabWidget_->widget(i);
+            if (tab != nullptr
+                && (qobject_cast<CodeEditor*>(tab) != nullptr
+                    || pluginEditors_.contains(tab))) {
+                ++documentCount;
+            }
+        }
+    }
+    actSaveAll_->setEnabled(documentCount > 0);
+    // Find Next/Previous need an open search bar with a term in it. With
+    // nothing to repeat they were enabled and silently did nothing (M13).
+    const bool canRepeatFind = hasCodeEditor && findBar_ != nullptr
+                               && findBar_->isVisible()
+                               && findBar_->hasQuery();
+    actFindNext_->setEnabled(canRepeatFind);
+    actFindPrev_->setEnabled(canRepeatFind);
     updateNavigationActions();
     updateGitDiffActionsState();
 }
@@ -9246,53 +9365,39 @@ void MainWindow::onSwitchHeaderSource()
 {
     CodeEditor* ed = currentEditor();
     if (ed == nullptr || ed->filePath().isEmpty()) {
+        // No file behind the active tab: say so instead of doing nothing.
+        statusBar()->showMessage(
+            tr("Switch Header/Source needs an open C/C++ file."), 5000);
         return;
     }
     const QFileInfo info(ed->filePath());
-    const QString ext = info.suffix().toLower();
-
-    // The two extension families and their translation table. A .h pairs
-    // with either kind of source; a .c prefers C sources but still falls
-    // back to C++ ones.
-    static const QStringList headerExts = {
-        QStringLiteral("h"), QStringLiteral("hh"), QStringLiteral("hpp"),
-        QStringLiteral("hxx")};
-    static const QStringList sourceExts = {
-        QStringLiteral("cpp"), QStringLiteral("cc"), QStringLiteral("cxx"),
-        QStringLiteral("c++"), QStringLiteral("c")};
-
-    QStringList targets;
-    if (ext == QLatin1String("h") || ext == QLatin1String("hh")
-        || ext == QLatin1String("hpp") || ext == QLatin1String("hxx")) {
-        targets = sourceExts;
-    } else if (ext == QLatin1String("c")) {
-        targets = {QStringLiteral("h"), QStringLiteral("hh"),
-                   QStringLiteral("hpp"), QStringLiteral("hxx"),
-                   QStringLiteral("cpp"), QStringLiteral("cc"),
-                   QStringLiteral("cxx"), QStringLiteral("c++")};
-    } else if (sourceExts.contains(ext)) {
-        targets = headerExts;
-    } else {
-        outputPanel_->appendBuildOutput(
+    if (!LightCpp::App::isHeaderOrSourceFile(info.filePath())) {
+        const QString message =
             tr("Switch Header/Source: %1 is neither a C/C++ header nor a "
-               "source file.").arg(info.fileName()));
+               "source file.")
+                .arg(info.fileName());
+        outputPanel_->appendBuildOutput(message);
+        // A line in the Build Log is easy to miss when the panel is hidden;
+        // the status bar says the same thing where the user is looking.
+        statusBar()->showMessage(message, 6000);
         return;
     }
 
-    // Same directory first — the overwhelmingly common layout and instant
-    // to check (a handful of stat calls, not a tree walk).
-    const QDir dir = info.absoluteDir();
-    const QString base = info.completeBaseName();
-    for (const QString& targetExt : targets) {
-        const QString candidate = dir.filePath(base + u'.' + targetExt);
-        if (QFileInfo(candidate).isFile()) {
-            openFileInTab(candidate);
-            return;
-        }
+    // Same directory first; then the include/ <-> src/ layouts a CMake
+    // project commonly uses. The candidate list is ordered by specificity
+    // and the first one that exists on disk wins.
+    const QString counterpart =
+        LightCpp::App::findHeaderSourceCounterpart(info.filePath());
+    if (!counterpart.isEmpty()) {
+        openFileInTab(counterpart);
+        return;
     }
-    outputPanel_->appendBuildOutput(
-        tr("Switch Header/Source: no %1 next to %2.")
-            .arg(targets.join(QStringLiteral("/")), info.fileName()));
+    const QString message =
+        tr("Switch Header/Source: no matching header or source for %1 "
+           "(looked next to it and in the paired include/ and src/ folders).")
+            .arg(info.fileName());
+    outputPanel_->appendBuildOutput(message);
+    statusBar()->showMessage(message, 6000);
 }
 
 void MainWindow::requestNavigation(int kind)
@@ -11500,19 +11605,10 @@ void MainWindow::closeTabsUnderDirectory(const QString& root,
     if (root.isEmpty() || tabWidget_ == nullptr) {
         return;
     }
-    const QString cleanRoot = QDir::cleanPath(QFileInfo(root).absoluteFilePath());
-    const QString prefix = cleanRoot.endsWith(QLatin1Char('/'))
-                               ? cleanRoot
-                               : cleanRoot + QLatin1Char('/');
-    const QString cleanKeep = keepRoot.isEmpty()
-                                  ? QString()
-                                  : QDir::cleanPath(
-                                        QFileInfo(keepRoot).absoluteFilePath());
-    const QString keepPrefix = cleanKeep.isEmpty()
-                                   ? QString()
-                                   : (cleanKeep.endsWith(QLatin1Char('/'))
-                                          ? cleanKeep
-                                          : cleanKeep + QLatin1Char('/'));
+    // pathIsUnderDirectory normalises separators and ignores case on Windows:
+    // the tabs carry whatever spelling the tab opened with, while the project
+    // root comes from QDir, and comparing the two by hand is what left the
+    // previous project's tabs open after a switch on Windows.
     for (int i = tabWidget_->count() - 1; i >= 0; --i) {
         QWidget* page = tabWidget_->widget(i);
         if (page == nullptr) {
@@ -11532,9 +11628,9 @@ void MainWindow::closeTabsUnderDirectory(const QString& root,
             // Unsaved work is never discarded by a project switch.
             continue;
         }
-        const QString clean = QDir::cleanPath(path);
-        if (clean.startsWith(prefix)
-            && (keepPrefix.isEmpty() || !clean.startsWith(keepPrefix))) {
+        if (LightCpp::App::pathIsUnderDirectory(path, root)
+            && (keepRoot.isEmpty()
+                || !LightCpp::App::pathIsUnderDirectory(path, keepRoot))) {
             onCloseTab(i);
         }
     }
@@ -12100,14 +12196,17 @@ void MainWindow::updateProjectActions()
         actConfigureProject_->setEnabled(backend != nullptr && hasConfigure);
     }
     if (actBuildProject_ != nullptr) {
-        actBuildProject_->setEnabled(hasProject);
+        // hasBuild, not just hasProject: a backend that returns no build
+        // steps (a self-describing format without a make tool, say) would
+        // leave the action enabled and doing nothing.
+        actBuildProject_->setEnabled(hasProject && hasBuild);
     }
     if (actCleanProject_ != nullptr) {
         actCleanProject_->setEnabled(backend != nullptr && hasClean);
     }
     if (actRebuildProject_ != nullptr) {
-        actRebuildProject_->setEnabled(backend != nullptr
-                                       && (hasBuild || hasClean));
+        // A rebuild needs a build; cleaning alone is not a rebuild.
+        actRebuildProject_->setEnabled(backend != nullptr && hasBuild);
     }
     if (actInstallProject_ != nullptr) {
         actInstallProject_->setEnabled(backend != nullptr && hasInstall);
@@ -12120,8 +12219,9 @@ void MainWindow::updateProjectActions()
     }
     if (actBuildRunProject_ != nullptr) {
         // Unlike Run, this one does not need an output yet: building it is
-        // part of the action. Library projects still have nothing to start.
-        actBuildRunProject_->setEnabled(hasProject && runnable);
+        // part of the action. Library projects still have nothing to start,
+        // and a project with no build steps has nothing to run either.
+        actBuildRunProject_->setEnabled(hasProject && runnable && hasBuild);
     }
     if (actRunProject_ != nullptr) {
         actRunProject_->setEnabled(hasRunTarget);
@@ -12214,7 +12314,19 @@ void MainWindow::syncGitWorkingDirectory()
 
 void MainWindow::onGitRefresh()
 {
+    if (git_ == nullptr) {
+        return;
+    }
     syncGitWorkingDirectory();
+    const QString dir = gitWorkingDirectory();
+    if (dir.isEmpty()) {
+        // A plugin can still trigger the action while it is greyed out.
+        const QString message =
+            tr("Git: open a folder or a project before refreshing status.");
+        logGitWindowMessage(message);
+        statusBar()->showMessage(message, 5000);
+        return;
+    }
     // An explicit refresh, so the answer includes every changed file. The
     // automatic ones stay to a single line to keep the pane readable.
     gitStatusWantsFileList_ = true;
@@ -12291,7 +12403,11 @@ void MainWindow::onGitStatusReady(const LightCpp::Project::GitStatusSummary& sum
 void MainWindow::setGitActionsEnabled()
 {
     if (actGitRefresh_ != nullptr) {
-        actGitRefresh_->setEnabled(true);
+        // Refreshing only means something in a working directory that is a
+        // repository: without one the action ran git nowhere and showed
+        // nothing. A greyed-out item explains the state up front.
+        actGitRefresh_->setEnabled(inRepository_ && git_ != nullptr
+                                   && !git_->workingDirectory().isEmpty());
     }
     if (actGitStageAll_ != nullptr) {
         actGitStageAll_->setEnabled(inRepository_);
@@ -12320,30 +12436,17 @@ void MainWindow::setGitActionsEnabled()
 
 namespace {
 
-/// True when `file` lies inside `dir` (both normalised absolute paths). A
-/// file from outside the repository must not be passed to `git diff --`:
-/// git rejects it with "is outside repository".
+/// True when `file` lies inside `dir`. A file from outside the repository
+/// must not be passed to `git diff --`: git rejects it with "is outside
+/// repository".
 bool pathInsideDirectory(const QString& file, const QString& dir)
 {
     if (file.isEmpty() || dir.isEmpty()) {
         return false;
     }
-    const QString normalizedFile =
-        QDir::cleanPath(QFileInfo(file).absoluteFilePath());
-    const QString normalizedDir =
-        QDir::cleanPath(QDir(dir).absolutePath());
-#ifdef Q_OS_WIN
-    constexpr Qt::CaseSensitivity kCase = Qt::CaseInsensitive;
-#else
-    constexpr Qt::CaseSensitivity kCase = Qt::CaseSensitive;
-#endif
-    if (normalizedFile.compare(normalizedDir, kCase) == 0) {
-        return false;
-    }
-    const QString prefix = normalizedDir.endsWith(QLatin1Char('/'))
-                               ? normalizedDir
-                               : normalizedDir + QLatin1Char('/');
-    return normalizedFile.startsWith(prefix, kCase);
+    return LightCpp::App::pathIsUnderDirectory(
+        QDir::cleanPath(QFileInfo(file).absoluteFilePath()),
+        QDir::cleanPath(QDir(dir).absolutePath()));
 }
 
 }  // namespace
@@ -12743,12 +12846,10 @@ void MainWindow::onGitCommitFromPanel()
 
 QStringList MainWindow::gitCommitArguments(const QString& message) const
 {
-    QStringList arguments{QStringLiteral("commit")};
-    if (gitSignCommit_ != nullptr && gitSignCommit_->isChecked()) {
-        arguments << QStringLiteral("-S");
-    }
-    arguments << QStringLiteral("-m") << message;
-    return arguments;
+    GitCommitOptions options;
+    options.message = message;
+    options.sign = gitSignCommit_ != nullptr && gitSignCommit_->isChecked();
+    return gitCommitCommandArguments(options);
 }
 
 void MainWindow::updateGitCommitButton()
@@ -12865,19 +12966,43 @@ void MainWindow::onGitUnstageAll()
 
 void MainWindow::onGitCommit()
 {
-    if (!inRepository_) {
+    if (git_ == nullptr || !inRepository_) {
         return;
     }
     if (!ensureSavedBeforeCommit()) {
         return;
     }
-    bool accepted = false;
-    const QString message = QInputDialog::getMultiLineText(
-        this, tr("Commit"), tr("Commit message:"), QString(), &accepted);
-    if (!accepted || message.trimmed().isEmpty()) {
+    // A real dialog rather than a bare message prompt: the user sees what is
+    // staged before committing, and can amend or sign. Without it a commit
+    // of an empty index failed with git's message only after the fact.
+    GitCommitDialog dialog(gitStatus_, this);
+    if (gitSignCommit_ != nullptr) {
+        dialog.setSignByDefault(gitSignCommit_->isChecked());
+    }
+    if (dialog.exec() != QDialog::Accepted) {
         return;
     }
-    git_->run(gitCommitArguments(message.trimmed()), QStringLiteral("git commit"));
+    GitCommitOptions options;
+    options.message = dialog.message();
+    options.amend = dialog.amend();
+    options.sign = dialog.sign();
+    options.signOff = dialog.signOff();
+    if (options.message.trimmed().isEmpty()) {
+        return;
+    }
+    if (dialog.stageAll()) {
+        // Same order the Git panel's commit box uses: stage everything
+        // first, then commit. The client's queue keeps the two in order.
+        git_->run({QStringLiteral("add"), QStringLiteral("--all")},
+                  QStringLiteral("git add --all"));
+    } else if (gitStatus_.stagedCount() == 0 && !options.amend) {
+        // Nothing staged and no amend: git would fail, say why in the log.
+        logGitWindowMessage(
+            tr("Nothing is staged: stage files in the Git panel before "
+               "committing."));
+        return;
+    }
+    git_->run(gitCommitCommandArguments(options), QStringLiteral("git commit"));
 }
 
 void MainWindow::showGitWindow(QWidget* window)

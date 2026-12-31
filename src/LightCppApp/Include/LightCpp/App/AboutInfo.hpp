@@ -44,6 +44,14 @@ struct AboutInfo {
     /// Complete output of the build compiler's version probe, captured at
     /// configure time.
     QString compilerVerboseOutput;
+
+    // Where the project is and how it is licensed. Plain data so the renderer
+    // stays testable; buildAboutInfo() fills the project's real values.
+    QString licenseName;    ///< e.g. "GNU General Public License v3.0"
+    QString licenseUrl;     ///< the LICENSE file in the repository
+    QString homepageUrl;    ///< project home (repository page)
+    QString docsUrl;        ///< documentation directory
+    QString releasesUrl;    ///< release list, the "check for updates" target
 };
 
 /// The complete About content, compiled in from LightCppBuildInfo.hpp.

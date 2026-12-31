@@ -7,18 +7,24 @@ namespace LightCpp::App {
 
 namespace {
 
+/// Comparison form of a path: forward slashes, no redundant components, and
+/// the same representation regardless of how the path was spelled. On Linux
+/// QDir::cleanPath keeps backslashes as literal characters, so a Windows-style
+/// path from a project file or a session would otherwise stay one
+/// unsplittable component.
+QString canonicalPath(const QString& path)
+{
+    QString normalized = path;
+    normalized.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    return QDir::cleanPath(normalized);
+}
+
 /// The path's components, independent of whether the file exists. QDir's
 /// cdUp() would silently stop at a directory that is not on disk, which is
 /// exactly the case for a tab whose file was deleted.
 QStringList componentsOf(const QString& path)
 {
-    // Normalize backslashes first: on Linux QDir::cleanPath keeps them as
-    // literal characters, so a Windows-style path from a project file or a
-    // session would produce one unsplittable component and two tabs with the
-    // same name would never disambiguate.
-    QString normalized = path;
-    normalized.replace(QLatin1Char('\\'), QLatin1Char('/'));
-    return QDir::cleanPath(normalized).split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    return canonicalPath(path).split(QLatin1Char('/'), Qt::SkipEmptyParts);
 }
 
 /// "b/main.cpp" at depth 2, "a/b/main.cpp" at depth 3, and so on. Depth 1 is
@@ -44,7 +50,7 @@ QStringList disambiguatedTabTitles(const QStringList& paths)
         if (path.isEmpty()) {
             continue;
         }
-        const QString clean = QDir::cleanPath(path);
+        const QString clean = canonicalPath(path);
         if (!depth.contains(clean)) {
             depth.insert(clean, 1);
             distinct.append(clean);
@@ -78,10 +84,31 @@ QStringList disambiguatedTabTitles(const QStringList& paths)
         if (paths.at(i).isEmpty()) {
             continue;
         }
-        const QString clean = QDir::cleanPath(paths.at(i));
+        const QString clean = canonicalPath(paths.at(i));
         titles[i] = titleAtDepth(clean, depth.value(clean));
     }
     return titles;
+}
+
+bool pathIsUnderDirectory(const QString& path, const QString& directory)
+{
+    if (path.isEmpty() || directory.isEmpty()) {
+        return false;
+    }
+    const QString file = canonicalPath(path);
+    const QString root = canonicalPath(directory);
+    if (file.isEmpty() || root.isEmpty() || file == root) {
+        return false;
+    }
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity kCase = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity kCase = Qt::CaseSensitive;
+#endif
+    const QString prefix = root.endsWith(QLatin1Char('/'))
+                               ? root
+                               : root + QLatin1Char('/');
+    return file.startsWith(prefix, kCase);
 }
 
 }  // namespace LightCpp::App

@@ -80,8 +80,10 @@ FindBar::FindBar(QWidget* parent)
 
     // --- behaviour ---------------------------------------------------------
     connect(findEdit_, &QLineEdit::returnPressed, this, &FindBar::findNext);
-    connect(findEdit_, &QLineEdit::textChanged,
-            this, &FindBar::updateMatchCount);
+    connect(findEdit_, &QLineEdit::textChanged, this, [this](const QString&) {
+        updateMatchCount();
+        emit stateChanged();
+    });
     for (QCheckBox* box : {regexCheck_, caseCheck_, wordCheck_}) {
         connect(box, &QCheckBox::toggled, this, &FindBar::updateMatchCount);
     }
@@ -114,6 +116,12 @@ void FindBar::openFor(CodeEditor* editor, bool replaceMode)
     raise();
     findEdit_->setFocus();
     updateMatchCount();
+    emit stateChanged();
+}
+
+bool FindBar::hasQuery() const
+{
+    return findEdit_ != nullptr && !findEdit_->text().isEmpty();
 }
 
 void FindBar::setEditor(CodeEditor* editor)
@@ -477,6 +485,7 @@ void FindBar::closeBar()
         editor_->setFocus();
     }
     emit closed();
+    emit stateChanged();
 }
 
 // Every search goes through QTextDocument::find, so text hidden inside a

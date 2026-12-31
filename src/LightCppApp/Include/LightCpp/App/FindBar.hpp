@@ -37,8 +37,16 @@ public:
     void findNext();
     void findPrev();
 
+    /// True while a search term is typed into the bar. Find Next/Previous
+    /// are greyed out without one: pressing them with an empty field used to
+    /// do nothing and say nothing.
+    [[nodiscard]] bool hasQuery() const;
+
 signals:
     void closed();
+    /// The bar opened, closed or its query changed: the window re-evaluates
+    /// which actions Find Next/Previous can serve.
+    void stateChanged();
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;

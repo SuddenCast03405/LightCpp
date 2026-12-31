@@ -1664,6 +1664,26 @@ This changes the working tree and adds a commit to the branch.</source>
         <source>Compiler -v output</source>
         <translation>编译器 -v 输出</translation>
     </message>
+    <message>
+        <source>Project</source>
+        <translation>项目</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>许可证</translation>
+    </message>
+    <message>
+        <source>Project homepage</source>
+        <translation>项目主页</translation>
+    </message>
+    <message>
+        <source>Documentation</source>
+        <translation>文档</translation>
+    </message>
+    <message>
+        <source>Updates</source>
+        <translation>更新</translation>
+    </message>
 </context>
 <context>
     <name>LightCpp::App::AttachDialog</name>
@@ -2483,6 +2503,14 @@ This changes the working tree and adds a commit to the branch.</source>
         <location line="+2"/>
         <source>Download this tool. The IDE asks before opening the link and saves it under the executable&apos;s tools/ folder by default.</source>
         <translation>下载该工具。IDE 会先询问，默认保存到可执行文件目录下的 tools/。</translation>
+    </message>
+    <message>
+        <source>Executable overrides</source>
+        <translation>可执行文件覆盖</translation>
+    </message>
+    <message>
+        <source>Optional per-tool executable paths that override the active kit's toolchain and PATH for this language. Leave empty to use the kit.</source>
+        <translation>可选：为本语言覆盖当前 Kit 的工具链与 PATH 中的单个工具可执行文件路径。留空表示沿用 Kit。</translation>
     </message>
 </context>
 <context>
@@ -3514,6 +3542,14 @@ Program Output: its output is captured in the IDE&apos;s Program Output channel,
     <message>
         <source>Kits select the compiler and build tools for a project. Reusable toolchains live in the Toolchains section of the C/C++ Toolchain page; a kit can inherit one and override single tools.</source>
         <translation>套件为一个项目选择编译器和构建工具。可复用工具链位于 C/C++ 工具链页面的“工具链”区域；套件可以继承一个工具链并覆盖单个工具。</translation>
+    </message>
+    <message>
+        <source>The toolchain this kit inherits, as defined in the toolchain registry on the C/C++ Toolchain page.</source>
+        <translation>此 Kit 继承的工具链，定义在 C/C++ 工具链页面上的工具链注册表中。</translation>
+    </message>
+    <message>
+        <source>Kits select the compiler and build tools for a project. The reusable toolchain registry lives on the C/C++ Toolchain page; a kit inherits one and can override single tools. Each language's settings page can override individual executables on top.</source>
+        <translation>Kit 为项目选择编译器和构建工具。可复用的工具链注册表位于 C/C++ 工具链页面；Kit 可以继承其中一个，并覆盖单个工具。各语言的设置页面还可以在此基础上覆盖单个可执行文件。</translation>
     </message>
 </context>
 <context>
@@ -7335,6 +7371,50 @@ Rebuild it now?</source>
         <source>Open the notification history</source>
         <translation>打开通知历史</translation>
     </message>
+    <message>
+        <source>Check for &amp;Updates...</source>
+        <translation>检查更新(&amp;U)...</translation>
+    </message>
+    <message>
+        <source>Switch Header/Source needs an open C/C++ file.</source>
+        <translation>切换头文件/源文件需要一个已打开的 C/C++ 文件。</translation>
+    </message>
+    <message>
+        <source>Switch Header/Source: no matching header or source for %1 (looked next to it and in the paired include/ and src/ folders).</source>
+        <translation>切换头文件/源文件：找不到 %1 对应的头文件或源文件（已在同目录以及配对的 include/ 与 src/ 目录中查找）。</translation>
+    </message>
+    <message>
+        <source>Jump to the next match of the open search (F3)</source>
+        <translation>跳到当前搜索的下一个匹配项 (F3)</translation>
+    </message>
+    <message>
+        <source>Jump to the previous match of the open search (Shift+F3)</source>
+        <translation>跳到当前搜索的上一个匹配项 (Shift+F3)</translation>
+    </message>
+    <message>
+        <source>Nothing to save: no editor is open.</source>
+        <translation>没有可保存的内容：未打开任何编辑器。</translation>
+    </message>
+    <message>
+        <source>&amp;Background Syntax Check (clangd)</source>
+        <translation>后台语法检查(&amp;B) (clangd)</translation>
+    </message>
+    <message>
+        <source>Toggle: keep the language server running in the background and underline errors and warnings as you type</source>
+        <translation>开关：在后台保持语言服务器运行，并在输入时用下划线标出错误和警告</translation>
+    </message>
+    <message>
+        <source>Toggle background diagnostics from the language server</source>
+        <translation>切换来自语言服务器的后台诊断</translation>
+    </message>
+    <message>
+        <source>Git: open a folder or a project before refreshing status.</source>
+        <translation>Git：请先打开文件夹或项目，再刷新状态。</translation>
+    </message>
+    <message>
+        <source>Nothing is staged: stage files in the Git panel before committing.</source>
+        <translation>没有任何已暂存的文件：请先在 Git 面板中暂存文件再提交。</translation>
+    </message>
 </context>
 <context>
     <name>MarkdownPreviewDialog</name>
@@ -8545,6 +8625,69 @@ Rebuild it now?</source>
         <location filename="../Source/NotificationCenter.cpp" line="-216"/>
         <source>Dismiss</source>
         <translation>关闭</translation>
+    </message>
+</context>
+<context>
+    <name>GitCommitDialog</name>
+    <message>
+        <source>Commit</source>
+        <translation>提交</translation>
+    </message>
+    <message>
+        <source>Branch %1 — %2 file(s) staged</source>
+        <translation>分支 %1 — 已暂存 %2 个文件</translation>
+    </message>
+    <message>
+        <source>(detached HEAD)</source>
+        <translation>（游离 HEAD）</translation>
+    </message>
+    <message>
+        <source>The working tree has no changes to commit.</source>
+        <translation>工作区没有可提交的更改。</translation>
+    </message>
+    <message>
+        <source>Nothing is staged. Tick "Stage all changes" to commit every change, or stage files in the Git panel first.</source>
+        <translation>没有已暂存的更改。勾选“提交前暂存所有更改”以提交全部改动，或先在 Git 面板中暂存文件。</translation>
+    </message>
+    <message>
+        <source>Commit message</source>
+        <translation>提交说明</translation>
+    </message>
+    <message>
+        <source>&amp;Amend the last commit</source>
+        <translation>修正上次提交(&amp;M)</translation>
+    </message>
+    <message>
+        <source>Replace the most recent commit instead of adding a new one</source>
+        <translation>替换最近一次提交，而不是新增一次提交</translation>
+    </message>
+    <message>
+        <source>Stage &amp;all changes before committing</source>
+        <translation>提交前暂存所有更改(&amp;A)</translation>
+    </message>
+    <message>
+        <source>Runs git add -A first, like the Git panel's commit box does when nothing is staged</source>
+        <translation>会先执行 git add -A，与 Git 面板在无暂存内容时的提交框行为一致</translation>
+    </message>
+    <message>
+        <source>&amp;Sign commit (GPG)</source>
+        <translation>签名提交 (GPG)(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Passes -S to git commit</source>
+        <translation>向 git commit 传递 -S</translation>
+    </message>
+    <message>
+        <source>Add Signed-&amp;off-by</source>
+        <translation>添加 Signed-off-by(&amp;O)</translation>
+    </message>
+    <message>
+        <source>Passes -s to add a Signed-off-by trailer</source>
+        <translation>传递 -s 以附加 Signed-off-by 行</translation>
+    </message>
+    <message>
+        <source>&amp;Commit</source>
+        <translation>提交(&amp;C)</translation>
     </message>
 </context>
 </TS>
