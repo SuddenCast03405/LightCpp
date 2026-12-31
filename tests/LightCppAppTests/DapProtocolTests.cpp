@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -266,7 +267,7 @@ TEST(DapProtocol, BuildsOneBasedSetBreakpointsArguments)
                   .toObject()
                   .value(QStringLiteral("path"))
                   .toString(),
-              QStringLiteral("C:/proj/main.cpp"));
+              QDir::toNativeSeparators(QStringLiteral("C:/proj/main.cpp")));
 }
 
 TEST(DapProtocol, MatchesSourcePathsBySuffixNotOnlyExactly)
