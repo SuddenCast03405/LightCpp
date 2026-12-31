@@ -121,6 +121,8 @@ struct FakeGdb {
     QString debuggerPath;
     QString targetPath;
     QString commandLogPath;
+    QString argumentLogPath;
+    QString environmentLogPath;
     bool ready = false;
 
     FakeGdb()
@@ -128,8 +130,13 @@ struct FakeGdb {
         debuggerPath = dir.filePath(QStringLiteral("gdb"));
         targetPath = dir.filePath(QStringLiteral("program"));
         commandLogPath = dir.filePath(QStringLiteral("commands.log"));
+        argumentLogPath = dir.filePath(QStringLiteral("arguments.log"));
+        environmentLogPath = dir.filePath(QStringLiteral("environment.log"));
         const QByteArray script =
             "#!/bin/sh\n"
+            "printf '%s\\n' \"$@\" > '" + argumentLogPath.toUtf8() + "'\n"
+            "printf '%s\\n' \"${LIGHTC_DEBUG_PROBE-unset}\" > '"
+                + environmentLogPath.toUtf8() + "'\n"
             "while IFS= read -r command; do\n"
             "  printf '%s\\n' \"$command\" >> '" + commandLogPath.toUtf8() + "'\n"
             "  case \"$command\" in\n"
@@ -312,6 +319,119 @@ TEST(DebuggerController, GdbRunningRecordsEmitOneResumedNotification)
     EXPECT_EQ(continueCommandCount, 1);
     controller.stop();
 }
+
+TEST(DebuggerController, SettingsArgumentsEnvironmentAndSymbolsReachTheDebugger)
+{
+    FakeGdb fake;
+    ASSERT_TRUE(fake.ready);
+
+    DebuggerController controller;
+    controller.setDebuggerPath(fake.debuggerPath);
+    controller.setExtraLaunchArguments(
+        {QStringLiteral("--readnow"), QStringLiteral("--cd=/tmp")});
+    controller.setEnvironment(
+        {{QStringLiteral("LIGHTC_DEBUG_PROBE"), QStringLiteral("probe-value")}});
+    LightCpp::Workbench::Debug::SymbolSettings symbols;
+    symbols.symbolSearchPaths = {QStringLiteral("/usr/lib/debug")};
+    symbols.prettyPrinting = true;
+    symbols.showEnumerators = false;
+    symbols.dynamicType = false;
+    controller.setSymbolSettings(symbols);
+
+    ASSERT_TRUE(controller.start(fake.targetPath, fake.dir.path(), {}));
+
+    // Wait until the initial batch has been written; the shell appends each
+    // command before answering it, so -exec-run is the last one to appear.
+    const auto readLines = [](const QString& path) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            return QStringList{};
+        }
+        return QString::fromUtf8(file.readAll())
+            .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    };
+    QStringList commands;
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < 2000) {
+        commands = readLines(fake.commandLogPath);
+        if (commands.contains(QStringLiteral("-exec-run"))) {
+            break;
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+
+    // Extra arguments are debugger options: before the target path, not after
+    // it (where gdb would hand them to the inferior).
+    EXPECT_EQ(readLines(fake.argumentLogPath),
+              (QStringList{QStringLiteral("--interpreter=mi2"),
+                           QStringLiteral("--quiet"),
+                           QStringLiteral("--readnow"),
+                           QStringLiteral("--cd=/tmp"),
+                           fake.targetPath}));
+    EXPECT_EQ(readLines(fake.environmentLogPath),
+              QStringList{QStringLiteral("probe-value")});
+
+    const int pretty = commands.indexOf(QStringLiteral("-enable-pretty-printing"));
+    const int symbolPath = commands.indexOf(
+        QStringLiteral("set debug-file-directory /usr/lib/debug"));
+    const int run = commands.indexOf(QStringLiteral("-exec-run"));
+    ASSERT_GE(pretty, 0) << text(commands);
+    ASSERT_GE(symbolPath, 0) << text(commands);
+    ASSERT_GE(run, 0);
+    // Startup switches only work before the program is loaded.
+    EXPECT_LT(pretty, run);
+    EXPECT_LT(symbolPath, run);
+
+    controller.stop();
+}
+
+TEST(DebuggerController, AttachSendsTheSymbolBatchBeforeTheAttachCommands)
+{
+    FakeGdb fake;
+    ASSERT_TRUE(fake.ready);
+
+    DebuggerController controller;
+    controller.setDebuggerPath(fake.debuggerPath);
+    LightCpp::Workbench::Debug::SymbolSettings symbols;
+    symbols.symbolSearchPaths = {QStringLiteral("/usr/lib/debug")};
+    symbols.prettyPrinting = true;
+    symbols.showEnumerators = false;
+    symbols.dynamicType = false;
+    controller.setSymbolSettings(symbols);
+
+    ASSERT_TRUE(controller.startAttached(
+        fake.targetPath, fake.dir.path(),
+        {QStringLiteral("-target-attach 4242")}, false));
+
+    const auto readLines = [](const QString& path) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            return QStringList{};
+        }
+        return QString::fromUtf8(file.readAll())
+            .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    };
+    QStringList commands;
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < 2000) {
+        commands = readLines(fake.commandLogPath);
+        if (commands.contains(QStringLiteral("-target-attach 4242"))) {
+            break;
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    const int symbolPath = commands.indexOf(
+        QStringLiteral("set debug-file-directory /usr/lib/debug"));
+    const int attach = commands.indexOf(QStringLiteral("-target-attach 4242"));
+    ASSERT_GE(symbolPath, 0) << text(commands);
+    ASSERT_GE(attach, 0) << text(commands);
+    EXPECT_LT(symbolPath, attach);
+
+    controller.stop();
+}
+
 TEST(DebuggerController, GdbRejectedBreakpointInsertCanBeRetried)
 {
     FakeGdb fake;
@@ -587,7 +707,6 @@ TEST(DebuggerController, DapHasNoConsoleSoNoSymbolCommandsAreWritten)
 TEST(DebuggerController, SymbolSettingsApplyTheNatvisSearchOrder)
 {
     LightCpp::Settings::DebugSymbols settings;
-    settings.prettyPrinting = false;
     settings.sourceMappings.append(
         {QStringLiteral("/build/src"), QStringLiteral("/work/src")});
     // Listed in the user's order: the toolchain file comes second but has the
@@ -600,13 +719,45 @@ TEST(DebuggerController, SymbolSettingsApplyTheNatvisSearchOrder)
         {QStringLiteral("C:/proj/proj.natvis"), QStringLiteral("project")});
 
     const auto symbols = LightCpp::App::symbolSettingsFrom(settings);
-    EXPECT_FALSE(symbols.prettyPrinting);
     ASSERT_EQ(symbols.sourceMappings.size(), 1);
     EXPECT_EQ(symbols.sourceMappings.first().from, QStringLiteral("/build/src"));
     ASSERT_EQ(symbols.natvisFiles.size(), 3);
     EXPECT_EQ(symbols.natvisFiles.at(0), QStringLiteral("C:/toolchain/std.natvis"));
     EXPECT_EQ(symbols.natvisFiles.at(1), QStringLiteral("C:/proj/proj.natvis"));
     EXPECT_EQ(symbols.natvisFiles.at(2), QStringLiteral("C:/me/mine.natvis"));
+}
+
+TEST(DebuggerController, MergeKeepsTheBackendBlockAndFillsTheGlobalPart)
+{
+    // Two documents own the symbol layer: the Debugger page's per-backend
+    // block and the global debug.symbols preferences. The merge must not let
+    // one erase the other.
+    LightCpp::Workbench::Debug::SymbolSettings block;
+    block.prettyPrinting = false;  // this backend's choice
+    block.symbolSearchPaths = {QStringLiteral("/usr/lib/debug")};
+
+    LightCpp::Settings::DebugSymbols preferences;
+    preferences.showEnumerators = false;
+    preferences.dynamicType = false;
+    preferences.sourceMappings.append(
+        {QStringLiteral("/build/src"), QStringLiteral("/work/src")});
+    preferences.symbolFiles = {QStringLiteral("/opt/app/app.debug")};
+    preferences.natvisFiles.append(
+        {QStringLiteral("/opt/app/app.natvis"), QStringLiteral("user")});
+
+    const auto merged =
+        LightCpp::App::mergeSymbolSettings(block, preferences);
+    EXPECT_FALSE(merged.prettyPrinting);
+    EXPECT_EQ(merged.symbolSearchPaths,
+              QStringList{QStringLiteral("/usr/lib/debug")});
+    EXPECT_FALSE(merged.showEnumerators);
+    EXPECT_FALSE(merged.dynamicType);
+    ASSERT_EQ(merged.sourceMappings.size(), 1);
+    EXPECT_EQ(merged.sourceMappings.first().from, QStringLiteral("/build/src"));
+    EXPECT_EQ(merged.symbolFiles,
+              QStringList{QStringLiteral("/opt/app/app.debug")});
+    ASSERT_EQ(merged.natvisFiles.size(), 1);
+    EXPECT_EQ(merged.natvisFiles.first(), QStringLiteral("/opt/app/app.natvis"));
 }
 
 #if defined(Q_OS_UNIX)

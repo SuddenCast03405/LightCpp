@@ -101,9 +101,9 @@
 | `clang.discovery.scan` 扫描项目根及父目录配置 | 骨架 | 只向上查找 `.clang-format`；`.clang-tidy` 仅作为 clangd 参数透传，不解析 |
 | `clang.discovery.apply` 自动应用规则 | 骨架 | 依赖 clangd 自身行为，IDE 无「已应用规则」反馈 |
 
-## 五、调试器（34 条：实现 2 / 骨架 14 / 声明 18）
+## 五、调试器（34 条：实现 2 / 骨架 23 / 声明 9）
 
-`DebuggerController.cpp`（1008 行）驱动 GDB / LLDB / cdb 的 MI 或批处理输出；**0.5.1 已接线** `Debug/GdbMi.cpp`、`Debug/DebugViews.cpp`、`Debug/DebugViewsModel.cpp`、`Debug/DebugBreakpoints.cpp` 以及 8 页签 `DebugViewsPanel.cpp`（773 行）和 `DebugView.cpp` / `DebugInspector.cpp` / `DebugLogWindow.cpp`；调试符号层 `Workbench/DebugSymbols.cpp` 由设置页「调试符号」驱动，会话开始时随启动命令一起下发。
+`DebuggerController.cpp`（1008 行）驱动 GDB / LLDB / cdb 的 MI 或批处理输出；**0.5.1 已接线** `Debug/GdbMi.cpp`、`Debug/DebugViews.cpp`、`Debug/DebugViewsModel.cpp`、`Debug/DebugBreakpoints.cpp` 以及 8 页签 `DebugViewsPanel.cpp`（773 行）和 `DebugView.cpp` / `DebugInspector.cpp` / `DebugLogWindow.cpp`。设置对话框新增「Debugger」页（`SettingsDialog::buildDebuggerPage` + `Debug/DebuggerSettings.cpp`），按 GDB / LLDB / cdb 分别保存附加参数、符号搜索目录、环境变量与 pretty-printing，由 `MainWindow::applyDebuggerUserSettings` 在启动/附加前推入控制器；同一处再把偏好页「调试符号」组的源码映射、natvis 列表、额外符号文件与两个显示开关并进去（`App::mergeSymbolSettings`），由控制器 `Workbench/DebugSymbols.cpp` 在第一个断点与 `-exec-run` 之前下发。
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
@@ -134,13 +134,13 @@
 | `debug.attach.process` 进程附加 | 声明 | 无 attach 入口 |
 | `debug.attach.core` core 文件加载 | 声明 | 无 |
 | `debug.attach.remote` 远程调试 | 声明 | 无 |
-| `debug.symbol.load` 符号加载 | 骨架 | 设置页「调试符号」可填符号搜索路径与 `add-symbol-file` 列表，会话开始时下发 `set debug-file-directory` / `set solib-search-path` / `add-symbol-file`；IDE 不回读「哪些符号已加载」 |
-| `debug.symbol.sourcemap` 源码映射 | 实现 | 设置页表格 → `set substitute-path` / `settings set target.source-map`（lldb 全部规则一条命令）/ `.srcpath+`；暂停帧优先取 MI 的 `fullname`，`file` 只是编译期路径 |
-| `debug.symbol.pretty` pretty-printer | 实现 | 开关 → `-enable-pretty-printing`（gdb）/ `settings set target.enable-synthetic-value`（lldb） |
+| `debug.symbol.load` 符号加载 | 骨架 | 「Debugger」页可按后端配置符号搜索目录，「调试符号」组可加 `add-symbol-file` 列表；会话开始时下发 `set debug-file-directory` / `set solib-search-path`（gdb）/ `target.debug-file-search-paths` + `target.exec-search-paths`（lldb）/ `.sympath+`（cdb）；IDE 不回读「哪些符号已加载」 |
+| `debug.symbol.sourcemap` 源码映射 | 实现 | 「调试符号」组表格 → `set substitute-path` / `settings set target.source-map`（lldb 全部规则一条命令）/ `.srcpath+`；暂停帧优先取 MI 的 `fullname`，`file` 只是编译期路径 |
+| `debug.symbol.pretty` pretty-printer | 实现 | 「Debugger」页按后端的开关 → `-enable-pretty-printing`（gdb）/ `settings set target.enable-synthetic-value`（lldb）；cdb 用 natvis，开关置灰 |
 | `debug.symbol.stl` STL 容器展开 | 骨架 | 展开靠后端自带的 libstdc++ 打印器（实测 gdb 16.3 默认给 `std::vector` 输出 `{1, 2, 3}`），IDE 无逐层展开 UI |
 | `debug.symbol.smartptr` 智能指针展开 | 骨架 | 同上；`std::unique_ptr` 仍以 `get()` 包装呈现 |
 | `debug.symbol.enum` 枚举显示 | 骨架 | 开关只落到 gdb `set print pretty` / lldb 合成值：gdb 没有任何枚举开关（16.3 实测 `set print enum` 报错），枚举名由后端在类型已知时自动给出 |
-| `debug.symbol.natvis` natvis 可视化器 | 骨架 | 设置页可列 natvis 文件与来源优先级（toolchain/public/private/project/user），cdb 走 `.nvload`；无内置编辑器，也不预览「哪个文件赢了」之外的细节 |
+| `debug.symbol.natvis` natvis 可视化器 | 骨架 | 「调试符号」组可列 natvis 文件与来源优先级（toolchain/public/private/project/user），cdb 走 `.nvload`；无内置编辑器，也不预览「哪个文件赢了」之外的细节 |
 
 > 这一域差距最大，也是最容易在验收时被误判为「已完成」的部分——34 条在 `catalog/features.json` 里全部标着 `required`，且都有归属插件。
 

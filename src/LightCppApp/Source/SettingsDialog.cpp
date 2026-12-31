@@ -1,15 +1,17 @@
 // SettingsDialog — GUI editor for the IDE's configuration documents.
 //
-// One dialog, four pages (defaults / toolchains / kits / preferences), one
-// layer at a time. Reading goes through SettingsJson's lenient parsers and
-// writing through SettingsStore::writeDocument, so the on-disk format is
-// exactly the one the starter writer produces and the store merges.
+// One dialog, one page per document family (defaults / toolchains / kits /
+// preferences / debugger), one layer at a time. Reading goes through
+// SettingsJson's lenient parsers and writing through
+// SettingsStore::writeDocument, so the on-disk format is exactly the one the
+// starter writer produces and the store merges.
 
 #include "LightCpp/App/SettingsDialog.hpp"
 
 #include "LightCpp/App/Theme.hpp"
 #include "LightCpp/App/Translation.hpp"
 
+#include "LightCpp/App/Debug/DebuggerSettings.hpp"
 #include "LightCpp/App/DebuggerController.hpp"
 #include "LightCpp/App/KitToolchainOptions.hpp"
 #include "LightCpp/App/LegacyLanguageService.hpp"
@@ -277,6 +279,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     nav_->setFixedWidth(170);
     nav_->addItem(tr("General"));
     nav_->addItem(tr("Kits"));
+    nav_->addItem(tr("Debugger"));
     nav_->addItem(tr("Appearance"));
     nav_->setCurrentRow(0);
     bodyRow->addWidget(nav_);
@@ -285,6 +288,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     pages_->setObjectName(QStringLiteral("settings.pages"));
     pages_->addWidget(wrapInScroll(buildGeneralPage()));
     pages_->addWidget(wrapInScroll(buildKitsPage()));
+    pages_->addWidget(wrapInScroll(buildDebuggerPage()));
     pages_->addWidget(wrapInScroll(
         LightCpp::App::Theme::createSettingsPage(pages_)));
     // The toolchain registry is no longer an IDE-owned page: it is attached
@@ -857,6 +861,90 @@ QWidget* SettingsDialog::buildKitsPage()
     return page;
 }
 
+QWidget* SettingsDialog::buildDebuggerPage()
+{
+    auto* page = new QWidget(this);
+    auto* column = new QVBoxLayout(page);
+    column->setContentsMargins(12, 12, 12, 12);
+
+    auto* backendBox = new QGroupBox(tr("Debugger backend"), this);
+    backendBox->setObjectName(QStringLiteral("settings.debuggerBackend"));
+    auto* backendForm = new QFormLayout(backendBox);
+    debuggerBackend_ = makeCombo(QStringLiteral("debugger.backend"), false);
+    // The data is the settings key, never the display name: translations and
+    // labels may change, the on-disk block names may not.
+    debuggerBackend_->addItem(QStringLiteral("GDB"), QStringLiteral("gdb"));
+    debuggerBackend_->addItem(QStringLiteral("LLDB"), QStringLiteral("lldb"));
+    debuggerBackend_->addItem(QStringLiteral("cdb"), QStringLiteral("cdb"));
+    backendForm->addRow(tr("Backend"), debuggerBackend_);
+    column->addWidget(backendBox);
+
+    auto* launchBox = new QGroupBox(tr("Launch"), this);
+    launchBox->setObjectName(QStringLiteral("settings.debuggerLaunch"));
+    auto* launchForm = new QFormLayout(launchBox);
+    debuggerArguments_ =
+        makeTextEdit(QStringLiteral("debugger.arguments"), 70);
+    debuggerArguments_->setPlaceholderText(
+        QStringLiteral("--readnow\n--cd=DIR"));
+    debuggerArguments_->setToolTip(
+        tr("One argument per line. They are inserted before the program path "
+           "so the debugger reads them as options rather than handing them to "
+           "the program."));
+    launchForm->addRow(tr("Extra arguments"), debuggerArguments_);
+    column->addWidget(launchBox);
+
+    auto* symbolBox = new QGroupBox(tr("Symbols"), this);
+    symbolBox->setObjectName(QStringLiteral("settings.debuggerSymbols"));
+    auto* symbolForm = new QFormLayout(symbolBox);
+    debuggerSymbolPaths_ =
+        makeTextEdit(QStringLiteral("debugger.symbolPaths"), 70);
+    debuggerSymbolPaths_->setPlaceholderText(
+        QStringLiteral("/usr/lib/debug\nD:/symbols"));
+    debuggerSymbolPaths_->setToolTip(
+        tr("One directory per line. The debugger searches them for separate "
+           "debug information, in addition to its defaults."));
+    symbolForm->addRow(tr("Symbol search paths"), debuggerSymbolPaths_);
+    debuggerPretty_ = makeCheck(QStringLiteral("debugger.pretty"),
+                                tr("Pretty-print containers and smart pointers"));
+    symbolForm->addRow(QString(), debuggerPretty_);
+    column->addWidget(symbolBox);
+
+    auto* environmentBox = new QGroupBox(tr("Environment"), this);
+    environmentBox->setObjectName(QStringLiteral("settings.debuggerEnvironment"));
+    auto* environmentForm = new QFormLayout(environmentBox);
+    debuggerEnvironment_ =
+        makeTextEdit(QStringLiteral("debugger.environment"), 70);
+    debuggerEnvironment_->setPlaceholderText(
+        QStringLiteral("_NT_SYMBOL_PATH=srv*D:/symbols*https://msdl.example"));
+    debuggerEnvironment_->setToolTip(
+        tr("One NAME=VALUE per line, added to the debugger process "
+           "environment. These do not affect the program being debugged."));
+    environmentForm->addRow(tr("Variables"), debuggerEnvironment_);
+    column->addWidget(environmentBox);
+
+    debuggerHint_ = new QLabel(this);
+    debuggerHint_->setObjectName(QStringLiteral("settings.debuggerHint"));
+    debuggerHint_->setWordWrap(true);
+    column->addWidget(debuggerHint_);
+    column->addStretch(1);
+
+    connect(debuggerBackend_, &QComboBox::currentIndexChanged, this,
+            [this](int) {
+                if (loading_ > 0) {
+                    return;
+                }
+                // Commit the block being left before the fields show another
+                // one; otherwise gdb's arguments would be written into lldb's
+                // block on the next commitUiToState().
+                commitUiToState();
+                debuggerBackendId_ = debuggerBackend_->currentData().toString();
+                loadDebuggerPage(state(currentScope_).preferences.debugger);
+            });
+    connect(debuggerPretty_, &QCheckBox::toggled, this,
+            [this](bool) { updateDebuggerHints(); });
+    return page;
+}
+
 QWidget* SettingsDialog::buildGeneralOptionsSection(QWidget* parent)
 {
     auto* container = new QWidget(parent);
@@ -1182,17 +1270,10 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
     symbols->setObjectName(QStringLiteral("settings.debugSymbols"));
     symbols->setToolTip(
         tr("Applied when a debug session starts; a running session keeps the "
-           "options it started with."));
+           "options it started with.\n"
+           "Pretty-printing and the symbol search paths are per backend: they "
+           "live on the Debugger page."));
     auto* symbolsForm = new QFormLayout(symbols);
-
-    debugPrettyPrinting_ = makeCheck(
-        QStringLiteral("prefs.debug.prettyPrinting"),
-        tr("Pretty-print STL containers and smart pointers"));
-    debugPrettyPrinting_->setToolTip(
-        tr("Print a std::vector<int> as {1, 2, 3} and a std::unique_ptr as "
-           "the object it owns, instead of the raw members the debugger "
-           "shows by default."));
-    symbolsForm->addRow(QString(), debugPrettyPrinting_);
 
     debugShowEnumerators_ = makeCheck(
         QStringLiteral("prefs.debug.showEnumerators"),
@@ -1350,15 +1431,6 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
     natvisButtons->addStretch(1);
     natvisRow->addLayout(natvisButtons);
     symbolsForm->addRow(tr("Natvis visualisers"), natvisRow);
-
-    debugSymbolSearchPaths_ = makeTextEdit(
-        QStringLiteral("prefs.debug.symbolSearchPaths"), 56);
-    debugSymbolSearchPaths_->setToolTip(
-        tr("One folder per line, searched for separate .debug / .pdb files.\n"
-           "gdb: set debug-file-directory + set solib-search-path\n"
-           "lldb: target.debug-file-search-paths + target.exec-search-paths\n"
-           "cdb: .sympath+"));
-    symbolsForm->addRow(tr("Symbol search paths"), debugSymbolSearchPaths_);
 
     debugSymbolFiles_ = makeTextEdit(
         QStringLiteral("prefs.debug.symbolFiles"), 56);
@@ -2823,6 +2895,14 @@ void SettingsDialog::loadPreferencesPage(const Settings::Preferences& prefs)
     // Formatting is edited on the C/C++ plugin pages.
     formattingGlobalStyle_ = nullptr;
     formattingDefaultStyleContent_ = nullptr;
+    // The Debugger page edits one backend at a time; its fields are reloaded
+    // from the layer below when the backend combo changes.
+    debuggerBackendId_ = QStringLiteral("gdb");
+    if (debuggerBackend_ != nullptr) {
+        const int backendIndex = debuggerBackend_->findData(debuggerBackendId_);
+        debuggerBackend_->setCurrentIndex(backendIndex < 0 ? 0 : backendIndex);
+    }
+    loadDebuggerPage(prefs.debugger);
 }
 
 void SettingsDialog::commitPreferencesPage(Settings::Preferences* prefs)
@@ -2891,6 +2971,74 @@ void SettingsDialog::commitPreferencesPage(Settings::Preferences* prefs)
     // the controls and write them through their own settings documents.
     // globalStyle / defaultStyleContent keep their loaded values: the C/C++
     // plugin owns the formatting controls now.
+    commitDebuggerPage(&prefs->debugger);
+}
+
+void SettingsDialog::loadDebuggerPage(
+    const Settings::DebuggerService& service)
+{
+    if (debuggerArguments_ == nullptr) {
+        return;
+    }
+    LoadGuard guard(this);
+    const Settings::DebuggerBackendSettings* stored =
+        service.forBackend(debuggerBackendId_);
+    static const Settings::DebuggerBackendSettings kDefaults;
+    const Settings::DebuggerBackendSettings& block =
+        stored != nullptr ? *stored : kDefaults;
+    debuggerArguments_->setPlainText(block.extraArguments.join(QLatin1Char('\n')));
+    debuggerSymbolPaths_->setPlainText(
+        block.symbolSearchPaths.join(QLatin1Char('\n')));
+    debuggerEnvironment_->setPlainText(
+        block.environment.join(QLatin1Char('\n')));
+    debuggerPretty_->setChecked(block.prettyPrinting);
+    updateDebuggerHints();
+}
+
+void SettingsDialog::commitDebuggerPage(Settings::DebuggerService* service)
+{
+    if (service == nullptr || debuggerArguments_ == nullptr) {
+        return;
+    }
+    Settings::DebuggerBackendSettings* block =
+        service->forBackend(debuggerBackendId_);
+    if (block == nullptr) {
+        return;
+    }
+    block->extraArguments = linesOf(debuggerArguments_);
+    block->symbolSearchPaths = linesOf(debuggerSymbolPaths_);
+    block->environment = linesOf(debuggerEnvironment_);
+    block->prettyPrinting = debuggerPretty_->isChecked();
+}
+
+void SettingsDialog::updateDebuggerHints()
+{
+    if (debuggerHint_ == nullptr || debuggerBackend_ == nullptr
+        || debuggerPretty_ == nullptr) {
+        return;
+    }
+    // Key off the stored backend id, not the translated label: the label is
+    // "GDB" on every language, but a test may build the page untranslated.
+    if (debuggerBackendId_ == QLatin1String("cdb")) {
+        debuggerPretty_->setEnabled(false);
+        debuggerPretty_->setToolTip(
+            tr("cdb uses natvis visualisers; there is no pretty-printer to "
+               "switch on."));
+        debuggerHint_->setText(
+            tr("cdb reads natvis visualisers, so pretty printing does not "
+               "apply. The checkbox is kept for when GDB or LLDB is selected "
+               "again."));
+        return;
+    }
+    debuggerPretty_->setEnabled(true);
+    debuggerPretty_->setToolTip(
+        tr("Sent to the debugger before the program starts (set print pretty "
+           "on / type summary add)."));
+    debuggerHint_->setText(
+        tr("These values apply when the debugger is %1. Arguments are placed "
+           "before the program path; symbol paths are set before the program "
+           "is loaded.")
+            .arg(debuggerBackend_->currentText()));
 }
 
 // ---------------------------------------------------------------------------
@@ -2900,7 +3048,6 @@ void SettingsDialog::commitPreferencesPage(Settings::Preferences* prefs)
 void SettingsDialog::loadDebugSymbols(const Settings::DebugSymbols& symbols)
 {
     debugSymbolsLoaded_ = false;  // filling is not an edit
-    debugPrettyPrinting_->setChecked(symbols.prettyPrinting);
     debugShowEnumerators_->setChecked(symbols.showEnumerators);
     debugDynamicType_->setChecked(symbols.dynamicType);
 
@@ -2943,8 +3090,6 @@ void SettingsDialog::loadDebugSymbols(const Settings::DebugSymbols& symbols)
         debugNatvis_->setCellWidget(row, 1, origin);
     }
 
-    debugSymbolSearchPaths_->setPlainText(
-        symbols.symbolSearchPaths.join(QLatin1Char('\n')));
     debugSymbolFiles_->setPlainText(symbols.symbolFiles.join(QLatin1Char('\n')));
     debugSymbolsLoaded_ = true;
     refreshDebugSymbolSummary();
@@ -2952,7 +3097,6 @@ void SettingsDialog::loadDebugSymbols(const Settings::DebugSymbols& symbols)
 
 void SettingsDialog::commitDebugSymbols(Settings::DebugSymbols* symbols)
 {
-    symbols->prettyPrinting = debugPrettyPrinting_->isChecked();
     symbols->showEnumerators = debugShowEnumerators_->isChecked();
     symbols->dynamicType = debugDynamicType_->isChecked();
 
@@ -2972,7 +3116,6 @@ void SettingsDialog::commitDebugSymbols(Settings::DebugSymbols* symbols)
         symbols->sourceMappings.append(mapping);
     }
 
-    symbols->symbolSearchPaths = linesOf(debugSymbolSearchPaths_);
     symbols->symbolFiles = linesOf(debugSymbolFiles_);
 
     symbols->natvisFiles.clear();
@@ -3145,6 +3288,28 @@ bool SettingsDialog::validateScope(Scope scope, QString* errorMessage) const
                                     .arg(kitDisplayName(kit), kit.toolchainId);
             }
             return false;
+        }
+    }
+    // Environment lines are "NAME=VALUE" by contract. Catching a half-typed
+    // line here is the only warning the user gets: the session drops it
+    // silently, and the debugger happily starts without the variable.
+    for (const QString& backendId :
+         {QStringLiteral("gdb"), QStringLiteral("lldb"), QStringLiteral("cdb")}) {
+        const Settings::DebuggerBackendSettings* block =
+            current.preferences.debugger.forBackend(backendId);
+        if (block == nullptr) {
+            continue;
+        }
+        for (const QString& entry : block->environment) {
+            if (Debug::splitEnvironmentAssignment(entry).first.isEmpty()) {
+                if (errorMessage != nullptr) {
+                    *errorMessage =
+                        tr("Debugger environment entry \"%1\" (%2) is not "
+                           "NAME=VALUE.")
+                            .arg(entry, backendId);
+                }
+                return false;
+            }
         }
     }
     return true;

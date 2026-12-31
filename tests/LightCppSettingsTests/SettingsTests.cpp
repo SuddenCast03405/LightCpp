@@ -437,7 +437,6 @@ TEST(SettingsJson, DebugSymbolsReadAndRoundTrip)
     // Absent -> the symbol layer on, with nothing to rewrite or load.
     Preferences prefs;
     fromJson(examplePreferencesJson(), prefs);
-    EXPECT_TRUE(prefs.debugSymbols.prettyPrinting);
     EXPECT_TRUE(prefs.debugSymbols.showEnumerators);
     EXPECT_TRUE(prefs.debugSymbols.dynamicType);
     EXPECT_TRUE(prefs.debugSymbols.sourceMappings.isEmpty());
@@ -448,7 +447,6 @@ TEST(SettingsJson, DebugSymbolsReadAndRoundTrip)
         "debug",
         QJsonObject{{"symbols",
                      QJsonObject{
-                         {"prettyPrinting", false},
                          {"showEnumerators", true},
                          {"dynamicType", false},
                          {"sourceMappings",
@@ -456,20 +454,16 @@ TEST(SettingsJson, DebugSymbolsReadAndRoundTrip)
                                                  {"to", "C:/proj/src"}},
                                      // Half a rule maps nothing: skipped.
                                      QJsonObject{{"from", "/only-from"}}}},
-                         {"symbolSearchPaths", QJsonArray{"/usr/lib/debug"}},
                          {"symbolFiles", QJsonArray{"C:/proj/a.pdb"}},
                          {"natvisFiles",
                           QJsonArray{QJsonObject{{"path", "C:/proj/a.natvis"},
                                                  {"origin", "project"}}}}}}});
     Preferences parsed;
     fromJson(document, parsed);
-    EXPECT_FALSE(parsed.debugSymbols.prettyPrinting);
     EXPECT_FALSE(parsed.debugSymbols.dynamicType);
     ASSERT_EQ(parsed.debugSymbols.sourceMappings.size(), 1);
     EXPECT_EQ(parsed.debugSymbols.sourceMappings.first().from, "/build/src");
     EXPECT_EQ(parsed.debugSymbols.sourceMappings.first().to, "C:/proj/src");
-    EXPECT_EQ(parsed.debugSymbols.symbolSearchPaths,
-              QStringList{QStringLiteral("/usr/lib/debug")});
     EXPECT_EQ(parsed.debugSymbols.symbolFiles,
               QStringList{QStringLiteral("C:/proj/a.pdb")});
     ASSERT_EQ(parsed.debugSymbols.natvisFiles.size(), 1);
@@ -479,7 +473,7 @@ TEST(SettingsJson, DebugSymbolsReadAndRoundTrip)
     // Round trip: everything survives toJson -> fromJson.
     Preferences back;
     fromJson(toJson(parsed), back);
-    EXPECT_FALSE(back.debugSymbols.prettyPrinting);
+    EXPECT_FALSE(back.debugSymbols.dynamicType);
     ASSERT_EQ(back.debugSymbols.sourceMappings.size(), 1);
     ASSERT_EQ(back.debugSymbols.natvisFiles.size(), 1);
     EXPECT_EQ(back.debugSymbols.natvisFiles.first().origin, "project");
@@ -733,6 +727,89 @@ TEST(SettingsJson, RunTerminalsParseAndRoundTrip)
     EXPECT_EQ(roundTripped.terminals[0].name, "My Terminal");
     EXPECT_EQ(roundTripped.terminals[0].command, "cmd.exe /k");
     EXPECT_FALSE(roundTripped.terminals[0].embedded);
+}
+
+TEST(SettingsJson, DebuggerSettingsParsePerBackendAndRoundTrip)
+{
+    // Absent -> every backend keeps the struct defaults (pretty printing on;
+    // cdb stores the flag too and the session ignores it).
+    Preferences fresh;
+    fromJson(QJsonObject{{"type", "preferences"}}, fresh);
+    EXPECT_TRUE(fresh.debugger.gdb.prettyPrinting);
+    EXPECT_TRUE(fresh.debugger.lldb.prettyPrinting);
+    EXPECT_TRUE(fresh.debugger.cdb.prettyPrinting);
+    EXPECT_TRUE(fresh.debugger.gdb.extraArguments.isEmpty());
+
+    // One block per backend: nothing bleeds from gdb into lldb.
+    Preferences prefs;
+    fromJson(QJsonObject{
+                 {"type", "preferences"},
+                 {"debugger",
+                  QJsonObject{
+                      {"gdb",
+                       QJsonObject{
+                           {"extraArguments",
+                            QJsonArray{"--readnow", "--cd=/tmp"}},
+                           {"symbolSearchPaths",
+                            QJsonArray{"/usr/lib/debug"}},
+                           {"environment", QJsonArray{"FOO=bar=baz"}},
+                           {"prettyPrinting", false},
+                       }},
+                      {"cdb",
+                       QJsonObject{{"symbolSearchPaths",
+                                    QJsonArray{"D:/symbols"}}}},
+                  }},
+             },
+             prefs);
+    EXPECT_EQ(prefs.debugger.gdb.extraArguments,
+              (QStringList{"--readnow", "--cd=/tmp"}));
+    EXPECT_EQ(prefs.debugger.gdb.symbolSearchPaths,
+              QStringList{"/usr/lib/debug"});
+    EXPECT_EQ(prefs.debugger.gdb.environment, QStringList{"FOO=bar=baz"});
+    EXPECT_FALSE(prefs.debugger.gdb.prettyPrinting);
+    EXPECT_TRUE(prefs.debugger.lldb.extraArguments.isEmpty());
+    EXPECT_TRUE(prefs.debugger.lldb.prettyPrinting);
+    EXPECT_EQ(prefs.debugger.cdb.symbolSearchPaths,
+              QStringList{"D:/symbols"});
+
+    // The written document reads back identically.
+    const Preferences roundTripped = [&] {
+        Preferences p;
+        fromJson(toJson(prefs), p);
+        return p;
+    }();
+    EXPECT_EQ(roundTripped.debugger.gdb.extraArguments,
+              prefs.debugger.gdb.extraArguments);
+    EXPECT_EQ(roundTripped.debugger.gdb.environment,
+              prefs.debugger.gdb.environment);
+    EXPECT_FALSE(roundTripped.debugger.gdb.prettyPrinting);
+    EXPECT_EQ(roundTripped.debugger.cdb.symbolSearchPaths,
+              prefs.debugger.cdb.symbolSearchPaths);
+}
+
+TEST(SettingsJson, DebuggerSettingsForBackendIsLenientAndNormalisesNames)
+{
+    DebuggerService service;
+    // Case, surrounding space and a Windows suffix all name the same block.
+    EXPECT_EQ(service.forBackend("GDB.exe"), &service.gdb);
+    EXPECT_EQ(service.forBackend(" lldb "), &service.lldb);
+    EXPECT_EQ(service.forBackend("cdb"), &service.cdb);
+    // DAP and unknown names have no block; callers must not guess.
+    EXPECT_EQ(service.forBackend("dap"), nullptr);
+    EXPECT_EQ(service.forBackend(QString()), nullptr);
+
+    // Wrong types keep the defaults rather than resetting the whole struct.
+    Preferences prefs;
+    fromJson(QJsonObject{
+                 {"type", "preferences"},
+                 {"debugger",
+                  QJsonObject{{"gdb",
+                               QJsonObject{{"extraArguments", "not a list"},
+                                           {"prettyPrinting", "yes"}}}}},
+             },
+             prefs);
+    EXPECT_TRUE(prefs.debugger.gdb.extraArguments.isEmpty());
+    EXPECT_TRUE(prefs.debugger.gdb.prettyPrinting);
 }
 
 TEST(SettingsJson, PluginDisableListsParseAndRoundTrip)

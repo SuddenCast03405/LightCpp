@@ -64,7 +64,8 @@ foreach(plugin_target IN ITEMS
         # The debugger plugins the routing test asserts on.
         GdbPlugin
         LldbPlugin
-        CdbPlugin)
+        CdbPlugin
+        VsDebuggerPlugin)
     if(TARGET ${plugin_target})
         add_dependencies(LightCppPluginTests ${plugin_target})
     endif()

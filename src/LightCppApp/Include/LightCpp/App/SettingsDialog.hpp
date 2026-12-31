@@ -155,6 +155,9 @@ private:
     QWidget* buildPreferencesSection(QWidget* parent);
     QWidget* buildToolchainsPage();
     QWidget* buildKitsPage();
+    /// The per-backend debugger page (launch arguments, symbol paths,
+    /// environment, pretty printing).
+    QWidget* buildDebuggerPage();
     /// Wrap a page in a frameless, resizable scroll area.
     QWidget* wrapInScroll(QWidget* page);
     /// The scope combo changed: offer to save the layer being left, then
@@ -188,6 +191,14 @@ private:
     void commitToolchainsPage(QList<LightCpp::Settings::Toolchain>* toolchains);
     void loadPreferencesPage(const LightCpp::Settings::Preferences& prefs);
     void commitPreferencesPage(LightCpp::Settings::Preferences* prefs);
+    /// Fill/read the Debugger page's widgets for `debuggerBackendId_`. The
+    /// page edits one backend at a time; the block being left is committed on
+    /// every switch, so values do not bleed between backends.
+    void loadDebuggerPage(const LightCpp::Settings::DebuggerService& service);
+    void commitDebuggerPage(LightCpp::Settings::DebuggerService* service);
+    /// Explain what the selected backend will actually do (cdb has no
+    /// pretty-printer) under the fields.
+    void updateDebuggerHints();
     /// Sync the run-output combo with the terminal table: the two fixed
     /// entries stay first, then one entry per table row (data = terminal id).
     /// The current selection survives when its id is still present.
@@ -423,19 +434,29 @@ private:
     QPlainTextEdit* formattingDefaultStyleContent_ = nullptr;
 
     // --- preferences page: debugger symbol layer ------------------------------
-    QCheckBox* debugPrettyPrinting_ = nullptr;
+    // Pretty-printing and the symbol search paths are not here: they are per
+    // backend and live on the Debugger page (see the members below).
     QCheckBox* debugShowEnumerators_ = nullptr;
     QCheckBox* debugDynamicType_ = nullptr;
     /// from -> to rows of debug.symbols.sourceMappings.
     QTableWidget* debugSourceMappings_ = nullptr;
     /// path + origin rows of debug.symbols.natvisFiles.
     QTableWidget* debugNatvis_ = nullptr;
-    QPlainTextEdit* debugSymbolSearchPaths_ = nullptr;
     QPlainTextEdit* debugSymbolFiles_ = nullptr;
     QLabel* debugSymbolSummary_ = nullptr;
     /// false while the controls are being filled, so the natvis origin combos
     /// and the table rows do not look like user edits.
     bool debugSymbolsLoaded_ = false;
+
+    // --- debugger page -------------------------------------------------------
+    /// Which backend's block the four fields below are showing.
+    QString debuggerBackendId_ = QStringLiteral("gdb");
+    QComboBox* debuggerBackend_ = nullptr;
+    QPlainTextEdit* debuggerArguments_ = nullptr;
+    QPlainTextEdit* debuggerSymbolPaths_ = nullptr;
+    QPlainTextEdit* debuggerEnvironment_ = nullptr;
+    QCheckBox* debuggerPretty_ = nullptr;
+    QLabel* debuggerHint_ = nullptr;
 };
 
 }  // namespace LightCpp::App

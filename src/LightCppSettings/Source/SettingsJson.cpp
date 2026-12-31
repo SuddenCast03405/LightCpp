@@ -118,6 +118,31 @@ void readBuildToolMap(const QJsonObject& object, const char* key,
     }
 }
 
+/// One debugger backend block as written by the Debugger settings page.
+[[nodiscard]] QJsonObject debuggerBackendToJson(
+    const DebuggerBackendSettings& settings)
+{
+    QJsonObject object;
+    object.insert(QStringLiteral("extraArguments"),
+                  fromStringList(settings.extraArguments));
+    object.insert(QStringLiteral("symbolSearchPaths"),
+                  fromStringList(settings.symbolSearchPaths));
+    object.insert(QStringLiteral("environment"),
+                  fromStringList(settings.environment));
+    object.insert(QStringLiteral("prettyPrinting"), settings.prettyPrinting);
+    return object;
+}
+
+/// Lenient counterpart: absent or wrongly-typed fields keep the defaults.
+void readDebuggerBackend(const QJsonObject& object,
+                         DebuggerBackendSettings& out)
+{
+    readStringList(object, "extraArguments", out.extraArguments);
+    readStringList(object, "symbolSearchPaths", out.symbolSearchPaths);
+    readStringList(object, "environment", out.environment);
+    readBool(object, "prettyPrinting", out.prettyPrinting);
+}
+
 void writeBuildToolMap(QJsonObject& object, const char* key,
                        const QHash<QString, QStringList>& map)
 {
@@ -401,8 +426,6 @@ QJsonObject toJson(const Preferences& prefs)
     object.insert(QStringLiteral("run"), run);
 
     QJsonObject symbols;
-    symbols.insert(QStringLiteral("prettyPrinting"),
-                   prefs.debugSymbols.prettyPrinting);
     symbols.insert(QStringLiteral("showEnumerators"),
                    prefs.debugSymbols.showEnumerators);
     symbols.insert(QStringLiteral("dynamicType"), prefs.debugSymbols.dynamicType);
@@ -414,8 +437,6 @@ QJsonObject toJson(const Preferences& prefs)
         });
     }
     symbols.insert(QStringLiteral("sourceMappings"), mappings);
-    symbols.insert(QStringLiteral("symbolSearchPaths"),
-                   fromStringList(prefs.debugSymbols.symbolSearchPaths));
     symbols.insert(QStringLiteral("symbolFiles"),
                    fromStringList(prefs.debugSymbols.symbolFiles));
     QJsonArray natvis;
@@ -447,6 +468,15 @@ QJsonObject toJson(const Preferences& prefs)
     plugins.insert(QStringLiteral("pendingDeletes"), pendingDeletes);
     plugins.insert(QStringLiteral("permissionGrants"), permissionGrants);
     object.insert(QStringLiteral("plugins"), plugins);
+
+    QJsonObject debugger;
+    debugger.insert(QStringLiteral("gdb"),
+                    debuggerBackendToJson(prefs.debugger.gdb));
+    debugger.insert(QStringLiteral("lldb"),
+                    debuggerBackendToJson(prefs.debugger.lldb));
+    debugger.insert(QStringLiteral("cdb"),
+                    debuggerBackendToJson(prefs.debugger.cdb));
+    object.insert(QStringLiteral("debugger"), debugger);
 
     return object;
 }
@@ -740,8 +770,6 @@ void fromJson(const QJsonObject& object, Preferences& out)
             debugValue.toObject().value(QLatin1String("symbols"));
         if (symbolsValue.isObject()) {
             const QJsonObject symbols = symbolsValue.toObject();
-            readBool(symbols, "prettyPrinting",
-                     out.debugSymbols.prettyPrinting);
             readBool(symbols, "showEnumerators",
                      out.debugSymbols.showEnumerators);
             readBool(symbols, "dynamicType", out.debugSymbols.dynamicType);
@@ -766,8 +794,6 @@ void fromJson(const QJsonObject& object, Preferences& out)
                     out.debugSymbols.sourceMappings.append(mapping);
                 }
             }
-            readStringList(symbols, "symbolSearchPaths",
-                           out.debugSymbols.symbolSearchPaths);
             readStringList(symbols, "symbolFiles",
                            out.debugSymbols.symbolFiles);
             const QJsonValue natvisValue =
@@ -801,6 +827,21 @@ void fromJson(const QJsonObject& object, Preferences& out)
         readStringList(plugins, "pendingDeletes", out.pendingPluginDeletes);
         readStringList(plugins, "permissionGrants",
                        out.approvedPluginPermissions);
+    }
+
+    const QJsonValue debuggerValue = object.value(QLatin1String("debugger"));
+    if (debuggerValue.isObject()) {
+        const QJsonObject debugger = debuggerValue.toObject();
+        const auto readBackend = [&debugger](const char* key,
+                                            DebuggerBackendSettings& target) {
+            const QJsonValue block = debugger.value(QLatin1String(key));
+            if (block.isObject()) {
+                readDebuggerBackend(block.toObject(), target);
+            }
+        };
+        readBackend("gdb", out.debugger.gdb);
+        readBackend("lldb", out.debugger.lldb);
+        readBackend("cdb", out.debugger.cdb);
     }
 }
 

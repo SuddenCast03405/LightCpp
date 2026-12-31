@@ -8,6 +8,7 @@
 #include "LightCpp/App/AnalysisPanel.hpp"
 #include "LightCpp/App/CommandPalette.hpp"
 #include "LightCpp/App/Debug/DebugBreakpoints.hpp"
+#include "LightCpp/App/Debug/DebuggerSettings.hpp"
 #include "LightCpp/App/Debug/DebugViewsModel.hpp"
 #include "LightCpp/App/DebugViewsPanel.hpp"
 #include "LightCpp/App/MarkdownPreviewDialog.hpp"
@@ -6563,13 +6564,15 @@ void MainWindow::createActions()
         }
         // Which command interrupts is the plugin's answer: gdb needs
         // -exec-interrupt (and mi-async, set at session start), lldb says
-        // "process interrupt", cdb says "Break".
+        // "process interrupt", cdb says "Break". A DAP session has no console
+        // spelling — the controller sends the protocol's `pause` request — so
+        // an empty command is expected there.
         const QString command =
             inspector_ != nullptr && inspector_->hasDialect()
                 ? pluginManager_->debuggerInterruptCommand(
                       pluginManager_->identifyDebugger(debugger_->debuggerPath()))
                 : QString();
-        if (command.isEmpty()) {
+        if (command.isEmpty() && !debugger_->isDapSession()) {
             outputPanel_->appendDebugOutput(
                 tr("(This debugger's plugin cannot pause a running target.)"));
             return;
@@ -14368,7 +14371,8 @@ void MainWindow::onStartDebugging()
     if (debugger.isEmpty()) {
         outputPanel_->appendDebugOutput(
             tr("No debugger found. Set one in the active kit or install "
-               "GDB/LLDB (or the Windows SDK cdb debugger for MSVC kits)."));
+               "GDB/LLDB (or cdb / the VS Code C++ extension's vsdbg for "
+               "MSVC kits)."));
         outputPanel_->showChannel(OutputPanel::ChannelDebug);
         return;
     }
@@ -14383,15 +14387,10 @@ void MainWindow::onStartDebugging()
         pluginManager_ != nullptr ? pluginManager_->identifyDebugger(debugger)
                                   : QString();
     applyDebuggerProtocol(profileId);
-    // debug.symbols becomes this session's path mapping / pretty-printing /
-    // natvis batch; the controller places it before the first breakpoint and
-    // the run command.
-    debugger_->setSymbolSettings(
-        LightCpp::App::symbolSettingsFrom(debugSymbols_));
-    outputPanel_->appendDebugOutput(
-        tr("Symbol layer: %1")
-            .arg(LightCpp::Workbench::Debug::describe(
-                debugger_->symbolSettings())));
+    // After the protocol: a DAP adapter must not inherit gdb's arguments, and
+    // the settings block is keyed by the final backend.
+    applyDebuggerUserSettings();
+    reportSymbolLayer();
     inspector_->setDialect(
         pluginManager_ != nullptr && !profileId.isEmpty()
             ? pluginManager_->debuggerDialectFor(profileId)
@@ -14472,7 +14471,8 @@ void MainWindow::onAttachDebugging()
     if (path.isEmpty()) {
         outputPanel_->appendDebugOutput(
             tr("No debugger found. Set one in the active kit or install "
-               "GDB/LLDB (or the Windows SDK cdb debugger for MSVC kits)."));
+               "GDB/LLDB (or cdb / the VS Code C++ extension's vsdbg for "
+               "MSVC kits)."));
         outputPanel_->showChannel(OutputPanel::ChannelDebug);
         return;
     }
@@ -14536,14 +14536,10 @@ void MainWindow::onAttachDebugging()
     debugger_->setDebuggerPath(path);
     debugger_->setLaunchArguments(debuggerLaunchArguments(path));
     applyDebuggerProtocol(profileId);
-    // Same symbol layer as a fresh start: attaching to a core is exactly the
-    // case where the build machine's source paths differ from this one's.
-    debugger_->setSymbolSettings(
-        LightCpp::App::symbolSettingsFrom(debugSymbols_));
-    outputPanel_->appendDebugOutput(
-        tr("Symbol layer: %1")
-            .arg(LightCpp::Workbench::Debug::describe(
-                debugger_->symbolSettings())));
+    // Same settings as a fresh start: attaching to a core is exactly the case
+    // where the build machine's source paths differ from this one's.
+    applyDebuggerUserSettings();
+    reportSymbolLayer();
     inspector_->setDialect(pluginManager_->debuggerDialectFor(profileId));
     inspector_->setCurrentThread(0);
     inspector_->setCurrentFrame(-1);
@@ -14694,10 +14690,18 @@ QString MainWindow::resolveDebuggerPath() const
         }
 #endif
         if (activeKitIsMsvc()) {
-            // Only cdb understands MSVC symbols; an unrelated GDB would open
-            // the binary and report nothing useful.
-            return pluginManager_->resolveDebugger(QStringLiteral("cdb"),
-                                                   directories);
+            // cdb and vsdbg both read MSVC symbols; an unrelated GDB would
+            // open the binary and report nothing useful. cdb ships with the
+            // Windows SDK debuggers and vsdbg with the VS Code extensions, so
+            // either one is a valid MSVC debugger on a machine that has only
+            // that one installed.
+            const QString cdb =
+                pluginManager_->resolveDebugger(QStringLiteral("cdb"),
+                                                directories);
+            return cdb.isEmpty()
+                       ? pluginManager_->resolveDebugger(QStringLiteral("vs"),
+                                                         directories)
+                       : cdb;
         }
         for (const LightCpp::Plugin::DebuggerProfile& profile :
              pluginManager_->debuggerProfiles()) {
@@ -14730,6 +14734,34 @@ QStringList MainWindow::debuggerLaunchArguments(const QString& program) const
         }
     }
     return {};
+}
+
+void MainWindow::applyDebuggerUserSettings()
+{
+    if (debugger_ == nullptr || settings_ == nullptr) {
+        return;
+    }
+    // preferences() returns a copy; the two calls below both read from it, so
+    // keep it in a local rather than making two temporaries.
+    const LightCpp::Settings::Preferences prefs = settings_->preferences();
+    // Per backend first: the Debugger page's arguments, environment,
+    // pretty-printing flag and symbol search paths.
+    LightCpp::App::Debug::applyDebuggerSettings(prefs.debugger, *debugger_);
+    // Then the global document, which owns what that block does not: source
+    // mappings, natvis files, extra symbol files and the display switches.
+    debugger_->setSymbolSettings(LightCpp::App::mergeSymbolSettings(
+        debugger_->symbolSettings(), prefs.debugSymbols));
+}
+
+void MainWindow::reportSymbolLayer()
+{
+    if (debugger_ == nullptr || outputPanel_ == nullptr) {
+        return;
+    }
+    outputPanel_->appendDebugOutput(
+        tr("Symbol layer: %1")
+            .arg(LightCpp::Workbench::Debug::describe(
+                debugger_->symbolSettings())));
 }
 
 void MainWindow::applyDebuggerProtocol(const QString& profileId)
@@ -15904,14 +15936,9 @@ void MainWindow::applyPreferences()
     git_->setToolPath(resolvedGitPath());
 
     // --- debugger: the symbol layer ----------------------------------------
-    // Kept as the source for the next session (a live session keeps the
-    // commands it started with) and handed to the controller now, so the
-    // panel's next start does not depend on which of the two paths ran last.
-    debugSymbols_ = prefs.debugSymbols;
-    if (debugger_ != nullptr) {
-        debugger_->setSymbolSettings(
-        LightCpp::App::symbolSettingsFrom(debugSymbols_));
-    }
+    // A live session keeps the commands it started with; the controller gets
+    // the new ones now so the next start does not wait for it.
+    applyDebuggerUserSettings();
 
     // --- shortcuts ----------------------------------------------------------
     // An empty setting means "no shortcut" for clangd's toggle (it had none

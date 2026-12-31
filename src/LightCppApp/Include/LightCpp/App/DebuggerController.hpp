@@ -28,6 +28,7 @@
 #include <QObject>
 #include <QHash>
 #include <QJsonObject>
+#include <QPair>
 #include <QProcess>
 #include <QString>
 #include <QStringList>
@@ -83,6 +84,35 @@ public:
     {
         return launchArguments_;
     }
+
+    /// Extra command-line arguments from the Debugger settings page. They are
+    /// inserted after the plugin's arguments and before the target path, so
+    /// the debugger reads them as its own options.
+    void setExtraLaunchArguments(const QStringList& arguments)
+    {
+        extraLaunchArguments_ = arguments;
+    }
+    [[nodiscard]] const QStringList& extraLaunchArguments() const
+    {
+        return extraLaunchArguments_;
+    }
+
+    /// Environment variables added to the debugger process, as name/value
+    /// pairs. Entries without a usable name are the caller's problem; the
+    /// session skips them.
+    void setEnvironment(const QList<QPair<QString, QString>>& environment)
+    {
+        environment_ = environment;
+    }
+    [[nodiscard]] const QList<QPair<QString, QString>>& environment() const
+    {
+        return environment_;
+    }
+
+    /// "gdb" / "lldb" / "cdb" / "dap", or empty when the path names no known
+    /// backend. This is the key the Debugger settings page stores settings
+    /// under.
+    [[nodiscard]] QString backendKey() const;
 
     /// Which wire protocol the plugin says this profile speaks.
     ///
@@ -195,10 +225,12 @@ public:
 
     /// Pause the running target (the Pause button).
     ///
-    /// `interruptCommand` is the plugin's spelling of it. The controller
-    /// gates the call — only a session that is running and not already
-    /// stopped may be interrupted — because "interrupt" on an idle debugger
-    /// produces an error record that would surface as a spurious failure.
+    /// `interruptCommand` is the plugin's spelling of it; a DAP session
+    /// ignores it and sends the protocol's `pause` request instead. The
+    /// controller gates the call — only a session that is running and not
+    /// already stopped may be interrupted — because "interrupt" on an idle
+    /// debugger produces an error record that would surface as a spurious
+    /// failure.
     void interrupt(const QString& interruptCommand);
 
     /// True while the target is stopped at a breakpoint / after a pause.
@@ -347,7 +379,11 @@ private:
     QString debuggerPath_;
     /// Plugin-supplied prefix arguments; empty = built-in defaults.
     QStringList launchArguments_;
-    /// debug.symbols, as the symbol layer wants it (already ordered).
+    /// Settings-page arguments, inserted before the target path.
+    QStringList extraLaunchArguments_;
+    /// Environment additions for the debugger process.
+    QList<QPair<QString, QString>> environment_;
+    /// Symbol-layer switches sent at session start.
     LightCpp::Workbench::Debug::SymbolSettings symbolSettings_;
     Backend backend_ = Backend::Unknown;  // selected for the next session
     Backend sessionBackend_ = Backend::Unknown;  // immutable while process_ is live
@@ -406,6 +442,11 @@ private:
 // ask the debugger. The sessions behind each line are recorded in
 // DebuggerControllerTests.cpp and in the batch report.
 
+/// The symbol layer's backend for a controller backend. DAP and Unknown map
+/// to Unknown so no console command is generated for them.
+[[nodiscard]] LightCpp::Workbench::Debug::Backend symbolBackend(
+    DebuggerController::Backend backend);
+
 /// Parse an LLDB frame line into a normalized source path and 0-based line.
 /// Handles POSIX paths, Windows drive-letter paths and LLDB's optional column.
 [[nodiscard]] bool parseLldbFrameLocation(const QString& outputLine,
@@ -445,5 +486,16 @@ symbolBackend(DebuggerController::Backend backend);
 /// when the same type is visualised twice.
 [[nodiscard]] LightCpp::Workbench::Debug::SymbolSettings symbolSettingsFrom(
     const LightCpp::Settings::DebugSymbols& settings);
+
+/// The settings a session actually starts with: `backendBlock` (the per-backend
+/// block behind the Debugger page — pretty-printing, symbol search paths) plus
+/// the global `debug.symbols` preferences, which own the disjoint rest (source
+/// mappings, natvis, extra symbol files, the two display switches).
+///
+/// The two documents must not overlap: a switch with two owners has no answer
+/// to "which one did the session use".
+[[nodiscard]] LightCpp::Workbench::Debug::SymbolSettings mergeSymbolSettings(
+    const LightCpp::Workbench::Debug::SymbolSettings& backendBlock,
+    const LightCpp::Settings::DebugSymbols& preferences);
 
 }  // namespace LightCpp::App

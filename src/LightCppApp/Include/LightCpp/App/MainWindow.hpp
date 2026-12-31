@@ -324,6 +324,15 @@ private slots:
     /// when no plugin recognises it (the controller then uses its defaults).
     [[nodiscard]] QStringList
     debuggerLaunchArguments(const QString& program) const;
+    /// Push the settings a session starts with into the controller: the
+    /// Debugger page's block for the current backend (arguments, environment,
+    /// pretty-printing, symbol search paths) plus the global `debug.symbols`
+    /// document (source mappings, natvis, extra symbol files, display
+    /// switches).
+    void applyDebuggerUserSettings();
+    /// Write the symbol batch the next session will start with to the debug
+    /// output, so a setting that did nothing is visible before the run.
+    void reportSymbolLayer();
     /// Tell the controller which wire protocol the profile speaks and hand it
     /// the plugin's framing adapter (nullptr keeps the built-in DAP framing).
     void applyDebuggerProtocol(const QString& profileId);
@@ -1523,10 +1532,6 @@ private:
     /// The debug session (gdb / lldb / cdb). Created in the constructor.
     LightCpp::App::DebuggerController* debugger_ = nullptr;
     LightCpp::App::DebugInspector* inspector_ = nullptr;
-    /// debug.symbols as the last applyPreferences() read it. Kept here so a
-    /// session starts with the settings in force when it was started; the
-    /// controller turns them into the backend's own commands.
-    LightCpp::Settings::DebugSymbols debugSymbols_;
     /// Breakpoints as "normalizedPath:line" keys — survives tab switches and
     /// is replayed into every new debug session.
     QSet<QString> breakpointKeys_;

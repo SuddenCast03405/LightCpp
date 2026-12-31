@@ -159,6 +159,17 @@ QString DebuggerController::backendName() const
     }
 }
 
+QString DebuggerController::backendKey() const
+{
+    switch (backend_) {
+    case Backend::Gdb:   return QStringLiteral("gdb");
+    case Backend::Lldb:  return QStringLiteral("lldb");
+    case Backend::Cdb:   return QStringLiteral("cdb");
+    case Backend::Dap:   return QStringLiteral("dap");
+    default:             return {};
+    }
+}
+
 bool DebuggerController::isSupportedDebugger(const QString& exePath)
 {
     return backendForPath(exePath) != Backend::Unknown;
@@ -201,7 +212,13 @@ bool DebuggerController::startAttached(const QString& exePath,
     // Attach plants no breakpoints (nothing has run yet) and, for a live
     // process, resumes it — that is what "attach" means to a user who then
     // expects the program to keep going.
-    QStringList commands = attachCommands;
+    //
+    // Symbol search paths matter *more* when attaching (a core file's binary
+    // is often not next to its debug info), and they are settable before the
+    // file is loaded, so the symbol batch goes first.
+    QStringList commands = LightCpp::Workbench::Debug::startupCommands(
+        symbolBackend(backend_), symbolSettings_);
+    commands.append(attachCommands);
     if (resumeAfterAttach) {
         commands << QStringLiteral("-exec-continue");
     }
@@ -308,6 +325,13 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
     const QString debuggerDir = QFileInfo(debuggerPath_).absolutePath();
     env.insert(QStringLiteral("PATH"),
                debuggerDir + QDir::listSeparator() + env.value(QStringLiteral("PATH")));
+    // User environment comes last: an explicit value from the settings page
+    // must be able to replace what the debugger inherited.
+    for (const auto& entry : std::as_const(environment_)) {
+        if (!entry.first.trimmed().isEmpty()) {
+            env.insert(entry.first.trimmed(), entry.second);
+        }
+    }
     process_->setProcessEnvironment(env);
     if (!workDir.isEmpty()) {
         process_->setWorkingDirectory(workDir);
@@ -371,6 +395,7 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
         for (const QString& argument : launchArguments_) {
             arguments.append(expandDapArgument(argument));
         }
+        arguments.append(extraLaunchArguments_);
         break;
     case Backend::Gdb:
         if (pluginArguments) {
@@ -379,12 +404,17 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
             arguments << QStringLiteral("--interpreter=mi2")
                       << QStringLiteral("--quiet");
         }
+        // Options from the settings page are still debugger options, so they
+        // must come before the program path — everything after it is the
+        // inferior's argv.
+        arguments.append(extraLaunchArguments_);
         arguments << exePath;
         break;
     case Backend::Lldb:
         if (pluginArguments) {
             arguments = launchArguments_;
         }
+        arguments.append(extraLaunchArguments_);
         arguments << exePath;
         // LLDB's Windows backend needs the debugger process to own a console
         // when it creates the debuggee; launched from a GUI process (no
@@ -405,6 +435,7 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
         } else {
             arguments << QStringLiteral("-lines");
         }
+        arguments.append(extraLaunchArguments_);
         arguments << exePath;
         break;
     default:
@@ -706,7 +737,7 @@ void DebuggerController::stepOut()
 
 void DebuggerController::interrupt(const QString& interruptCommand)
 {
-    if (!isRunning() || interruptCommand.isEmpty()) {
+    if (!isRunning()) {
         return;
     }
     if (paused_) {
@@ -721,11 +752,16 @@ void DebuggerController::interrupt(const QString& interruptCommand)
     // on (set at session start); LLDB and cdb read their consoles throughout.
     emit logLine(tr("interrupt requested"));
     if (sessionBackend_ == Backend::Dap) {
+        // DAP has its own `pause` request, so no plugin-supplied console
+        // command is involved and an empty one is not an error.
         QJsonObject arguments;
         if (dapThreadId_ > 0) {
             arguments.insert(QStringLiteral("threadId"), dapThreadId_);
         }
         sendDapRequest(QStringLiteral("pause"), arguments);
+        return;
+    }
+    if (interruptCommand.isEmpty()) {
         return;
     }
     writeCommand(interruptCommand);
@@ -1778,13 +1814,9 @@ LightCpp::Workbench::Debug::Backend symbolBackend(
         return LightCpp::Workbench::Debug::Backend::Lldb;
     case DebuggerController::Backend::Cdb:
         return LightCpp::Workbench::Debug::Backend::Cdb;
-    case DebuggerController::Backend::Dap:
-    case DebuggerController::Backend::Unknown:
-        break;
+    default:
+        return LightCpp::Workbench::Debug::Backend::Unknown;
     }
-    // DAP has no console: the adapter decides how values print, and writing a
-    // `set print pretty` line into the framed protocol would corrupt it.
-    return LightCpp::Workbench::Debug::Backend::Unknown;
 }
 
 LightCpp::Workbench::Debug::SymbolSettings symbolSettingsFrom(
@@ -1792,14 +1824,12 @@ LightCpp::Workbench::Debug::SymbolSettings symbolSettingsFrom(
 {
     using LightCpp::Workbench::Debug::NatvisCandidate;
     LightCpp::Workbench::Debug::SymbolSettings out;
-    out.prettyPrinting = settings.prettyPrinting;
     out.showEnumerators = settings.showEnumerators;
     out.dynamicType = settings.dynamicType;
     for (const LightCpp::Settings::SourceMapping& mapping :
          settings.sourceMappings) {
         out.sourceMappings.append({mapping.from, mapping.to});
     }
-    out.symbolSearchPaths = settings.symbolSearchPaths;
     out.symbolFiles = settings.symbolFiles;
     // The document keeps the files in the order the user typed them; the
     // debugger has to load them lowest precedence first for "later wins" to
@@ -1817,6 +1847,24 @@ LightCpp::Workbench::Debug::SymbolSettings symbolSettingsFrom(
          LightCpp::Workbench::Debug::orderNatvis(candidates)) {
         out.natvisFiles.append(file.path);
     }
+    return out;
+}
+
+LightCpp::Workbench::Debug::SymbolSettings mergeSymbolSettings(
+    const LightCpp::Workbench::Debug::SymbolSettings& backendBlock,
+    const LightCpp::Settings::DebugSymbols& preferences)
+{
+    // The backend block stays the base: pretty-printing is per backend (cdb
+    // has no switch at all) and the search paths are the ones the Debugger
+    // page shows for that backend.
+    LightCpp::Workbench::Debug::SymbolSettings out = backendBlock;
+    const LightCpp::Workbench::Debug::SymbolSettings global =
+        symbolSettingsFrom(preferences);
+    out.showEnumerators = global.showEnumerators;
+    out.dynamicType = global.dynamicType;
+    out.sourceMappings = global.sourceMappings;
+    out.symbolFiles = global.symbolFiles;
+    out.natvisFiles = global.natvisFiles;
     return out;
 }
 
