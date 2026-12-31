@@ -43,7 +43,8 @@ bool writeFile(const QString& path, const QByteArray& bytes)
     return file.write(bytes) == bytes.size();
 }
 
-bool waitUntil(const std::function<bool()>& condition, int timeoutMs = 3000)
+[[maybe_unused]] bool waitUntil(const std::function<bool()>& condition,
+                               int timeoutMs = 3000)
 {
     QElapsedTimer timer;
     timer.start();
@@ -173,7 +174,7 @@ struct FakeDap {
     }
 };
 
-QString findJsDebugServer()
+[[maybe_unused]] QString findJsDebugServer()
 {
     const QString override =
         qEnvironmentVariable("LIGHTCPP_JS_DEBUG_SERVER");
