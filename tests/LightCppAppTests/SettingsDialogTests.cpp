@@ -21,8 +21,11 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QLabel>
 #include <QListWidget>
 #include <QPlainTextEdit>
+#include <QPushButton>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QWheelEvent>
 #include <gtest/gtest.h>
@@ -219,4 +222,123 @@ TEST(SettingsDialogTest, WheelOverAClosedComboDoesNotChangeItsValue)
         sendWheel(combo);
         EXPECT_EQ(combo->currentIndex(), before) << name.toStdString();
     }
+}
+
+TEST(SettingsDialogTest, DebugSymbolsAreEditedAndSavedFromThePreferencesPage)
+{
+    QTemporaryDir base;
+    ASSERT_TRUE(base.isValid());
+
+    // Two visualisers for the same type: the later file (the user's) is the
+    // one that wins, and the page has to say so.
+    const QString projectNatvis =
+        QDir(base.path()).filePath(QStringLiteral("project.natvis"));
+    const QString userNatvis =
+        QDir(base.path()).filePath(QStringLiteral("user.natvis"));
+    for (const QString& path : {projectNatvis, userNatvis}) {
+        QFile file(path);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write("<Type Name=\"Widget\"/>\n");
+    }
+
+    Settings::Preferences prefs;
+    prefs.debugSymbols.prettyPrinting = true;
+    prefs.debugSymbols.showEnumerators = false;
+    prefs.debugSymbols.dynamicType = false;
+    prefs.debugSymbols.sourceMappings.append(
+        {QStringLiteral("/build/src"), QStringLiteral("/work/src")});
+    prefs.debugSymbols.symbolSearchPaths = {QStringLiteral("/usr/lib/debug")};
+    prefs.debugSymbols.symbolFiles = {QStringLiteral("/opt/app/app.debug")};
+    prefs.debugSymbols.natvisFiles.append({userNatvis, QStringLiteral("user")});
+    prefs.debugSymbols.natvisFiles.append(
+        {projectNatvis, QStringLiteral("project")});
+    writeJson(QDir(base.path()).filePath(QStringLiteral("preferences.json")),
+              Settings::toJson(prefs));
+
+    LightCpp::App::SettingsDialog dialog;
+    dialog.setBaseDirectory(base.path());
+    dialog.show();
+    QApplication::processEvents();
+
+    auto* pretty = dialog.findChild<QCheckBox*>(
+        QStringLiteral("prefs.debug.prettyPrinting"));
+    auto* enumerators = dialog.findChild<QCheckBox*>(
+        QStringLiteral("prefs.debug.showEnumerators"));
+    auto* dynamicType = dialog.findChild<QCheckBox*>(
+        QStringLiteral("prefs.debug.dynamicType"));
+    auto* mappings = dialog.findChild<QTableWidget*>(
+        QStringLiteral("prefs.debug.sourceMappings"));
+    auto* natvis = dialog.findChild<QTableWidget*>(
+        QStringLiteral("prefs.debug.natvis"));
+    auto* summary =
+        dialog.findChild<QLabel*>(QStringLiteral("prefs.debug.summary"));
+    ASSERT_NE(pretty, nullptr);
+    ASSERT_NE(enumerators, nullptr);
+    ASSERT_NE(dynamicType, nullptr);
+    ASSERT_NE(mappings, nullptr);
+    ASSERT_NE(natvis, nullptr);
+    ASSERT_NE(summary, nullptr);
+
+    EXPECT_TRUE(pretty->isChecked());
+    EXPECT_FALSE(enumerators->isChecked());
+    EXPECT_FALSE(dynamicType->isChecked());
+    ASSERT_EQ(mappings->rowCount(), 1);
+    EXPECT_EQ(mappings->item(0, 0)->text(), QStringLiteral("/build/src"));
+    EXPECT_EQ(mappings->item(0, 1)->text(), QStringLiteral("/work/src"));
+    ASSERT_EQ(natvis->rowCount(), 2);
+    auto* origin =
+        qobject_cast<QComboBox*>(natvis->cellWidget(1, 1));
+    ASSERT_NE(origin, nullptr);
+    EXPECT_EQ(origin->currentText(), QStringLiteral("project"));
+
+    // The one question a natvis user asks when a file seems ignored.
+    EXPECT_TRUE(summary->text().contains(QLatin1String("Widget")))
+        << summary->text().toStdString();
+    // The display switches are listed so "nothing happened" is visible before
+    // the session starts.
+    EXPECT_TRUE(summary->text().contains(QLatin1String("pretty-printing")))
+        << summary->text().toStdString();
+    EXPECT_FALSE(summary->text().contains(QLatin1String("enumerators")))
+        << summary->text().toStdString();
+
+    // Edit like a user: turn enumerators on and add a second mapping.
+    enumerators->setChecked(true);
+    auto* addMapping = dialog.findChild<QPushButton*>(
+        QStringLiteral("prefs.debug.sourceMappings.add"));
+    ASSERT_NE(addMapping, nullptr);
+    addMapping->click();
+    QApplication::processEvents();
+    ASSERT_EQ(mappings->rowCount(), 2);
+    mappings->item(1, 0)->setText(QStringLiteral("D:/sdk/include"));
+    mappings->item(1, 1)->setText(QStringLiteral("/opt/sdk/include"));
+    EXPECT_TRUE(summary->text().contains(QLatin1String("enumerators")))
+        << summary->text().toStdString();
+
+    QString error;
+    ASSERT_TRUE(dialog.saveScope(LightCpp::App::SettingsDialog::Scope::Base,
+                                 &error))
+        << error.toStdString();
+
+    QFile saved(QDir(base.path()).filePath(QStringLiteral("preferences.json")));
+    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
+    Settings::Preferences written;
+    Settings::fromJson(
+        QJsonDocument::fromJson(saved.readAll()).object(), written);
+    EXPECT_TRUE(written.debugSymbols.showEnumerators);
+    EXPECT_TRUE(written.debugSymbols.prettyPrinting);
+    EXPECT_FALSE(written.debugSymbols.dynamicType);
+    ASSERT_EQ(written.debugSymbols.sourceMappings.size(), 2);
+    EXPECT_EQ(written.debugSymbols.sourceMappings.at(1).from,
+              QStringLiteral("D:/sdk/include"));
+    EXPECT_EQ(written.debugSymbols.sourceMappings.at(1).to,
+              QStringLiteral("/opt/sdk/include"));
+    EXPECT_EQ(written.debugSymbols.symbolSearchPaths,
+              QStringList{QStringLiteral("/usr/lib/debug")});
+    EXPECT_EQ(written.debugSymbols.symbolFiles,
+              QStringList{QStringLiteral("/opt/app/app.debug")});
+    ASSERT_EQ(written.debugSymbols.natvisFiles.size(), 2);
+    EXPECT_EQ(written.debugSymbols.natvisFiles.at(0).origin,
+              QStringLiteral("user"));
+    EXPECT_EQ(written.debugSymbols.natvisFiles.at(1).origin,
+              QStringLiteral("project"));
 }

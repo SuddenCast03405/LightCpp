@@ -565,3 +565,236 @@ TEST(DebuggerController, LLDBFrameRejectsMissingOrInvalidLine)
     EXPECT_FALSE(LightCpp::App::parseLldbFrameLocation(
         QStringLiteral("frame #0: 0x1234 app\x60main at main.cpp:0"), file, line));
 }
+
+// ---------------------------------------------------------------------------
+// The symbol layer in a session
+// ---------------------------------------------------------------------------
+
+TEST(DebuggerController, DapHasNoConsoleSoNoSymbolCommandsAreWritten)
+{
+    // DAP frames JSON on the same pipe; a `set print pretty on` line would
+    // corrupt it, so the adapter's own display options are all there is.
+    EXPECT_EQ(LightCpp::App::symbolBackend(DebuggerController::Backend::Dap),
+              LightCpp::Workbench::Debug::Backend::Unknown);
+    EXPECT_EQ(LightCpp::App::symbolBackend(DebuggerController::Backend::Gdb),
+              LightCpp::Workbench::Debug::Backend::Gdb);
+    EXPECT_EQ(LightCpp::App::symbolBackend(DebuggerController::Backend::Lldb),
+              LightCpp::Workbench::Debug::Backend::Lldb);
+    EXPECT_EQ(LightCpp::App::symbolBackend(DebuggerController::Backend::Cdb),
+              LightCpp::Workbench::Debug::Backend::Cdb);
+}
+
+TEST(DebuggerController, SymbolSettingsApplyTheNatvisSearchOrder)
+{
+    LightCpp::Settings::DebugSymbols settings;
+    settings.prettyPrinting = false;
+    settings.sourceMappings.append(
+        {QStringLiteral("/build/src"), QStringLiteral("/work/src")});
+    // Listed in the user's order: the toolchain file comes second but has the
+    // lowest precedence, so it must be loaded first.
+    settings.natvisFiles.append(
+        {QStringLiteral("C:/me/mine.natvis"), QStringLiteral("user")});
+    settings.natvisFiles.append(
+        {QStringLiteral("C:/toolchain/std.natvis"), QStringLiteral("toolchain")});
+    settings.natvisFiles.append(
+        {QStringLiteral("C:/proj/proj.natvis"), QStringLiteral("project")});
+
+    const auto symbols = LightCpp::App::symbolSettingsFrom(settings);
+    EXPECT_FALSE(symbols.prettyPrinting);
+    ASSERT_EQ(symbols.sourceMappings.size(), 1);
+    EXPECT_EQ(symbols.sourceMappings.first().from, QStringLiteral("/build/src"));
+    ASSERT_EQ(symbols.natvisFiles.size(), 3);
+    EXPECT_EQ(symbols.natvisFiles.at(0), QStringLiteral("C:/toolchain/std.natvis"));
+    EXPECT_EQ(symbols.natvisFiles.at(1), QStringLiteral("C:/proj/proj.natvis"));
+    EXPECT_EQ(symbols.natvisFiles.at(2), QStringLiteral("C:/me/mine.natvis"));
+}
+
+#if defined(Q_OS_UNIX)
+namespace {
+
+/// The commands the fake debugger has been fed so far.
+QStringList loggedCommands(const QString& path)
+{
+    QFile log(path);
+    if (!log.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    return QString::fromUtf8(log.readAll())
+        .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+}
+
+}  // namespace
+
+TEST(DebuggerController, TheSymbolLayerIsInTheStartBatchBeforeBreakpointsAndRun)
+{
+    FakeGdb fake;
+    ASSERT_TRUE(fake.ready);
+
+    DebuggerController controller;
+    controller.setDebuggerPath(fake.debuggerPath);
+    LightCpp::Workbench::Debug::SymbolSettings symbols;
+    symbols.sourceMappings.append(
+        {QStringLiteral("/build/src"), QStringLiteral("/work/src")});
+    symbols.symbolSearchPaths.append(QStringLiteral("/usr/lib/debug"));
+    // gdb has no natvis: listing one must not produce a command at all.
+    symbols.natvisFiles.append(QStringLiteral("ignored.natvis"));
+    controller.setSymbolSettings(symbols);
+
+    const DebugBreakpoint bp{QStringLiteral("/work/src/main.cpp"), 2};
+    ASSERT_TRUE(controller.start(fake.targetPath, fake.dir.path(), {bp}));
+
+    QStringList commands;
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < 2000) {
+        commands = loggedCommands(fake.commandLogPath);
+        if (commands.contains(QStringLiteral("-exec-run"))) {
+            break;
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    controller.stop();
+
+    const auto indexOf = [&commands](const QString& command) {
+        return commands.indexOf(command);
+    };
+    const int charset = indexOf(QStringLiteral("-gdb-set charset UTF-8"));
+    const int async = indexOf(QStringLiteral("-gdb-set mi-async on"));
+    const int substitute = indexOf(
+        QStringLiteral("set substitute-path /build/src /work/src"));
+    const int fileDirectory = indexOf(
+        QStringLiteral("set debug-file-directory /usr/lib/debug"));
+    const int pretty =
+        indexOf(QStringLiteral("-enable-pretty-printing"));
+    const int object = indexOf(QStringLiteral("set print object on"));
+    const int plant =
+        indexOf(QStringLiteral("-break-insert \"/work/src/main.cpp:3\""));
+    const int run = indexOf(QStringLiteral("-exec-run"));
+    ASSERT_GE(charset, 0);
+    ASSERT_GE(substitute, 0);
+    ASSERT_GE(fileDirectory, 0);
+    ASSERT_GE(pretty, 0);
+    ASSERT_GE(object, 0);
+    ASSERT_GE(plant, 0);
+    ASSERT_GE(run, 0);
+    // The charset has to be negotiated before any command carrying a path,
+    // and the display switches (no path) have to be in effect before the run.
+    EXPECT_LT(charset, async);
+    EXPECT_LT(charset, substitute);
+    EXPECT_LT(substitute, plant);
+    EXPECT_LT(fileDirectory, plant);
+    EXPECT_LT(plant, run);
+    for (const int switchIndex : {pretty, object}) {
+        EXPECT_LT(switchIndex, plant);
+        EXPECT_LT(switchIndex, run);
+    }
+    for (const QString& command : commands) {
+        EXPECT_FALSE(command.contains(QLatin1String("natvis")));
+    }
+}
+
+TEST(DebuggerController, ASymbolLayerThatIsOffSendsNoDisplaySwitches)
+{
+    FakeGdb fake;
+    ASSERT_TRUE(fake.ready);
+
+    DebuggerController controller;
+    controller.setDebuggerPath(fake.debuggerPath);
+    LightCpp::Workbench::Debug::SymbolSettings symbols;
+    symbols.prettyPrinting = false;
+    symbols.showEnumerators = false;
+    symbols.dynamicType = false;
+    controller.setSymbolSettings(symbols);
+
+    ASSERT_TRUE(controller.start(fake.targetPath, fake.dir.path(), {}));
+    QStringList commands;
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < 2000) {
+        commands = loggedCommands(fake.commandLogPath);
+        if (commands.contains(QStringLiteral("-exec-run"))) {
+            break;
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    controller.stop();
+
+    EXPECT_FALSE(commands.contains(QStringLiteral("-enable-pretty-printing")));
+    EXPECT_FALSE(commands.contains(QStringLiteral("set print pretty on")));
+    EXPECT_FALSE(commands.contains(QStringLiteral("set print object on")));
+}
+#endif
+
+#if defined(Q_OS_UNIX)
+namespace {
+
+/// A fake gdb that stops inside a remapped file: the debug info names
+/// `/build/main.cpp`, the mapping sends gdb to a file under the temp
+/// directory, and gdb reports both spellings in the frame.
+struct RemappedFakeGdb {
+    QTemporaryDir dir;
+    QString debuggerPath;
+    QString targetPath;
+    QString localSource;
+    bool ready = false;
+
+    RemappedFakeGdb()
+    {
+        debuggerPath = dir.filePath(QStringLiteral("gdb"));
+        targetPath = dir.filePath(QStringLiteral("program"));
+        localSource = dir.filePath(QStringLiteral("main.cpp"));
+        const QByteArray stopped =
+            "%s*stopped,reason=\"breakpoint-hit\",disp=\"keep\",bkptno=\"1\","
+            "frame={addr=\"0x1\",func=\"main\",args=[],file=\"/build/main.cpp\","
+            "fullname=\"" + localSource.toUtf8()
+            + "\",line=\"7\"},thread-id=\"1\",stopped-threads=\"all\"";
+        const QByteArray script =
+            "#!/bin/sh\n"
+            "while IFS= read -r command; do\n"
+            "  case \"$command\" in\n"
+            "    *-break-insert*) token=${command%%-*}; printf '%s^done\\n' \"$token\" ;;\n"
+            "    -exec-run) printf '" + stopped + "\\n' '' ;;\n"
+            "    -gdb-exit) exit 0 ;;\n"
+            "  esac\n"
+            "done\n";
+        ready = writeFile(debuggerPath, script)
+                && writeFile(targetPath, QByteArray("target"))
+                && writeFile(localSource, QByteArray("int main() {}\n"));
+        const QFile::Permissions executable =
+            QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
+        ready = ready && QFile::setPermissions(debuggerPath, executable)
+                && QFile::setPermissions(targetPath, executable);
+    }
+};
+
+}  // namespace
+
+TEST(DebuggerController, APausedFrameOpensTheMappedFileNotTheBuildPath)
+{
+    RemappedFakeGdb fake;
+    ASSERT_TRUE(fake.ready);
+
+    DebuggerController controller;
+    controller.setDebuggerPath(fake.debuggerPath);
+    QString pausedFile;
+    int pausedLine = -1;
+    QObject::connect(&controller, &DebuggerController::paused,
+                     [&pausedFile, &pausedLine](const QString& file, int line) {
+                         pausedFile = file;
+                         pausedLine = line;
+                     });
+
+    ASSERT_TRUE(controller.start(fake.targetPath, fake.dir.path(), {}));
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < 2000 && pausedFile.isEmpty()) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    controller.stop();
+
+    // `file` is what the compiler wrote; only `fullname` is a path on this
+    // machine, which is what `set substitute-path` rewrites.
+    EXPECT_EQ(pausedFile, fake.localSource);
+    EXPECT_EQ(pausedLine, 6);
+}
+#endif

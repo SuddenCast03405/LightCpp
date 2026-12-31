@@ -193,6 +193,14 @@ private:
     /// The current selection survives when its id is still present.
     void rebuildRunTerminalCombo();
 
+    // --- debug symbols ------------------------------------------------------
+    void loadDebugSymbols(const LightCpp::Settings::DebugSymbols& symbols);
+    /// Read the controls back into `symbols`.
+    void commitDebugSymbols(LightCpp::Settings::DebugSymbols* symbols);
+    /// Show what the controls currently ask for, and warn about a type two
+    /// natvis files both visualise (the "why is my visualiser ignored?"
+    /// question, answered before it is asked).
+    void refreshDebugSymbolSummary();
     // --- toolchain master-detail --------------------------------------------
     void loadToolchainForm(int toolchainIndex);
     void commitToolchainForm();
@@ -413,6 +421,21 @@ private:
     QComboBox* clangFormatStyle_ = nullptr;
     QComboBox* formattingGlobalStyle_ = nullptr;
     QPlainTextEdit* formattingDefaultStyleContent_ = nullptr;
+
+    // --- preferences page: debugger symbol layer ------------------------------
+    QCheckBox* debugPrettyPrinting_ = nullptr;
+    QCheckBox* debugShowEnumerators_ = nullptr;
+    QCheckBox* debugDynamicType_ = nullptr;
+    /// from -> to rows of debug.symbols.sourceMappings.
+    QTableWidget* debugSourceMappings_ = nullptr;
+    /// path + origin rows of debug.symbols.natvisFiles.
+    QTableWidget* debugNatvis_ = nullptr;
+    QPlainTextEdit* debugSymbolSearchPaths_ = nullptr;
+    QPlainTextEdit* debugSymbolFiles_ = nullptr;
+    QLabel* debugSymbolSummary_ = nullptr;
+    /// false while the controls are being filled, so the natvis origin combos
+    /// and the table rows do not look like user edits.
+    bool debugSymbolsLoaded_ = false;
 };
 
 }  // namespace LightCpp::App

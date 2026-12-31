@@ -455,6 +455,59 @@ TEST(DebugSymbols, CdbHasNoPrettyPrinterAndNothingIsSentInstead)
     EXPECT_TRUE(Debug::enumDisplayCommands(Debug::Backend::Cdb, true).isEmpty());
 }
 
+TEST(DebugSymbols, GdbGetsNoEnumCommandItDoesNotHave)
+{
+    // gdb 16.3 answers `set print enum on` with
+    // ^error,msg="Undefined set print command: \"enum on\"." — the option
+    // never existed, and the error record was arriving in every session.
+    const auto commands = Debug::enumDisplayCommands(Debug::Backend::Gdb, true);
+    for (const QString& command : commands) {
+        EXPECT_FALSE(command.contains(QLatin1String("print enum")));
+    }
+    EXPECT_EQ(commands, QStringList{QStringLiteral("set print pretty on")});
+    EXPECT_EQ(Debug::enumDisplayCommands(Debug::Backend::Gdb, false),
+              QStringList{QStringLiteral("set print pretty off")});
+}
+
+TEST(DebugSymbols, LldbGetsEverySourceMappingInOneCommand)
+{
+    // `settings set target.source-map` replaces the whole map:
+    // measured on lldb 19.1.7, two calls left only the second pair, so one
+    // command has to carry them all.
+    const QList<Debug::PathMapping> mappings{
+        {QStringLiteral("/build1"), QStringLiteral("/work/a")},
+        {QStringLiteral("/build2"), QStringLiteral("/work/b")},
+    };
+    const auto commands =
+        Debug::sourceMappingCommands(Debug::Backend::Lldb, mappings);
+    ASSERT_EQ(commands.size(), 1);
+    EXPECT_EQ(commands.first(),
+              QStringLiteral("settings set target.source-map /build1 /work/a "
+                             "/build2 /work/b"));
+    // gdb, by contrast, keeps one rule per command: each one appends.
+    EXPECT_EQ(Debug::sourceMappingCommands(Debug::Backend::Gdb, mappings).size(),
+              2);
+}
+
+TEST(DebugSymbols, NatvisOriginNamesRoundTrip)
+{
+    using Debug::NatvisOrigin;
+    const QList<Debug::NatvisOrigin> origins{
+        NatvisOrigin::Toolchain, NatvisOrigin::Public, NatvisOrigin::Private,
+        NatvisOrigin::Project, NatvisOrigin::User};
+    for (const Debug::NatvisOrigin origin : origins) {
+        EXPECT_EQ(Debug::natvisOriginFromName(Debug::natvisOriginName(origin)),
+                  origin);
+    }
+    // Case and whitespace come from hand-written documents.
+    EXPECT_EQ(Debug::natvisOriginFromName(QStringLiteral(" PROJECT ")),
+              NatvisOrigin::Project);
+    // A typo lands on User, not Toolchain: the file was listed on purpose,
+    // and the lowest precedence would let another file shadow it silently.
+    EXPECT_EQ(Debug::natvisOriginFromName(QStringLiteral("usr")),
+              NatvisOrigin::User);
+}
+
 TEST(DebugSymbols, SubstitutePathQuotesBothHalves)
 {
     Debug::PathMapping mapping;

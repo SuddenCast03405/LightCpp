@@ -14383,6 +14383,15 @@ void MainWindow::onStartDebugging()
         pluginManager_ != nullptr ? pluginManager_->identifyDebugger(debugger)
                                   : QString();
     applyDebuggerProtocol(profileId);
+    // debug.symbols becomes this session's path mapping / pretty-printing /
+    // natvis batch; the controller places it before the first breakpoint and
+    // the run command.
+    debugger_->setSymbolSettings(
+        LightCpp::App::symbolSettingsFrom(debugSymbols_));
+    outputPanel_->appendDebugOutput(
+        tr("Symbol layer: %1")
+            .arg(LightCpp::Workbench::Debug::describe(
+                debugger_->symbolSettings())));
     inspector_->setDialect(
         pluginManager_ != nullptr && !profileId.isEmpty()
             ? pluginManager_->debuggerDialectFor(profileId)
@@ -14527,6 +14536,14 @@ void MainWindow::onAttachDebugging()
     debugger_->setDebuggerPath(path);
     debugger_->setLaunchArguments(debuggerLaunchArguments(path));
     applyDebuggerProtocol(profileId);
+    // Same symbol layer as a fresh start: attaching to a core is exactly the
+    // case where the build machine's source paths differ from this one's.
+    debugger_->setSymbolSettings(
+        LightCpp::App::symbolSettingsFrom(debugSymbols_));
+    outputPanel_->appendDebugOutput(
+        tr("Symbol layer: %1")
+            .arg(LightCpp::Workbench::Debug::describe(
+                debugger_->symbolSettings())));
     inspector_->setDialect(pluginManager_->debuggerDialectFor(profileId));
     inspector_->setCurrentThread(0);
     inspector_->setCurrentFrame(-1);
@@ -15885,6 +15902,16 @@ void MainWindow::applyPreferences()
 
     // --- tool paths --------------------------------------------------------
     git_->setToolPath(resolvedGitPath());
+
+    // --- debugger: the symbol layer ----------------------------------------
+    // Kept as the source for the next session (a live session keeps the
+    // commands it started with) and handed to the controller now, so the
+    // panel's next start does not depend on which of the two paths ran last.
+    debugSymbols_ = prefs.debugSymbols;
+    if (debugger_ != nullptr) {
+        debugger_->setSymbolSettings(
+        LightCpp::App::symbolSettingsFrom(debugSymbols_));
+    }
 
     // --- shortcuts ----------------------------------------------------------
     // An empty setting means "no shortcut" for clangd's toggle (it had none

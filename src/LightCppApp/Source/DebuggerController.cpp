@@ -291,9 +291,14 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
         dapPort_ = probe.serverPort();
         probe.close();
     }
+    // An attach batch is the plugin's list and is used as given, except for
+    // the symbol layer: its switches are the host's, and they must be in
+    // effect before the target exists so the first frame already prints
+    // readably.
     pendingCommands_ = dap
         ? QStringList()
-        : (startFromCommands ? commands : startCommands(toPlant));
+        : (startFromCommands ? symbolStartupCommands() + commands
+                             : startCommands(toPlant));
 
     process_ = new QProcess(this);
     process_->setProcessChannelMode(QProcess::MergedChannels);
@@ -814,6 +819,9 @@ QStringList removeBreakpointCommands(DebuggerController::Backend backend,
 QStringList DebuggerController::startCommands(
     const QList<DebugBreakpoint>& breakpoints) const
 {
+    // The symbol layer's switches, for this session's backend (empty for DAP
+    // and for settings a backend has no equivalent of).
+    const QStringList symbols = symbolStartupCommands();
     QStringList commands;
     switch (sessionBackend_) {
     case Backend::Gdb:
@@ -831,12 +839,17 @@ QStringList DebuggerController::startCommands(
         // runs produces no record at all. It has to be set before the first
         // run, hence its place here rather than with the interrupt itself.
         commands << QStringLiteral("-gdb-set mi-async on");
+        // Path rewriting and the display switches go after the charset (they
+        // carry paths too) and before the run: a pretty-printer enabled once
+        // the target stopped would leave the first frame's tree in raw form.
+        commands << symbols;
         for (const DebugBreakpoint& bp : breakpoints) {
             commands << addBreakpointCommand(Backend::Gdb, bp);
         }
         commands << QStringLiteral("-exec-run");
         break;
     case Backend::Lldb:
+        commands << symbols;
         for (const DebugBreakpoint& bp : breakpoints) {
             commands << addBreakpointCommand(Backend::Lldb, bp);
         }
@@ -855,6 +868,10 @@ QStringList DebuggerController::startCommands(
         // ".lines" would switch it back off — ".lines -e" is idempotent.
         // `bp `file:line`` plants each breakpoint.
         commands << QStringLiteral(".lines -e");
+        // natvis is loaded before `g` there: cdb's console only reads the
+        // next line once the target stops, and by then the IDE is already
+        // asking for variables.
+        commands << symbols;
         for (const DebugBreakpoint& bp : breakpoints) {
             commands << addBreakpointCommand(Backend::Cdb, bp);
         }
@@ -864,6 +881,17 @@ QStringList DebuggerController::startCommands(
         break;
     }
     return commands;
+}
+
+QStringList DebuggerController::symbolStartupCommands() const
+{
+    const LightCpp::Workbench::Debug::Backend backend =
+        symbolBackend(sessionBackend_);
+    if (backend == LightCpp::Workbench::Debug::Backend::Unknown) {
+        return {};
+    }
+    return LightCpp::Workbench::Debug::startupCommands(backend,
+                                                       symbolSettings_);
 }
 
 QString DebuggerController::contCommand() const
@@ -1564,13 +1592,22 @@ void DebuggerController::handleGdbLine(const QString& line)
         paused_ = true;
         static const QRegularExpression filePattern(
             QStringLiteral("file=\"([^\"]*)\""));
+        // `fullname` is the path gdb resolved the DWARF name to, which is the
+        // one `set substitute-path` rewrites: with a mapping in place gdb
+        // reports file="/build/x.cpp" and fullname="/home/me/x.cpp", and only
+        // the second exists on this machine.
+        static const QRegularExpression fullNamePattern(
+            QStringLiteral("fullname=\"([^\"]*)\""));
         static const QRegularExpression linePattern(
             QStringLiteral("line=\"(\\d+)\""));
+        const auto fullNameMatch = fullNamePattern.match(line);
         const auto fileMatch = filePattern.match(line);
         const auto lineMatch = linePattern.match(line);
         QString file;
         int lineNumber = -1;
-        if (fileMatch.hasMatch()) {
+        if (fullNameMatch.hasMatch()) {
+            file = normalizePath(unescapeMi(fullNameMatch.captured(1)));
+        } else if (fileMatch.hasMatch()) {
             file = normalizePath(unescapeMi(fileMatch.captured(1)));
         }
         if (lineMatch.hasMatch()) {
@@ -1725,6 +1762,62 @@ void DebuggerController::handleCdbLine(const QString& line)
         paused_ = false;
         emit logLine(tr("target exited"));
     }
+}
+
+// ---------------------------------------------------------------------------
+// Symbol layer
+// ---------------------------------------------------------------------------
+
+LightCpp::Workbench::Debug::Backend symbolBackend(
+    DebuggerController::Backend backend)
+{
+    switch (backend) {
+    case DebuggerController::Backend::Gdb:
+        return LightCpp::Workbench::Debug::Backend::Gdb;
+    case DebuggerController::Backend::Lldb:
+        return LightCpp::Workbench::Debug::Backend::Lldb;
+    case DebuggerController::Backend::Cdb:
+        return LightCpp::Workbench::Debug::Backend::Cdb;
+    case DebuggerController::Backend::Dap:
+    case DebuggerController::Backend::Unknown:
+        break;
+    }
+    // DAP has no console: the adapter decides how values print, and writing a
+    // `set print pretty` line into the framed protocol would corrupt it.
+    return LightCpp::Workbench::Debug::Backend::Unknown;
+}
+
+LightCpp::Workbench::Debug::SymbolSettings symbolSettingsFrom(
+    const LightCpp::Settings::DebugSymbols& settings)
+{
+    using LightCpp::Workbench::Debug::NatvisCandidate;
+    LightCpp::Workbench::Debug::SymbolSettings out;
+    out.prettyPrinting = settings.prettyPrinting;
+    out.showEnumerators = settings.showEnumerators;
+    out.dynamicType = settings.dynamicType;
+    for (const LightCpp::Settings::SourceMapping& mapping :
+         settings.sourceMappings) {
+        out.sourceMappings.append({mapping.from, mapping.to});
+    }
+    out.symbolSearchPaths = settings.symbolSearchPaths;
+    out.symbolFiles = settings.symbolFiles;
+    // The document keeps the files in the order the user typed them; the
+    // debugger has to load them lowest precedence first for "later wins" to
+    // mean "the more specific file wins".
+    QList<NatvisCandidate> candidates;
+    candidates.reserve(settings.natvisFiles.size());
+    for (const LightCpp::Settings::NatvisFile& file : settings.natvisFiles) {
+        NatvisCandidate candidate;
+        candidate.path = file.path;
+        candidate.origin =
+            LightCpp::Workbench::Debug::natvisOriginFromName(file.origin);
+        candidates.append(candidate);
+    }
+    for (const LightCpp::Workbench::Debug::NatvisFile& file :
+         LightCpp::Workbench::Debug::orderNatvis(candidates)) {
+        out.natvisFiles.append(file.path);
+    }
+    return out;
 }
 
 }  // namespace LightCpp::App

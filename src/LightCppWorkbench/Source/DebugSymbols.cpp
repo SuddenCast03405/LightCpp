@@ -82,15 +82,14 @@ QStringList enumDisplayCommands(Backend backend, bool enabled)
 {
     switch (backend) {
     case Backend::Gdb:
-        // gdb 13+ has `set print enum`; older ones print the enumerator name
-        // whenever the type is known, so the second command is the one that
-        // matters on those and is harmless on the new ones.
-        return {
-            QStringLiteral("set print enum %1")
-                .arg(enabled ? QStringLiteral("on") : QStringLiteral("off")),
-            QStringLiteral("set print pretty %1")
-                .arg(enabled ? QStringLiteral("on") : QStringLiteral("off")),
-        };
+        // gdb has no `set print enum`: 16.3 answers it with
+        // ^error,msg="Undefined set print command: \"enum on\"", and no
+        // release before it had the option either. What gdb does have is the
+        // pretty formatter for structures, which is the same switch the
+        // display side needs; enumerators themselves are printed by name
+        // whenever the type is known, so nothing else has to be asked for.
+        return {QStringLiteral("set print pretty %1")
+                    .arg(enabled ? QStringLiteral("on") : QStringLiteral("off"))};
     case Backend::Lldb:
         return {QStringLiteral("settings set target.enable-synthetic-value %1")
                     .arg(enabled ? QStringLiteral("true") : QStringLiteral("false"))};
@@ -124,40 +123,58 @@ QStringList dynamicTypeCommands(Backend backend, bool enabled)
 QStringList sourceMappingCommands(Backend backend,
                                   const QList<PathMapping>& mappings)
 {
-    QStringList commands;
-    int count = 0;
+    QList<PathMapping> valid;
     for (const PathMapping& mapping : mappings) {
         if (!mapping.isValid()) {
             continue;
         }
-        if (++count > SymbolSettings::kMaxMappings) {
+        if (valid.size() >= SymbolSettings::kMaxMappings) {
             break;
         }
-        switch (backend) {
-        case Backend::Gdb:
+        valid.append(mapping);
+    }
+    if (valid.isEmpty()) {
+        return {};
+    }
+    switch (backend) {
+    case Backend::Gdb: {
+        // One rule per command: gdb appends each substitute-path rule to its
+        // list (a repeated FROM replaces its own target, which is what a
+        // settings file means by listing it twice).
+        QStringList commands;
+        for (const PathMapping& mapping : valid) {
             commands.append(substitutePathCommand(mapping));
-            break;
-        case Backend::Lldb:
-            // One rule per command: lldb's source-map is a single ordered list
-            // and a second call replaces the first, so it must be given as one
-            // pair per invocation (lldb accepts repeated FROM TO pairs, but
-            // only in one command — keep one pair per call for clarity).
-            commands.append(QStringLiteral("settings set target.source-map %1 %2")
-                                .arg(quoteArgument(mapping.from),
-                                     quoteArgument(mapping.to)));
-            break;
-        case Backend::Cdb:
-            // cdb's .srcpath takes a single search path, not a mapping; the
-            // destination is what matters, and the debugger finds the file
-            // under it by name.
+        }
+        return commands;
+    }
+    case Backend::Lldb: {
+        // One command for *all* the rules: `settings set target.source-map`
+        // replaces the whole map, so a second call drops the first pair
+        // (measured on lldb 19.1.7: two calls leave only the second). lldb
+        // takes repeated FROM TO pairs and keeps them as an ordered list.
+        QStringList arguments;
+        for (const PathMapping& mapping : valid) {
+            arguments.append(quoteArgument(mapping.from));
+            arguments.append(quoteArgument(mapping.to));
+        }
+        return {QStringLiteral("settings set target.source-map %1")
+                    .arg(arguments.join(QLatin1Char(' ')))};
+    }
+    case Backend::Cdb: {
+        // cdb's .srcpath takes a single search path, not a mapping; the
+        // destination is what matters, and the debugger finds the file under
+        // it by name.
+        QStringList commands;
+        for (const PathMapping& mapping : valid) {
             commands.append(QStringLiteral(".srcpath+ %1")
                                 .arg(quoteArgument(mapping.to)));
-            break;
-        case Backend::Unknown:
-            break;
         }
+        return commands;
     }
-    return commands;
+    case Backend::Unknown:
+        break;
+    }
+    return {};
 }
 
 QStringList symbolPathCommands(Backend backend, const QStringList& paths)
@@ -217,6 +234,24 @@ QString natvisOriginName(NatvisOrigin origin)
     case NatvisOrigin::User:      return QStringLiteral("user");
     }
     return QStringLiteral("unknown");
+}
+
+NatvisOrigin natvisOriginFromName(const QString& name)
+{
+    const QString lower = name.trimmed().toLower();
+    if (lower == QLatin1String("toolchain")) {
+        return NatvisOrigin::Toolchain;
+    }
+    if (lower == QLatin1String("public")) {
+        return NatvisOrigin::Public;
+    }
+    if (lower == QLatin1String("private")) {
+        return NatvisOrigin::Private;
+    }
+    if (lower == QLatin1String("project")) {
+        return NatvisOrigin::Project;
+    }
+    return NatvisOrigin::User;
 }
 
 QList<NatvisFile> orderNatvis(const QList<NatvisCandidate>& candidates)

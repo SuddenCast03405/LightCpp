@@ -1523,6 +1523,10 @@ private:
     /// The debug session (gdb / lldb / cdb). Created in the constructor.
     LightCpp::App::DebuggerController* debugger_ = nullptr;
     LightCpp::App::DebugInspector* inspector_ = nullptr;
+    /// debug.symbols as the last applyPreferences() read it. Kept here so a
+    /// session starts with the settings in force when it was started; the
+    /// controller turns them into the backend's own commands.
+    LightCpp::Settings::DebugSymbols debugSymbols_;
     /// Breakpoints as "normalizedPath:line" keys — survives tab switches and
     /// is replayed into every new debug session.
     QSet<QString> breakpointKeys_;

@@ -71,12 +71,13 @@ struct SymbolSettings {
 [[nodiscard]] QStringList startupCommands(Backend backend,
                                           const SymbolSettings& settings);
 
-/// `-enable-pretty-printing` (gdb), `type synthetic enable` (lldb), none (cdb).
+/// `-enable-pretty-printing` (gdb), `settings set target.enable-synthetic-value`
+/// (lldb), none (cdb).
 [[nodiscard]] QStringList prettyPrintCommands(Backend backend, bool enabled);
 
 /// `set print pretty on|off` (gdb) / `settings set target.enable-synthetic-value`
-/// (lldb). `showEnumerators` additionally asks gdb not to print enums as
-/// numbers.
+/// (lldb). gdb has no enum-specific switch — enumerators print by name
+/// whenever the type is known — so its pretty formatter is the whole of it.
 [[nodiscard]] QStringList enumDisplayCommands(Backend backend, bool enabled);
 
 /// `set print object on|off` (gdb) / `settings set target.prefer-dynamic-value`
@@ -88,7 +89,9 @@ struct SymbolSettings {
 ///
 /// gdb's form takes exactly two arguments, so both are quoted; a Windows path
 /// with a drive letter keeps its colon because gdb treats the pair as two
-/// whitespace-separated words rather than as `a:b`.
+/// whitespace-separated words rather than as `a:b`. lldb takes every pair in
+/// one command: a second `settings set target.source-map` replaces the map
+/// rather than adding to it, so all rules must arrive together.
 [[nodiscard]] QStringList sourceMappingCommands(
     Backend backend, const QList<PathMapping>& mappings);
 
@@ -127,6 +130,12 @@ enum class NatvisOrigin {
 };
 
 [[nodiscard]] QString natvisOriginName(NatvisOrigin origin);
+
+/// The inverse of natvisOriginName(), for origins read from a document. An
+/// unrecognised name (a typo in a hand-written settings file) becomes `User`
+/// rather than `Toolchain`: the file was listed deliberately, and picking the
+/// lowest precedence would silently let another file shadow it.
+[[nodiscard]] NatvisOrigin natvisOriginFromName(const QString& name);
 
 /// A file plus what it claims: its origin and the types it defines.
 struct NatvisCandidate {
