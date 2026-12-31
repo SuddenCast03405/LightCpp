@@ -43,6 +43,7 @@ add_executable(LightCppAppTests
     DapControllerTests.cpp
     DapProtocolTests.cpp
     DebuggerControllerTests.cpp
+    DebuggerSettingsTests.cpp
     DebugInspectEndToEndTests.cpp
     DebuggerDialectTests.cpp
     DebugLogWindowTests.cpp
@@ -106,6 +107,8 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/DebugBreakpoints.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/DapProtocol.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/DebugBreakpoints.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/DebuggerSettings.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/DebuggerSettings.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/DebugViews.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/DebugViews.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/DebugViewsModel.hpp

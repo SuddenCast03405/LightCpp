@@ -324,6 +324,9 @@ private slots:
     /// when no plugin recognises it (the controller then uses its defaults).
     [[nodiscard]] QStringList
     debuggerLaunchArguments(const QString& program) const;
+    /// Push the Debugger settings page's block for the controller's current
+    /// backend into the controller (extra arguments, environment, symbols).
+    void applyDebuggerUserSettings();
     /// Tell the controller which wire protocol the profile speaks and hand it
     /// the plugin's framing adapter (nullptr keeps the built-in DAP framing).
     void applyDebuggerProtocol(const QString& profileId);

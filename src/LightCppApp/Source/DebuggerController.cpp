@@ -159,6 +159,17 @@ QString DebuggerController::backendName() const
     }
 }
 
+QString DebuggerController::backendKey() const
+{
+    switch (backend_) {
+    case Backend::Gdb:   return QStringLiteral("gdb");
+    case Backend::Lldb:  return QStringLiteral("lldb");
+    case Backend::Cdb:   return QStringLiteral("cdb");
+    case Backend::Dap:   return QStringLiteral("dap");
+    default:             return {};
+    }
+}
+
 bool DebuggerController::isSupportedDebugger(const QString& exePath)
 {
     return backendForPath(exePath) != Backend::Unknown;
@@ -201,7 +212,13 @@ bool DebuggerController::startAttached(const QString& exePath,
     // Attach plants no breakpoints (nothing has run yet) and, for a live
     // process, resumes it — that is what "attach" means to a user who then
     // expects the program to keep going.
-    QStringList commands = attachCommands;
+    //
+    // Symbol search paths matter *more* when attaching (a core file's binary
+    // is often not next to its debug info), and they are settable before the
+    // file is loaded, so the symbol batch goes first.
+    QStringList commands = LightCpp::Workbench::Debug::startupCommands(
+        symbolBackend(backend_), symbolSettings_);
+    commands.append(attachCommands);
     if (resumeAfterAttach) {
         commands << QStringLiteral("-exec-continue");
     }
@@ -303,6 +320,13 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
     const QString debuggerDir = QFileInfo(debuggerPath_).absolutePath();
     env.insert(QStringLiteral("PATH"),
                debuggerDir + QDir::listSeparator() + env.value(QStringLiteral("PATH")));
+    // User environment comes last: an explicit value from the settings page
+    // must be able to replace what the debugger inherited.
+    for (const auto& entry : std::as_const(environment_)) {
+        if (!entry.first.trimmed().isEmpty()) {
+            env.insert(entry.first.trimmed(), entry.second);
+        }
+    }
     process_->setProcessEnvironment(env);
     if (!workDir.isEmpty()) {
         process_->setWorkingDirectory(workDir);
@@ -366,6 +390,7 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
         for (const QString& argument : launchArguments_) {
             arguments.append(expandDapArgument(argument));
         }
+        arguments.append(extraLaunchArguments_);
         break;
     case Backend::Gdb:
         if (pluginArguments) {
@@ -374,12 +399,17 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
             arguments << QStringLiteral("--interpreter=mi2")
                       << QStringLiteral("--quiet");
         }
+        // Options from the settings page are still debugger options, so they
+        // must come before the program path — everything after it is the
+        // inferior's argv.
+        arguments.append(extraLaunchArguments_);
         arguments << exePath;
         break;
     case Backend::Lldb:
         if (pluginArguments) {
             arguments = launchArguments_;
         }
+        arguments.append(extraLaunchArguments_);
         arguments << exePath;
         // LLDB's Windows backend needs the debugger process to own a console
         // when it creates the debuggee; launched from a GUI process (no
@@ -400,6 +430,7 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
         } else {
             arguments << QStringLiteral("-lines");
         }
+        arguments.append(extraLaunchArguments_);
         arguments << exePath;
         break;
     default:
@@ -811,6 +842,15 @@ QStringList removeBreakpointCommands(DebuggerController::Backend backend,
     }
 }
 
+QStringList DebuggerController::symbolStartupCommands() const
+{
+    if (sessionBackend_ == Backend::Dap) {
+        return {};
+    }
+    return LightCpp::Workbench::Debug::startupCommands(
+        symbolBackend(sessionBackend_), symbolSettings_);
+}
+
 QStringList DebuggerController::startCommands(
     const QList<DebugBreakpoint>& breakpoints) const
 {
@@ -831,12 +871,17 @@ QStringList DebuggerController::startCommands(
         // runs produces no record at all. It has to be set before the first
         // run, hence its place here rather than with the interrupt itself.
         commands << QStringLiteral("-gdb-set mi-async on");
+        // Symbol switches come after the protocol setup and before the first
+        // frame is read: source mapping and pretty printing cannot be applied
+        // retroactively to a variable tree the user is already looking at.
+        commands.append(symbolStartupCommands());
         for (const DebugBreakpoint& bp : breakpoints) {
             commands << addBreakpointCommand(Backend::Gdb, bp);
         }
         commands << QStringLiteral("-exec-run");
         break;
     case Backend::Lldb:
+        commands.append(symbolStartupCommands());
         for (const DebugBreakpoint& bp : breakpoints) {
             commands << addBreakpointCommand(Backend::Lldb, bp);
         }
@@ -855,6 +900,7 @@ QStringList DebuggerController::startCommands(
         // ".lines" would switch it back off — ".lines -e" is idempotent.
         // `bp `file:line`` plants each breakpoint.
         commands << QStringLiteral(".lines -e");
+        commands.append(symbolStartupCommands());
         for (const DebugBreakpoint& bp : breakpoints) {
             commands << addBreakpointCommand(Backend::Cdb, bp);
         }
@@ -1724,6 +1770,21 @@ void DebuggerController::handleCdbLine(const QString& line)
     if (line.contains(QLatin1String(" exited, returning "))) {
         paused_ = false;
         emit logLine(tr("target exited"));
+    }
+}
+
+LightCpp::Workbench::Debug::Backend symbolBackend(
+    DebuggerController::Backend backend)
+{
+    switch (backend) {
+    case DebuggerController::Backend::Gdb:
+        return LightCpp::Workbench::Debug::Backend::Gdb;
+    case DebuggerController::Backend::Lldb:
+        return LightCpp::Workbench::Debug::Backend::Lldb;
+    case DebuggerController::Backend::Cdb:
+        return LightCpp::Workbench::Debug::Backend::Cdb;
+    default:
+        return LightCpp::Workbench::Debug::Backend::Unknown;
     }
 }
 

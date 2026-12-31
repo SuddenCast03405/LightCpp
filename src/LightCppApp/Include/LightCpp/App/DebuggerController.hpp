@@ -28,6 +28,7 @@
 #include <QObject>
 #include <QHash>
 #include <QJsonObject>
+#include <QPair>
 #include <QProcess>
 #include <QString>
 #include <QStringList>
@@ -35,6 +36,7 @@
 #include <memory>
 
 #include "LightCpp/Plugin/Debugger.hpp"
+#include "LightCpp/Workbench/DebugSymbols.hpp"
 
 class QTcpSocket;
 
@@ -81,6 +83,49 @@ public:
     {
         return launchArguments_;
     }
+
+    /// Extra command-line arguments from the Debugger settings page. They are
+    /// inserted after the plugin's arguments and before the target path, so
+    /// the debugger reads them as its own options.
+    void setExtraLaunchArguments(const QStringList& arguments)
+    {
+        extraLaunchArguments_ = arguments;
+    }
+    [[nodiscard]] const QStringList& extraLaunchArguments() const
+    {
+        return extraLaunchArguments_;
+    }
+
+    /// Environment variables added to the debugger process, as name/value
+    /// pairs. Entries without a usable name are the caller's problem; the
+    /// session skips them.
+    void setEnvironment(const QList<QPair<QString, QString>>& environment)
+    {
+        environment_ = environment;
+    }
+    [[nodiscard]] const QList<QPair<QString, QString>>& environment() const
+    {
+        return environment_;
+    }
+
+    /// The symbol-layer switches (pretty printing, extra symbol directories)
+    /// applied at the start of a console session. Ignored by DAP sessions,
+    /// whose adapter owns its own presentation.
+    void setSymbolSettings(
+        const LightCpp::Workbench::Debug::SymbolSettings& settings)
+    {
+        symbolSettings_ = settings;
+    }
+    [[nodiscard]] const LightCpp::Workbench::Debug::SymbolSettings&
+    symbolSettings() const
+    {
+        return symbolSettings_;
+    }
+
+    /// "gdb" / "lldb" / "cdb" / "dap", or empty when the path names no known
+    /// backend. This is the key the Debugger settings page stores settings
+    /// under.
+    [[nodiscard]] QString backendKey() const;
 
     /// Which wire protocol the plugin says this profile speaks.
     ///
@@ -287,6 +332,9 @@ private:
     // Breakpoints are not here: they are the three free functions below, so a
     // test can check the dialect without a debugger to talk to.
     QStringList startCommands(const QList<DebugBreakpoint>& breakpoints) const;
+    /// The symbol layer's startup batch (source maps, symbol paths, pretty
+    /// printing) for the current backend. Empty for DAP.
+    [[nodiscard]] QStringList symbolStartupCommands() const;
     /// Shared tail of start()/startAttached(): process setup, launch, the
     /// initial command batch. `commands` replaces startCommands() entirely.
     bool launch(const QString& exePath, const QString& workDir,
@@ -318,6 +366,12 @@ private:
     QString debuggerPath_;
     /// Plugin-supplied prefix arguments; empty = built-in defaults.
     QStringList launchArguments_;
+    /// Settings-page arguments, inserted before the target path.
+    QStringList extraLaunchArguments_;
+    /// Environment additions for the debugger process.
+    QList<QPair<QString, QString>> environment_;
+    /// Symbol-layer switches sent at session start.
+    LightCpp::Workbench::Debug::SymbolSettings symbolSettings_;
     Backend backend_ = Backend::Unknown;  // selected for the next session
     Backend sessionBackend_ = Backend::Unknown;  // immutable while process_ is live
     QString exePath_;
@@ -374,6 +428,11 @@ private:
 // debugger's console accepts, and the only way to check such a claim is to
 // ask the debugger. The sessions behind each line are recorded in
 // DebuggerControllerTests.cpp and in the batch report.
+
+/// The symbol layer's backend for a controller backend. DAP and Unknown map
+/// to Unknown so no console command is generated for them.
+[[nodiscard]] LightCpp::Workbench::Debug::Backend symbolBackend(
+    DebuggerController::Backend backend);
 
 /// Parse an LLDB frame line into a normalized source path and 0-based line.
 /// Handles POSIX paths, Windows drive-letter paths and LLDB's optional column.

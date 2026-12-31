@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
@@ -220,3 +221,124 @@ TEST(SettingsDialogTest, WheelOverAClosedComboDoesNotChangeItsValue)
         EXPECT_EQ(combo->currentIndex(), before) << name.toStdString();
     }
 }
+
+TEST(SettingsDialogTest, DebuggerPageEditsOneBackendAtATimeAndSavesIt)
+{
+    QTemporaryDir base;
+    ASSERT_TRUE(base.isValid());
+
+    Settings::Preferences prefs;
+    prefs.debugger.gdb.extraArguments = {QStringLiteral("--old")};
+    prefs.debugger.gdb.prettyPrinting = true;
+    prefs.debugger.lldb.extraArguments = {QStringLiteral("--lldb")};
+    writeJson(QDir(base.path()).filePath(QStringLiteral("preferences.json")),
+              Settings::toJson(prefs));
+
+    LightCpp::App::SettingsDialog dialog;
+    dialog.setBaseDirectory(base.path());
+    dialog.selectPageByTitle(QStringLiteral("Debugger"));
+    dialog.show();
+    QApplication::processEvents();
+
+    auto* backend = dialog.findChild<QComboBox*>(
+        QStringLiteral("debugger.backend"));
+    auto* arguments = dialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("debugger.arguments"));
+    auto* symbols = dialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("debugger.symbolPaths"));
+    auto* environment = dialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("debugger.environment"));
+    auto* pretty = dialog.findChild<QCheckBox*>(
+        QStringLiteral("debugger.pretty"));
+    ASSERT_NE(backend, nullptr);
+    ASSERT_NE(arguments, nullptr);
+    ASSERT_NE(symbols, nullptr);
+    ASSERT_NE(environment, nullptr);
+    ASSERT_NE(pretty, nullptr);
+
+    // The page opens on gdb and shows gdb's block, not lldb's.
+    EXPECT_EQ(backend->currentData().toString(), QStringLiteral("gdb"));
+    EXPECT_EQ(arguments->toPlainText(), QStringLiteral("--old"));
+    EXPECT_TRUE(pretty->isChecked());
+
+    arguments->setPlainText(QStringLiteral("--readnow"));
+    symbols->setPlainText(QStringLiteral("/usr/lib/debug"));
+    environment->setPlainText(QStringLiteral("A=1"));
+    pretty->setChecked(false);
+
+    // Switching to lldb fills the fields from lldb's block...
+    backend->setCurrentIndex(backend->findData(QStringLiteral("lldb")));
+    QApplication::processEvents();
+    EXPECT_EQ(arguments->toPlainText(), QStringLiteral("--lldb"));
+    EXPECT_TRUE(pretty->isChecked());
+    EXPECT_TRUE(symbols->toPlainText().isEmpty());
+    EXPECT_TRUE(environment->toPlainText().isEmpty());
+
+    // ...and switching back keeps the edits made to gdb before the switch.
+    backend->setCurrentIndex(backend->findData(QStringLiteral("gdb")));
+    QApplication::processEvents();
+    EXPECT_EQ(arguments->toPlainText(), QStringLiteral("--readnow"));
+    EXPECT_EQ(symbols->toPlainText(), QStringLiteral("/usr/lib/debug"));
+    EXPECT_EQ(environment->toPlainText(), QStringLiteral("A=1"));
+    EXPECT_FALSE(pretty->isChecked());
+
+    QString error;
+    ASSERT_TRUE(dialog.saveScope(LightCpp::App::SettingsDialog::Scope::Base,
+                                 &error))
+        << error.toStdString();
+
+    QFile saved(QDir(base.path()).filePath(QStringLiteral("preferences.json")));
+    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
+    const QJsonObject document =
+        QJsonDocument::fromJson(saved.readAll()).object();
+    const QJsonObject debugger =
+        document.value(QStringLiteral("debugger")).toObject();
+    const QJsonObject gdb = debugger.value(QStringLiteral("gdb")).toObject();
+    const QJsonArray savedArguments =
+        gdb.value(QStringLiteral("extraArguments")).toArray();
+    ASSERT_EQ(savedArguments.size(), 1);
+    EXPECT_EQ(savedArguments.at(0).toString(), QStringLiteral("--readnow"));
+    EXPECT_EQ(
+        gdb.value(QStringLiteral("symbolSearchPaths")).toArray().at(0).toString(),
+        QStringLiteral("/usr/lib/debug"));
+    EXPECT_EQ(
+        gdb.value(QStringLiteral("environment")).toArray().at(0).toString(),
+        QStringLiteral("A=1"));
+    EXPECT_FALSE(gdb.value(QStringLiteral("prettyPrinting")).toBool(true));
+}
+
+TEST(SettingsDialogTest, CdbHasNoPrettyPrintingCheckbox)
+{
+    QTemporaryDir base;
+    ASSERT_TRUE(base.isValid());
+
+    LightCpp::App::SettingsDialog dialog;
+    dialog.setBaseDirectory(base.path());
+    dialog.selectPageByTitle(QStringLiteral("Debugger"));
+    dialog.show();
+    QApplication::processEvents();
+
+    auto* backend = dialog.findChild<QComboBox*>(
+        QStringLiteral("debugger.backend"));
+    auto* pretty = dialog.findChild<QCheckBox*>(
+        QStringLiteral("debugger.pretty"));
+    auto* hint = dialog.findChild<QLabel*>(
+        QStringLiteral("settings.debuggerHint"));
+    ASSERT_NE(backend, nullptr);
+    ASSERT_NE(pretty, nullptr);
+    ASSERT_NE(hint, nullptr);
+    ASSERT_TRUE(pretty->isEnabled());
+
+    backend->setCurrentIndex(backend->findData(QStringLiteral("cdb")));
+    QApplication::processEvents();
+    EXPECT_FALSE(pretty->isEnabled());
+    EXPECT_FALSE(pretty->toolTip().isEmpty());
+    EXPECT_FALSE(hint->text().isEmpty());
+
+    // Back to a console debugger that has a pretty-printer: the control is
+    // usable again, and the stored choice was not discarded.
+    backend->setCurrentIndex(backend->findData(QStringLiteral("gdb")));
+    QApplication::processEvents();
+    EXPECT_TRUE(pretty->isEnabled());
+}
+
