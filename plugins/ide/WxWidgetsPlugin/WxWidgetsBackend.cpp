@@ -7,24 +7,57 @@
 // as "Code::Blocks" otherwise. Building delegates to the Code::Blocks
 // command line, which already knows the wx-specific compiler and linker
 // settings stored in the file.
+//
+// The settings page selects the wx-config executable (queried for its
+// version and flags, which the build step receives as WX_CONFIG / WX_CXXFLAGS
+// / WX_LIBS) and overrides .cbp project properties (target title, output
+// path, working directory) without editing the project file.
 
 #include "LightCpp/Plugin/Plugin.hpp"
+#include "LightCpp/Plugin/PluginSettings.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
+#include "LanguageToolSettings.hpp"
+#include "PluginSettingsIo.hpp"
 #include "PluginSupport.hpp"
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonObject>
 #include <QList>
+#include <QProcess>
 #include <QXmlStreamReader>
 
 namespace LightCpp::Plugins::WxWidgets {
 
+namespace {
+
+constexpr const char* kPluginId = "wxwidgets";
+
+/// One wx-config invocation; empty output when the tool cannot run or fails.
+QString runWxConfig(const QString& program, const QStringList& arguments)
+{
+    QProcess process;
+    process.start(program, arguments);
+    if (!process.waitForStarted(1500) || !process.waitForFinished(2000)) {
+        process.kill();
+        return {};
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        return {};
+    }
+    return QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+}
+
+}  // namespace
+
 class WxWidgetsBackend final : public QObject,
                                public LightCpp::Plugin::Plugin,
-                               public LightCpp::Plugin::ProjectBackend {
+                               public LightCpp::Plugin::ProjectBackend,
+                               public LightCpp::Plugin::SettingsSchemaProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend)
+    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
+                     LightCpp::Plugin::SettingsSchemaProvider)
 
 public:
     QString name() const override { return QStringLiteral("WxWidgetsProject"); }
@@ -89,6 +122,7 @@ public:
                        || text.contains(QLatin1String("wx-config"), Qt::CaseInsensitive)
                        || text.contains(QLatin1String("$(#wx"), Qt::CaseInsensitive);
         open_ = true;
+        loadSettings();
 
         CbTarget target = selectTarget(QStringLiteral("Debug"));
         // No target at all means no named output: selectTarget() returns a
@@ -121,6 +155,10 @@ public:
                 .arg(isWxWidgets_ ? tr("wxWidgets") : tr("Code::Blocks"),
                      projectTitle_)
                 .arg(targets_.size()));
+        if (!cbpTarget_.isEmpty() || !cbpOutput_.isEmpty()
+            || !cbpWorkingDir_.isEmpty()) {
+            log(tr("Applied .cbp property overrides from settings."));
+        }
         return true;
     }
 
@@ -162,7 +200,82 @@ public:
         step.workingDirectory = projectDir_;
         step.label = tr("Code::Blocks: build target %1 (%2)")
                          .arg(targetTitle, request.configuration);
+
+        // wx-config selection: when one is available its version and flags
+        // are resolved once and handed to the build process as environment
+        // variables, so custom make steps / pre-build hooks can use exactly
+        // the wx configuration the settings page picked.
+        const QString wxConfig = resolveWxConfig();
+        if (!wxConfig.isEmpty()) {
+            const QStringList args = Support::splitCommandLine(wxConfigArgs_);
+            const QString version = runWxConfig(wxConfig, args + QStringList{QStringLiteral("--version")});
+            const QString cxxflags = runWxConfig(wxConfig, args + QStringList{QStringLiteral("--cxxflags")});
+            const QString libs = runWxConfig(wxConfig, args + QStringList{QStringLiteral("--libs")});
+            step.environment.append(QStringLiteral("WX_CONFIG=") + wxConfig);
+            if (!cxxflags.isEmpty()) {
+                step.environment.append(QStringLiteral("WX_CXXFLAGS=") + cxxflags);
+            }
+            if (!libs.isEmpty()) {
+                step.environment.append(QStringLiteral("WX_LIBS=") + libs);
+            }
+            log(version.isEmpty()
+                    ? tr("wxWidgets: using wx-config %1").arg(wxConfig)
+                    : tr("wxWidgets: using wx-config %1 (version %2)")
+                          .arg(wxConfig, version));
+        } else if (!wxConfigPath_.isEmpty()) {
+            log(tr("wxWidgets: configured wx-config was not found: %1")
+                    .arg(wxConfigPath_));
+        }
         return {step};
+    }
+
+    // --- SettingsSchemaProvider -------------------------------------------
+    [[nodiscard]] LightCpp::Plugin::PluginSettingsSchema
+    settingsSchema() const override
+    {
+        namespace S = LightCpp::Plugins::Support;
+        LightCpp::Plugin::PluginSettingsSchema schema;
+        schema.title = tr("wxWidgets / Code::Blocks");
+        schema.category = tr("Build");
+        schema.order = 125;
+        schema.fileName = QStringLiteral("settings.json");
+
+        LightCpp::Plugin::PluginSettingGroup wx;
+        wx.title = tr("wxWidgets");
+        wx.description = tr(
+            "The wx-config executable used to query the wxWidgets version "
+            "and compiler/linker flags for builds. Empty resolves wx-config "
+            "from PATH.");
+        wx.fields = {
+            S::pathField("tool.wxConfig", tr("wx-config executable"),
+                         tr("wx-config to run; empty = PATH")),
+            S::textField("build.wxConfigArgs", tr("wx-config selector arguments"),
+                         QString(),
+                         tr("Arguments selecting the wx configuration, e.g. "
+                            "--unicode=yes --debug=no --static=no"),
+                         QStringLiteral("--unicode=yes")),
+        };
+        schema.groups.append(wx);
+
+        LightCpp::Plugin::PluginSettingGroup properties;
+        properties.title = tr("Project properties");
+        properties.description = tr(
+            "Overrides for the opened .cbp project. Empty keeps the value "
+            "stored in the project file.");
+        properties.fields = {
+            S::textField("cbp.target", tr("Target title"), QString(),
+                         tr("Target passed to codeblocks --target; empty = the "
+                            "target matching the build configuration")),
+            S::textField("cbp.output", tr("Output path"), QString(),
+                         tr("Output file relative to the project folder or "
+                            "absolute; the host executable suffix is appended "
+                            "when missing")),
+            S::textField("cbp.workingDir", tr("Working directory"), QString(),
+                         tr("Working directory for the target; empty = the "
+                            "project folder")),
+        };
+        schema.groups.append(properties);
+        return schema;
     }
 
 private:
@@ -248,6 +361,49 @@ private:
         return parsed;
     }
 
+    void loadSettings()
+    {
+        const QJsonObject values = Support::readPluginSettings(
+            services_, QString::fromLatin1(kPluginId));
+        wxConfigPath_ = Support::settingsText(values, "tool.wxConfig");
+        wxConfigArgs_ = Support::settingsText(values, "build.wxConfigArgs");
+        cbpTarget_ = Support::settingsText(values, "cbp.target");
+        cbpOutput_ = Support::settingsText(values, "cbp.output");
+        cbpWorkingDir_ = Support::settingsText(values, "cbp.workingDir");
+    }
+
+    [[nodiscard]] QString resolveWxConfig() const
+    {
+        if (!wxConfigPath_.isEmpty()) {
+            if (QDir::isAbsolutePath(wxConfigPath_)
+                || wxConfigPath_.contains(QLatin1Char('/'))
+                || wxConfigPath_.contains(QLatin1Char('\\'))) {
+                return QFileInfo(wxConfigPath_).isExecutable() ? wxConfigPath_
+                                                               : QString();
+            }
+            return Support::findTool({wxConfigPath_});
+        }
+        return Support::findTool({QStringLiteral("wx-config"),
+                                  QStringLiteral("wx-config-3.2"),
+                                  QStringLiteral("wx-config-3.0")});
+    }
+
+    /// Applies the settings page's project-property overrides to a target
+    /// copy. Applied in memory only; the .cbp file is never rewritten.
+    [[nodiscard]] CbTarget applyOverrides(CbTarget target) const
+    {
+        if (!cbpTarget_.isEmpty()) {
+            target.title = cbpTarget_;
+        }
+        if (!cbpOutput_.isEmpty()) {
+            target.output = cbpOutput_;
+        }
+        if (!cbpWorkingDir_.isEmpty()) {
+            target.workingDir = cbpWorkingDir_;
+        }
+        return target;
+    }
+
     [[nodiscard]] CbTarget selectTarget(const QString& configuration) const
     {
         if (targets_.isEmpty()) {
@@ -255,10 +411,10 @@ private:
         }
         for (const CbTarget& target : targets_) {
             if (target.title.contains(configuration, Qt::CaseInsensitive)) {
-                return target;
+                return applyOverrides(target);
             }
         }
-        return targets_.first();
+        return applyOverrides(targets_.first());
     }
 
     [[nodiscard]] QString targetOutputPath(const CbTarget& target,
@@ -271,7 +427,9 @@ private:
         if (relative.isEmpty()) {
             relative = QStringLiteral("bin/%1/%2").arg(configuration, projectTitle_);
         }
-        QString path = QDir(projectDir_).filePath(relative);
+        QString path = QDir::isAbsolutePath(relative)
+                           ? relative
+                           : QDir(projectDir_).filePath(relative);
         if (QFileInfo(path).suffix().isEmpty()) {
             path += Support::hostExecutableSuffix();
         }
@@ -313,6 +471,11 @@ private:
         unitCount_ = 0;
         buildUnitCount_ = 0;
         isWxWidgets_ = false;
+        wxConfigPath_.clear();
+        wxConfigArgs_.clear();
+        cbpTarget_.clear();
+        cbpOutput_.clear();
+        cbpWorkingDir_.clear();
     }
 
     LightCpp::Plugin::IdeServices* services_ = nullptr;
@@ -324,6 +487,12 @@ private:
     QList<CbTarget> targets_;
     int unitCount_ = 0;
     int buildUnitCount_ = 0;
+    // Settings page values, captured when a project opens.
+    QString wxConfigPath_;
+    QString wxConfigArgs_;
+    QString cbpTarget_;
+    QString cbpOutput_;
+    QString cbpWorkingDir_;
 };
 
 }  // namespace LightCpp::Plugins::WxWidgets

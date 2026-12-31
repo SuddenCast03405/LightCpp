@@ -367,6 +367,8 @@ class IdePluginConsistencyTests(unittest.TestCase):
         "BoostTestPlugin": "BoostTestPlugin.cpp",
         "BuildSystemsPlugin": "BuildSystemsBackend.cpp",
         "CMakePlugin": "CMakeProjectPlugin.cpp",
+        "CompileCommandsPlugin": "CompileCommandsPlugin.cpp",
+        "CustomCommandPlugin": "CustomCommandPlugin.cpp",
         "Catch2Plugin": "Catch2Plugin.cpp",
         "CclsPlugin": "CclsPlugin.cpp",
         "CdbPlugin": "CdbPlugin.cpp",

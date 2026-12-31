@@ -6,24 +6,132 @@
 // Windows, a bundle on macOS, plain build directory elsewhere), and the
 // backend reports it per configuration so Run Project picks the binary that
 // was actually built.
+//
+// `include(other.pri)` is resolved recursively while parsing, so the sources
+// and CONFIG flags a shared .pri contributes land in the project summary and
+// the build plan. The plugin also owns the small qmake settings page (qmake
+// executable, Qt kit directory, extra arguments/CONFIG) and the `.pro` /
+// `.pri` highlighter, because both describe this format and nothing else.
 
+#include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
+#include "LightCpp/Plugin/PluginSettings.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
+#include "KeywordHighlighter.hpp"
+#include "LanguageToolSettings.hpp"
+#include "PluginSettingsIo.hpp"
 #include "PluginSupport.hpp"
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonObject>
+#include <QProcess>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStringList>
+#include <QSyntaxHighlighter>
+#include <QTextDocument>
 
 namespace LightCpp::Plugins::QtCpp {
 
+namespace {
+
+constexpr const char* kPluginId = "qmake";
+
+/// The values the Qt QMake settings page saves.
+struct QmakeSettings {
+    QString qmake;          ///< explicit qmake executable; empty = kit/PATH
+    QString kitPath;        ///< Qt kit installation directory (…/6.8.3/gcc_64)
+    QString kitName;        ///< display label for the kit
+    QStringList extraArgs;  ///< extra arguments appended to qmake
+    QStringList config;     ///< extra CONFIG tokens (CONFIG+=<token>)
+};
+
+QmakeSettings loadSettings(const LightCpp::Plugin::IdeServices* services)
+{
+    namespace Support = LightCpp::Plugins::Support;
+    QmakeSettings settings;
+    const QJsonObject values = Support::readPluginSettings(
+        services, QString::fromLatin1(kPluginId));
+    settings.qmake = Support::settingsText(values, "tool.qmake");
+    settings.kitPath = Support::settingsText(values, "qt.kitPath");
+    settings.kitName = Support::settingsText(values, "qt.kit");
+    settings.extraArgs = Support::settingsLines(values, "build.extraArgs");
+    const QString config = Support::settingsText(values, "build.config");
+    for (const QString& token :
+         config.split(QRegularExpression(QStringLiteral("[\\s,]+")),
+                      Qt::SkipEmptyParts)) {
+        if (!settings.config.contains(token)) {
+            settings.config.append(token);
+        }
+    }
+    return settings;
+}
+
+/// The qmake to run: the explicit path first, then bin/qmake under the Qt kit
+/// directory, then PATH. A configured path is returned as typed even when it
+/// does not exist so the build log shows what the user asked for.
+QString resolveQmake(const QmakeSettings& settings)
+{
+    namespace Support = LightCpp::Plugins::Support;
+    if (!settings.qmake.isEmpty()) {
+        return settings.qmake;
+    }
+    if (!settings.kitPath.isEmpty()) {
+        const QDir kit(settings.kitPath);
+        const QStringList candidates = {
+            kit.filePath(QStringLiteral("bin/")
+                         + Support::hostExecutableName(QStringLiteral("qmake"))),
+            kit.filePath(QStringLiteral("bin/")
+                         + Support::hostExecutableName(QStringLiteral("qmake6"))),
+        };
+        for (const QString& candidate : candidates) {
+            if (QFileInfo(candidate).isExecutable()) {
+                return candidate;
+            }
+        }
+    }
+    return Support::findTool({QStringLiteral("qmake6"), QStringLiteral("qmake-qt6"),
+                              QStringLiteral("qmake")});
+}
+
+/// `qmake -query QT_VERSION`, or empty when qmake is missing or does not
+/// answer. Used only to label the project and the log; a slow or broken
+/// qmake must not block opening a project, hence the short timeouts.
+QString queryQtVersion(const QString& qmake)
+{
+    if (qmake.isEmpty() || !QFileInfo(qmake).isExecutable()) {
+        return {};
+    }
+    QProcess process;
+    process.start(qmake, {QStringLiteral("-query"), QStringLiteral("QT_VERSION")});
+    if (!process.waitForStarted(1500) || !process.waitForFinished(1500)) {
+        process.kill();
+        return {};
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        return {};
+    }
+    QString output = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+    if (output.contains(QLatin1Char('\n'))) {
+        output = output.section(QLatin1Char('\n'), 0, 0).trimmed();
+    }
+    // A version string is short ("6.8.3"); anything longer is an error banner.
+    return output.size() > 40 ? QString() : output;
+}
+
+}  // namespace
+
 class QtCppBackend final : public QObject,
                            public LightCpp::Plugin::Plugin,
-                           public LightCpp::Plugin::ProjectBackend {
+                           public LightCpp::Plugin::ProjectBackend,
+                           public LightCpp::Plugin::SyntaxHighlighterProvider,
+                           public LightCpp::Plugin::SettingsSchemaProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend)
+    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
+                     LightCpp::Plugin::SyntaxHighlighterProvider
+                         LightCpp::Plugin::SettingsSchemaProvider)
 
 public:
     QString name() const override { return QStringLiteral("QtCppProject"); }
@@ -68,7 +176,10 @@ public:
 
         const QString dir = QFileInfo(absolute).absolutePath();
         const QString stem = QFileInfo(absolute).completeBaseName();
-        ProFile parsed = parseProFile(text, dir);
+        QSet<QString> visited;
+        const QString canonical = QFileInfo(absolute).canonicalFilePath();
+        visited.insert(canonical.isEmpty() ? QDir::cleanPath(absolute) : canonical);
+        ProFile parsed = parseProFile(text, dir, 0, visited);
         if (parsed.target.isEmpty()) {
             parsed.target = stem;
         }
@@ -93,6 +204,23 @@ public:
         sourceCount_ = parsed.sourceCount;
         open_ = true;
 
+        // Qt version / kit management: the configured qmake is queried once
+        // when the project opens so the banner and the Plugins log name the Qt
+        // the project will actually build against.
+        const QmakeSettings settings = loadSettings(services_);
+        const QString qmake = resolveQmake(settings);
+        const QString qtVersion = queryQtVersion(qmake);
+        const QString kitLabel = settings.kitName;
+        if (services_ != nullptr && (!qtVersion.isEmpty() || !kitLabel.isEmpty())) {
+            log(tr("Qt kit%1: %2%3")
+                    .arg(kitLabel.isEmpty() ? QString() : QStringLiteral(" ") + kitLabel,
+                         qtVersion.isEmpty() ? tr("version unknown") : qtVersion,
+                         settings.kitPath.isEmpty()
+                             ? QString()
+                             : QStringLiteral(" (") + settings.kitPath
+                                   + QStringLiteral(")")));
+        }
+
         const bool subdirs = template_ == QLatin1String("subdirs");
         const bool executable = template_ == QLatin1String("app");
         if (summary != nullptr) {
@@ -100,7 +228,9 @@ public:
             summary->filePath = absolute;
             summary->projectDir = dir;
             summary->name = target_;
-            summary->formatName = tr("Qt (qmake)");
+            summary->formatName =
+                qtVersion.isEmpty() ? tr("Qt (qmake)")
+                                    : tr("Qt %1 (qmake)").arg(qtVersion);
             if (subdirs) {
                 summary->targetLabel = tr("Qt subdirs project");
             } else if (executable) {
@@ -129,13 +259,15 @@ public:
         if (!open_) {
             return {};
         }
-        const QString qmake = findQMake();
+        const QmakeSettings settings = loadSettings(services_);
+        const QString qmake = resolveQmake(settings);
         if (qmake.isEmpty()) {
             log(tr("Cannot configure: qmake was not found on PATH. Add the Qt "
-                   "bin directory to PATH or select a Qt kit."));
+                   "bin directory to PATH, select a Qt kit or set the qmake "
+                   "path in the Qt QMake settings page."));
             return {};
         }
-        return {qmakeStep(qmake, request.configuration)};
+        return {qmakeStep(qmake, request.configuration, settings)};
     }
 
     [[nodiscard]] QString outputPath(const QString& configuration) const override
@@ -173,7 +305,8 @@ public:
         if (!open_) {
             return {};
         }
-        const QString qmake = findQMake();
+        const QmakeSettings settings = loadSettings(services_);
+        const QString qmake = resolveQmake(settings);
         if (qmake.isEmpty()) {
             log(tr("Cannot build: qmake was not found on PATH."));
             return {};
@@ -185,7 +318,7 @@ public:
         }
 
         QList<LightCpp::Plugin::BuildStep> steps;
-        steps.append(qmakeStep(qmake, request.configuration));
+        steps.append(qmakeStep(qmake, request.configuration, settings));
 
         LightCpp::Plugin::BuildStep makeStep;
         makeStep.program = make;
@@ -198,11 +331,101 @@ public:
         return steps;
     }
 
+    // --- SyntaxHighlighterProvider -----------------------------------------
+    QString languageId() const override { return QStringLiteral("qmake"); }
+    QString displayName() const override { return QStringLiteral("QMake"); }
+    QStringList filePatterns() const override
+    {
+        return {QStringLiteral("*.pro"), QStringLiteral("*.pri")};
+    }
+    QSyntaxHighlighter* createHighlighter(QTextDocument* document) const override
+    {
+        Support::KeywordHighlighter::Spec spec;
+        spec.keywords = {
+            QStringLiteral("TEMPLATE"), QStringLiteral("TARGET"),
+            QStringLiteral("DESTDIR"), QStringLiteral("CONFIG"),
+            QStringLiteral("QT"), QStringLiteral("SOURCES"),
+            QStringLiteral("HEADERS"), QStringLiteral("FORMS"),
+            QStringLiteral("RESOURCES"), QStringLiteral("INCLUDEPATH"),
+            QStringLiteral("DEPENDPATH"), QStringLiteral("DEFINES"),
+            QStringLiteral("LIBS"), QStringLiteral("SUBDIRS"),
+            QStringLiteral("TRANSLATIONS"), QStringLiteral("VERSION"),
+            QStringLiteral("TARGET_EXT"), QStringLiteral("QMAKE_CXXFLAGS"),
+            QStringLiteral("QMAKE_CFLAGS"), QStringLiteral("QMAKE_LFLAGS"),
+            QStringLiteral("QMAKE_LIBDIR"), QStringLiteral("PRECOMPILED_HEADER"),
+            QStringLiteral("include"), QStringLiteral("error"),
+            QStringLiteral("warning"), QStringLiteral("message"),
+            QStringLiteral("contains"), QStringLiteral("equals"),
+            QStringLiteral("greaterThan"), QStringLiteral("lessThan"),
+            QStringLiteral("isEmpty"), QStringLiteral("exists"),
+            QStringLiteral("unix"), QStringLiteral("win32"),
+            QStringLiteral("macx"), QStringLiteral("linux"),
+            QStringLiteral("android"), QStringLiteral("ios")};
+        spec.lineComment = QStringLiteral("#");
+        spec.strings = {{QChar('"'), QChar('"')}};
+        return new Support::KeywordHighlighter(document, spec);
+    }
+
+    // --- SettingsSchemaProvider -------------------------------------------
+    [[nodiscard]] LightCpp::Plugin::PluginSettingsSchema
+    settingsSchema() const override
+    {
+        namespace Support = LightCpp::Plugins::Support;
+        LightCpp::Plugin::PluginSettingsSchema schema;
+        schema.title = tr("Qt QMake");
+        schema.category = tr("Build");
+        schema.order = 118;
+        schema.fileName = QStringLiteral("settings.json");
+
+        LightCpp::Plugin::PluginSettingGroup kit;
+        kit.title = tr("Qt kit");
+        kit.description = tr(
+            "Which qmake (and therefore which Qt version) builds .pro "
+            "projects. An empty qmake path lets the kit directory supply it.");
+        LightCpp::Plugin::PluginSettingField qmake =
+            Support::pathField("tool.qmake", tr("qmake executable"),
+                               tr("qmake to run; empty = bin/qmake under the "
+                                  "Qt kit directory, then PATH"));
+        qmake.toolRole = QStringLiteral("qmake");
+        qmake.toolGroup = QStringLiteral("build");
+        LightCpp::Plugin::PluginSettingField kitPath;
+        kitPath.key = QStringLiteral("qt.kitPath");
+        kitPath.label = tr("Qt kit directory");
+        kitPath.kind = QStringLiteral("dir");
+        kitPath.tooltip = tr("Qt installation prefix (the directory holding "
+                             "bin/qmake), e.g. C:/Qt/6.8.3/mingw_64");
+        kit.fields = {
+            qmake,
+            kitPath,
+            Support::textField("qt.kit", tr("Kit name"), QString(),
+                               tr("Label shown in the Plugins log and the "
+                                  "project banner")),
+        };
+        schema.groups.append(kit);
+
+        LightCpp::Plugin::PluginSettingGroup build;
+        build.title = tr("Build");
+        build.fields = {
+            Support::multilineField(
+                "build.extraArgs", tr("Extra qmake arguments"), QString(),
+                tr("One argument per line, appended to qmake."),
+                QStringLiteral("-after")),
+            Support::textField(
+                "build.config", tr("Extra CONFIG values"), QString(),
+                tr("Space- or comma-separated CONFIG tokens passed as "
+                   "CONFIG+=<token>, e.g. \"c++20 release\""),
+                QStringLiteral("c++20")),
+        };
+        schema.groups.append(build);
+        return schema;
+    }
+
 private:
     struct ProFile {
         QString target;
         QString destDir;
         QString templateName = QStringLiteral("app");
+        bool hasTemplate = false;
         QStringList config;
         int sourceCount = 0;
         bool appBundle = false;
@@ -221,12 +444,26 @@ private:
         return tokens;
     }
 
+    /// Expands the qmake path variables an include() path commonly carries.
+    [[nodiscard]] static QString expandIncludePath(QString value,
+                                                   const QString& fileDir)
+    {
+        value.replace(QLatin1String("$$_PRO_FILE_PWD_"), fileDir);
+        value.replace(QLatin1String("$${_PRO_FILE_PWD_}"), fileDir);
+        value.replace(QLatin1String("$$PWD"), fileDir);
+        value.replace(QLatin1String("$${PWD}"), fileDir);
+        return value;
+    }
+
     [[nodiscard]] static ProFile parseProFile(const QString& text,
-                                              const QString& projectDir)
+                                              const QString& fileDir,
+                                              int depth, QSet<QString>& visited)
     {
         ProFile parsed;
         static const QRegularExpression assignment(
             QStringLiteral("^\\s*([A-Za-z_][A-Za-z0-9_.]*)\\s*(\\+=|-=|\\*=|~=|\\|=|=)\\s*(.*)$"));
+        static const QRegularExpression includePattern(
+            QStringLiteral("^include\\s*\\(\\s*([^,)]+)"));
 
         QString logicalLine;
         const QStringList physical = Support::splitLines(text);
@@ -250,6 +487,55 @@ private:
             if (statement.isEmpty()) {
                 continue;
             }
+
+            // include(other.pri) / include($$PWD/common.pri): qmake pastes
+            // the included file in place. The included file is parsed with
+            // the same rules and its values are merged into this project, so
+            // SOURCES/CONFIG/TARGET contributed by a .pri count as if typed
+            // here. A visited set (plus a depth cap) makes include cycles
+            // finite; the cap also stops absurd nesting.
+            if (const QRegularExpressionMatch includeMatch =
+                    includePattern.match(statement);
+                includeMatch.hasMatch()) {
+                QString relative =
+                    Support::unquote(includeMatch.captured(1).trimmed());
+                relative = expandIncludePath(relative, fileDir);
+                if (relative.contains(QLatin1String("$$"))) {
+                    continue;  // an expression this reader cannot evaluate
+                }
+                const QString path =
+                    QDir::cleanPath(QDir::isAbsolutePath(relative)
+                                        ? relative
+                                        : QDir(fileDir).filePath(relative));
+                const QString canonical = QFileInfo(path).canonicalFilePath();
+                const QString key = canonical.isEmpty() ? path : canonical;
+                if (depth >= 8 || visited.contains(key)) {
+                    continue;
+                }
+                visited.insert(key);
+                const ProFile nested =
+                    parseProFile(Support::readTextFile(path),
+                                 QFileInfo(path).absolutePath(), depth + 1,
+                                 visited);
+                if (parsed.target.isEmpty()) {
+                    parsed.target = nested.target;
+                }
+                if (parsed.destDir.isEmpty()) {
+                    parsed.destDir = nested.destDir;
+                }
+                if (!parsed.hasTemplate && nested.hasTemplate) {
+                    parsed.templateName = nested.templateName;
+                    parsed.hasTemplate = true;
+                }
+                for (const QString& value : nested.config) {
+                    if (!parsed.config.contains(value)) {
+                        parsed.config.append(value);
+                    }
+                }
+                parsed.sourceCount += nested.sourceCount;
+                continue;
+            }
+
             const QRegularExpressionMatch match = assignment.match(statement);
             if (!match.hasMatch()) {
                 continue;
@@ -269,6 +555,7 @@ private:
                        && op == QLatin1String("=")) {
                 if (!values.isEmpty()) {
                     parsed.templateName = values.first().toLower();
+                    parsed.hasTemplate = true;
                 }
             } else if (variable == QLatin1String("CONFIG")) {
                 if (op == QLatin1String("=")) {
@@ -296,7 +583,7 @@ private:
                         || value.contains(QLatin1Char('*'))) {
                         continue;
                     }
-                    const QString path = QDir(projectDir).filePath(value);
+                    const QString path = QDir(fileDir).filePath(value);
                     if (QFileInfo(path).isFile()) {
                         ++parsed.sourceCount;
                     }
@@ -306,8 +593,8 @@ private:
 
         if (parsed.sourceCount == 0) {
             parsed.sourceCount = Support::countFilesWithSuffix(
-                projectDir, {QStringLiteral("cpp"), QStringLiteral("c"),
-                             QStringLiteral("cc"), QStringLiteral("cxx")});
+                fileDir, {QStringLiteral("cpp"), QStringLiteral("c"),
+                          QStringLiteral("cc"), QStringLiteral("cxx")});
         }
         parsed.config.removeDuplicates();
         for (QString& value : parsed.config) {
@@ -338,12 +625,6 @@ private:
                                           + configuration.toLower());
     }
 
-    [[nodiscard]] QString findQMake() const
-    {
-        return Support::findTool({QStringLiteral("qmake6"), QStringLiteral("qmake-qt6"),
-                                  QStringLiteral("qmake")});
-    }
-
     [[nodiscard]] static QString findMake(
         const LightCpp::Plugin::BuildRequest& request)
     {
@@ -365,7 +646,8 @@ private:
     [[nodiscard]] QString currentConfiguration() const { return QStringLiteral("Debug"); }
 
     [[nodiscard]] LightCpp::Plugin::BuildStep
-    qmakeStep(const QString& qmake, const QString& configuration) const
+    qmakeStep(const QString& qmake, const QString& configuration,
+              const QmakeSettings& settings) const
     {
         const QString config = configuration.toLower();
         const QString other = config == QLatin1String("release")
@@ -377,6 +659,19 @@ private:
                           projectFile_, QStringLiteral("CONFIG+=") + config,
                           QStringLiteral("CONFIG-=") + other,
                           QStringLiteral("CONFIG-=debug_and_release")};
+        // The settings page's CONFIG values are appended after the
+        // configuration switch, so a page token can override the default.
+        for (const QString& token : settings.config) {
+            const QString argument = QStringLiteral("CONFIG+=") + token;
+            if (!step.arguments.contains(argument)) {
+                step.arguments.append(argument);
+            }
+        }
+        for (const QString& extra : settings.extraArgs) {
+            if (!step.arguments.contains(extra)) {
+                step.arguments.append(extra);
+            }
+        }
         step.workingDirectory = buildDirectory(configuration);
         step.label = tr("qmake (%1)").arg(configuration);
         return step;

@@ -1,0 +1,11 @@
+{
+    "id": "lang-ninja",
+    "name": "Ninja",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Ninja build language: claims build.ninja and *.ninja files, reports the ninja languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": [
+        "lang-ninja"
+    ]
+}

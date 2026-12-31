@@ -1,0 +1,11 @@
+{
+    "id": "lang-bazel",
+    "name": "Bazel",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Bazel/Starlark language: claims BUILD, BUILD.bazel, WORKSPACE, MODULE.bazel and *.bzl/*.star files, reports the starlark languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": [
+        "lang-bazel"
+    ]
+}

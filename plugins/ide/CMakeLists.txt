@@ -233,6 +233,10 @@ endif()
 # the IDE core used to implement itself. Its absence now means "CMake folders
 # are ordinary folders", which is the same degradation as any other format.
 add_subdirectory(CMakePlugin)
+# compile_commands.json import and generation, and the user-defined build
+# command: both are build backends without a project format of their own.
+add_subdirectory(CompileCommandsPlugin)
+add_subdirectory(CustomCommandPlugin)
 
 # The declarative build systems whose project file is just a descriptor:
 # Maven/Gradle/Ant, npm/pnpm/Yarn/Bun, Vite, Webpack, TypeScript, SWC, Make,

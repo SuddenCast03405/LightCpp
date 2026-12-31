@@ -10,24 +10,33 @@
 #include <QDir>
 #include <QFileInfo>
 
+#include <QJsonObject>
 #include <optional>
 #include <utility>
 
 #include "LightCpp/Plugin/Plugin.hpp"
+#include "LightCpp/Plugin/PluginSettings.hpp"
 #include "LightCpp/Plugin/PluginTypes.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
 #include "LightCpp/Project/BuildConfiguration.hpp"
 #include "LightCpp/Project/DevCppProject.hpp"
+#include "LanguageToolSettings.hpp"
+#include "PluginSettingsIo.hpp"
 #include "PluginSupport.hpp"
 
 namespace LightCpp::Plugins::DevCpp {
 
 class DevCppBackend final : public QObject,
                             public LightCpp::Plugin::Plugin,
-                            public LightCpp::Plugin::ProjectBackend {
+                            public LightCpp::Plugin::ProjectBackend,
+                            public LightCpp::Plugin::SettingsSchemaProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend)
+    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
+                     LightCpp::Plugin::SettingsSchemaProvider)
+
+    /// The id the IDE files this plugin's settings under.
+    static constexpr const char* kPluginId = "devcpp";
 
 public:
     // --- LightCpp::Plugin::Plugin -----------------------------------------
@@ -103,6 +112,7 @@ public:
                                         warning));
             }
         }
+        applyProjectOverrides(filePath);
 
         if (summary != nullptr) {
             *summary = {};
@@ -138,9 +148,16 @@ public:
             LightCpp::Project::buildConfigurationFromName(request.configuration)
                 .value_or(BuildConfiguration::Debug);
 
-        // The IDE resolves the kit's make; a bare invocation (tests, another
-        // host) still gets a working default instead of an empty program.
-        QString make = request.make.trimmed();
+        // The settings page's tool paths win over the kit, because the page is
+        // the more specific statement for this project format; an empty field
+        // keeps the kit's tool. A bare invocation (tests, another host) still
+        // gets a working default instead of an empty program.
+        const QJsonObject values = Support::readPluginSettings(
+            services_, QString::fromLatin1(kPluginId));
+        QString make = Support::settingsText(values, "tool.make");
+        if (make.isEmpty()) {
+            make = request.make.trimmed();
+        }
         if (make.isEmpty()) {
             make = Support::findTool({QStringLiteral("mingw32-make"),
                                       QStringLiteral("make")});
@@ -154,13 +171,17 @@ public:
             return {};
         }
 
+        const QStringList extraMakeArgs =
+            request.extraMakeArgs
+            + Support::settingsLines(values, "build.extraArgs");
+
         if (project_.useCustomMakefile) {
             // The project builds through its own makefile; the IDE-resolved
             // make (the kit's when it names one) drives it.
             LightCpp::Plugin::BuildStep step;
             step.program = make;
             step.arguments =
-                LightCpp::Project::makeArguments(project_) + request.extraMakeArgs;
+                LightCpp::Project::makeArguments(project_) + extraMakeArgs;
             step.workingDirectory = project_.projectDir;
             step.label = tr("Running the project's own makefile: %1")
                              .arg(project_.customMakefile);
@@ -173,6 +194,9 @@ public:
         // IDE produces, so a user can open the same project in both.
         LightCpp::Project::DevCppToolchain tools;
         tools.gxx = request.compiler;
+        if (tools.gxx.trimmed().isEmpty()) {
+            tools.gxx = Support::settingsText(values, "tool.compiler");
+        }
         QString writeError;
         const LightCpp::Project::DevCppMakefilePlan plan =
             LightCpp::Project::devCppMakefilePlan(project_, config, tools);
@@ -198,7 +222,7 @@ public:
         step.program = make;
         step.arguments =
             QStringList{QStringLiteral("-f"), plan.path, QStringLiteral("all")}
-            + request.extraMakeArgs;
+            + extraMakeArgs;
         step.workingDirectory = project_.projectDir;
         step.label = tr("Generating makefile and building [%1]")
                          .arg(LightCpp::Project::toString(config));
@@ -213,7 +237,88 @@ public:
         return {};
     }
 
+    // --- SettingsSchemaProvider -------------------------------------------
+    [[nodiscard]] LightCpp::Plugin::PluginSettingsSchema
+    settingsSchema() const override
+    {
+        using namespace LightCpp::Plugins::Support;
+        LightCpp::Plugin::PluginSettingsSchema schema;
+        schema.title = tr("Dev-C++");
+        schema.category = tr("Build");
+        schema.order = 115;
+        schema.fileName = QStringLiteral("settings.json");
+
+        LightCpp::Plugin::PluginSettingGroup properties;
+        properties.title = tr("Project properties");
+        properties.description = tr(
+            "Overrides applied when a .dev project opens. An empty field "
+            "keeps the value written in the project file.");
+        properties.fields = {
+            textField("project.outputDir", tr("Output directory"), QString(),
+                      tr("ExeOutput; relative to the .dev folder or absolute")),
+            textField("project.outputName", tr("Output file name"), QString(),
+                      tr("OverrideOutputName; also turns OverrideOutput on")),
+            textField("project.runArguments", tr("Run arguments"), QString(),
+                      tr("Command-line arguments used when running the result; "
+                         "replaces CommandLine")),
+        };
+        schema.groups.append(properties);
+
+        LightCpp::Plugin::PluginSettingGroup build;
+        build.title = tr("Build");
+        build.fields = {
+            pathField("tool.compiler", tr("C++ compiler (g++)"),
+                      tr("Compiler for the generated makefile; empty = the "
+                         "active kit's C++ compiler")),
+            pathField("tool.make", tr("Make (mingw32-make)"),
+                      tr("Make executable; empty = the active kit's make, "
+                         "then PATH")),
+            multilineField("build.extraArgs", tr("Extra make arguments"),
+                           QString(),
+                           tr("One argument per line, appended to make.")),
+        };
+        auto& fields = build.fields;
+        fields[0].toolRole = QStringLiteral("g++");
+        fields[0].toolGroup = QStringLiteral("compiler");
+        fields[1].toolRole = QStringLiteral("make");
+        fields[1].toolGroup = QStringLiteral("build");
+        schema.groups.append(build);
+        return schema;
+    }
+
 private:
+    /// Applies the settings page's project-property overrides to the parsed
+    /// model. They are applied in memory, never written back to the .dev file:
+    /// the page is the IDE's view of the project, not an editor for the file.
+    void applyProjectOverrides(const QString& filePath)
+    {
+        const QJsonObject values = Support::readPluginSettings(
+            services_, QString::fromLatin1(kPluginId));
+        const QString outputDir =
+            Support::settingsText(values, "project.outputDir");
+        if (!outputDir.isEmpty()) {
+            project_.exeOutput = outputDir;
+        }
+        const QString outputName =
+            Support::settingsText(values, "project.outputName");
+        if (!outputName.isEmpty()) {
+            project_.overrideOutput = true;
+            project_.overrideOutputName = outputName;
+        }
+        const QString runArguments =
+            Support::settingsText(values, "project.runArguments");
+        if (!runArguments.isEmpty()) {
+            project_.runArguments = Support::splitCommandLine(runArguments);
+        }
+        if (services_ != nullptr
+            && (!outputDir.isEmpty() || !outputName.isEmpty()
+                || !runArguments.isEmpty())) {
+            services_->log(QStringLiteral(
+                               "[DevCppProject] Applied settings overrides to %1")
+                               .arg(QFileInfo(filePath).fileName()));
+        }
+    }
+
     LightCpp::Plugin::IdeServices* services_ = nullptr;
     /// The most recently opened project, kept for buildSteps(). The IDE
     /// opens one project at a time and always opens before building.

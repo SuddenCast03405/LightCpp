@@ -1,4 +1,5 @@
 {
+    "id": "cmake",
     "name": "CMake",
     "version": "0.2.0",
     "publisher": "LightCpp",

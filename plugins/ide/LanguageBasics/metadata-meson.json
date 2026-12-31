@@ -1,0 +1,11 @@
+{
+    "id": "lang-meson",
+    "name": "Meson",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Meson language: claims meson.build / meson_options.txt / meson.options, reports the meson languageId and highlights them.",
+    "dependencies": [],
+    "capabilities": [
+        "lang-meson"
+    ]
+}

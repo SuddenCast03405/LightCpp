@@ -65,7 +65,14 @@ foreach(plugin_target IN ITEMS
         GdbPlugin
         LldbPlugin
         CdbPlugin
-        VsDebuggerPlugin)
+        VsDebuggerPlugin
+        # BuildBackendPluginTests loads the build backends and language plugins.
+        CMakePlugin
+        CompileCommandsPlugin
+        CustomCommandPlugin
+        MesonLanguagePlugin
+        BazelLanguagePlugin
+        NinjaLanguagePlugin)
     if(TARGET ${plugin_target})
         add_dependencies(LightCppPluginTests ${plugin_target})
     endif()
@@ -88,6 +95,53 @@ include(GoogleTest)
 get_filename_component(LIGHTCPP_TOOLCHAIN_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
 
 gtest_discover_tests(LightCppPluginTests
+    PROPERTIES
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${LIGHTCPP_TOOLCHAIN_BIN}"
+)
+
+# BuildBackendPluginTests — settings pages, presets, .pri includes, wx-config,
+# compile_commands.json generation, custom command, meson/bazel/ninja
+# highlighters. All assertions go through the built plugin DLLs.
+add_executable(BuildBackendPluginTests
+    BuildBackendPluginTests.cpp
+)
+
+set_target_properties(BuildBackendPluginTests PROPERTIES AUTOMOC ON)
+
+target_compile_definitions(BuildBackendPluginTests PRIVATE
+    LIGHTCPP_BUILT_PLUGIN_DIR="${CMAKE_BINARY_DIR}/plugins"
+)
+
+target_include_directories(BuildBackendPluginTests PRIVATE
+    ${CMAKE_SOURCE_DIR}/plugins/ide/CompileCommandsPlugin
+)
+
+target_link_libraries(BuildBackendPluginTests PRIVATE
+    LightCppPlugin
+    Qt6::Gui
+    GTest::gtest_main
+    LightCppWarnings
+)
+
+foreach(plugin_target IN ITEMS
+        CMakePlugin
+        QtCppPlugin
+        WxWidgetsPlugin
+        CompileCommandsPlugin
+        CustomCommandPlugin
+        MesonLanguagePlugin
+        BazelLanguagePlugin
+        NinjaLanguagePlugin)
+    if(TARGET ${plugin_target})
+        add_dependencies(BuildBackendPluginTests ${plugin_target})
+    endif()
+endforeach()
+
+if(MINGW)
+    target_link_options(BuildBackendPluginTests PRIVATE -static-libgcc -static-libstdc++)
+endif()
+
+gtest_discover_tests(BuildBackendPluginTests
     PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${LIGHTCPP_TOOLCHAIN_BIN}"
 )
