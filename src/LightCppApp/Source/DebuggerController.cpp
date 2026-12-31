@@ -701,7 +701,7 @@ void DebuggerController::stepOut()
 
 void DebuggerController::interrupt(const QString& interruptCommand)
 {
-    if (!isRunning() || interruptCommand.isEmpty()) {
+    if (!isRunning()) {
         return;
     }
     if (paused_) {
@@ -716,11 +716,16 @@ void DebuggerController::interrupt(const QString& interruptCommand)
     // on (set at session start); LLDB and cdb read their consoles throughout.
     emit logLine(tr("interrupt requested"));
     if (sessionBackend_ == Backend::Dap) {
+        // DAP has its own `pause` request, so no plugin-supplied console
+        // command is involved and an empty one is not an error.
         QJsonObject arguments;
         if (dapThreadId_ > 0) {
             arguments.insert(QStringLiteral("threadId"), dapThreadId_);
         }
         sendDapRequest(QStringLiteral("pause"), arguments);
+        return;
+    }
+    if (interruptCommand.isEmpty()) {
         return;
     }
     writeCommand(interruptCommand);

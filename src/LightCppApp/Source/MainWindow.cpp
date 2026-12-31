@@ -6563,13 +6563,15 @@ void MainWindow::createActions()
         }
         // Which command interrupts is the plugin's answer: gdb needs
         // -exec-interrupt (and mi-async, set at session start), lldb says
-        // "process interrupt", cdb says "Break".
+        // "process interrupt", cdb says "Break". A DAP session has no console
+        // spelling — the controller sends the protocol's `pause` request — so
+        // an empty command is expected there.
         const QString command =
             inspector_ != nullptr && inspector_->hasDialect()
                 ? pluginManager_->debuggerInterruptCommand(
                       pluginManager_->identifyDebugger(debugger_->debuggerPath()))
                 : QString();
-        if (command.isEmpty()) {
+        if (command.isEmpty() && !debugger_->isDapSession()) {
             outputPanel_->appendDebugOutput(
                 tr("(This debugger's plugin cannot pause a running target.)"));
             return;

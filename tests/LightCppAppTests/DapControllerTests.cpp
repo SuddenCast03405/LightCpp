@@ -147,6 +147,8 @@ while True:
         respond(request)
     elif command == "pause":
         respond(request)
+        event("stopped", {"reason": "pause", "threadId": 1,
+                          "allThreadsStopped": True})
     elif command == "disconnect":
         respond(request)
         sys.exit(0)
@@ -251,6 +253,51 @@ TEST(DapController, HandshakeBreakpointsStopAndInspection)
     controller.stop();
     EXPECT_FALSE(controller.isRunning());
     EXPECT_EQ(startedCount, 1);
+}
+
+TEST(DapController, PauseSendsTheDapPauseRequest)
+{
+    FakeDap fake;
+    if (!fake.ready) {
+        GTEST_SKIP() << "python3 is not installed";
+    }
+
+    DebuggerController controller;
+    controller.setDebuggerPath(fake.python);
+    controller.setProtocolKind(LightCpp::Plugin::DebugProtocolKind::Dap);
+    controller.setDapAdapterId(QStringLiteral("fake"));
+    controller.setLaunchArguments({fake.scriptPath});
+
+    QStringList logs;
+    int pausedCount = 0;
+    int resumedCount = 0;
+    QObject::connect(&controller, &DebuggerController::logLine,
+                     [&](const QString& line) { logs << line; });
+    QObject::connect(&controller, &DebuggerController::paused,
+                     [&](const QString&, int) { ++pausedCount; });
+    QObject::connect(&controller, &DebuggerController::resumed,
+                     [&] { ++resumedCount; });
+
+    ASSERT_TRUE(controller.start(fake.programPath, fake.dir.path(),
+                                 {{fake.programPath, 3}}));
+    ASSERT_TRUE(waitUntil([&] { return pausedCount > 0; }))
+        << "handshake never reached a stop; logs:\n"
+        << logs.join(QStringLiteral("\n")).toStdString();
+
+    controller.cont();
+    ASSERT_TRUE(waitUntil([&] { return resumedCount > 0; }));
+    EXPECT_FALSE(controller.isPaused());
+
+    // A DAP session has no console spelling for "break": the controller must
+    // send the protocol's `pause` request even when the plugin supplies none.
+    controller.interrupt(QString());
+    EXPECT_TRUE(waitUntil([&] { return pausedCount >= 2; }))
+        << "pause never stopped the target; logs:\n"
+        << logs.join(QStringLiteral("\n")).toStdString();
+    EXPECT_TRUE(controller.isPaused());
+    EXPECT_TRUE(logs.contains(QStringLiteral("DAP pause")));
+
+    controller.stop();
 }
 TEST(DapController, InspectionUsesDapRequestsNotConsoleCommands)
 {
