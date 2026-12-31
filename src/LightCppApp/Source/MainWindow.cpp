@@ -6266,25 +6266,46 @@ LightCpp::Plugin::BuildRequest MainWindow::makeBuildRequest() const
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
-    // Prompt to save modified files.
+    // Prompt to save modified files. Both the built-in code editors and the
+    // plugin-provided editors in pluginEditors_ can hold unsaved changes;
+    // checking only CodeEditor silently discarded a plugin editor's buffer on
+    // exit even though single-tab close and Save/Save As handled it.
     for (int i = 0; i < tabWidget_->count(); ++i) {
-        if (auto* ed = qobject_cast<CodeEditor*>(tabWidget_->widget(i))) {
-            if (ed->isModified()) {
-                tabWidget_->setCurrentIndex(i);
-                const auto reply = QMessageBox::warning(
-                    this, tr("Unsaved Changes"),
-                    tr("File \"%1\" has unsaved changes. Save?")
-                        .arg(tabWidget_->tabText(i)),
-                    QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
-                if (reply == QMessageBox::Yes) {
-                    onSaveFile();
-                } else if (reply == QMessageBox::Cancel) {
-                    // No restart either: the user asked to stay here.
+        QWidget* page = tabWidget_->widget(i);
+        bool modified = false;
+        if (auto* ed = qobject_cast<CodeEditor*>(page)) {
+            modified = ed->isModified();
+        } else if (LightCpp::Plugin::EditorHandle* handle =
+                       pluginEditors_.value(page, nullptr)) {
+            modified = handle->isModified();
+        }
+        if (!modified) {
+            continue;
+        }
+        tabWidget_->setCurrentIndex(i);
+        const auto reply = QMessageBox::warning(
+            this, tr("Unsaved Changes"),
+            tr("File \"%1\" has unsaved changes. Save?")
+                .arg(tabWidget_->tabText(i)),
+            QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
+        if (reply == QMessageBox::Yes) {
+            onSaveFile();
+            // Saving a plugin editor without a path opens the Save dialog;
+            // if that is cancelled (or the write fails) the buffer is still
+            // dirty, so keep the window open instead of losing the edits.
+            if (LightCpp::Plugin::EditorHandle* handle =
+                    pluginEditors_.value(page, nullptr)) {
+                if (handle->isModified()) {
                     restartPending_ = false;
                     event->ignore();
                     return;
                 }
             }
+        } else if (reply == QMessageBox::Cancel) {
+            // No restart either: the user asked to stay here.
+            restartPending_ = false;
+            event->ignore();
+            return;
         }
     }
     // The close is going ahead, so nothing the user is about to lose may be
