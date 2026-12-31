@@ -354,7 +354,7 @@ TEST(ProjectManagerTest, CMakeProjectSourceChangesSyncCMakeLists)
     QString lists = QString::fromUtf8(
         [&] {
             QFile file(root.filePath(QStringLiteral("CMakeLists.txt")));
-            file.open(QIODevice::ReadOnly);
+            (void)file.open(QIODevice::ReadOnly);
             return file.readAll();
         }());
     EXPECT_TRUE(lists.contains(QStringLiteral("util.cpp"))) << lists.toStdString();
@@ -366,7 +366,7 @@ TEST(ProjectManagerTest, CMakeProjectSourceChangesSyncCMakeLists)
     lists = QString::fromUtf8(
         [&] {
             QFile file(root.filePath(QStringLiteral("CMakeLists.txt")));
-            file.open(QIODevice::ReadOnly);
+            (void)file.open(QIODevice::ReadOnly);
             return file.readAll();
         }());
     EXPECT_FALSE(lists.contains(QStringLiteral("notes.md"))) << lists.toStdString();
@@ -379,7 +379,7 @@ TEST(ProjectManagerTest, CMakeProjectSourceChangesSyncCMakeLists)
     lists = QString::fromUtf8(
         [&] {
             QFile file(root.filePath(QStringLiteral("CMakeLists.txt")));
-            file.open(QIODevice::ReadOnly);
+            (void)file.open(QIODevice::ReadOnly);
             return file.readAll();
         }());
     EXPECT_TRUE(lists.contains(QStringLiteral("tools.cpp"))) << lists.toStdString();
@@ -392,7 +392,7 @@ TEST(ProjectManagerTest, CMakeProjectSourceChangesSyncCMakeLists)
         lists = QString::fromUtf8(
             [&] {
                 QFile file(root.filePath(QStringLiteral("CMakeLists.txt")));
-                file.open(QIODevice::ReadOnly);
+                (void)file.open(QIODevice::ReadOnly);
                 return file.readAll();
             }());
         EXPECT_FALSE(lists.contains(QStringLiteral("tools.cpp"))) << lists.toStdString();
