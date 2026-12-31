@@ -1,0 +1,9 @@
+{
+    "name": "Visual Studio Debugger",
+    "dependencies": [
+        "cpp-base"
+    ],
+    "version": "0.2.0",
+    "publisher": "LightCpp",
+    "description": "vsdbg.exe as the MSVC debugger backend: discovered in the C++/C# VS Code extension directories (or LIGHTCPP_VSDBG_PATH), started with --interpreter=vscode, and driven over Content-Length framed DAP on stdio."
+}

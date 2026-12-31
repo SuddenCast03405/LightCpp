@@ -356,6 +356,7 @@ class IdePluginConsistencyTests(unittest.TestCase):
         "LldbPlugin": ("lldb", "LldbPlugin.cpp"),
         "PascalPlugin": ("pascal", "PascalBackend.cpp"),
         "TestCorePlugin": ("test-core", "TestCorePlugin.cpp"),
+        "VsDebuggerPlugin": ("vs-debugger", "VsDebuggerPlugin.cpp"),
     }
 
     # Every IDE plugin, including the ones with no manifest counterpart
@@ -384,6 +385,7 @@ class IdePluginConsistencyTests(unittest.TestCase):
         "QtCppPlugin": "QtCppBackend.cpp",
         "RustPlugin": "RustBackend.cpp",
         "TestCorePlugin": "TestCorePlugin.cpp",
+        "VsDebuggerPlugin": "VsDebuggerPlugin.cpp",
         "WxWidgetsPlugin": "WxWidgetsBackend.cpp",
         "ZigPlugin": "ZigBackend.cpp",
     }

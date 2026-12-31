@@ -100,6 +100,10 @@ TEST(DebuggerSupportRouting, EachPluginCarriesItsOwnLaunchArguments)
         } else if (profile.id == QStringLiteral("lldb")) {
             // lldb needs no prefix; the target path is its only argument.
             EXPECT_TRUE(profile.launchArguments.isEmpty());
+        } else if (profile.id == QStringLiteral("vs")) {
+            // Without this flag vsdbg runs its own console instead of DAP.
+            EXPECT_EQ(profile.launchArguments,
+                      QStringList({QStringLiteral("--interpreter=vscode")}));
         }
     }
 }
@@ -179,4 +183,91 @@ TEST(DebuggerSupportRouting, DapProfilesDeclareTransportAndLaunchDefaults)
     }
     EXPECT_TRUE(ids.contains(QStringLiteral("debugpy")));
     EXPECT_TRUE(ids.contains(QStringLiteral("delve")));
+}
+
+TEST(DebuggerSupportRouting, VisualStudioProfileIsDapOverStdio)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    loadAll(&manager, &services);
+
+    LightCpp::Plugin::DebuggerProfile vs;
+    bool found = false;
+    for (const auto& profile : manager.debuggerProfiles()) {
+        if (profile.id == QStringLiteral("vs")) {
+            vs = profile;
+            found = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(found) << "the vs-debugger plugin was not built";
+
+    EXPECT_EQ(manager.debuggerProtocolKind(QStringLiteral("vs")),
+              LightCpp::Plugin::DebugProtocolKind::Dap);
+    EXPECT_EQ(manager.debuggerTransport(QStringLiteral("vs")),
+              LightCpp::Plugin::DebugAdapterTransport::Stdio);
+    EXPECT_EQ(manager.debuggerLaunchDefaults(QStringLiteral("vs"))
+                  .value(QStringLiteral("type"))
+                  .toString(),
+              QStringLiteral("cppvsdbg"));
+    // A stdio adapter is never handed a port placeholder.
+    EXPECT_FALSE(vs.launchArguments.join(QLatin1Char(' '))
+                     .contains(QStringLiteral("{dapPort}")));
+
+    EXPECT_EQ(manager.identifyDebugger(
+                  QStringLiteral("C:/Program Files/vsdbg/vsdbg.exe")),
+              QStringLiteral("vs"));
+    EXPECT_EQ(manager.identifyDebugger(QStringLiteral("/opt/vsdbg")),
+              QStringLiteral("vs"));
+}
+
+TEST(DebuggerSupportRouting, VisualStudioResolvesFromKitDirectoryOrEnvironment)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    loadAll(&manager, &services);
+
+    if (manager.debuggerProfiles().isEmpty()) {
+        GTEST_SKIP() << "the debugger plugins were not built";
+    }
+
+    const QByteArray previous = qgetenv("LIGHTCPP_VSDBG_PATH");
+    qunsetenv("LIGHTCPP_VSDBG_PATH");
+
+#ifdef Q_OS_WIN
+    const QString name = QStringLiteral("vsdbg.exe");
+#else
+    const QString name = QStringLiteral("vsdbg");
+#endif
+
+    QTemporaryDir bin;
+    ASSERT_TRUE(bin.isValid());
+    const QString fake = QDir(bin.path()).filePath(name);
+    QFile file(fake);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write("#!/bin/sh\n");
+    file.close();
+    ASSERT_TRUE(file.setPermissions(file.permissions()
+                                   | QFileDevice::ExeOwner));
+
+    EXPECT_EQ(manager.resolveDebugger(QStringLiteral("vs"), {bin.path()}),
+              fake);
+
+    // An explicit path outranks discovery, including a kit directory.
+    QTemporaryDir elsewhere;
+    ASSERT_TRUE(elsewhere.isValid());
+    const QString override = QDir(elsewhere.path()).filePath(name);
+    QFile overrideFile(override);
+    ASSERT_TRUE(overrideFile.open(QIODevice::WriteOnly));
+    overrideFile.write("#!/bin/sh\n");
+    overrideFile.close();
+    qputenv("LIGHTCPP_VSDBG_PATH", override.toUtf8());
+    EXPECT_EQ(manager.resolveDebugger(QStringLiteral("vs"), {bin.path()}),
+              override);
+
+    if (previous.isEmpty()) {
+        qunsetenv("LIGHTCPP_VSDBG_PATH");
+    } else {
+        qputenv("LIGHTCPP_VSDBG_PATH", previous);
+    }
 }
