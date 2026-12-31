@@ -6,6 +6,8 @@
 // `package main` (there is nothing to run otherwise). The build step is the
 // real `go build`, with Release mapped to a stripped, trimpath binary.
 
+#include "DebuggerProfileSupport.hpp"
+#include "LightCpp/Plugin/Debugger.hpp"
 #include "LightCpp/Plugin/LanguageServer.hpp"
 #include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
@@ -31,17 +33,36 @@ class GoBackend final : public QObject,
                         public LightCpp::Plugin::SyntaxHighlighterProvider,
                         public LightCpp::Plugin::LanguageServerProvider,
                         public LightCpp::Plugin::ProjectCreator,
-                        public LightCpp::Plugin::SettingsSchemaProvider {
+                        public LightCpp::Plugin::SettingsSchemaProvider,
+                        public LightCpp::Plugin::DebuggerSupportProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
                      LightCpp::Plugin::SyntaxHighlighterProvider
                          LightCpp::Plugin::LanguageServerProvider
                              LightCpp::Plugin::ProjectCreator
-                                 LightCpp::Plugin::SettingsSchemaProvider)
+                                 LightCpp::Plugin::SettingsSchemaProvider
+                                     LightCpp::Plugin::DebuggerSupportProvider)
 
     /// The id the IDE files this plugin's settings under.
     static constexpr const char* kPluginId = "go";
+    [[nodiscard]] static LightCpp::Plugin::DebuggerProfile delveProfile()
+    {
+        LightCpp::Plugin::DebuggerProfile profile;
+        profile.id = QStringLiteral("delve");
+        profile.displayName = QStringLiteral("Go (Delve DAP)");
+        profile.executableNames = {QStringLiteral("dlv"),
+                                   QStringLiteral("dlv.exe")};
+        profile.launchArguments = {
+            QStringLiteral("dap"),
+            QStringLiteral("--listen=127.0.0.1:{dapPort}")};
+        profile.priority = 50;
+        profile.transport = LightCpp::Plugin::DebugAdapterTransport::Tcp;
+        profile.launchRequestDefaults =
+            QJsonObject{{QStringLiteral("type"), QStringLiteral("go")},
+                        {QStringLiteral("mode"), QStringLiteral("debug")}};
+        return profile;
+    }
 
 public:
     QString name() const override { return QStringLiteral("GoProject"); }
@@ -58,6 +79,38 @@ public:
     }
 
     void shutdown() override { services_ = nullptr; }
+    // --- DebuggerSupportProvider ------------------------------------------
+    [[nodiscard]] QList<LightCpp::Plugin::DebuggerProfile>
+    debuggerProfiles() const override
+    {
+        return {delveProfile()};
+    }
+    [[nodiscard]] QString identify(const QString& program) const override
+    {
+        return LightCpp::Plugin::Support::identifyDebugger(program,
+                                                           debuggerProfiles());
+    }
+    [[nodiscard]] QString
+    resolveExecutable(const QString& profileId,
+                      const QStringList& searchDirectories) const override
+    {
+        if (profileId.compare(QStringLiteral("delve"),
+                              Qt::CaseInsensitive)
+            != 0) {
+            return {};
+        }
+        return LightCpp::Plugin::Support::resolveDebugger(delveProfile(),
+                                                          searchDirectories);
+    }
+    [[nodiscard]] LightCpp::Plugin::DebugProtocolKind
+    protocolKind(const QString& profileId) const override
+    {
+        return profileId.compare(QStringLiteral("delve"),
+                                 Qt::CaseInsensitive)
+                       == 0
+                   ? LightCpp::Plugin::DebugProtocolKind::Dap
+                   : LightCpp::Plugin::DebugProtocolKind::GdbMi;
+    }
 
     // --- ProjectBackend ---------------------------------------------------
 

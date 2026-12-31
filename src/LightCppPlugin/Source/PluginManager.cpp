@@ -1001,6 +1001,65 @@ QString PluginManager::debuggerInterruptCommand(const QString& profileId) const
     return {};
 }
 
+DebugProtocolKind PluginManager::debuggerProtocolKind(const QString& profileId) const
+{
+    for (DebuggerSupportProvider* support : debuggerSupports_) {
+        for (const DebuggerProfile& profile : support->debuggerProfiles()) {
+            if (profile.id.compare(profileId, Qt::CaseInsensitive) == 0) {
+                return support->protocolKind(profile.id);
+            }
+        }
+    }
+    return DebugProtocolKind::GdbMi;
+}
+
+DebugAdapterTransport
+PluginManager::debuggerTransport(const QString& profileId) const
+{
+    for (DebuggerSupportProvider* support : debuggerSupports_) {
+        for (const DebuggerProfile& profile : support->debuggerProfiles()) {
+            if (profile.id.compare(profileId, Qt::CaseInsensitive) == 0) {
+                return profile.transport;
+            }
+        }
+    }
+    return DebugAdapterTransport::Stdio;
+}
+
+QJsonObject
+PluginManager::debuggerLaunchDefaults(const QString& profileId) const
+{
+    for (DebuggerSupportProvider* support : debuggerSupports_) {
+        for (const DebuggerProfile& profile : support->debuggerProfiles()) {
+            if (profile.id.compare(profileId, Qt::CaseInsensitive) == 0) {
+                return profile.launchRequestDefaults;
+            }
+        }
+    }
+    return {};
+}
+
+std::unique_ptr<DebugProtocolAdapter>
+PluginManager::createDebugProtocolAdapter(const QString& profileId) const
+{
+    for (DebuggerSupportProvider* support : debuggerSupports_) {
+        const QList<DebuggerProfile> profiles = support->debuggerProfiles();
+        const bool owns = std::any_of(
+            profiles.begin(), profiles.end(),
+            [&profileId](const DebuggerProfile& profile) {
+                return profile.id.compare(profileId, Qt::CaseInsensitive) == 0;
+            });
+        if (!owns) {
+            continue;
+        }
+        // The provider hands out ownership; wrapping it here keeps the caller
+        // from having to remember which lookup returned a raw pointer.
+        return std::unique_ptr<DebugProtocolAdapter>(
+            support->createProtocolAdapter(profileId));
+    }
+    return nullptr;
+}
+
 DebuggerDialect::AttachPlan PluginManager::debuggerAttachPlan(
     const QString& profileId, const DebuggerDialect::AttachRequest& request) const
 {

@@ -40,6 +40,8 @@ add_executable(LightCppAppTests
     CompileDatabaseTests.cpp
     CompileDatabaseWatchTests.cpp
     ConsoleDecoderTests.cpp
+    DapControllerTests.cpp
+    DapProtocolTests.cpp
     DebuggerControllerTests.cpp
     DebugInspectEndToEndTests.cpp
     DebuggerDialectTests.cpp
@@ -100,7 +102,9 @@ add_executable(LightCppAppTests
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/DebugLogWindow.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/DebugLogWindow.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/DebugView.cpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/DapProtocol.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/DebugBreakpoints.hpp
+    ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/DapProtocol.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/DebugBreakpoints.cpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Include/LightCpp/App/Debug/DebugViews.hpp
     ${CMAKE_SOURCE_DIR}/src/LightCppApp/Source/Debug/DebugViews.cpp
@@ -243,6 +247,7 @@ target_compile_definitions(LightCppAppTests PRIVATE
 # create the QCoreApplication the QProcess/QTimer machinery needs.
 target_link_libraries(LightCppAppTests PRIVATE
     Qt6::Core
+    Qt6::Network
     # DebugView is the first widget in this suite: the debug panels are worth
     # testing without a debugger, and QtWidgets is what they are made of.
     Qt6::Widgets

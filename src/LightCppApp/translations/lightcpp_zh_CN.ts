@@ -1935,6 +1935,34 @@ This changes the working tree and adds a commit to the branch.</source>
         <source>the debugger refused the value expansion</source>
         <translation>调试器拒绝了值展开</translation>
     </message>
+    <message>
+        <source>this session is not speaking DAP</source>
+        <translation>当前会话未使用 DAP</translation>
+    </message>
+    <message>
+        <source>DAP has no standard memory-read request; this adapter cannot fill the Memory view</source>
+        <translation>DAP 没有标准的内存读取请求；此适配器无法填充“内存”视图</translation>
+    </message>
+    <message>
+        <source>DAP has no standard disassembly request; this adapter cannot fill the Disassembly view</source>
+        <translation>DAP 没有标准的反汇编请求；此适配器无法填充“反汇编”视图</translation>
+    </message>
+    <message>
+        <source>the adapter has not reported a stopped thread yet</source>
+        <translation>适配器尚未报告已停止的线程</translation>
+    </message>
+    <message>
+        <source>the adapter rejected %1</source>
+        <translation>适配器拒绝了 %1</translation>
+    </message>
+    <message>
+        <source>the adapter returned no frame to evaluate in</source>
+        <translation>适配器未返回可用于求值的栈帧</translation>
+    </message>
+    <message>
+        <source>this adapter does not expose a register scope</source>
+        <translation>此适配器未提供寄存器作用域</translation>
+    </message>
 </context>
 <context>
     <name>LightCpp::App::DebugLogWindow</name>
@@ -2227,6 +2255,42 @@ This changes the working tree and adds a commit to the branch.</source>
         <location line="+7"/>
         <source>debugger command failed: %1</source>
         <translation>调试器命令失败：%1</translation>
+    </message>
+    <message>
+        <source>could not reserve a DAP port: %1</source>
+        <translation>无法预留 DAP 端口：%1</translation>
+    </message>
+    <message>
+        <source>DAP %1</source>
+        <translation>DAP %1</translation>
+    </message>
+    <message>
+        <source>unsupported reverse request: %1</source>
+        <translation>不支持的反向请求：%1</translation>
+    </message>
+    <message>
+        <source>DAP target session failed to connect</source>
+        <translation>DAP 目标会话连接失败</translation>
+    </message>
+    <message>
+        <source>DAP %1 failed: %2</source>
+        <translation>DAP %1 失败：%2</translation>
+    </message>
+    <message>
+        <source>no reason given</source>
+        <translation>未提供原因</translation>
+    </message>
+    <message>
+        <source>paused</source>
+        <translation>已暂停</translation>
+    </message>
+    <message>
+        <source>paused (%1)</source>
+        <translation>已暂停（%1）</translation>
+    </message>
+    <message>
+        <source>breakpoint %1</source>
+        <translation>断点 %1</translation>
     </message>
 </context>
 <context>

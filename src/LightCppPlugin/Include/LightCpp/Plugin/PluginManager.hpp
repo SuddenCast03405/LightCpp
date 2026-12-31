@@ -219,6 +219,27 @@ public:
     /// keeps the Pause action disabled rather than sending a guess.
     [[nodiscard]] QString debuggerInterruptCommand(const QString& profileId) const;
 
+    /// The wire protocol the plugin owning `profileId` declares. The default
+    /// for an unknown profile is GDB/MI: that is what a console debugger was
+    /// assumed to speak before DAP existed, and it keeps old plugins working.
+    [[nodiscard]] DebugProtocolKind
+    debuggerProtocolKind(const QString& profileId) const;
+
+    /// A plugin-supplied framing adapter for `profileId`, or nullptr when the
+    /// host's built-in framing applies. The caller owns the result.
+    [[nodiscard]] std::unique_ptr<DebugProtocolAdapter>
+    createDebugProtocolAdapter(const QString& profileId) const;
+
+    /// The transport the profile's adapter listens on. Only meaningful for
+    /// profiles whose protocolKind() is Dap.
+    [[nodiscard]] DebugAdapterTransport
+    debuggerTransport(const QString& profileId) const;
+
+    /// Static fields every launch/attach request for this profile needs
+    /// (`type`, `request`, `mode`). Explicit caller arguments win.
+    [[nodiscard]] QJsonObject
+    debuggerLaunchDefaults(const QString& profileId) const;
+
     /// The attach plan for `request`, as `profileId`'s plugin spells it.
     /// An empty startCommands list with a reason is a real answer: "this
     /// debugger cannot attach that way".

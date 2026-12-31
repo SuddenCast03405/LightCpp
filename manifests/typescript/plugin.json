@@ -200,7 +200,8 @@
           "node"
         ],
         "arguments": [
-          "<js-debug-server>"
+          "<js-debug-server>",
+          "{dapPort}"
         ],
         "priority": 90,
         "implementation": "TypescriptPlugin"

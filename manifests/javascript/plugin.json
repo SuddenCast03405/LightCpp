@@ -215,7 +215,8 @@
           "node"
         ],
         "arguments": [
-          "<js-debug-server>"
+          "<js-debug-server>",
+          "{dapPort}"
         ],
         "priority": 100,
         "implementation": "JavascriptPlugin"

@@ -14382,6 +14382,7 @@ void MainWindow::onStartDebugging()
     const QString profileId =
         pluginManager_ != nullptr ? pluginManager_->identifyDebugger(debugger)
                                   : QString();
+    applyDebuggerProtocol(profileId);
     inspector_->setDialect(
         pluginManager_ != nullptr && !profileId.isEmpty()
             ? pluginManager_->debuggerDialectFor(profileId)
@@ -14504,19 +14505,28 @@ void MainWindow::onAttachDebugging()
     request.target = dialog.target();
     request.executable = dialog.executable();
 
-    const LightCpp::Plugin::DebuggerDialect::AttachPlan plan =
-        pluginManager_->debuggerAttachPlan(profileId, request);
-    if (plan.startCommands.isEmpty()) {
-        outputPanel_->appendDebugOutput(
-            tr("Cannot attach: %1")
-                .arg(plan.reason.isEmpty() ? tr("no plan from the plugin")
-                                           : plan.reason));
-        outputPanel_->showChannel(OutputPanel::ChannelDebug);
-        return;
+    const LightCpp::Plugin::DebugProtocolKind protocolKind =
+        pluginManager_ != nullptr
+            ? pluginManager_->debuggerProtocolKind(profileId)
+            : LightCpp::Plugin::DebugProtocolKind::GdbMi;
+    LightCpp::Plugin::DebuggerDialect::AttachPlan plan;
+    if (protocolKind != LightCpp::Plugin::DebugProtocolKind::Dap) {
+        // A DAP attach has no console command list; asking the dialect for
+        // one would always answer "cannot attach".
+        plan = pluginManager_->debuggerAttachPlan(profileId, request);
+        if (plan.startCommands.isEmpty()) {
+            outputPanel_->appendDebugOutput(
+                tr("Cannot attach: %1")
+                    .arg(plan.reason.isEmpty() ? tr("no plan from the plugin")
+                                               : plan.reason));
+            outputPanel_->showChannel(OutputPanel::ChannelDebug);
+            return;
+        }
     }
 
     debugger_->setDebuggerPath(path);
     debugger_->setLaunchArguments(debuggerLaunchArguments(path));
+    applyDebuggerProtocol(profileId);
     inspector_->setDialect(pluginManager_->debuggerDialectFor(profileId));
     inspector_->setCurrentThread(0);
     inspector_->setCurrentFrame(-1);
@@ -14534,6 +14544,44 @@ void MainWindow::onAttachDebugging()
                                                      : request.executable;
     outputPanel_->appendDebugOutput(
         tr("--- attaching with %1 ---").arg(debugger_->backendName()));
+    if (protocolKind == LightCpp::Plugin::DebugProtocolKind::Dap) {
+        // DAP spells attach as one JSON request; the console AttachPlan is
+        // empty by construction, so it must not be what gates this path.
+        QJsonObject arguments;
+        if (!request.executable.isEmpty()) {
+            arguments.insert(QStringLiteral("program"), request.executable);
+        }
+        switch (request.kind) {
+        case LightCpp::Plugin::DebuggerDialect::AttachRequest::Kind::Process: {
+            bool ok = false;
+            const int pid = request.target.toInt(&ok);
+            if (ok) {
+                arguments.insert(QStringLiteral("processId"), pid);
+            } else {
+                arguments.insert(QStringLiteral("processId"), request.target);
+            }
+            break;
+        }
+        case LightCpp::Plugin::DebuggerDialect::AttachRequest::Kind::Core:
+            arguments.insert(QStringLiteral("coreFile"), request.target);
+            break;
+        case LightCpp::Plugin::DebuggerDialect::AttachRequest::Kind::Remote: {
+            const qsizetype colon = request.target.lastIndexOf(QLatin1Char(':'));
+            if (colon > 0) {
+                arguments.insert(QStringLiteral("host"),
+                                 request.target.left(colon));
+                arguments.insert(QStringLiteral("port"),
+                                 request.target.mid(colon + 1).toInt());
+            } else {
+                arguments.insert(QStringLiteral("host"), request.target);
+            }
+            break;
+        }
+        }
+        debugger_->startDap(request.executable, workDir, arguments, true, {});
+        updateRunActionStates();
+        return;
+    }
     debugger_->startAttached(exe, workDir, plan.startCommands, resume);
     updateRunActionStates();
 }
@@ -14665,6 +14713,37 @@ QStringList MainWindow::debuggerLaunchArguments(const QString& program) const
         }
     }
     return {};
+}
+
+void MainWindow::applyDebuggerProtocol(const QString& profileId)
+{
+    if (debugger_ == nullptr) {
+        return;
+    }
+    const LightCpp::Plugin::DebugProtocolKind kind =
+        pluginManager_ != nullptr && !profileId.isEmpty()
+            ? pluginManager_->debuggerProtocolKind(profileId)
+            : LightCpp::Plugin::DebugProtocolKind::GdbMi;
+    debugger_->setProtocolKind(kind);
+    debugger_->setDapAdapterId(profileId);
+    debugger_->setDapLaunchDefaults(
+        pluginManager_ != nullptr && !profileId.isEmpty()
+            ? pluginManager_->debuggerLaunchDefaults(profileId)
+            : QJsonObject());
+    if (kind == LightCpp::Plugin::DebugProtocolKind::Dap) {
+        const LightCpp::Plugin::DebugAdapterTransport transport =
+            pluginManager_ != nullptr
+                ? pluginManager_->debuggerTransport(profileId)
+                : LightCpp::Plugin::DebugAdapterTransport::Stdio;
+        debugger_->setDapTransport(
+            transport == LightCpp::Plugin::DebugAdapterTransport::Tcp
+                ? LightCpp::App::DebuggerController::DapTransport::Tcp
+                : LightCpp::App::DebuggerController::DapTransport::Stdio);
+    }
+    debugger_->setProtocolAdapter(
+        kind == LightCpp::Plugin::DebugProtocolKind::Dap && pluginManager_ != nullptr
+            ? pluginManager_->createDebugProtocolAdapter(profileId)
+            : nullptr);
 }
 
 void MainWindow::onMsvcDetected(const LightCpp::App::Msvc::Toolchain& toolchain)
