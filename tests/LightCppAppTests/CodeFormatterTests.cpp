@@ -16,10 +16,13 @@
 // copy of its flags. What this suite still owns is the process state machine:
 // superseding, timeouts, and what happens with no plugin at all.
 #include "ClangFormatFormatter.hpp"
+#include "LanguageFormatting.hpp"
 #include "LightCpp/Plugin/LanguageSupport.hpp"
+#include "ToolFormatter.hpp"
 
 #include <gtest/gtest.h>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 
 #include <QApplication>
@@ -28,6 +31,7 @@
 #include <QList>
 #include <QObject>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -299,6 +303,71 @@ TEST(CodeFormatter, ForwardsRangeAndDiscoversConfig)
     EXPECT_TRUE(stub.usedRange);
     EXPECT_EQ(stub.lastRange.startLine, 2);
     EXPECT_EQ(stub.lastRange.endLine, 5);
+}
+
+// ---------------------------------------------------------------------------
+// The shared ToolFormatter, run through the real process
+// ---------------------------------------------------------------------------
+
+TEST(CodeFormatterTool, ThePluginCommandLineRoundTripsTheBuffer)
+{
+    // The other tests in this file drive clang-core's formatter. This one
+    // covers the half the language plugins add: the command a plugin declares
+    // in Support/LanguageFormatting.hpp is what CodeFormatter actually runs,
+    // with the buffer on stdin and the formatted text read back from stdout.
+    // A two-line sh script stands in for the tool, so no gofmt, rustfmt or
+    // prettier has to be installed.
+    if (QStandardPaths::findExecutable(QStringLiteral("sh")).isEmpty()) {
+        GTEST_SKIP() << "no sh on this machine";
+    }
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString tool = dir.filePath(QStringLiteral("fakefmt"));
+    {
+        QFile script(tool);
+        ASSERT_TRUE(script.open(QIODevice::WriteOnly));
+        // Upper-casing is visible and reversible: if the text comes back
+        // changed, it went through the child process and came back via stdout.
+        script.write("#!/bin/sh\ntr 'a-z' 'A-Z'\n");
+    }
+    ASSERT_TRUE(QFileInfo(tool).exists());
+    QFile::setPermissions(tool, QFile::permissions(tool)
+                                    | QFileDevice::ExeOwner
+                                    | QFileDevice::ExeGroup
+                                    | QFileDevice::ExeOther);
+
+    // gofmt's declaration: no arguments, stdin to stdout.
+    LightCpp::Plugins::Support::ToolFormatter provider(
+        QStringLiteral("go"),
+        LightCpp::Plugins::Support::goFormatterSpecs(),
+        [tool] { return tool; });
+    ASSERT_TRUE(provider.isAvailable(FormatOptions{}));
+
+    CodeFormatter formatter;
+    formatter.setCommandProvider(&provider);
+    QString answer;
+    QString failure;
+    QEventLoop loop;
+    const QMetaObject::Connection onFormatted = QObject::connect(
+        &formatter, &CodeFormatter::formatted, &loop,
+        [&answer, &loop](int, const QString& text) {
+            answer = text;
+            loop.quit();
+        });
+    const QMetaObject::Connection onFailed = QObject::connect(
+        &formatter, &CodeFormatter::failed, &loop,
+        [&failure, &loop](int, const QString& message) {
+            failure = message;
+            loop.quit();
+        });
+    formatter.format(QStringLiteral("hello\n"), QStringLiteral("/p/a.go"));
+    QTimer::singleShot(kAnswerTimeoutMs, &loop, &QEventLoop::quit);
+    loop.exec();
+    QObject::disconnect(onFormatted);
+    QObject::disconnect(onFailed);
+
+    EXPECT_TRUE(failure.isEmpty()) << failure.toStdString();
+    EXPECT_EQ(answer, QStringLiteral("HELLO\n"));
 }
 
 int main(int argc, char** argv)

@@ -334,20 +334,21 @@ private slots:
     /// `line` / `column` are 0-based.
     void onProblemActivated(const QString& filePath, int line, int column,
                             bool compilerColumn);
-    /// Reindent the active file through clang-format. The answer is async, so
-    /// the request id is remembered and a late reply for a superseded buffer
-    /// is dropped.
+    /// Reindent the active file with the tool that formats its language. The
+    /// answer is async, so the request id is remembered and a late reply for a
+    /// superseded buffer is dropped.
     void onFormatDocument();
     /// Single-file formatting policy: the language server formats first (its
-    /// formatter sees the same parse clangd does), clang-format runs when the
-    /// server is not running or declines. Returns true when a server request
-    /// was sent, in which case onFormatDocument() stops there.
+    /// formatter sees the same parse the server does), the standalone tool
+    /// runs when the server is not running or declines. Returns true when a
+    /// server request was sent, in which case onFormatDocument() stops there.
     bool tryFormatWithLanguageServer(CodeEditor* editor);
     void onLspFormattingReady(int requestId, const QString& filePath,
                               const QList<LightCpp::App::LspTextEdit>& edits);
-    /// The clang-format half of the policy: run the standalone tool over the
-    /// buffer. Also the fallback when the server declines.
-    void formatWithClangFormat(CodeEditor* editor);
+    /// The tool half of the policy: run whichever plugin formatter claims the
+    /// buffer (clang-format for C/C++, gofmt for Go, prettier for JSON, ...).
+    /// Also the fallback when the server declines.
+    void formatWithTool(CodeEditor* editor);
     void onFormatted(int requestId, const QString& text);
     void onFormatFailed(int requestId, const QString& message);
     /// Ask for a folder and clang-format every C/C++ file under it. Above
@@ -444,14 +445,33 @@ private:
     /// page and visibility (F4). Runs on rail page changes/collapses and
     /// after the menu itself switches a page.
     void syncSidePanelToggles();
-    /// Push the formatter plugin and the settings-derived options into the
-    /// per-window formatter objects. Called after plugins load and whenever
-    /// the formatting settings change, so both stay in step with the registry
-    /// instead of caching a provider that a later reload replaced.
-    void applyFormatterProvider();
-    /// True when a formatter plugin is loaded AND its tool exists for the
-    /// current settings. The IDE no longer has a built-in fallback.
-    [[nodiscard]] bool formattingAvailable() const;
+    /// Push the formatter plugins and their options into the per-window
+    /// formatter objects: the buffer formatter follows `filePath`, the batch
+    /// formatter stays on the C/C++ provider because Format Folder/Project run
+    /// one tool over a whole tree. Called whenever the formatting settings
+    /// change and before every format request, so both stay in step with the
+    /// registry and with the active file instead of caching a provider that a
+    /// later reload or tab switch replaced.
+    void applyFormatterProviders(const QString& filePath);
+    /// The options one provider is called with. Only the C/C++ provider takes
+    /// its executable and style from the IDE's clang-format settings; every
+    /// other language plugin reads its own settings page.
+    [[nodiscard]] LightCpp::Plugin::FormatOptions
+    formatterOptionsFor(const LightCpp::Plugin::DocumentFormatter* provider) const;
+    /// True when a formatter plugin claims `filePath` AND its tool exists for
+    /// the current settings. The IDE no longer has a built-in fallback.
+    [[nodiscard]] bool formattingAvailable(const QString& filePath) const;
+    /// Whether Format Document applies to `filePath`: a plugin claims it and
+    /// the user has not switched the C/C++ formatter off. Separate from
+    /// formattingAvailable() because a missing tool is reported when the
+    /// action runs, not by greying the menu out.
+    [[nodiscard]] bool formattingEnabledFor(const QString& filePath) const;
+    /// Whether saving `filePath` may format it: the global switch is on, the
+    /// file's provider supports format-on-save, and formatting is enabled.
+    [[nodiscard]] bool formatOnSaveAppliesTo(const QString& filePath) const;
+    /// Enable Format Document only for a buffer whose language has a
+    /// formatter. Runs on tab switches, like updateEditActions().
+    void updateFormatActions();
     /// Grey the clipboard actions out when no editor tab is current.
     void updateEditActions();
     /// Enable the language-server navigation actions only while there is an

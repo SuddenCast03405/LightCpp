@@ -1,6 +1,8 @@
 // TypeScript 语言插件：认领 .ts / .mts / .cts，主语言 lang-typescript，
 // 附带基础语法高亮。词表 = JavaScript 关键字/类型 + TypeScript 自己的。
 
+#include "LanguageDiagnostics.hpp"
+#include "LanguageFormatting.hpp"
 #include "SimpleHighlighter.hpp"
 #include "SimpleLanguage.hpp"
 
@@ -82,6 +84,10 @@ LanguageDescriptor typeScriptDescriptor()
         -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, typeScriptHighlightRules());
     };
+    d.formatters = LightCpp::Plugins::Support::basicsFormatterSpecs(
+        QStringLiteral("typescript"));
+    d.diagnostics = LightCpp::Plugins::Support::basicsDiagnosticGrammars(
+        QStringLiteral("typescript"));
     return d;
 }
 
@@ -96,6 +102,8 @@ class TypeScriptLanguagePlugin final : public SimpleLanguage {
     Q_INTERFACES(LightCpp::Plugin::Plugin
                      LightCpp::Plugin::SyntaxHighlighterProvider
                      LightCpp::Plugin::LanguageServerProvider
+                     LightCpp::Plugin::DocumentFormatter
+                     LightCpp::Plugin::DiagnosticsParser
                      LightCpp::Plugin::SettingsSchemaProvider)
 public:
     TypeScriptLanguagePlugin() : SimpleLanguage(typeScriptDescriptor()) {}

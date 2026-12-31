@@ -1,5 +1,7 @@
 // CSS 语言插件：认领 .css，主语言 lang-css，附带基础语法高亮。
 
+#include "LanguageDiagnostics.hpp"
+#include "LanguageFormatting.hpp"
 #include "SimpleHighlighter.hpp"
 #include "SimpleLanguage.hpp"
 
@@ -40,6 +42,10 @@ LanguageDescriptor cssDescriptor()
         -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, cssHighlightRules());
     };
+    d.formatters = LightCpp::Plugins::Support::basicsFormatterSpecs(
+        QStringLiteral("css"));
+    d.diagnostics = LightCpp::Plugins::Support::basicsDiagnosticGrammars(
+        QStringLiteral("css"));
     return d;
 }
 
@@ -54,6 +60,8 @@ class CssLanguagePlugin final : public SimpleLanguage {
     Q_INTERFACES(LightCpp::Plugin::Plugin
                      LightCpp::Plugin::SyntaxHighlighterProvider
                      LightCpp::Plugin::LanguageServerProvider
+                     LightCpp::Plugin::DocumentFormatter
+                     LightCpp::Plugin::DiagnosticsParser
                      LightCpp::Plugin::SettingsSchemaProvider)
 public:
     CssLanguagePlugin() : SimpleLanguage(cssDescriptor()) {}

@@ -1,6 +1,8 @@
 // JavaScript 语言插件：认领 .js / .mjs / .cjs，主语言 lang-javascript，
 // 附带基础语法高亮。
 
+#include "LanguageDiagnostics.hpp"
+#include "LanguageFormatting.hpp"
 #include "SimpleHighlighter.hpp"
 #include "SimpleLanguage.hpp"
 
@@ -72,6 +74,10 @@ LanguageDescriptor javaScriptDescriptor()
         -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, javaScriptHighlightRules());
     };
+    d.formatters = LightCpp::Plugins::Support::basicsFormatterSpecs(
+        QStringLiteral("javascript"));
+    d.diagnostics = LightCpp::Plugins::Support::basicsDiagnosticGrammars(
+        QStringLiteral("javascript"));
     return d;
 }
 
@@ -86,6 +92,8 @@ class JavaScriptLanguagePlugin final : public SimpleLanguage {
     Q_INTERFACES(LightCpp::Plugin::Plugin
                      LightCpp::Plugin::SyntaxHighlighterProvider
                      LightCpp::Plugin::LanguageServerProvider
+                     LightCpp::Plugin::DocumentFormatter
+                     LightCpp::Plugin::DiagnosticsParser
                      LightCpp::Plugin::SettingsSchemaProvider)
 public:
     JavaScriptLanguagePlugin() : SimpleLanguage(javaScriptDescriptor()) {}

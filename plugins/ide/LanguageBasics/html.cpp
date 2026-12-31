@@ -1,6 +1,8 @@
 // HTML 语言插件：认领 .html / .htm，主语言 lang-html，附带基础语法高亮。
 // 标签名全部小写进词表，匹配时忽略大小写，所以 <DIV> 与 <div> 同色。
 
+#include "LanguageDiagnostics.hpp"
+#include "LanguageFormatting.hpp"
 #include "SimpleHighlighter.hpp"
 #include "SimpleLanguage.hpp"
 
@@ -57,6 +59,10 @@ LanguageDescriptor htmlDescriptor()
         -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, htmlHighlightRules());
     };
+    d.formatters = LightCpp::Plugins::Support::basicsFormatterSpecs(
+        QStringLiteral("html"));
+    d.diagnostics = LightCpp::Plugins::Support::basicsDiagnosticGrammars(
+        QStringLiteral("html"));
     return d;
 }
 
@@ -71,6 +77,8 @@ class HtmlLanguagePlugin final : public SimpleLanguage {
     Q_INTERFACES(LightCpp::Plugin::Plugin
                      LightCpp::Plugin::SyntaxHighlighterProvider
                      LightCpp::Plugin::LanguageServerProvider
+                     LightCpp::Plugin::DocumentFormatter
+                     LightCpp::Plugin::DiagnosticsParser
                      LightCpp::Plugin::SettingsSchemaProvider)
 public:
     HtmlLanguagePlugin() : SimpleLanguage(htmlDescriptor()) {}

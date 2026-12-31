@@ -15,7 +15,17 @@
 namespace LightCpp::Plugins::Basics {
 
 SimpleLanguage::SimpleLanguage(LanguageDescriptor descriptor)
-    : descriptor_(std::move(descriptor))
+    : descriptor_(std::move(descriptor)),
+      formatter_(
+          descriptor_.languageId, descriptor_.formatters,
+          // Read when a command is built, not now: the settings file may be
+          // edited while the IDE runs, and initialize() has not run yet.
+          [this] {
+              return LightCpp::Plugins::Support::loadLanguageToolSettings(
+                         services_, settingsId())
+                  .formatter;
+          }),
+      diagnostics_(descriptor_.languageId, descriptor_.diagnostics)
 {
 }
 
@@ -138,6 +148,12 @@ LightCpp::Plugin::PluginSettingsSchema SimpleLanguage::settingsSchema() const
         Support::ToolKeys::LanguageServer,
         tr("Language server (%1)").arg(descriptor_.serverProgram),
         tr("Executable of the language server; empty = PATH"))};
+    if (!descriptor_.formatters.isEmpty()) {
+        tools.fields.append(Support::pathField(
+            Support::ToolKeys::Formatter,
+            tr("Formatter (%1)").arg(descriptor_.formatters.first().id),
+            tr("Executable used by Format Document; empty = PATH")));
+    }
     schema.groups.append(tools);
 
     LightCpp::Plugin::PluginSettingGroup server;
@@ -186,6 +202,37 @@ LightCpp::Plugin::LanguageServerLaunch SimpleLanguage::launch(
         result.arguments << QStringLiteral("-data") << dataDir;
     }
     return result;
+}
+
+bool SimpleLanguage::isAvailable(
+    const LightCpp::Plugin::FormatOptions& options) const
+{
+    return formatter_.isAvailable(options);
+}
+
+LightCpp::Plugin::FormatCommand SimpleLanguage::commandForBuffer(
+    const QString& filePath,
+    const LightCpp::Plugin::FormatOptions& options) const
+{
+    return formatter_.commandForBuffer(filePath, options);
+}
+
+LightCpp::Plugin::FormatCommand SimpleLanguage::commandForFile(
+    const QString& filePath,
+    const LightCpp::Plugin::FormatOptions& options) const
+{
+    return formatter_.commandForFile(filePath, options);
+}
+
+bool SimpleLanguage::supportsFormatOnSave() const
+{
+    return formatter_.supportsFormatOnSave();
+}
+
+bool SimpleLanguage::parseLine(const QString& line,
+                               LightCpp::Plugin::PluginDiagnostic* out) const
+{
+    return diagnostics_.parseLine(line, out);
 }
 
 }  // namespace LightCpp::Plugins::Basics

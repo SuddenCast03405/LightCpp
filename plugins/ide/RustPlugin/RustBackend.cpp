@@ -11,6 +11,8 @@
 #include "LightCpp/Plugin/ProjectBackend.hpp"
 #include "LightCpp/Plugin/UiExtensions.hpp"
 #include "KeywordHighlighter.hpp"
+#include "LanguageDiagnostics.hpp"
+#include "LanguageFormatting.hpp"
 #include "LanguageToolSettings.hpp"
 #include "LightCpp/Plugin/PluginSettings.hpp"
 #include "PluginSupport.hpp"
@@ -30,14 +32,19 @@ class RustBackend final : public QObject,
                           public LightCpp::Plugin::SyntaxHighlighterProvider,
                           public LightCpp::Plugin::LanguageServerProvider,
                           public LightCpp::Plugin::ProjectCreator,
-                          public LightCpp::Plugin::SettingsSchemaProvider {
+                          public LightCpp::Plugin::SettingsSchemaProvider,
+                          public LightCpp::Plugin::DocumentFormatter,
+                          public LightCpp::Plugin::DiagnosticsParser {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
-                     LightCpp::Plugin::SyntaxHighlighterProvider
-                         LightCpp::Plugin::LanguageServerProvider
-                             LightCpp::Plugin::ProjectCreator
-                                 LightCpp::Plugin::SettingsSchemaProvider)
+    Q_INTERFACES(LightCpp::Plugin::Plugin
+                 LightCpp::Plugin::ProjectBackend
+                 LightCpp::Plugin::SyntaxHighlighterProvider
+                 LightCpp::Plugin::LanguageServerProvider
+                 LightCpp::Plugin::ProjectCreator
+                 LightCpp::Plugin::SettingsSchemaProvider
+                 LightCpp::Plugin::DocumentFormatter
+                 LightCpp::Plugin::DiagnosticsParser)
 
     /// The id the IDE files this plugin's settings under.
     static constexpr const char* kPluginId = "rust";
@@ -165,6 +172,9 @@ public:
         tools.fields = {
             Support::pathField(Support::ToolKeys::Compiler, tr("Cargo"),
                                tr("cargo executable used for builds; empty = PATH")),
+            Support::pathField(Support::ToolKeys::Formatter,
+                               tr("Formatter (rustfmt)"),
+                               tr("rustfmt executable; empty = PATH")),
             Support::pathField(Support::ToolKeys::LanguageServer,
                                tr("Language server (rust-analyzer)"),
                                tr("rust-analyzer executable; empty = PATH")),
@@ -388,6 +398,36 @@ public:
             .absoluteFilePath();
     }
 
+    // --- DocumentFormatter -------------------------------------------------
+    [[nodiscard]] bool isAvailable(
+        const LightCpp::Plugin::FormatOptions& options) const override
+    {
+        return formatter_.isAvailable(options);
+    }
+    [[nodiscard]] LightCpp::Plugin::FormatCommand commandForBuffer(
+        const QString& filePath,
+        const LightCpp::Plugin::FormatOptions& options) const override
+    {
+        return formatter_.commandForBuffer(filePath, options);
+    }
+    [[nodiscard]] LightCpp::Plugin::FormatCommand commandForFile(
+        const QString& filePath,
+        const LightCpp::Plugin::FormatOptions& options) const override
+    {
+        return formatter_.commandForFile(filePath, options);
+    }
+    [[nodiscard]] bool supportsFormatOnSave() const override
+    {
+        return formatter_.supportsFormatOnSave();
+    }
+
+    // --- DiagnosticsParser -------------------------------------------------
+    bool parseLine(const QString& line,
+                   LightCpp::Plugin::PluginDiagnostic* out) const override
+    {
+        return diagnostics_.parseLine(line, out);
+    }
+
 private:
     struct ParsedCargo {
         QString packageName;
@@ -466,6 +506,16 @@ private:
         sourceCount_ = 0;
     }
 
+    // Formatting and diagnostics are data tables (Support/Language*.hpp);
+    // this plugin only contributes the entries for its language.
+    Support::ToolFormatter formatter_{
+        QStringLiteral("rust"), Support::rustFormatterSpecs(), [this] {
+            return Support::loadLanguageToolSettings(
+                       services_, QString::fromLatin1(kPluginId))
+                .formatter;
+        }};
+    Support::ToolDiagnosticsParser diagnostics_{
+        QStringLiteral("rust"), Support::rustDiagnosticGrammars()};
     LightCpp::Plugin::IdeServices* services_ = nullptr;
     bool open_ = false;
     QString projectFile_;
