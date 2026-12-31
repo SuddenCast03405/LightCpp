@@ -153,4 +153,15 @@ TEST(TranslationTest, MenuMnemonicsAndPluginPageTitlesAreTranslated)
               QStringLiteral("运行项目(&J)"));
     EXPECT_EQ(translator.translate("MainWindow", "Format Pro&ject Files"),
               QStringLiteral("格式化项目文件(&G)"));
+    // DAP session state and failures are user-visible log lines; they used
+    // to fall back to English because the catalog had no entries yet.
+    EXPECT_EQ(translator.translate("LightCpp::App::DebuggerController",
+                                   "DAP target session failed to connect"),
+              QStringLiteral("DAP 目标会话连接失败"));
+    EXPECT_EQ(translator.translate("LightCpp::App::DebuggerController",
+                                   "paused (%1)"),
+              QStringLiteral("已暂停（%1）"));
+    EXPECT_EQ(translator.translate("LightCpp::App::DebugInspector",
+                                   "this session is not speaking DAP"),
+              QStringLiteral("当前会话未使用 DAP"));
 }
