@@ -762,6 +762,10 @@ void DebugViewsPanel::onBreakpointCommanded()
     case LightCpp::App::DebuggerController::Backend::Cdb:
         controller_->writeCommand(QStringLiteral("bc *"));
         break;
+    case LightCpp::App::DebuggerController::Backend::Dap:
+        // DAP breakpoints are requests, not console lines; the controller
+        // re-sends them when the session changes.
+        break;
     case LightCpp::App::DebuggerController::Backend::Unknown:
         break;
     }

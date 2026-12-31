@@ -6,6 +6,8 @@
 // poetry.lock or uv.lock; the first three also carry the project name, the
 // rest only mark the directory as Python.
 
+#include "DebuggerProfileSupport.hpp"
+#include "LightCpp/Plugin/Debugger.hpp"
 #include "LightCpp/Plugin/LanguageServer.hpp"
 #include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
@@ -31,17 +33,43 @@ class PythonBackend final : public QObject,
                             public LightCpp::Plugin::SyntaxHighlighterProvider,
                             public LightCpp::Plugin::LanguageServerProvider,
                             public LightCpp::Plugin::ProjectCreator,
-                            public LightCpp::Plugin::SettingsSchemaProvider {
+                            public LightCpp::Plugin::SettingsSchemaProvider,
+                            public LightCpp::Plugin::DebuggerSupportProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
     Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
                      LightCpp::Plugin::SyntaxHighlighterProvider
                          LightCpp::Plugin::LanguageServerProvider
                              LightCpp::Plugin::ProjectCreator
-                                 LightCpp::Plugin::SettingsSchemaProvider)
+                                 LightCpp::Plugin::SettingsSchemaProvider
+                                     LightCpp::Plugin::DebuggerSupportProvider)
 
     /// The id the IDE files this plugin's settings under.
     static constexpr const char* kPluginId = "python";
+
+    [[nodiscard]] static LightCpp::Plugin::DebuggerProfile debugpyProfile()
+    {
+        LightCpp::Plugin::DebuggerProfile profile;
+        profile.id = QStringLiteral("debugpy");
+        profile.displayName = QStringLiteral("Python (debugpy)");
+        profile.executableNames = {QStringLiteral("python3"),
+                                   QStringLiteral("python"),
+                                   QStringLiteral("python3.exe"),
+                                   QStringLiteral("python.exe")};
+        // debugpy.adapter is the DAP side; the CLI front end expects the
+        // target on its own command line, which a launch request cannot
+        // provide. The adapter takes `program` from the launch body instead.
+        profile.launchArguments = {
+            QStringLiteral("-m"), QStringLiteral("debugpy.adapter"),
+            QStringLiteral("--host"), QStringLiteral("127.0.0.1"),
+            QStringLiteral("--port"), QStringLiteral("{dapPort}")};
+        profile.priority = 50;
+        profile.transport = LightCpp::Plugin::DebugAdapterTransport::Tcp;
+        profile.launchRequestDefaults =
+            QJsonObject{{QStringLiteral("type"), QStringLiteral("python")},
+                        {QStringLiteral("justMyCode"), true}};
+        return profile;
+    }
 
 public:
     QString name() const override { return QStringLiteral("PythonProject"); }
@@ -60,6 +88,45 @@ public:
     }
 
     void shutdown() override { services_ = nullptr; }
+
+    // --- DebuggerSupportProvider ------------------------------------------
+    // debugpy is the Python DAP adapter: it listens on TCP, so the host
+    // allocates the port and substitutes it into `{dapPort}`. The launch
+    // request names the module/script; no console command is involved.
+    [[nodiscard]] QList<LightCpp::Plugin::DebuggerProfile>
+    debuggerProfiles() const override
+    {
+        return {debugpyProfile()};
+    }
+
+    [[nodiscard]] QString identify(const QString& program) const override
+    {
+        return LightCpp::Plugin::Support::identifyDebugger(program,
+                                                           debuggerProfiles());
+    }
+
+    [[nodiscard]] QString
+    resolveExecutable(const QString& profileId,
+                      const QStringList& searchDirectories) const override
+    {
+        if (profileId.compare(QStringLiteral("debugpy"),
+                              Qt::CaseInsensitive)
+            != 0) {
+            return {};
+        }
+        return LightCpp::Plugin::Support::resolveDebugger(debugpyProfile(),
+                                                          searchDirectories);
+    }
+
+    [[nodiscard]] LightCpp::Plugin::DebugProtocolKind
+    protocolKind(const QString& profileId) const override
+    {
+        return profileId.compare(QStringLiteral("debugpy"),
+                                 Qt::CaseInsensitive)
+                       == 0
+                   ? LightCpp::Plugin::DebugProtocolKind::Dap
+                   : LightCpp::Plugin::DebugProtocolKind::GdbMi;
+    }
 
     bool canOpenProject(const QString& filePath) const override
     {

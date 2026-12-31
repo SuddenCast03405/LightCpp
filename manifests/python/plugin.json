@@ -176,9 +176,11 @@
         ],
         "arguments": [
           "-m",
-          "debugpy",
-          "--listen=127.0.0.1:0",
-          "--wait-for-client"
+          "debugpy.adapter",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "{dapPort}"
         ],
         "priority": 100,
         "implementation": "PythonPlugin"

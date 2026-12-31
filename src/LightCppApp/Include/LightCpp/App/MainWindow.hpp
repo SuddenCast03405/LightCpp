@@ -324,6 +324,9 @@ private slots:
     /// when no plugin recognises it (the controller then uses its defaults).
     [[nodiscard]] QStringList
     debuggerLaunchArguments(const QString& program) const;
+    /// Tell the controller which wire protocol the profile speaks and hand it
+    /// the plugin's framing adapter (nullptr keeps the built-in DAP framing).
+    void applyDebuggerProtocol(const QString& profileId);
     /// Jump to the source position of a Problems-list entry.
     /// `line` / `column` are 0-based.
     void onProblemActivated(const QString& filePath, int line, int column,

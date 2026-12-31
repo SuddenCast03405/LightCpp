@@ -143,3 +143,40 @@ TEST(DebuggerSupportRouting, IdentifyAndResolveGoThroughThePlugin)
     // An unknown engine is not resolved by guessing at another one.
     EXPECT_TRUE(manager.resolveDebugger(QStringLiteral("windbg"), {bin.path()}).isEmpty());
 }
+
+TEST(DebuggerSupportRouting, DapProfilesDeclareTransportAndLaunchDefaults)
+{
+    SilentServices services;
+    LightCpp::Plugin::PluginManager manager;
+    loadAll(&manager, &services);
+
+    if (manager.debuggerProfiles().isEmpty()) {
+        GTEST_SKIP() << "the debugger plugins were not built";
+    }
+
+    QStringList ids;
+    for (const auto& profile : manager.debuggerProfiles()) {
+        ids << profile.id;
+        if (profile.id != QStringLiteral("debugpy")
+            && profile.id != QStringLiteral("delve")
+            && profile.id != QStringLiteral("js-debug")) {
+            continue;
+        }
+        EXPECT_EQ(manager.debuggerProtocolKind(profile.id),
+                  LightCpp::Plugin::DebugProtocolKind::Dap);
+        EXPECT_EQ(manager.debuggerTransport(profile.id),
+                  LightCpp::Plugin::DebugAdapterTransport::Tcp);
+        EXPECT_EQ(profile.transport,
+                  LightCpp::Plugin::DebugAdapterTransport::Tcp);
+        // The host substitutes the free port; a profile that hard-codes one
+        // would collide between sessions.
+        EXPECT_TRUE(profile.launchArguments.join(QLatin1Char(' '))
+                        .contains(QStringLiteral("{dapPort}")));
+        EXPECT_FALSE(manager.debuggerLaunchDefaults(profile.id)
+                         .value(QStringLiteral("type"))
+                         .toString()
+                         .isEmpty());
+    }
+    EXPECT_TRUE(ids.contains(QStringLiteral("debugpy")));
+    EXPECT_TRUE(ids.contains(QStringLiteral("delve")));
+}

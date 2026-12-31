@@ -19,6 +19,8 @@
 
 #pragma once
 
+#include <QHash>
+#include <QJsonObject>
 #include <QList>
 #include <QObject>
 #include <QPointer>
@@ -46,7 +48,10 @@ public:
     /// life). nullptr means "this debugger has no inspector": every request
     /// then reports that, instead of pretending an empty answer.
     void setDialect(const LightCpp::Plugin::DebuggerDialect* dialect);
-    [[nodiscard]] bool hasDialect() const { return dialect_ != nullptr; }
+    /// True when either a console dialect or a live DAP session can answer.
+    /// DAP needs no DebuggerDialect: its requests are structured, so the
+    /// inspector only has to know which of them to send.
+    [[nodiscard]] bool hasDialect() const;
 
     /// One question at a time; a newer question replaces an unanswered older
     /// one (stale locals are worse than none).
@@ -104,6 +109,17 @@ private:
 
     void begin(Request request, const QString& argument, int threadId,
                int frameLevel);
+
+    // --- DAP --------------------------------------------------------------
+    [[nodiscard]] bool usingDap() const;
+    void beginDap(Request request, const QString& argument, int threadId,
+                  int frameLevel);
+    qint64 dapRequest(const QString& command,
+                      const QJsonObject& arguments = QJsonObject());
+    void onDapResponse(qint64 requestSequence, const QString& command,
+                       bool success, const QJsonObject& body,
+                       const QString& message);
+    void dapFail(const QString& message);
     /// Locals arrived, but the dialect wants a second round for values it
     /// refused to print inline (gdb: aggregates). `frames` are passed through
     /// to where localsReady() eventually goes.
@@ -151,6 +167,28 @@ private:
     int secondRoundCommands_ = 0;
     int consecutiveErrors_ = 0;
     QTimer timeout_;
+
+    /// DAP request chains are one request deep: each stage is a single
+    /// pending request, so a stage enum is enough to route the answer.
+    enum class DapStage {
+        Idle,
+        Threads,
+        StackTraceForCallStack,
+        StackTraceForLocals,
+        StackTraceForRegisters,
+        StackTraceForEvaluate,
+        ScopesForLocals,
+        ScopesForRegisters,
+        VariablesForLocals,
+        VariablesForRegisters,
+        Evaluate,
+    };
+    DapStage dapStage_ = DapStage::Idle;
+    qint64 dapRequestSequence_ = 0;
+    QString dapCurrentCommand_;
+    QList<LightCpp::Plugin::DebugFrame> dapFrames_;
+    int dapFrameIndex_ = 0;
+    QString dapExpression_;
 };
 
 }  // namespace LightCpp::App

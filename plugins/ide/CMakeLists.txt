@@ -197,6 +197,8 @@ add_subdirectory(ClangCorePlugin)
 add_subdirectory(GdbPlugin)
 add_subdirectory(LldbPlugin)
 add_subdirectory(CdbPlugin)
+# DAP adapters: the plugin supplies the profile; the host owns the protocol.
+add_subdirectory(JsDebugPlugin)
 # Passive copies of the same three plugins, marked so that only tests load
 # them: they give DebuggerControllerTests a debugger whose plugin is really
 # there, without shipping a second gdb plugin to users.

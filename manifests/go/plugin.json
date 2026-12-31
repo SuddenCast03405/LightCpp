@@ -139,7 +139,8 @@
           "dlv.exe"
         ],
         "arguments": [
-          "dap"
+          "dap",
+          "--listen=127.0.0.1:{dapPort}"
         ],
         "priority": 100,
         "implementation": "GoPlugin"

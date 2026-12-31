@@ -4,7 +4,9 @@
 #include "LightCpp/App/DebugInspector.hpp"
 
 #include "LightCpp/App/DebuggerController.hpp"
+#include "LightCpp/App/Debug/DapProtocol.hpp"
 
+#include <QJsonObject>
 #include <QRegularExpression>
 
 namespace LightCpp::App {
@@ -18,8 +20,10 @@ DebugInspector::DebugInspector(QObject* parent) : QObject(parent)
             return;
         }
         const QString command =
-            sentCommands_.isEmpty() ? QStringLiteral("request")
-                                    : sentCommands_.constFirst();
+            dapRequestSequence_ != 0
+                ? dapCurrentCommand_
+                : (sentCommands_.isEmpty() ? QStringLiteral("request")
+                                           : sentCommands_.constFirst());
         finish();
         emit failed(command, tr("the debugger did not answer within 5 s"));
     });
@@ -43,6 +47,8 @@ void DebugInspector::setController(DebuggerController* controller)
     if (controller_ != nullptr) {
         connect(controller_, &DebuggerController::logLine, this,
                 &DebugInspector::onDebuggerLine);
+        connect(controller_, &DebuggerController::dapResponse, this,
+                &DebugInspector::onDapResponse);
         // A session that ends mid-question must not leave the panel saying
         // "loading" for five seconds.
         connect(controller_, &DebuggerController::stopped, this, [this] {
@@ -58,6 +64,26 @@ void DebugInspector::setDialect(const LightCpp::Plugin::DebuggerDialect* dialect
 {
     cancel();
     dialect_ = dialect;
+}
+
+bool DebugInspector::hasDialect() const
+{
+    if (dialect_ != nullptr) {
+        return true;
+    }
+    // Before start() the session backend is still Unknown; protocolKind is
+    // what start() will use, so both are consulted for the pre-start notice.
+    return controller_ != nullptr
+           && (controller_->sessionBackend() == DebuggerController::Backend::Dap
+               || controller_->backend() == DebuggerController::Backend::Dap);
+}
+
+bool DebugInspector::usingDap() const
+{
+    return controller_ != nullptr
+           && (controller_->sessionBackend() == DebuggerController::Backend::Dap
+               || (!controller_->isRunning()
+                   && controller_->backend() == DebuggerController::Backend::Dap));
 }
 
 void DebugInspector::setCurrentThread(int threadId)
@@ -129,6 +155,10 @@ void DebugInspector::begin(Request request, const QString& argument, int threadI
 {
     if (controller_ == nullptr || !controller_->isRunning()) {
         emit failed(tr("inspect"), tr("no debug session is running"));
+        return;
+    }
+    if (usingDap()) {
+        beginDap(request, argument, threadId, frameLevel);
         return;
     }
     if (dialect_ == nullptr) {
@@ -236,6 +266,9 @@ void DebugInspector::finish()
     pendingCommands_.clear();
     sawMarker_ = false;
     markerAnswered_ = false;
+    dapStage_ = DapStage::Idle;
+    dapRequestSequence_ = 0;
+    dapCurrentCommand_.clear();
     if (answer_.isEmpty()) {
         sentCommands_.clear();
     }
@@ -243,7 +276,9 @@ void DebugInspector::finish()
 
 void DebugInspector::onDebuggerLine(const QString& line)
 {
-    if (!busy_) {
+    if (!busy_ || usingDap()) {
+        // A DAP session has structured answers; its console lines are the
+        // adapter's chatter and would only be mistaken for a reply.
         return;
     }
     const QString trimmed = line.trimmed();
@@ -562,6 +597,241 @@ bool DebugInspector::looksLikeCdbFrame(const QString& line)
     static const QRegularExpression cdbFrame(
         QStringLiteral("^[0-9a-f]{2}\\s+[0-9a-fA-F]{8}`[0-9a-fA-F]{8}"));
     return cdbFrame.match(line).hasMatch();
+}
+
+// ---------------------------------------------------------------------------
+// DAP
+// ---------------------------------------------------------------------------
+
+qint64 DebugInspector::dapRequest(const QString& command,
+                                  const QJsonObject& arguments)
+{
+    if (controller_ == nullptr) {
+        dapFail(tr("no debug session is running"));
+        return 0;
+    }
+    const qint64 sequence = controller_->sendDapRequest(command, arguments);
+    if (sequence <= 0) {
+        dapFail(tr("this session is not speaking DAP"));
+        return 0;
+    }
+    dapRequestSequence_ = sequence;
+    dapCurrentCommand_ = command;
+    timeout_.start();
+    return sequence;
+}
+
+void DebugInspector::dapFail(const QString& message)
+{
+    finish();
+    emit failed(tr("inspect"), message);
+}
+
+void DebugInspector::beginDap(Request request, const QString& argument,
+                              int threadId, int frameLevel)
+{
+    finish();
+    if (controller_ == nullptr || !controller_->isRunning()) {
+        emit failed(tr("inspect"), tr("no debug session is running"));
+        return;
+    }
+    request_ = request;
+    argument_ = argument;
+    threadId_ = threadId > 0 ? threadId : controller_->dapThreadId();
+    frameLevel_ = frameLevel;
+    busy_ = true;
+
+    switch (request) {
+    case Request::Threads:
+        dapStage_ = DapStage::Threads;
+        dapRequest(QStringLiteral("threads"));
+        return;
+    case Request::Locals:
+        dapStage_ = DapStage::StackTraceForLocals;
+        break;
+    case Request::Registers:
+        dapStage_ = DapStage::StackTraceForRegisters;
+        break;
+    case Request::CallStack:
+        dapStage_ = DapStage::StackTraceForCallStack;
+        break;
+    case Request::Evaluate:
+        dapExpression_ = argument;
+        dapStage_ = DapStage::StackTraceForEvaluate;
+        break;
+    case Request::Memory:
+        dapFail(tr("DAP has no standard memory-read request; this adapter "
+                   "cannot fill the Memory view"));
+        return;
+    case Request::Disassembly:
+        dapFail(tr("DAP has no standard disassembly request; this adapter "
+                   "cannot fill the Disassembly view"));
+        return;
+    }
+
+    if (threadId_ <= 0) {
+        dapFail(tr("the adapter has not reported a stopped thread yet"));
+        return;
+    }
+    dapRequest(QStringLiteral("stackTrace"),
+               QJsonObject{{QStringLiteral("threadId"), threadId_},
+                           {QStringLiteral("startFrame"), 0},
+                           {QStringLiteral("levels"), 0}});
+}
+
+void DebugInspector::onDapResponse(qint64 requestSequence,
+                                   const QString& command, bool success,
+                                   const QJsonObject& body,
+                                   const QString& message)
+{
+    if (!busy_ || dapStage_ == DapStage::Idle
+        || requestSequence != dapRequestSequence_) {
+        // An answer the controller asked for (its own pause stackTrace, the
+        // handshake) or one replaced by a newer question.
+        return;
+    }
+    if (!success) {
+        dapFail(message.isEmpty() ? tr("the adapter rejected %1").arg(command)
+                                  : message);
+        return;
+    }
+
+    const DapStage stage = dapStage_;
+    switch (stage) {
+    case DapStage::Threads:
+        emit threadsReady(Dap::parseThreads(body));
+        finish();
+        return;
+    case DapStage::StackTraceForCallStack:
+        emit callStackReady(Dap::parseFrames(body));
+        finish();
+        return;
+    case DapStage::StackTraceForLocals:
+    case DapStage::StackTraceForRegisters: {
+        dapFrames_ = Dap::parseFrames(body);
+        const QList<int> frameIds = Dap::parseFrameIds(body);
+        if (stage == DapStage::StackTraceForLocals && !dapFrames_.isEmpty()) {
+            // The locals pane also keeps the frame list truthful, exactly as
+            // the console path does in one batch.
+            emit callStackReady(dapFrames_);
+        }
+        if (frameIds.isEmpty()) {
+            if (stage == DapStage::StackTraceForLocals) {
+                emit localsReady({});
+            } else {
+                emit registersReady({});
+            }
+            finish();
+            return;
+        }
+        dapFrameIndex_ = frameLevel_ >= 0 && frameLevel_ < frameIds.size()
+                             ? frameLevel_
+                             : 0;
+        dapStage_ = stage == DapStage::StackTraceForLocals
+                        ? DapStage::ScopesForLocals
+                        : DapStage::ScopesForRegisters;
+        dapRequest(QStringLiteral("scopes"),
+                   QJsonObject{{QStringLiteral("frameId"),
+                                frameIds.at(dapFrameIndex_)}});
+        return;
+    }
+    case DapStage::StackTraceForEvaluate: {
+        const QList<int> frameIds = Dap::parseFrameIds(body);
+        if (frameIds.isEmpty()) {
+            dapFail(tr("the adapter returned no frame to evaluate in"));
+            return;
+        }
+        const int index = frameLevel_ >= 0 && frameLevel_ < frameIds.size()
+                              ? frameLevel_
+                              : 0;
+        dapStage_ = DapStage::Evaluate;
+        dapRequest(QStringLiteral("evaluate"),
+                   QJsonObject{{QStringLiteral("expression"), dapExpression_},
+                               {QStringLiteral("frameId"),
+                                frameIds.at(index)},
+                               {QStringLiteral("context"),
+                                QStringLiteral("watch")}});
+        return;
+    }
+    case DapStage::ScopesForLocals: {
+        const QList<Dap::Scope> scopes = Dap::parseScopes(body);
+        int reference = -1;
+        for (const Dap::Scope& scope : scopes) {
+            const QString name = scope.name.toLower();
+            if (scope.variablesReference > 0
+                && (name.contains(QLatin1String("local"))
+                    || name.contains(QLatin1String("argument"))
+                    || name.contains(QLatin1String("variable")))) {
+                reference = scope.variablesReference;
+                break;
+            }
+        }
+        if (reference < 0) {
+            for (const Dap::Scope& scope : scopes) {
+                if (scope.variablesReference > 0) {
+                    reference = scope.variablesReference;
+                    break;
+                }
+            }
+        }
+        if (reference < 0) {
+            emit localsReady({});
+            finish();
+            return;
+        }
+        dapStage_ = DapStage::VariablesForLocals;
+        dapRequest(QStringLiteral("variables"),
+                   QJsonObject{{QStringLiteral("variablesReference"),
+                                reference}});
+        return;
+    }
+    case DapStage::ScopesForRegisters: {
+        const QList<Dap::Scope> scopes = Dap::parseScopes(body);
+        int reference = -1;
+        for (const Dap::Scope& scope : scopes) {
+            if (scope.variablesReference > 0
+                && scope.name.contains(QLatin1String("register"),
+                                       Qt::CaseInsensitive)) {
+                reference = scope.variablesReference;
+                break;
+            }
+        }
+        if (reference < 0) {
+            dapFail(tr("this adapter does not expose a register scope"));
+            return;
+        }
+        dapStage_ = DapStage::VariablesForRegisters;
+        dapRequest(QStringLiteral("variables"),
+                   QJsonObject{{QStringLiteral("variablesReference"),
+                                reference}});
+        return;
+    }
+    case DapStage::VariablesForLocals:
+    case DapStage::VariablesForRegisters: {
+        QList<LightCpp::Plugin::DebugValue> values;
+        const QList<Dap::Variable> variables = Dap::parseVariables(body);
+        values.reserve(variables.size());
+        for (const Dap::Variable& variable : variables) {
+            values.append(variable.value);
+        }
+        if (stage == DapStage::VariablesForLocals) {
+            emit localsReady(values);
+        } else {
+            emit registersReady(values);
+        }
+        finish();
+        return;
+    }
+    case DapStage::Evaluate: {
+        LightCpp::Plugin::DebugValue value = Dap::parseEvaluate(body);
+        value.name = dapExpression_;
+        emit evaluateReady(dapExpression_, {value});
+        finish();
+        return;
+    }
+    case DapStage::Idle:
+        return;
+    }
 }
 
 }  // namespace LightCpp::App

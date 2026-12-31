@@ -32,6 +32,15 @@ enum class DebugProtocolKind {
     Console,
 };
 
+/// How a DAP adapter is reached. debugpy, delve and js-debug listen on a TCP
+/// port; a few adapters speak Content-Length framing on stdin/stdout. The host
+/// allocates the port and substitutes it for `{dapPort}` in the profile's
+/// launchArguments, so a plugin never has to guess a free one.
+enum class DebugAdapterTransport {
+    Stdio,
+    Tcp,
+};
+
 /// Capability flags advertised by a debugger profile/adapter (API-07).
 struct DebugSessionCapabilities {
     bool supportsConditionalBreakpoints = true;
@@ -51,12 +60,40 @@ struct DataVisualizerRule {
 };
 
 /// Structured event decoded from a debugger protocol stream (API-07).
+///
+/// The console protocols have no second channel, so an "event" was all there
+/// was. DAP distinguishes responses (the answer to one numbered request) from
+/// events (something the adapter reports unprompted). Both arrive through the
+/// same decoder, so the shape carries enough to tell them apart:
+/// `requestSequence`, `command` and `success` are filled for a response and
+/// left empty for an event.
+enum class DebugProtocolMessageKind {
+    Event,
+    Response,
+    /// A request the adapter sends to the client (DAP reverse request),
+    /// e.g. js-debug's `startDebugging`.
+    Request,
+};
+
 struct DebugProtocolEvent {
     QString event;
+    /// Event body, response body, or reverse-request arguments.
     QJsonObject body;
     qint64 sequence = 0;
+    DebugProtocolMessageKind kind = DebugProtocolMessageKind::Event;
+    qint64 requestSequence = 0;
+    QString command;
+    bool success = true;
+    QString message;
 
-    [[nodiscard]] bool isValid() const { return !event.isEmpty(); }
+    [[nodiscard]] bool isValid() const
+    {
+        if (kind == DebugProtocolMessageKind::Response
+            || kind == DebugProtocolMessageKind::Request) {
+            return !command.isEmpty();
+        }
+        return !event.isEmpty();
+    }
 };
 
 /// Optional protocol framing adapter (e.g., DAP Content-Length packets).
@@ -88,6 +125,12 @@ struct DebuggerProfile {
     QStringList launchArguments;
     /// Higher wins when several profiles could serve the same executable.
     int priority = 0;
+    /// Transport used when protocolKind() is Dap; ignored otherwise.
+    DebugAdapterTransport transport = DebugAdapterTransport::Stdio;
+    /// Defaults merged into the DAP launch/attach body when the host did not
+    /// supply them. This is where an adapter's `type`, `request` and other
+    /// mandatory-but-static fields live (e.g. {"type": "go"} for delve).
+    QJsonObject launchRequestDefaults;
 };
 
 /// Supplies debugger discovery for the executables it knows.

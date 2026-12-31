@@ -27,9 +27,16 @@
 
 #include <QObject>
 #include <QHash>
+#include <QJsonObject>
 #include <QProcess>
 #include <QString>
 #include <QStringList>
+
+#include <memory>
+
+#include "LightCpp/Plugin/Debugger.hpp"
+
+class QTcpSocket;
 
 namespace LightCpp::App {
 
@@ -47,6 +54,7 @@ public:
         Gdb,   ///< GDB/MI (gdb --interpreter=mi2)
         Lldb,  ///< LLDB command line
         Cdb,   ///< cdb.exe (Windows debuggers / MSVC)
+        Dap,   ///< Debug Adapter Protocol over stdio (any language)
     };
 
     explicit DebuggerController(QObject* parent = nullptr);
@@ -72,6 +80,68 @@ public:
     [[nodiscard]] const QStringList& launchArguments() const
     {
         return launchArguments_;
+    }
+
+    /// Which wire protocol the plugin says this profile speaks.
+    ///
+    /// A DAP adapter is not recognisable by its file name (debugpy is
+    /// `python`, delve is `dlv`, and both are also ordinary tools), so the
+    /// backend is selected from the plugin's answer, not from the path.
+    /// Setting `Dap` makes backend() report Backend::Dap regardless of name.
+    void setProtocolKind(LightCpp::Plugin::DebugProtocolKind kind);
+    [[nodiscard]] LightCpp::Plugin::DebugProtocolKind protocolKind() const
+    {
+        return protocolKind_;
+    }
+
+    /// The protocol id sent in DAP's `initialize` request (the plugin's
+    /// profile id, e.g. "debugpy" / "delve" / "vscode-js").
+    void setDapAdapterId(const QString& adapterId) { dapAdapterId_ = adapterId; }
+    [[nodiscard]] const QString& dapAdapterId() const { return dapAdapterId_; }
+
+    /// Static launch/attach fields the adapter needs (`type`, `mode`, ...).
+    /// startDap() merges these under the caller's arguments.
+    void setDapLaunchDefaults(const QJsonObject& defaults)
+    {
+        dapLaunchDefaults_ = defaults;
+    }
+
+    /// How the adapter is reached. Most adapters (debugpy, dlv, js-debug)
+    /// listen on a TCP port; a few speak the framed protocol on stdio. The
+    /// port is allocated by the host and substituted for `{dapPort}` in the
+    /// profile's launch arguments.
+    enum class DapTransport { Stdio, Tcp };
+    void setDapTransport(DapTransport transport) { dapTransport_ = transport; }
+    [[nodiscard]] DapTransport dapTransport() const { return dapTransport_; }
+    [[nodiscard]] quint16 dapPort() const { return dapPort_; }
+
+    /// Replace the framing adapter. A plugin may supply one when its adapter
+    /// speaks a vendor dialect of DAP; nullptr means the host's built-in
+    /// Content-Length framing. The controller takes ownership.
+    void setProtocolAdapter(
+        std::unique_ptr<LightCpp::Plugin::DebugProtocolAdapter> adapter);
+
+    /// Start a DAP session. `arguments` is the body of the `launch` (or
+    /// `attach`) request; the controller adds `program`/`cwd` when absent.
+    /// Unlike startAttached(), this does not pretend the request is a console
+    /// command list.
+    bool startDap(const QString& program, const QString& workDir,
+                  const QJsonObject& arguments, bool attach,
+                  const QList<DebugBreakpoint>& breakpoints);
+
+    /// Send one DAP request on a live DAP session and return its sequence
+    /// number. Returns 0 when the session is not DAP. `dapResponse` carries
+    /// the matching answer; the controller handles the requests it needs and
+    /// forwards every answer, so an inspector can share the same stream.
+    qint64 sendDapRequest(const QString& command,
+                          const QJsonObject& arguments = {});
+
+    /// The thread the adapter last reported as stopped. 0 until the first
+    /// stop; the inspector uses it when no thread has been selected.
+    [[nodiscard]] int dapThreadId() const { return dapThreadId_; }
+    [[nodiscard]] bool isDapSession() const
+    {
+        return sessionBackend_ == Backend::Dap;
     }
 
     /// Human-readable name for logs ("GDB (mi2)", "LLDB", "cdb").
@@ -153,6 +223,16 @@ signals:
     /// The target is executing again.
     void resumed();
 
+    /// One DAP response, after the controller has matched it to a request.
+    /// Emitted for every answer (including the handshake ones), so a consumer
+    /// that shares the request stream can update its own state. `body` is the
+    /// response body; `message` is DAP's error text on failure.
+    void dapResponse(qint64 requestSequence, const QString& command,
+                     bool success, const QJsonObject& body,
+                     const QString& message);
+    /// One DAP event (stopped / continued / output / terminated / ...).
+    void dapEvent(const QString& event, const QJsonObject& body);
+
 private:
     void onReadyRead();
     void handleLine(const QString& line);
@@ -169,6 +249,39 @@ private:
     void handleGdbLine(const QString& line);
     void handleLldbLine(const QString& line);
     void handleCdbLine(const QString& line);
+
+    // --- DAP --------------------------------------------------------------
+    /// First request after the process is up: initialize.
+    void beginDapSession();
+    [[nodiscard]] QJsonObject initializeArguments() const;
+    /// Feed one decoded message to the DAP state machine.
+    void handleDapMessage(const LightCpp::Plugin::DebugProtocolEvent& message);
+    void handleDapResponse(const LightCpp::Plugin::DebugProtocolEvent& message);
+    void handleDapEvent(const LightCpp::Plugin::DebugProtocolEvent& message);
+    /// Adapter-to-client request; `startDebugging` opens the child session
+    /// js-debug uses for the actual Node/browser target.
+    void handleDapReverseRequest(
+        const LightCpp::Plugin::DebugProtocolEvent& message);
+    void respondToDapRequest(const LightCpp::Plugin::DebugProtocolEvent& message,
+                             bool success, const QString& error = {});
+    void beginDapChildSession();
+    void connectDapChildSocket();
+    void closeDapChildSocket();
+    /// Send setBreakpoints for everything armed, then configurationDone.
+    /// Called as soon as the adapter says it is ready for it.
+    void applyDapBreakpointsIfReady();
+    /// Send configurationDone once every setBreakpoints answer is in.
+    void finishDapConfigurationIfReady();
+    /// `setBreakpoints` for the file `bp.filePath` belongs to, rebuilt from
+    /// the controller's armed list so one removal cannot drop another.
+    void sendDapBreakpointsFor(const QString& filePath);
+    [[nodiscard]] QList<int> dapBreakpointLines(const QString& filePath) const;
+    void resetDapState();
+    void sendDapExecution(const QString& command);
+    void connectDapSocket();
+    void closeDapSocket();
+    void writeDapPacket(const QByteArray& packet);
+    [[nodiscard]] QString expandDapArgument(const QString& argument) const;
 
     // --- per-backend command building -------------------------------------
     // Breakpoints are not here: they are the three free functions below, so a
@@ -192,6 +305,16 @@ private:
     };
 
     QProcess* process_ = nullptr;
+    QTcpSocket* dapSocket_ = nullptr;
+    /// The js-debug target session. It is a second connection to the same
+    /// adapter process; once up it replaces the parent as the request target.
+    QTcpSocket* dapChildSocket_ = nullptr;
+    std::unique_ptr<LightCpp::Plugin::DebugProtocolAdapter> dapChildAdapter_;
+    bool dapChildActive_ = false;
+    QJsonObject dapChildLaunchConfiguration_;
+    QString dapChildLaunchRequest_ = QStringLiteral("launch");
+    DapTransport dapTransport_ = DapTransport::Stdio;
+    quint16 dapPort_ = 0;
     QString debuggerPath_;
     /// Plugin-supplied prefix arguments; empty = built-in defaults.
     QStringList launchArguments_;
@@ -218,6 +341,31 @@ private:
     /// GDB changes are committed to armed_ only after the matching MI result.
     QHash<quint64, PendingBreakpointOperation> pendingBreakpointOperations_;
     quint64 nextMiToken_ = 1;
+
+    // --- DAP session state ------------------------------------------------
+    LightCpp::Plugin::DebugProtocolKind protocolKind_ =
+        LightCpp::Plugin::DebugProtocolKind::GdbMi;
+    std::unique_ptr<LightCpp::Plugin::DebugProtocolAdapter> protocolAdapter_;
+    QString dapAdapterId_;
+    QJsonObject dapLaunchDefaults_;
+    /// Body of the launch/attach request. `program` and `cwd` are filled in
+    /// by startDap() when the caller did not supply them.
+    QJsonObject dapSessionArguments_;
+    bool dapAttachSession_ = false;
+    qint64 nextDapSequence_ = 1;
+    /// Requests sent but not yet answered: sequence -> command.
+    QHash<qint64, QString> dapPendingRequests_;
+    bool dapInitialized_ = false;
+    bool dapLaunchSent_ = false;
+    bool dapLaunchAnswered_ = false;
+    bool dapInitializedEventSeen_ = false;
+    bool dapBreakpointsSent_ = false;
+    int dapBreakpointsPending_ = 0;
+    bool dapConfigurationDone_ = false;
+    bool dapSessionStarted_ = false;
+    int dapThreadId_ = 0;
+    /// The stackTrace request whose answer carries the pause position.
+    qint64 dapPauseRequest_ = 0;
 };
 
 // --- breakpoint dialects ---------------------------------------------------

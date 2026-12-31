@@ -2,11 +2,19 @@
 
 #include "LightCpp/App/DebuggerController.hpp"
 
+#include "LightCpp/App/Debug/DapProtocol.hpp"
+
 #include <QDir>
 #include <QFileInfo>
+#include <QHostAddress>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QProcessEnvironment>
+#include <QJsonArray>
+#include <QMap>
 #include <QRegularExpression>
 #include <QSet>
+#include <QTimer>
 
 namespace {
 
@@ -116,7 +124,28 @@ void DebuggerController::setDebuggerPath(const QString& path)
         return;
     }
     debuggerPath_ = path;
-    backend_ = backendForPath(path);
+    backend_ = protocolKind_ == LightCpp::Plugin::DebugProtocolKind::Dap
+                   ? Backend::Dap
+                   : backendForPath(path);
+}
+
+void DebuggerController::setProtocolKind(LightCpp::Plugin::DebugProtocolKind kind)
+{
+    protocolKind_ = kind;
+    backend_ = kind == LightCpp::Plugin::DebugProtocolKind::Dap
+                   ? Backend::Dap
+                   : backendForPath(debuggerPath_);
+}
+
+void DebuggerController::setProtocolAdapter(
+    std::unique_ptr<LightCpp::Plugin::DebugProtocolAdapter> adapter)
+{
+    // A live session keeps the adapter it started with; replacing it midway
+    // would split one packet stream between two framers.
+    if (isRunning()) {
+        return;
+    }
+    protocolAdapter_ = std::move(adapter);
 }
 
 QString DebuggerController::backendName() const
@@ -125,6 +154,7 @@ QString DebuggerController::backendName() const
     case Backend::Gdb:   return QStringLiteral("GDB/MI");
     case Backend::Lldb:  return QStringLiteral("LLDB");
     case Backend::Cdb:   return QStringLiteral("cdb");
+    case Backend::Dap:   return QStringLiteral("DAP");
     default:             return QStringLiteral("unknown");
     }
 }
@@ -141,6 +171,9 @@ bool DebuggerController::start(const QString& exePath, const QString& workDir,
         return true;  // one session at a time
     }
     const QList<DebugBreakpoint> toPlant = uniqueLocations(breakpoints);
+    if (protocolKind_ == LightCpp::Plugin::DebugProtocolKind::Dap) {
+        return startDap(exePath, workDir, {}, false, toPlant);
+    }
     // The batch depends on the backend, and launch() only knows that after it
     // has validated the debugger path — so the commands are built inside the
     // shared helper, not here.
@@ -154,6 +187,12 @@ bool DebuggerController::startAttached(const QString& exePath,
 {
     if (isRunning()) {
         return true;
+    }
+    if (protocolKind_ == LightCpp::Plugin::DebugProtocolKind::Dap) {
+        // DAP attach is a JSON request, not a console command list. The
+        // caller supplies the arguments through startDap(); falling back to
+        // an empty body still lets adapters that attach by `program` work.
+        return startDap(exePath, workDir, dapSessionArguments_, true, {});
     }
     if (attachCommands.isEmpty()) {
         emit logLine(tr("this debugger cannot attach that way"));
@@ -169,11 +208,43 @@ bool DebuggerController::startAttached(const QString& exePath,
     return launch(exePath, workDir, {}, commands);
 }
 
+bool DebuggerController::startDap(const QString& program, const QString& workDir,
+                                  const QJsonObject& arguments, bool attach,
+                                  const QList<DebugBreakpoint>& breakpoints)
+{
+    if (isRunning()) {
+        return true;
+    }
+    // Adapter-specific statics first, caller arguments second: a profile says
+    // which `type` its adapter expects, but an explicit argument must win.
+    QJsonObject merged = dapLaunchDefaults_;
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+        merged.insert(it.key(), it.value());
+    }
+    merged.insert(QStringLiteral("request"),
+                  attach ? QStringLiteral("attach") : QStringLiteral("launch"));
+    if (!merged.contains(QStringLiteral("name"))) {
+        merged.insert(QStringLiteral("name"), QStringLiteral("LightCpp"));
+    }
+    dapSessionArguments_ = merged;
+    if (!program.isEmpty()
+        && !dapSessionArguments_.contains(QStringLiteral("program"))) {
+        dapSessionArguments_.insert(QStringLiteral("program"), program);
+    }
+    if (!workDir.isEmpty()
+        && !dapSessionArguments_.contains(QStringLiteral("cwd"))) {
+        dapSessionArguments_.insert(QStringLiteral("cwd"), workDir);
+    }
+    dapAttachSession_ = attach;
+    return launch(program, workDir, uniqueLocations(breakpoints), {});
+}
+
 bool DebuggerController::launch(const QString& exePath, const QString& workDir,
                                 const QList<DebugBreakpoint>& toPlant,
                                 const QStringList& commands)
 {
     const bool startFromCommands = !commands.isEmpty();
+    const bool dap = backend_ == Backend::Dap;
     const QFileInfo debuggerInfo(debuggerPath_);
     if (debuggerPath_.isEmpty()
         || !debuggerInfo.isFile() || !debuggerInfo.isExecutable()
@@ -183,7 +254,12 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
         return false;
     }
     const QFileInfo targetInfo(exePath);
-    if (!targetInfo.isFile() || !targetInfo.isExecutable()) {
+    // A DAP target is often a script or a directory of sources rather than a
+    // runnable image; only the console debuggers need an executable to load.
+    const bool targetUsable = dap
+        ? (exePath.isEmpty() || targetInfo.exists())
+        : targetInfo.isFile() && targetInfo.isExecutable();
+    if (!targetUsable) {
         emit logLine(tr("debug target not found: %1")
                          .arg(QDir::toNativeSeparators(exePath)));
         return false;
@@ -200,8 +276,24 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
     armed_.clear();
     pendingBreakpointOperations_.clear();
     nextMiToken_ = 1;
-    pendingCommands_ =
-        startFromCommands ? commands : startCommands(toPlant);
+    resetDapState();
+    dapPort_ = 0;
+    if (dap && dapTransport_ == DapTransport::Tcp) {
+        // The adapter cannot pick a port the host can find out about without
+        // parsing vendor-specific banners, so the host picks a free one and
+        // hands it over through `{dapPort}`.
+        QTcpServer probe;
+        if (!probe.listen(QHostAddress::LocalHost, 0)) {
+            emit logLine(tr("could not reserve a DAP port: %1")
+                             .arg(probe.errorString()));
+            return false;
+        }
+        dapPort_ = probe.serverPort();
+        probe.close();
+    }
+    pendingCommands_ = dap
+        ? QStringList()
+        : (startFromCommands ? commands : startCommands(toPlant));
 
     process_ = new QProcess(this);
     process_->setProcessChannelMode(QProcess::MergedChannels);
@@ -240,6 +332,7 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
         if (process_ == nullptr || process_ != sender()) {
             return;  // a session that was already replaced or discarded
         }
+        closeDapSocket();
         process_->deleteLater();
         process_ = nullptr;
         running_ = false;
@@ -250,6 +343,7 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
         pendingCommands_.clear();
         armed_.clear();
         pendingBreakpointOperations_.clear();
+        resetDapState();
         sessionBackend_ = Backend::Unknown;
         emit stopped();
     });
@@ -264,6 +358,15 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
     // here, so a plugin never needs to know what is being debugged.
     const bool pluginArguments = !launchArguments_.isEmpty();
     switch (sessionBackend_) {
+    case Backend::Dap:
+        // The plugin's launchArguments describe how to start the adapter
+        // itself. The program under test travels in the DAP `launch` body,
+        // not on this command line.
+        arguments.reserve(launchArguments_.size());
+        for (const QString& argument : launchArguments_) {
+            arguments.append(expandDapArgument(argument));
+        }
+        break;
     case Backend::Gdb:
         if (pluginArguments) {
             arguments = launchArguments_;
@@ -317,6 +420,17 @@ bool DebuggerController::launch(const QString& exePath, const QString& workDir,
         return abortStart();
     }
 
+    if (dap) {
+        // No console batch: the DAP handshake starts with `initialize`, and
+        // started() is announced once configurationDone has been answered.
+        armed_ = toPlant;
+        if (dapTransport_ == DapTransport::Tcp) {
+            connectDapSocket();
+        } else {
+            beginDapSession();
+        }
+        return true;
+    }
     // The initial command batch (breakpoints + run). QProcess buffers writes
     // made before the process actually starts, so sending now is safe.
     for (const QString& command : std::as_const(pendingCommands_)) {
@@ -341,8 +455,32 @@ void DebuggerController::stop()
     const bool wasRunning = running_;
     process_->disconnect(this);
     if (process_->state() != QProcess::NotRunning) {
-        process_->write((quitCommand() + QLatin1Char('\n')).toUtf8());
-        process_->waitForFinished(2000);
+        if (sessionBackend_ == Backend::Dap) {
+            // Ask the adapter to detach first; `disconnect` lets it kill the
+            // debuggee. Adapters that do not answer still get the process
+            // killed by discardProcess() below.
+            const QJsonObject arguments{
+                {QStringLiteral("terminateDebuggee"), true},
+            };
+            const QByteArray packet =
+                protocolAdapter_ != nullptr
+                    ? protocolAdapter_->encodeRequest(QStringLiteral("disconnect"),
+                                                      arguments, nextDapSequence_)
+                    : Dap::encodeRequest(QStringLiteral("disconnect"), arguments,
+                                         nextDapSequence_);
+            ++nextDapSequence_;
+            writeDapPacket(packet);
+            if (dapSocket_ != nullptr
+                && dapSocket_->state() == QAbstractSocket::ConnectedState) {
+                dapSocket_->waitForBytesWritten(200);
+            } else {
+                process_->waitForBytesWritten(200);
+            }
+            process_->waitForFinished(500);
+        } else {
+            process_->write((quitCommand() + QLatin1Char('\n')).toUtf8());
+            process_->waitForFinished(2000);
+        }
     }
     discardProcess();
     running_ = false;
@@ -353,6 +491,7 @@ void DebuggerController::stop()
     pendingCdbBreakpoint_ = false;
     armed_.clear();  // the debugger took the breakpoints with it
     pendingBreakpointOperations_.clear();
+    resetDapState();
     sessionBackend_ = Backend::Unknown;
     emit logLine(tr("--- debug session ended ---"));
     // The finished handler above is disconnected, so a manual stop would
@@ -365,6 +504,7 @@ void DebuggerController::stop()
 
 void DebuggerController::discardProcess()
 {
+    closeDapSocket();
     if (process_ == nullptr) {
         return;
     }
@@ -378,6 +518,7 @@ void DebuggerController::discardProcess()
     outputBuffer_.clear();
     pendingCdbBreakpoint_ = false;
     pendingCommands_.clear();
+    resetDapState();
     sessionBackend_ = Backend::Unknown;
 }
 
@@ -393,6 +534,7 @@ bool DebuggerController::abortStart()
     pendingCommands_.clear();
     armed_.clear();  // nothing was planted if the debugger never came up
     pendingBreakpointOperations_.clear();
+    resetDapState();
     emit logLine(tr("debugger did not start"));
     emit stopped();
     return false;
@@ -416,6 +558,11 @@ void DebuggerController::addBreakpoint(const DebugBreakpoint& bp)
             // would quietly create a twin numbering, so refuse up front.
             return;
         }
+    }
+    if (sessionBackend_ == Backend::Dap) {
+        armed_.append(bp);
+        sendDapBreakpointsFor(bp.filePath);
+        return;
     }
     if (sessionBackend_ == Backend::Gdb) {
         // MI commands are asynchronous. Do not advertise the breakpoint as
@@ -448,6 +595,12 @@ void DebuggerController::removeBreakpoint(const DebugBreakpoint& bp)
         if (breakpointLocation(armed_.at(i)) != key) {
             continue;
         }
+        if (sessionBackend_ == Backend::Dap) {
+            const QString filePath = armed_.at(i).filePath;
+            armed_.removeAt(i);
+            sendDapBreakpointsFor(filePath);
+            return;
+        }
         if (sessionBackend_ == Backend::Gdb) {
             // Keep the old state until GDB confirms the location was cleared.
             const quint64 token = nextMiToken_++;
@@ -475,6 +628,10 @@ void DebuggerController::removeBreakpoint(const DebugBreakpoint& bp)
 void DebuggerController::cont()
 {
     if (isRunning() && paused_ && !executionCommandPending_) {
+        if (sessionBackend_ == Backend::Dap) {
+            sendDapExecution(QStringLiteral("continue"));
+            return;
+        }
         if (sessionBackend_ == Backend::Gdb) {
             executionCommandPending_ = true;
         }
@@ -491,6 +648,10 @@ void DebuggerController::cont()
 void DebuggerController::stepOver()
 {
     if (isRunning() && paused_ && !executionCommandPending_) {
+        if (sessionBackend_ == Backend::Dap) {
+            sendDapExecution(QStringLiteral("next"));
+            return;
+        }
         if (sessionBackend_ == Backend::Gdb) {
             executionCommandPending_ = true;
         }
@@ -505,6 +666,10 @@ void DebuggerController::stepOver()
 void DebuggerController::stepInto()
 {
     if (isRunning() && paused_ && !executionCommandPending_) {
+        if (sessionBackend_ == Backend::Dap) {
+            sendDapExecution(QStringLiteral("stepIn"));
+            return;
+        }
         if (sessionBackend_ == Backend::Gdb) {
             executionCommandPending_ = true;
         }
@@ -519,6 +684,10 @@ void DebuggerController::stepInto()
 void DebuggerController::stepOut()
 {
     if (isRunning() && paused_ && !executionCommandPending_) {
+        if (sessionBackend_ == Backend::Dap) {
+            sendDapExecution(QStringLiteral("stepOut"));
+            return;
+        }
         if (sessionBackend_ == Backend::Gdb) {
             executionCommandPending_ = true;
         }
@@ -546,11 +715,27 @@ void DebuggerController::interrupt(const QString& interruptCommand)
     // Pause is for. GDB/MI handles the interrupt out of band once mi-async is
     // on (set at session start); LLDB and cdb read their consoles throughout.
     emit logLine(tr("interrupt requested"));
+    if (sessionBackend_ == Backend::Dap) {
+        QJsonObject arguments;
+        if (dapThreadId_ > 0) {
+            arguments.insert(QStringLiteral("threadId"), dapThreadId_);
+        }
+        sendDapRequest(QStringLiteral("pause"), arguments);
+        return;
+    }
     writeCommand(interruptCommand);
 }
 
 void DebuggerController::writeCommand(const QString& command)
 {
+    if (sessionBackend_ == Backend::Dap) {
+        // The console is still useful on a DAP session: the command the user
+        // types is the request name and travels as a request with no body.
+        if (!command.isEmpty()) {
+            sendDapRequest(command);
+        }
+        return;
+    }
     if (process_ != nullptr
         && process_->state() != QProcess::NotRunning) {
         process_->write((command + QLatin1Char('\n')).toUtf8());
@@ -735,7 +920,52 @@ void DebuggerController::onReadyRead()
     if (process_ == nullptr) {
         return;
     }
-    outputBuffer_ += process_->readAll();
+    QIODevice* source = qobject_cast<QIODevice*>(sender());
+    if (source == nullptr) {
+        source = process_;
+    }
+    const QByteArray chunk = source->readAll();
+    if (sessionBackend_ == Backend::Dap) {
+        if (source == dapChildSocket_) {
+            if (!dapChildAdapter_) {
+                dapChildAdapter_ = std::make_unique<Dap::ProtocolAdapter>();
+            }
+            for (const LightCpp::Plugin::DebugProtocolEvent& event :
+                 dapChildAdapter_->decodeStream(chunk)) {
+                if (dapChildActive_) {
+                    handleDapMessage(event);
+                }
+            }
+            return;
+        }
+        if (source == dapSocket_) {
+            if (protocolAdapter_ != nullptr) {
+                for (const LightCpp::Plugin::DebugProtocolEvent& event :
+                     protocolAdapter_->decodeStream(chunk)) {
+                    // The parent socket stays live for reverse requests
+                    // (another target may ask to be started); its ordinary
+                    // events belong to the placeholder session.
+                    if (event.kind
+                            == LightCpp::Plugin::DebugProtocolMessageKind::Request
+                        || !dapChildActive_) {
+                        handleDapMessage(event);
+                    }
+                }
+            }
+            return;
+        }
+        if (protocolAdapter_ != nullptr) {
+            for (const LightCpp::Plugin::DebugProtocolEvent& event :
+                 protocolAdapter_->decodeStream(chunk)) {
+                handleDapMessage(event);
+            }
+        }
+        return;
+    }
+    if (source != process_) {
+        return;
+    }
+    outputBuffer_ += chunk;
     // Decode in the charset the backend actually speaks: GDB negotiated
     // UTF-8 at startup (-gdb-set charset UTF-8 in startCommands) and LLDB
     // emits UTF-8 natively, so their streams must not go through
@@ -791,6 +1021,498 @@ void DebuggerController::handleLine(const QString& line)
     case Backend::Cdb:  handleCdbLine(line); break;
     default:            break;
     }
+}
+
+QString DebuggerController::expandDapArgument(const QString& argument) const
+{
+    QString expanded = argument;
+    expanded.replace(QStringLiteral("{dapPort}"), QString::number(dapPort_));
+    expanded.replace(QStringLiteral("{dapHost}"), QStringLiteral("127.0.0.1"));
+    return expanded;
+}
+
+void DebuggerController::writeDapPacket(const QByteArray& packet)
+{
+    if (dapChildActive_ && dapChildSocket_ != nullptr
+        && dapChildSocket_->state() == QAbstractSocket::ConnectedState) {
+        dapChildSocket_->write(packet);
+        dapChildSocket_->flush();
+        return;
+    }
+    if (dapSocket_ != nullptr
+        && dapSocket_->state() == QAbstractSocket::ConnectedState) {
+        dapSocket_->write(packet);
+        dapSocket_->flush();
+        return;
+    }
+    if (process_ != nullptr && process_->state() != QProcess::NotRunning) {
+        process_->write(packet);
+    }
+}
+
+void DebuggerController::closeDapSocket()
+{
+    closeDapChildSocket();
+    if (dapSocket_ == nullptr) {
+        return;
+    }
+    dapSocket_->disconnect(this);
+    dapSocket_->abort();
+    dapSocket_->deleteLater();
+    dapSocket_ = nullptr;
+}
+
+void DebuggerController::closeDapChildSocket()
+{
+    dapChildActive_ = false;
+    dapChildAdapter_.reset();
+    if (dapChildSocket_ == nullptr) {
+        return;
+    }
+    dapChildSocket_->disconnect(this);
+    dapChildSocket_->abort();
+    dapChildSocket_->deleteLater();
+    dapChildSocket_ = nullptr;
+}
+
+void DebuggerController::connectDapSocket()
+{
+    closeDapSocket();
+    dapSocket_ = new QTcpSocket(this);
+    connect(dapSocket_, &QTcpSocket::connected, this, [this] {
+        if (dapSocket_ == nullptr || dapSocket_ != sender() || !running_) {
+            return;
+        }
+        beginDapSession();
+    });
+    connect(dapSocket_, &QTcpSocket::readyRead, this,
+            &DebuggerController::onReadyRead);
+    connect(dapSocket_, &QTcpSocket::errorOccurred, this,
+            [this](QAbstractSocket::SocketError) {
+                if (!running_ || dapInitialized_ || dapSocket_ == nullptr
+                    || dapSocket_ != sender()) {
+                    return;
+                }
+                // The adapter may still be starting; retry until the process
+                // either listens or exits.
+                QTimer::singleShot(100, this, [this] {
+                    if (running_ && !dapInitialized_
+                        && dapSocket_ != nullptr
+                        && dapSocket_->state()
+                               == QAbstractSocket::UnconnectedState) {
+                        dapSocket_->connectToHost(QHostAddress::LocalHost,
+                                                  dapPort_);
+                    }
+                });
+            });
+    dapSocket_->connectToHost(QHostAddress::LocalHost, dapPort_);
+}
+
+// ---------------------------------------------------------------------------
+// DAP session
+// ---------------------------------------------------------------------------
+
+void DebuggerController::beginDapSession()
+{
+    if (!protocolAdapter_) {
+        protocolAdapter_ = std::make_unique<Dap::ProtocolAdapter>();
+    }
+    sendDapRequest(QStringLiteral("initialize"), initializeArguments());
+}
+
+QJsonObject DebuggerController::initializeArguments() const
+{
+    return {
+        {QStringLiteral("clientID"), QStringLiteral("lightcpp")},
+        {QStringLiteral("clientName"), QStringLiteral("LightCpp")},
+        {QStringLiteral("adapterID"),
+         dapAdapterId_.isEmpty() ? QStringLiteral("lightcpp") : dapAdapterId_},
+        {QStringLiteral("pathFormat"), QStringLiteral("path")},
+        // Every editor coordinate in this repository is 0-based; asking for
+        // the default (1-based) is what lets parseFrames() own the shift.
+        {QStringLiteral("linesStartAt1"), true},
+        {QStringLiteral("columnsStartAt1"), true},
+        {QStringLiteral("supportsVariableType"), true},
+        {QStringLiteral("supportsVariablePaging"), false},
+        {QStringLiteral("supportsRunInTerminalRequest"), false},
+        {QStringLiteral("supportsStartDebuggingRequest"), true},
+    };
+}
+
+qint64 DebuggerController::sendDapRequest(const QString& command,
+                                          const QJsonObject& arguments)
+{
+    if (sessionBackend_ != Backend::Dap) {
+        return 0;
+    }
+    const qint64 sequence = nextDapSequence_++;
+    const QByteArray packet =
+        protocolAdapter_ != nullptr
+            ? protocolAdapter_->encodeRequest(command, arguments, sequence)
+            : Dap::encodeRequest(command, arguments, sequence);
+    writeDapPacket(packet);
+    dapPendingRequests_.insert(sequence, command);
+    emit logLine(tr("DAP %1").arg(command));
+    return sequence;
+}
+
+void DebuggerController::handleDapMessage(
+    const LightCpp::Plugin::DebugProtocolEvent& message)
+{
+    using LightCpp::Plugin::DebugProtocolMessageKind;
+    if (message.kind == DebugProtocolMessageKind::Response) {
+        handleDapResponse(message);
+    } else if (message.kind == DebugProtocolMessageKind::Request) {
+        handleDapReverseRequest(message);
+    } else if (!message.event.isEmpty()) {
+        handleDapEvent(message);
+    }
+}
+
+void DebuggerController::respondToDapRequest(
+    const LightCpp::Plugin::DebugProtocolEvent& message, bool success,
+    const QString& error)
+{
+    QJsonObject response{
+        {QStringLiteral("seq"), static_cast<double>(nextDapSequence_++)},
+        {QStringLiteral("type"), QStringLiteral("response")},
+        {QStringLiteral("request_seq"), static_cast<double>(message.sequence)},
+        {QStringLiteral("success"), success},
+        {QStringLiteral("command"), message.command},
+    };
+    if (!error.isEmpty()) {
+        response.insert(QStringLiteral("message"), error);
+    }
+    if (dapSocket_ != nullptr
+        && dapSocket_->state() == QAbstractSocket::ConnectedState) {
+        dapSocket_->write(Dap::encodePacket(response));
+        dapSocket_->flush();
+    }
+}
+
+void DebuggerController::handleDapReverseRequest(
+    const LightCpp::Plugin::DebugProtocolEvent& message)
+{
+    if (message.command == QLatin1String("startDebugging")) {
+        dapChildLaunchConfiguration_ =
+            message.body.value(QStringLiteral("configuration")).toObject();
+        const QString request =
+            message.body.value(QStringLiteral("request")).toString();
+        if (!request.isEmpty()) {
+            dapChildLaunchRequest_ = request;
+        }
+        respondToDapRequest(message, true);
+        connectDapChildSocket();
+        return;
+    }
+    respondToDapRequest(message, false,
+                        tr("unsupported reverse request: %1")
+                            .arg(message.command));
+}
+
+void DebuggerController::connectDapChildSocket()
+{
+    closeDapChildSocket();
+    dapChildSocket_ = new QTcpSocket(this);
+    connect(dapChildSocket_, &QTcpSocket::connected, this, [this] {
+        if (dapChildSocket_ == nullptr || dapChildSocket_ != sender()
+            || !running_) {
+            return;
+        }
+        beginDapChildSession();
+    });
+    connect(dapChildSocket_, &QTcpSocket::readyRead, this,
+            &DebuggerController::onReadyRead);
+    connect(dapChildSocket_, &QTcpSocket::errorOccurred, this,
+            [this](QAbstractSocket::SocketError) {
+                if (dapChildSocket_ != nullptr
+                    && dapChildSocket_ == sender() && running_) {
+                    emit logLine(tr("DAP target session failed to connect"));
+                }
+            });
+    dapChildSocket_->connectToHost(QHostAddress::LocalHost, dapPort_);
+}
+
+void DebuggerController::beginDapChildSession()
+{
+    if (!dapChildAdapter_) {
+        dapChildAdapter_ = std::make_unique<Dap::ProtocolAdapter>();
+    }
+    dapChildActive_ = true;
+    nextDapSequence_ = 1;
+    dapPendingRequests_.clear();
+    dapInitialized_ = false;
+    dapLaunchAnswered_ = false;
+    dapInitializedEventSeen_ = false;
+    dapBreakpointsSent_ = false;
+    dapBreakpointsPending_ = 0;
+    dapConfigurationDone_ = false;
+    dapThreadId_ = 0;
+    dapPauseRequest_ = 0;
+
+    QJsonObject arguments = dapChildLaunchConfiguration_;
+    arguments.insert(QStringLiteral("request"),
+                     dapChildLaunchRequest_.isEmpty()
+                         ? QStringLiteral("launch")
+                         : dapChildLaunchRequest_);
+    if (!arguments.contains(QStringLiteral("name"))) {
+        arguments.insert(QStringLiteral("name"), QStringLiteral("LightCpp"));
+    }
+    dapSessionArguments_ = arguments;
+    dapAttachSession_ = false;
+    sendDapRequest(QStringLiteral("initialize"), initializeArguments());
+}
+
+void DebuggerController::handleDapResponse(
+    const LightCpp::Plugin::DebugProtocolEvent& message)
+{
+    dapPendingRequests_.remove(message.requestSequence);
+    emit dapResponse(message.requestSequence, message.command, message.success,
+                     message.body, message.message);
+
+    const QString& command = message.command;
+    if (!message.success) {
+        emit logLine(tr("DAP %1 failed: %2")
+                         .arg(command,
+                              message.message.isEmpty()
+                                  ? tr("no reason given")
+                                  : message.message));
+        if (command == QLatin1String("initialize")
+            || command == QLatin1String("launch")
+            || command == QLatin1String("attach")) {
+            // Without the handshake the session can never accept a request;
+            // ending it is more honest than leaving the UI "running".
+            stop();
+        }
+        return;
+    }
+
+    if (command == QLatin1String("initialize")) {
+        dapInitialized_ = true;
+        dapLaunchSent_ = true;
+        sendDapRequest(dapAttachSession_ ? QStringLiteral("attach")
+                                         : QStringLiteral("launch"),
+                       dapSessionArguments_);
+        return;
+    }
+    if (command == QLatin1String("launch")
+        || command == QLatin1String("attach")) {
+        dapLaunchAnswered_ = true;
+        applyDapBreakpointsIfReady();
+        return;
+    }
+    if (command == QLatin1String("setBreakpoints")) {
+        if (dapBreakpointsPending_ > 0) {
+            --dapBreakpointsPending_;
+        }
+        finishDapConfigurationIfReady();
+        return;
+    }
+    if (command == QLatin1String("configurationDone")) {
+        dapConfigurationDone_ = true;
+        if (!dapSessionStarted_) {
+            dapSessionStarted_ = true;
+            paused_ = false;
+            emit started();
+        }
+        return;
+    }
+    if (command == QLatin1String("continue")
+        || command == QLatin1String("next")
+        || command == QLatin1String("stepIn")
+        || command == QLatin1String("stepOut")) {
+        // Some adapters answer without a `continued` event. Releasing the
+        // pending flag here keeps the Pause/Step actions usable either way.
+        executionCommandPending_ = false;
+        if (paused_) {
+            paused_ = false;
+            emit resumed();
+        }
+        return;
+    }
+    if (command == QLatin1String("pause")) {
+        // The response only says the request was accepted; the stopped event
+        // that follows carries the actual state change.
+        return;
+    }
+    if (command == QLatin1String("stackTrace")
+        && message.requestSequence == dapPauseRequest_) {
+        dapPauseRequest_ = 0;
+        const QList<LightCpp::Plugin::DebugFrame> frames =
+            Dap::parseFrames(message.body);
+        if (frames.isEmpty()) {
+            emit paused(QString(), -1);
+        } else {
+            const LightCpp::Plugin::DebugFrame& top = frames.constFirst();
+            emit paused(top.file, top.line);
+        }
+        return;
+    }
+}
+
+void DebuggerController::handleDapEvent(
+    const LightCpp::Plugin::DebugProtocolEvent& message)
+{
+    emit dapEvent(message.event, message.body);
+    const QString& event = message.event;
+
+    if (event == QLatin1String("initialized")) {
+        dapInitializedEventSeen_ = true;
+        applyDapBreakpointsIfReady();
+        return;
+    }
+    if (event == QLatin1String("stopped")) {
+        const Dap::Stopped stopped = Dap::parseStopped(message.body);
+        if (stopped.threadId > 0) {
+            dapThreadId_ = stopped.threadId;
+        }
+        executionCommandPending_ = false;
+        paused_ = true;
+        emit logLine(stopped.reason.isEmpty()
+                         ? tr("paused")
+                         : tr("paused (%1)").arg(stopped.reason));
+        if (dapThreadId_ > 0) {
+            // The stopped event names the thread but usually not the source
+            // position; the innermost frame of a one-frame stackTrace does.
+            dapPauseRequest_ = sendDapRequest(
+                QStringLiteral("stackTrace"),
+                QJsonObject{{QStringLiteral("threadId"), dapThreadId_},
+                            {QStringLiteral("startFrame"), 0},
+                            {QStringLiteral("levels"), 1}});
+        } else {
+            emit paused(QString(), -1);
+        }
+        return;
+    }
+    if (event == QLatin1String("continued")) {
+        executionCommandPending_ = false;
+        if (paused_) {
+            paused_ = false;
+            emit resumed();
+        }
+        return;
+    }
+    if (event == QLatin1String("terminated")
+        || event == QLatin1String("exited")) {
+        paused_ = false;
+        executionCommandPending_ = false;
+        emit logLine(tr("target exited"));
+        return;
+    }
+    if (event == QLatin1String("output")) {
+        const Dap::Output output = Dap::parseOutput(message.body);
+        if (output.text.isEmpty()) {
+            return;
+        }
+        if (output.isTargetOutput()) {
+            emit targetOutput(output.text);
+        } else {
+            emit logLine(output.text.trimmed());
+        }
+        return;
+    }
+    if (event == QLatin1String("breakpoint")) {
+        const QString reason =
+            message.body.value(QStringLiteral("reason")).toString();
+        emit logLine(tr("breakpoint %1").arg(reason));
+        return;
+    }
+}
+
+void DebuggerController::applyDapBreakpointsIfReady()
+{
+    if (dapBreakpointsSent_ || !dapInitialized_) {
+        return;
+    }
+    // The spec says configuration happens after `initialized`; adapters that
+    // skip that event still answer launch, and waiting forever would leave a
+    // session that never plants anything.
+    if (!dapInitializedEventSeen_ && !dapLaunchAnswered_) {
+        return;
+    }
+    dapBreakpointsSent_ = true;
+
+    QList<QPair<QString, QList<int>>> groups;
+    for (const DebugBreakpoint& bp : std::as_const(armed_)) {
+        bool added = false;
+        for (auto& group : groups) {
+            if (Dap::sameSource(group.first, bp.filePath)) {
+                group.second.append(bp.line);
+                added = true;
+                break;
+            }
+        }
+        if (!added) {
+            groups.append({bp.filePath, {bp.line}});
+        }
+    }
+    dapBreakpointsPending_ = static_cast<int>(groups.size());
+    if (groups.isEmpty()) {
+        finishDapConfigurationIfReady();
+        return;
+    }
+    for (const auto& group : std::as_const(groups)) {
+        sendDapRequest(QStringLiteral("setBreakpoints"),
+                       Dap::setBreakpointsArguments(group.first, group.second));
+    }
+}
+
+void DebuggerController::finishDapConfigurationIfReady()
+{
+    if (dapConfigurationDone_ || dapBreakpointsPending_ > 0) {
+        return;
+    }
+    dapConfigurationDone_ = true;
+    sendDapRequest(QStringLiteral("configurationDone"));
+}
+
+void DebuggerController::sendDapBreakpointsFor(const QString& filePath)
+{
+    if (!isDapSession() || !dapBreakpointsSent_) {
+        // Until the initial batch has gone out, the armed list itself is the
+        // source of truth and the pending apply will pick this change up.
+        return;
+    }
+    sendDapRequest(QStringLiteral("setBreakpoints"),
+                   Dap::setBreakpointsArguments(filePath,
+                                                dapBreakpointLines(filePath)));
+}
+
+QList<int> DebuggerController::dapBreakpointLines(const QString& filePath) const
+{
+    QList<int> lines;
+    for (const DebugBreakpoint& bp : std::as_const(armed_)) {
+        if (Dap::sameSource(bp.filePath, filePath)) {
+            lines.append(bp.line);
+        }
+    }
+    return lines;
+}
+
+void DebuggerController::resetDapState()
+{
+    nextDapSequence_ = 1;
+    dapPendingRequests_.clear();
+    dapInitialized_ = false;
+    dapLaunchSent_ = false;
+    dapLaunchAnswered_ = false;
+    dapInitializedEventSeen_ = false;
+    dapBreakpointsSent_ = false;
+    dapBreakpointsPending_ = 0;
+    dapConfigurationDone_ = false;
+    dapSessionStarted_ = false;
+    dapThreadId_ = 0;
+    dapPauseRequest_ = 0;
+}
+
+void DebuggerController::sendDapExecution(const QString& command)
+{
+    executionCommandPending_ = true;
+    QJsonObject arguments;
+    if (dapThreadId_ > 0) {
+        arguments.insert(QStringLiteral("threadId"), dapThreadId_);
+    }
+    sendDapRequest(command, arguments);
 }
 
 void DebuggerController::handleGdbLine(const QString& line)

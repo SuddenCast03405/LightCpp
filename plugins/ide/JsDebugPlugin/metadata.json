@@ -1,0 +1,7 @@
+{
+    "name": "js-debug",
+    "dependencies": [],
+    "version": "0.1.0",
+    "publisher": "LightCpp",
+    "description": "JavaScript / TypeScript debugging through js-debug's DAP server. The adapter script is discovered in a VS Code extension directory; node runs it, and the host talks DAP over TCP."
+}
