@@ -37,12 +37,12 @@
 - 本表按域拆分 `lightcpp.1.md` 的条目，与 `catalog/features.json` 的 **189 条功能**（12 域、40 功能集、61 清单组件）**不逐条一一对应**：`catalog` 是权威计数，本表按规划原文粒度拆分为 188 条作为阅读辅助。
 - 「声明」的 102 条里，19 条属于**已注册原生实现、但只暴露引擎名**的插件（`cmake` / `make` / `meson` / `ninja` / `gdb` / `clang-core` / `cpp-base` / `test-core`），其余 83 条属于 15 个纯清单插件与尚未落地的能力条目。
 
-## 一、语言与编辑器基础（5 条：实现 1 / 骨架 1 / 声明 3）
+## 一、语言与编辑器基础（5 条：实现 2 / 骨架 0 / 声明 3）
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
 | `lang.cpp.highlight` C/C++ 语法高亮 | 实现 | 实际编译的高亮器为 `plugins/ide/CppBasePlugin/CppSyntaxHighlighter.cpp`：关键字 / 类型 / 字符串 / 注释 / 预处理 / 数字 / 函数名 / `todo` **八类**格式（`src/LightCppApp/Source/CppSyntaxHighlighter.cpp` 未加入 `CMakeLists.txt`） |
-| `lang.buildfile.highlight` 构建描述文件高亮 | 骨架 | `.cmake` / `CMakeLists.txt` / `Makefile` / `*.ninja` 走通用 C++ 高亮规则；`meson.build`、`BUILD`、`.clangd`、`.clang-format` 未注册语言映射 |
+| `lang.buildfile.highlight` 构建描述文件高亮 | 实现 | `CmakeLanguagePlugin`（`.cmake` / `CMakeLists.txt`）、`MakefileLanguagePlugin`（`*.mk` / `*.make`）、`MesonLanguagePlugin`（`meson.build` / `meson_options.txt` / `meson.options`）、`BazelLanguagePlugin`（`BUILD` / `BUILD.bazel` / `WORKSPACE*` / `MODULE.bazel` / `*.bzl` / `*.star`，languageId `starlark`）、`NinjaLanguagePlugin`（`build.ninja` / `*.ninja`）分别注册语言映射并提供专用高亮规则；`QtCppPlugin` 提供 `*.pro` / `*.pri` 的 `qmake` 高亮 |
 | `lang.asm.highlight` 汇编高亮（x86 / Arm） | 声明 | `asm` 为纯清单插件；`CppSyntaxHighlighter` 只按 C++ 词表着色，没有 x86 / Arm 助记符规则 |
 | `lang.asm.compile` 汇编编译与目标文件产出 | 声明 | 无独立汇编编译路径，只能依赖构建系统自身规则 |
 | `lang.asm.limit` 非 x86/Arm 不提供汇编支持 | 声明 | 仅由 `catalog/invariants.json` 记录约束，运行时无架构探测 |
@@ -73,7 +73,7 @@
 | `build.exec.rebuild` 重新编译 | 骨架 | clean + build 组合，无原生 rebuild 目标 |
 | `build.exec.target` 构建指定 target | 骨架 | 仅 CMake `--target`，无 target 选择对话框 |
 | `build.exec.parallel` 并行构建 | 骨架 | 由 CMake / Ninja 默认并行，IDE 不暴露并发度 |
-| `build.exec.install` 安装 | 骨架 | CMake `--target install` 可用，无安装路径前缀编辑 |
+| `build.exec.install` 安装 | 骨架 | CMake `--install` / `--target install` 可用；安装前缀在 CMake 设置页编辑（`build.installPrefix`），configure 传 `-DCMAKE_INSTALL_PREFIX`，install 传 `--prefix` |
 | `build.exec.package` 打包 | 骨架 | 无 CPack 封装 |
 | `build.config.platform` 多目标平台 | 骨架 | 仅本机平台，交叉编译只到工具链字段 |
 | `build.config.runtime` 环境变量 / 工作目录 / 参数 | 骨架 | 工作目录与命令行参数可用，环境变量无独立编辑页 |
@@ -81,7 +81,7 @@
 | `build.toolchain.includes` Include 路径管理 | 骨架 | 同上 |
 | `build.toolchain.libs` 链接库管理 | 骨架 | 同上 |
 | `build.toolchain.flags` 编译选项管理 | 骨架 | 同上 |
-| `build.advanced.compile_commands` 编译数据库 | 骨架 | 能读 `compile_commands.json`，不能生成（交给 CMake 的 `CMAKE_EXPORT_COMPILE_COMMANDS`） |
+| `build.advanced.compile_commands` 编译数据库 | 实现 | `compile-commands` 插件打开 `compile_commands.json` 并统计条目；设置页（`database.generator` / `database.buildDir` / `database.output` / `generate.args`）与 `compileCommands.generate` 命令通过 CMake（`-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`）或 Ninja（`-t compdb`）生成数据库并写到配置路径 |
 | `build.diagnostics.log` 构建日志保存 | 骨架 | 仅内存中的构建记录，无落盘按钮 |
 | `build.diagnostics.commandline` 编译命令行查看 | 骨架 | 无逐文件命令行展示 |
 | `build.toolchain.cross` 交叉编译工具链配置 | 声明 | 无 toolchain file 生成器 |
@@ -285,12 +285,12 @@
 | `doc.preview.rst` reStructuredText 预览 | 声明 | 无 |
 | `doc.preview.browser` 内置浏览器 | 声明 | 未链接 QtWebEngine，无内置浏览器 |
 
-## 十二、Qt 生态（7 条：实现 0 / 骨架 0 / 声明 7）
+## 十二、Qt 生态（7 条：实现 0 / 骨架 2 / 声明 5）
 
 | 功能 | 状态 | 说明 |
 | --- | --- | --- |
-| `qt.project` Qt 项目识别与 `.pro` / `.pri` 解析 | 骨架 | `plugins/ide/QtCppPlugin/QtCppBackend.cpp` 已在 `plugins/ide/CMakeLists.txt` 构建并通过 `QPluginLoader` 加载（项目后端接入点可用，仍缺完整的 UI/QML 工具链） |
-| `qt.qmake.build` 基于 qmake 构建 | 声明 | 仅有 `qmake` 字符串匹配，无完整构建链路；`qt-cpp-core` 是纯清单插件 |
+| `qt.project` Qt 项目识别与 `.pro` / `.pri` 解析 | 骨架 | `plugins/ide/QtCppPlugin/QtCppBackend.cpp` 递归解析 `include(...)`（`$$PWD` / `$$_PRO_FILE_PWD_` 展开、深度上限与防环），合并 `.pri` 的 `SOURCES` / `CONFIG` / `TARGET` / `DESTDIR`；提供 `*.pro` / `*.pri` 高亮（`qmake` 语言）与设置页（`tool.qmake`、`qt.kitPath`、`qt.kit`、`build.extraArgs`、`build.config`）；仅 QT_VERSION 探测，仍缺完整的 UI/QML 工具链 |
+| `qt.qmake.build` 基于 qmake 构建 | 骨架 | qmake 路径按设置页 `tool.qmake` → Qt kit 目录 `bin/qmake*` → PATH 解析，`qmake -query QT_VERSION` 标注项目横幅，configure/build 在 `build/<cfg>` 影子目录执行 qmake 与 make，并追加 `CONFIG+=<token>` 与额外参数；`qt-cpp-core` 仍是纯清单插件 |
 | `qt.cmake.integration` Qt CMake 目标识别与构建 | 声明 | `qt-cmake` 是纯清单插件 |
 | `lang.qml.highlight` QML 语法高亮 | 声明 | `qt-qml` 纯清单插件 |
 | `lang.qml.diagnostics` QML 诊断与补全 | 声明 | 无 QML 语言服务 |

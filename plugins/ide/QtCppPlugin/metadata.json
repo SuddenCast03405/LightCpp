@@ -1,4 +1,5 @@
 {
+    "id": "qmake",
     "name": "QtCppProject",
     "dependencies": [
         "cpp-base"

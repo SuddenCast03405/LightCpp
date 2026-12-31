@@ -1,0 +1,14 @@
+{
+    "id": "compile-commands",
+    "name": "compile_commands.json",
+    "version": "0.2.0",
+    "publisher": "LightCpp",
+    "description": "compile_commands.json as a project backend: opens an existing compilation database, imports it into the project tree, and generates it from CMake or Ninja through its settings page and the compileCommands.generate command.",
+    "capabilities": [
+        "build-system"
+    ],
+    "permissions": [
+        "filesystem.write",
+        "process.execute"
+    ]
+}

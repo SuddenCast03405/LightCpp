@@ -11,6 +11,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonObject>
 #include <QProcess>
 #include <QRegularExpression>
 
@@ -18,20 +19,28 @@
 #include <utility>
 
 #include "LightCpp/Plugin/Plugin.hpp"
+#include "LightCpp/Plugin/PluginSettings.hpp"
 #include "LightCpp/Plugin/PluginTypes.hpp"
 #include "LightCpp/Plugin/ProjectBackend.hpp"
 #include "LightCpp/Project/DspProject.hpp"
 #include "LightCpp/Project/MsvcProject.hpp"
+#include "LanguageToolSettings.hpp"
+#include "PluginSettingsIo.hpp"
 #include "PluginSupport.hpp"
 
 namespace LightCpp::Plugins::Msvc {
 
 class MsvcBackend final : public QObject,
                           public LightCpp::Plugin::Plugin,
-                          public LightCpp::Plugin::ProjectBackend {
+                          public LightCpp::Plugin::ProjectBackend,
+                          public LightCpp::Plugin::SettingsSchemaProvider {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.lightcpp.Plugin/1.0" FILE "metadata.json")
-    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend)
+    Q_INTERFACES(LightCpp::Plugin::Plugin LightCpp::Plugin::ProjectBackend
+                     LightCpp::Plugin::SettingsSchemaProvider)
+
+    /// The id the IDE files this plugin's settings under (the manifest id).
+    static constexpr const char* kPluginId = "vs-project";
 
 public:
     // --- LightCpp::Plugin::Plugin -----------------------------------------
@@ -148,6 +157,60 @@ public:
                                               hasSolution_ ? solutionDir_ : QString());
         }
         return {};
+    }
+
+    // --- SettingsSchemaProvider -------------------------------------------
+    [[nodiscard]] LightCpp::Plugin::PluginSettingsSchema
+    settingsSchema() const override
+    {
+        using namespace LightCpp::Plugins::Support;
+        LightCpp::Plugin::PluginSettingsSchema schema;
+        schema.title = tr("Visual Studio / MSBuild");
+        schema.category = tr("Build");
+        schema.order = 120;
+        schema.fileName = QStringLiteral("settings.json");
+
+        LightCpp::Plugin::PluginSettingGroup build;
+        build.title = tr("MSBuild");
+        build.description = tr(
+            "MSBuild parameter customisation for .vcxproj / .sln builds. "
+            "Empty overrides follow the selected configuration and the "
+            "project's own configuration table.");
+        LightCpp::Plugin::PluginSettingField msbuild = pathField(
+            "tool.msbuild", tr("MSBuild executable"),
+            tr("MSBuild.exe to run; empty = newest install found by vswhere"));
+        msbuild.toolRole = QStringLiteral("msbuild");
+        msbuild.toolGroup = QStringLiteral("build");
+        LightCpp::Plugin::PluginSettingField maxCpu =
+            boolField("build.maxCpu", tr("Parallel build (/m)"),
+                      tr("Run MSBuild with /m: one node per processor."));
+        maxCpu.defaultValue = QStringLiteral("true");
+        build.fields = {
+            msbuild,
+            textField("build.configuration", tr("Configuration override"),
+                      QString(),
+                      tr("e.g. Release; empty = the configuration selected in "
+                         "the IDE")),
+            textField("build.platform", tr("Platform override"), QString(),
+                      tr("e.g. x64; empty = the project's own platform")),
+            choiceField("build.verbosity", tr("Verbosity"),
+                        {QStringLiteral("quiet"), QStringLiteral("minimal"),
+                         QStringLiteral("normal"), QStringLiteral("detailed"),
+                         QStringLiteral("diagnostic")},
+                        QStringLiteral("minimal"),
+                        tr("Passed as /v:<level>")),
+            multilineField("build.properties", tr("MSBuild properties"),
+                           QString(),
+                           tr("NAME=value per line; passed as /p:NAME=value"),
+                           QStringLiteral("Configuration=Release")),
+            multilineField("build.extraArgs",
+                           tr("Extra MSBuild arguments"), QString(),
+                           tr("One argument per line, appended to msbuild."),
+                           QStringLiteral("/p:WarningLevel=4")),
+            maxCpu,
+        };
+        schema.groups.append(build);
+        return schema;
     }
 
 private:
@@ -457,23 +520,61 @@ private:
     msbuildSteps(const LightCpp::Project::MsvcConfiguration& config,
                  const LightCpp::Plugin::BuildRequest& request)
     {
-        const QString msbuild = locateMsBuild();
+        namespace Support = LightCpp::Plugins::Support;
+        const QJsonObject values = Support::readPluginSettings(
+            services_, QString::fromLatin1(kPluginId));
+
+        const QString configured = Support::settingsText(values, "tool.msbuild");
+        const QString msbuild =
+            configured.isEmpty() ? locateMsBuild() : configured;
         if (msbuild.isEmpty()) {
             if (services_ != nullptr) {
                 services_->log(QStringLiteral(
                     "[MsvcProject] No MSBuild found (vswhere reported "
                     "nothing) — install Visual Studio or Build Tools with "
-                    "the C++ workload."));
+                    "the C++ workload, or set the MSBuild path in the "
+                    "Visual Studio / MSBuild settings page."));
             }
             return {};
+        }
+
+        // The settings page can pin a configuration/platform the project
+        // defines under another spelling; only the override changes, the
+        // rest of the configuration block stays the project's own.
+        QString configurationName = config.name;
+        QString platformName = config.platform;
+        const QString configurationOverride =
+            Support::settingsText(values, "build.configuration");
+        if (!configurationOverride.isEmpty()) {
+            configurationName = configurationOverride;
+        }
+        const QString platformOverride =
+            Support::settingsText(values, "build.platform");
+        if (!platformOverride.isEmpty()) {
+            platformName = platformOverride;
+        }
+
+        const auto isVerbosity = [](const QString& value) {
+            return value.compare(QLatin1String("quiet"), Qt::CaseInsensitive) == 0
+                   || value.compare(QLatin1String("minimal"), Qt::CaseInsensitive) == 0
+                   || value.compare(QLatin1String("normal"), Qt::CaseInsensitive) == 0
+                   || value.compare(QLatin1String("detailed"), Qt::CaseInsensitive) == 0
+                   || value.compare(QLatin1String("diagnostic"), Qt::CaseInsensitive) == 0;
+        };
+        QString verbosity = Support::settingsText(values, "build.verbosity");
+        if (!isVerbosity(verbosity)) {
+            verbosity.clear();
+        }
+        if (verbosity.isEmpty()) {
+            verbosity = QStringLiteral("minimal");
         }
 
         LightCpp::Plugin::BuildStep step;
         step.program = msbuild;
         step.arguments = QStringList{
             descriptorPath_.isEmpty() ? msvcProject_.filePath : descriptorPath_,
-            QStringLiteral("/p:Configuration=%1").arg(config.name),
-            QStringLiteral("/p:Platform=%1").arg(config.platform),
+            QStringLiteral("/p:Configuration=%1").arg(configurationName),
+            QStringLiteral("/p:Platform=%1").arg(platformName),
             // msbuild leaves SolutionDir undefined when no .sln is involved,
             // which breaks the OutDir=$(SolutionDir)$(Configuration)
             // templates. Pin it to the solution root (or the project
@@ -481,14 +582,29 @@ private:
             // the banner predicted.
             QStringLiteral("/p:SolutionDir=%1\\")
                 .arg(hasSolution_ ? solutionDir_ : msvcProject_.projectDir),
-            QStringLiteral("/m"),
             QStringLiteral("/nologo"),
-            QStringLiteral("/v:m"),
+            QStringLiteral("/v:%1").arg(verbosity.toLower()),
         };
+        if (Support::settingsBool(values, "build.maxCpu", true)) {
+            step.arguments.append(QStringLiteral("/m"));
+        }
+        // Properties are NAME=value lines. A line without '=' or one that
+        // starts like a switch is ignored: it must not smuggle an arbitrary
+        // MSBuild option past the explicit extra-arguments field.
+        for (const QString& line :
+             Support::settingsLines(values, "build.properties")) {
+            const qsizetype equals = line.indexOf(QLatin1Char('='));
+            if (equals <= 0 || line.startsWith(QLatin1Char('/'))
+                || line.startsWith(QLatin1Char('-'))) {
+                continue;
+            }
+            step.arguments.append(QStringLiteral("/p:") + line);
+        }
         step.arguments.append(request.extraMsbuildArgs);
+        step.arguments.append(Support::settingsLines(values, "build.extraArgs"));
         step.workingDirectory =
             hasSolution_ ? solutionDir_ : msvcProject_.projectDir;
-        step.label = tr("MSBuild [%1|%2]").arg(config.name, config.platform);
+        step.label = tr("MSBuild [%1|%2]").arg(configurationName, platformName);
         return {step};
     }
 

@@ -1,0 +1,13 @@
+{
+    "id": "custom-command",
+    "name": "Custom Command",
+    "version": "0.2.0",
+    "publisher": "LightCpp",
+    "description": "User-defined build command: a settings page for the shell command, working directory, timeout and environment, plus the customCommand.run command that runs it through the host process service.",
+    "capabilities": [
+        "build-system"
+    ],
+    "permissions": [
+        "process.execute"
+    ]
+}

@@ -22,8 +22,10 @@
 | BasicPlugin | `*.bas` / `*.fbas` | `fbc` | 全平台 |
 | PascalPlugin | `*.lpi` / `*.lpr` / `*.dpr` / `*.dpk` / `*.pas` / `*.pp` | `lazbuild`（`.lpi`）或 `fpc` | 全平台 |
 | ZigPlugin | `build.zig` / `build.zig.zon` | `zig build` | 全平台 |
-| QtCppPlugin | `*.pro` | qmake + make | 全平台 |
-| WxWidgetsPlugin | `*.cbp` | make | 全平台 |
+| QtCppPlugin | `*.pro`（递归展开 `include(*.pri)`） | qmake + make | 全平台 |
+| WxWidgetsPlugin | `*.cbp` | Code::Blocks (`codeblocks`) + wx-config | 全平台 |
+| CompileCommandsPlugin | `compile_commands.json` | 生成：CMake 或 Ninja (`compileCommands.generate`) | 全平台 |
+| CustomCommandPlugin | 无固定描述文件（自定义 Shell / 批处理命令） | 用户配置的命令 (`customCommand.run`) | 全平台 |
 | BuildSystemsPlugin | `pom.xml` | Maven (`mvn` / `mvnw`) | 全平台 |
 | BuildSystemsPlugin | `build.gradle` / `build.gradle.kts` / `settings.gradle*` | Gradle (`gradle` / `gradlew`) | 全平台 |
 | BuildSystemsPlugin | `build.xml` | Ant | 全平台 |
@@ -39,6 +41,16 @@
 | BuildSystemsPlugin | `BUILD` / `BUILD.bazel` / `WORKSPACE*` / `MODULE.bazel` | `bazel build //...` | 全平台 |
 | BuildSystemsPlugin | `project.pbxproj` | xcodebuild | 全平台（工具本身仅 macOS） |
 
+各后端提供声明式设置页（存于 `<config>/plugins/<id>/settings.json`，由插件自行读取）：
+
+- `cmake`：`build.installPrefix`、`build.cacheVariables`（`NAME=VALUE` / `NAME:TYPE=VALUE` → `-D`）、`build.extraArgs`、`presets.enabled`、`presets.configure`、`presets.build`；预设开启时以 `cmake --preset` / `cmake --build --preset` 驱动，install 追加 `--prefix`。
+- `devcpp`（Windows）：`tool.compiler`、`tool.make`、`build.extraArgs`，以及打开项目时覆盖的 `.dev` 属性 `project.outputDir`、`project.outputName`、`project.runArguments`。
+- `vs-project`（Windows）：`tool.msbuild`、`build.configuration`、`build.platform`、`build.verbosity`、`build.properties`（`NAME=value` → `/p:`）、`build.maxCpu`、`build.extraArgs`。
+- `qmake`：`tool.qmake`、`qt.kitPath`、`qt.kit`、`build.extraArgs`、`build.config`（`CONFIG+=`）；提供 `*.pro` / `*.pri` 高亮。
+- `wxwidgets`：`tool.wxConfig`、`build.wxConfigArgs`（查询 `--version` / `--cxxflags` / `--libs`，以 `WX_CONFIG` / `WX_CXXFLAGS` / `WX_LIBS` 传入构建步骤），以及覆盖的 `.cbp` 属性 `cbp.target`、`cbp.output`、`cbp.workingDir`。
+- `compile-commands`：`database.generator`（`auto` / `cmake` / `ninja`）、`database.buildDir`、`database.output`、`generate.args`；命令 `compileCommands.generate` 生成编译数据库。
+- `custom-command`：`command.build`、`command.workingDir`、`command.timeoutSeconds`、`command.env`；命令 `customCommand.run` 通过宿主进程服务执行（POSIX `/bin/sh -c`，Windows `cmd.exe /c`，清单声明 `process.execute`）。
+
 新建项目由 `ProjectTemplateProvider` / `ProjectCreator` 提供：C++、Go、Python、Rust、Zig 的原有模板，加上 `BasicPlugin` 的 FreeBASIC 控制台程序、`PascalPlugin` 的 Free Pascal / Object Pascal 程序，以及 `BuildSystemsPlugin` 的 Maven、Gradle、Ant、npm、TypeScript、Vite、Webpack、HTML、Make、Meson 模板。其余格式可以打开和构建，但不在"新建项目"向导里。
 
 ## 清单里已声明、但 IDE 不当作项目描述文件的条目
@@ -47,8 +59,6 @@
 
 | 清单 | 描述文件 | 说明 |
 |------|----------|------|
-| `compile-commands` | `compile_commands.json` | 编译数据库，不是项目描述文件 |
-| `custom-command` | 无固定描述文件 | 由用户配置命令，IDE 无对应 UI |
 | `css` | `style.css` | 源文件，不是项目描述文件；由 CSS 语言插件高亮 |
 
 ## 新增一个 IDE 项目后端
