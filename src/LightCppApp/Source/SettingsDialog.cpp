@@ -21,6 +21,7 @@
 #include "LightCpp/Settings/SettingsJson.hpp"
 #include "LightCpp/Settings/SettingsStore.hpp"
 #include "LightCpp/Settings/ToolchainScanner.hpp"
+#include "LightCpp/Workbench/BuildOptions.hpp"
 #include "LightCpp/Workbench/DebugSymbols.hpp"
 
 #include <QAbstractItemView>
@@ -278,6 +279,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     nav_->setObjectName(QStringLiteral("settings.nav"));
     nav_->setFixedWidth(170);
     nav_->addItem(tr("General"));
+    nav_->addItem(tr("Build"));
     nav_->addItem(tr("Kits"));
     nav_->addItem(tr("Debugger"));
     nav_->addItem(tr("Appearance"));
@@ -287,6 +289,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     pages_ = new QStackedWidget(this);
     pages_->setObjectName(QStringLiteral("settings.pages"));
     pages_->addWidget(wrapInScroll(buildGeneralPage()));
+    pages_->addWidget(wrapInScroll(buildBuildPage()));
     pages_->addWidget(wrapInScroll(buildKitsPage()));
     pages_->addWidget(wrapInScroll(buildDebuggerPage()));
     pages_->addWidget(wrapInScroll(
@@ -1456,6 +1459,430 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
     // they live on the C/C++ toolchain plugin's page now.
 
     return container;
+}
+
+QWidget* SettingsDialog::buildBuildPage()
+{
+    auto* page = new QWidget(this);
+    auto* column = new QVBoxLayout(page);
+
+    // --- compiler options ---------------------------------------------------
+    // The four lists a CMakeLists.txt would otherwise have to carry itself.
+    // They reach the configure step as CMAKE_*_FLAGS cache variables, which is
+    // the only place a GUI can put them without editing the project.
+    auto* options = new QGroupBox(tr("Compiler options"), this);
+    options->setObjectName(QStringLiteral("settings.buildOptions"));
+    auto* optionsForm = new QFormLayout(options);
+    const auto addOptionList = [this, optionsForm](const char* name,
+                                                   const QString& label,
+                                                   const QString& placeholder,
+                                                   const QString& tip) {
+        QPlainTextEdit* edit = makeTextEdit(QLatin1String(name), 56);
+        edit->setPlaceholderText(placeholder);
+        edit->setToolTip(tip);
+        optionsForm->addRow(label, edit);
+        return edit;
+    };
+    buildDefines_ = addOptionList(
+        "build.defines", tr("Defines"),
+        QStringLiteral("NAME\nNAME=VALUE"),
+        tr("One define per line, without -D. Added to every C and C++ "
+           "compile through CMAKE_C_FLAGS / CMAKE_CXX_FLAGS."));
+    buildIncludePaths_ = addOptionList(
+        "build.includePaths", tr("Include paths"),
+        tr("One directory per line"),
+        tr("One include directory per line, without -I. Added to every C and "
+           "C++ compile."));
+    buildLibraryPaths_ = addOptionList(
+        "build.libraryPaths", tr("Library paths"),
+        tr("One directory per line"),
+        tr("One linker search directory per line, without -L. Added to the "
+           "link step through CMAKE_EXE_LINKER_FLAGS."));
+    buildLibraries_ = addOptionList(
+        "build.libraries", tr("Libraries"),
+        tr("fmt\n/path/to/libfmt.a"),
+        tr("One library per line. A bare name becomes -l<name> (fmt.lib on "
+           "MSVC); a path is passed to the linker as written."));
+    buildFlags_ = addOptionList(
+        "build.flags", tr("Extra flags"),
+        QStringLiteral("-Wall"),
+        tr("Anything else, verbatim, appended to CMAKE_C_FLAGS and "
+           "CMAKE_CXX_FLAGS. These apply to every build, on top of the kit's "
+           "own flags."));
+    auto* optionsHint = new QLabel(
+        tr("Applied at configure time, so the next build reconfigures. Leave "
+           "the lists empty to change nothing."),
+        options);
+    optionsHint->setObjectName(QStringLiteral("build.options.hint"));
+    optionsHint->setWordWrap(true);
+    optionsForm->addRow(QString(), optionsHint);
+    column->addWidget(options);
+
+    // --- parallel build -----------------------------------------------------
+    auto* parallel = new QGroupBox(tr("Parallel build"), this);
+    parallel->setObjectName(QStringLiteral("settings.buildParallel"));
+    auto* parallelForm = new QFormLayout(parallel);
+    buildParallel_ = makeCheck(QStringLiteral("build.parallel.enabled"),
+                               tr("Build with several jobs at once"));
+    buildParallel_->setToolTip(
+        tr("Pass an explicit job count to the build tool (--parallel for "
+           "CMake, -j for make and ninja). Turning this off leaves the tool's "
+           "own default in charge."));
+    parallelForm->addRow(QString(), buildParallel_);
+    buildJobs_ = new QSpinBox(this);
+    buildJobs_->setObjectName(QStringLiteral("build.parallel.jobs"));
+    buildJobs_->setRange(0, 256);
+    buildJobs_->setSpecialValueText(tr("one per CPU core"));
+    buildJobs_->setToolTip(
+        tr("How many compiler processes may run at once. \"one per CPU core\" "
+           "uses this machine's core count at build time."));
+    connect(buildJobs_, &QSpinBox::valueChanged, this, [this](int) { markDirty(); });
+    parallelForm->addRow(tr("Jobs"), buildJobs_);
+    column->addWidget(parallel);
+
+    // --- compiler cache -----------------------------------------------------
+    auto* cache = new QGroupBox(tr("Compiler cache (ccache / sccache)"), this);
+    cache->setObjectName(QStringLiteral("settings.buildCache"));
+    auto* cacheForm = new QFormLayout(cache);
+    buildLauncherEnabled_ = makeCheck(QStringLiteral("build.cache.enabled"),
+                                      tr("Route the compiler through a cache"));
+    buildLauncherEnabled_->setToolTip(
+        tr("Configure with CMAKE_C_COMPILER_LAUNCHER / "
+           "CMAKE_CXX_COMPILER_LAUNCHER, which is what makes ccache and "
+           "sccache work with every generator."));
+    cacheForm->addRow(QString(), buildLauncherEnabled_);
+    buildLauncherPath_ = makeLine(QStringLiteral("build.cache.program"));
+    buildLauncherPath_->setPlaceholderText(tr("Detected automatically"));
+    buildLauncherPath_->setToolTip(
+        tr("Path to ccache or sccache. Leave empty to use whichever of the two "
+           "is found first when the build starts."));
+    auto* detectButton = new QPushButton(tr("Detect"), cache);
+    detectButton->setObjectName(QStringLiteral("build.cache.detect"));
+    connect(detectButton, &QPushButton::clicked, this,
+            &SettingsDialog::detectBuildLaunchers);
+    auto* cacheRow = new QHBoxLayout;
+    cacheRow->addWidget(buildLauncherPath_, 1);
+    cacheRow->addWidget(detectButton);
+    cacheForm->addRow(tr("Program"), cacheRow);
+    buildLauncherHint_ = new QLabel(cache);
+    buildLauncherHint_->setObjectName(QStringLiteral("build.cache.hint"));
+    buildLauncherHint_->setWordWrap(true);
+    cacheForm->addRow(QString(), buildLauncherHint_);
+    column->addWidget(cache);
+
+    // --- cross compilation --------------------------------------------------
+    auto* cross = new QGroupBox(tr("Cross compilation"), this);
+    cross->setObjectName(QStringLiteral("settings.buildCross"));
+    auto* crossForm = new QFormLayout(cross);
+    buildCrossEnabled_ = makeCheck(QStringLiteral("build.cross.enabled"),
+                                   tr("Configure with a cross toolchain file"));
+    buildCrossEnabled_->setToolTip(
+        tr("CMake reads the target system, the compilers and the sysroot from "
+           "the toolchain file only; passing them as cache variables alone "
+           "leaves the host compiler in charge."));
+    crossForm->addRow(QString(), buildCrossEnabled_);
+    buildCrossName_ = makeLine(QStringLiteral("build.cross.name"));
+    buildCrossName_->setPlaceholderText(QStringLiteral("aarch64-linux-gnu"));
+    crossForm->addRow(tr("Name"), buildCrossName_);
+    buildCrossSystemName_ = makeLine(QStringLiteral("build.cross.systemName"));
+    buildCrossSystemName_->setPlaceholderText(QStringLiteral("Linux"));
+    buildCrossSystemName_->setToolTip(
+        tr("CMAKE_SYSTEM_NAME. An empty value is a host build, which is why "
+           "the generator refuses to write the file without it."));
+    crossForm->addRow(tr("Target system"), buildCrossSystemName_);
+    buildCrossProcessor_ = makeLine(QStringLiteral("build.cross.processor"));
+    buildCrossProcessor_->setPlaceholderText(QStringLiteral("aarch64"));
+    crossForm->addRow(tr("Processor"), buildCrossProcessor_);
+    buildCrossCCompiler_ = makeLine(QStringLiteral("build.cross.cCompiler"));
+    buildCrossCCompiler_->setPlaceholderText(
+        QStringLiteral("aarch64-linux-gnu-gcc"));
+    crossForm->addRow(tr("C compiler"), buildCrossCCompiler_);
+    buildCrossCxxCompiler_ = makeLine(QStringLiteral("build.cross.cxxCompiler"));
+    buildCrossCxxCompiler_->setPlaceholderText(
+        QStringLiteral("aarch64-linux-gnu-g++"));
+    crossForm->addRow(tr("C++ compiler"), buildCrossCxxCompiler_);
+    buildCrossSysroot_ = makeLine(QStringLiteral("build.cross.sysroot"));
+    buildCrossSysroot_->setPlaceholderText(tr("compiler default"));
+    crossForm->addRow(tr("Sysroot"), buildCrossSysroot_);
+    buildCrossToolchainFile_ =
+        makeLine(QStringLiteral("build.cross.toolchainFile"));
+    buildCrossToolchainFile_->setPlaceholderText(
+        tr("Generated next to config/toolchains"));
+    buildCrossToolchainFile_->setToolTip(
+        tr("The .cmake file the configure step is given as "
+           "-DCMAKE_TOOLCHAIN_FILE. Generate rewrites it from the fields "
+           "above, and saving the settings keeps it in sync."));
+    auto* generateButton = new QPushButton(tr("Generate"), cross);
+    generateButton->setObjectName(QStringLiteral("build.cross.generate"));
+    connect(generateButton, &QPushButton::clicked, this,
+            &SettingsDialog::generateCrossToolchainFile);
+    auto* crossFileRow = new QHBoxLayout;
+    crossFileRow->addWidget(buildCrossToolchainFile_, 1);
+    crossFileRow->addWidget(generateButton);
+    crossForm->addRow(tr("Toolchain file"), crossFileRow);
+    buildCrossHint_ = new QLabel(cross);
+    buildCrossHint_->setObjectName(QStringLiteral("build.cross.hint"));
+    buildCrossHint_->setWordWrap(true);
+    crossForm->addRow(QString(), buildCrossHint_);
+    column->addWidget(cross);
+
+    // --- build log ----------------------------------------------------------
+    auto* log = new QGroupBox(tr("Build log"), this);
+    log->setObjectName(QStringLiteral("settings.buildLog"));
+    auto* logForm = new QFormLayout(log);
+    buildSaveLog_ = makeCheck(QStringLiteral("build.log.save"),
+                              tr("Write every project build to a log file"));
+    buildSaveLog_->setToolTip(
+        tr("After a build finishes, its whole output is written to a "
+           "<project>-<action>-<timestamp>.log file. The path is echoed in the "
+           "Build Log."));
+    logForm->addRow(QString(), buildSaveLog_);
+    buildLogDirectory_ = makeLine(QStringLiteral("build.log.directory"));
+    buildLogDirectory_->setPlaceholderText(tr("The project folder"));
+    buildLogDirectory_->setToolTip(
+        tr("Folder for the log files. Leave empty to write them into the "
+           "project folder."));
+    auto* logBrowse = new QPushButton(tr("Browse..."), log);
+    connect(logBrowse, &QPushButton::clicked, this, [this] {
+        const QString dir = QFileDialog::getExistingDirectory(
+            this, tr("Choose build log folder"), buildLogDirectory_->text());
+        if (!dir.isEmpty()) {
+            buildLogDirectory_->setText(dir);
+        }
+    });
+    auto* logRow = new QHBoxLayout;
+    logRow->addWidget(buildLogDirectory_, 1);
+    logRow->addWidget(logBrowse);
+    logForm->addRow(tr("Folder"), logRow);
+    column->addWidget(log);
+
+    for (QCheckBox* check : {buildParallel_, buildLauncherEnabled_,
+                             buildCrossEnabled_, buildSaveLog_}) {
+        connect(check, &QCheckBox::toggled, this,
+                [this](bool) { updateBuildHints(); });
+    }
+    for (QLineEdit* edit : {buildCrossToolchainFile_, buildLauncherPath_}) {
+        connect(edit, &QLineEdit::textChanged, this,
+                [this](const QString&) { updateBuildHints(); });
+    }
+
+    column->addStretch(1);
+    return page;
+}
+
+void SettingsDialog::loadBuildPage(const Settings::BuildService& build)
+{
+    LoadGuard guard(this);
+    buildDefines_->setPlainText(build.defines.join(QLatin1Char('\n')));
+    buildIncludePaths_->setPlainText(build.includePaths.join(QLatin1Char('\n')));
+    buildLibraryPaths_->setPlainText(build.libraryPaths.join(QLatin1Char('\n')));
+    buildLibraries_->setPlainText(build.libraries.join(QLatin1Char('\n')));
+    buildFlags_->setPlainText(build.compileFlags.join(QLatin1Char('\n')));
+    buildParallel_->setChecked(build.parallelBuild);
+    buildJobs_->setValue(qBound(0, build.parallelJobs, 256));
+    buildLauncherEnabled_->setChecked(build.launcherEnabled);
+    buildLauncherPath_->setText(build.launcherPath);
+    buildCrossEnabled_->setChecked(build.cross.enabled);
+    buildCrossName_->setText(build.cross.name);
+    buildCrossSystemName_->setText(build.cross.systemName);
+    buildCrossProcessor_->setText(build.cross.processor);
+    buildCrossCCompiler_->setText(build.cross.cCompiler);
+    buildCrossCxxCompiler_->setText(build.cross.cxxCompiler);
+    buildCrossSysroot_->setText(build.cross.sysroot);
+    buildCrossToolchainFile_->setText(build.cross.toolchainFile);
+    buildSaveLog_->setChecked(build.saveBuildLog);
+    buildLogDirectory_->setText(build.buildLogDirectory);
+    updateBuildHints();
+}
+
+void SettingsDialog::commitBuildPage(Settings::BuildService* build)
+{
+    if (build == nullptr || buildDefines_ == nullptr) {
+        return;
+    }
+    build->defines = linesOf(buildDefines_);
+    build->includePaths = linesOf(buildIncludePaths_);
+    build->libraryPaths = linesOf(buildLibraryPaths_);
+    build->libraries = linesOf(buildLibraries_);
+    build->compileFlags = linesOf(buildFlags_);
+    build->parallelBuild = buildParallel_->isChecked();
+    build->parallelJobs = buildJobs_->value();
+    build->launcherEnabled = buildLauncherEnabled_->isChecked();
+    build->launcherPath = buildLauncherPath_->text().trimmed();
+    build->cross.enabled = buildCrossEnabled_->isChecked();
+    build->cross.name = buildCrossName_->text().trimmed();
+    build->cross.systemName = buildCrossSystemName_->text().trimmed();
+    build->cross.processor = buildCrossProcessor_->text().trimmed();
+    build->cross.cCompiler = buildCrossCCompiler_->text().trimmed();
+    build->cross.cxxCompiler = buildCrossCxxCompiler_->text().trimmed();
+    build->cross.sysroot = buildCrossSysroot_->text().trimmed();
+    build->cross.toolchainFile = buildCrossToolchainFile_->text().trimmed();
+    build->saveBuildLog = buildSaveLog_->isChecked();
+    build->buildLogDirectory = buildLogDirectory_->text().trimmed();
+    // The file on disk is what the configure step reads, so saving the
+    // settings rewrites it from the fields that were just committed: a
+    // toolchain file that disagrees with the page it came from is the one
+    // failure mode a user cannot see.
+    if (build->cross.enabled && !build->cross.toolchainFile.isEmpty()) {
+        writeCrossToolchainFile(build->cross.toolchainFile, build->cross);
+    }
+}
+
+void SettingsDialog::detectBuildLaunchers()
+{
+    const QList<LightCpp::Workbench::Build::CompilerLauncher> launchers =
+        LightCpp::Workbench::Build::detectLaunchers({});
+    QStringList found;
+    for (const LightCpp::Workbench::Build::CompilerLauncher& launcher : launchers) {
+        if (launcher.isValid()) {
+            found.append(tr("%1 at %2").arg(launcher.program,
+                                            QDir::toNativeSeparators(launcher.path)));
+        }
+    }
+    if (found.isEmpty()) {
+        buildLauncherHint_->setText(
+            tr("Neither ccache nor sccache was found on PATH. Install one, or "
+               "type the path to the program."));
+        return;
+    }
+    // Detection fills an empty field only: a path the user typed is never
+    // overwritten by what happens to be first on PATH.
+    if (buildLauncherPath_->text().trimmed().isEmpty()) {
+        for (const LightCpp::Workbench::Build::CompilerLauncher& launcher : launchers) {
+            if (launcher.isValid()) {
+                buildLauncherPath_->setText(launcher.path);
+                break;
+            }
+        }
+    }
+    updateBuildHints();
+    buildLauncherHint_->setText(
+        tr("Found %1. %2")
+            .arg(found.join(QStringLiteral("; ")), buildLauncherHint_->text()));
+}
+
+void SettingsDialog::generateCrossToolchainFile()
+{
+    Settings::CrossBuildSettings cross;
+    cross.enabled = buildCrossEnabled_->isChecked();
+    cross.name = buildCrossName_->text().trimmed();
+    cross.systemName = buildCrossSystemName_->text().trimmed();
+    cross.processor = buildCrossProcessor_->text().trimmed();
+    cross.cCompiler = buildCrossCCompiler_->text().trimmed();
+    cross.cxxCompiler = buildCrossCxxCompiler_->text().trimmed();
+    cross.sysroot = buildCrossSysroot_->text().trimmed();
+    cross.toolchainFile = buildCrossToolchainFile_->text().trimmed();
+    if (cross.toolchainFile.isEmpty()) {
+        cross.toolchainFile = defaultCrossToolchainPath(cross);
+    }
+    if (!writeCrossToolchainFile(cross.toolchainFile, cross)) {
+        return;  // the helper put the reason in the hint
+    }
+    buildCrossToolchainFile_->setText(cross.toolchainFile);
+    updateBuildHints();
+}
+
+QString SettingsDialog::defaultCrossToolchainPath(
+    const Settings::CrossBuildSettings& cross) const
+{
+    // Next to the other configuration documents: a generated file the IDE
+    // owns belongs with the config, not in the project's source tree.
+    const QString base = baseDir_.isEmpty() ? QDir::currentPath() : baseDir_;
+    QString stem = cross.name.trimmed();
+    if (stem.isEmpty() && !cross.systemName.trimmed().isEmpty()) {
+        stem = cross.systemName.trimmed().toLower()
+               + QLatin1Char('-')
+               + cross.processor.trimmed();
+    }
+    if (stem.isEmpty()) {
+        stem = QStringLiteral("cross");
+    }
+    // A toolchain name may carry the compiler's own separators; the file name
+    // must not.
+    for (QChar& ch : stem) {
+        if (!ch.isLetterOrNumber() && ch != QLatin1Char('-') && ch != QLatin1Char('_')
+            && ch != QLatin1Char('.')) {
+            ch = QLatin1Char('-');
+        }
+    }
+    return QDir(base).filePath(QStringLiteral("toolchains/%1.cmake").arg(stem));
+}
+
+bool SettingsDialog::writeCrossToolchainFile(
+    const QString& path, const Settings::CrossBuildSettings& cross)
+{
+    LightCpp::Workbench::Build::CrossToolchain toolchain;
+    toolchain.name = cross.name;
+    toolchain.systemName = cross.systemName;
+    toolchain.processor = cross.processor;
+    toolchain.cCompiler = cross.cCompiler;
+    toolchain.cxxCompiler = cross.cxxCompiler;
+    toolchain.sysroot = cross.sysroot;
+    // ar/ranlib/strip and the find-root mode are derived from the compiler
+    // prefix, so the user does not have to repeat what the triplet already
+    // says.
+    const LightCpp::Workbench::Build::CrossToolchain completed =
+        LightCpp::Workbench::Build::completeToolchain(toolchain);
+    QString error;
+    if (!LightCpp::Workbench::Build::writeToolchainFile(path, completed, &error)) {
+        if (buildCrossHint_ != nullptr) {
+            buildCrossHint_->setText(
+                tr("Cannot write the toolchain file: %1").arg(error));
+        }
+        return false;
+    }
+    if (buildCrossHint_ != nullptr) {
+        buildCrossHint_->setText(
+            tr("Wrote %1. Configure adds -DCMAKE_TOOLCHAIN_FILE for it.")
+                .arg(QDir::toNativeSeparators(path)));
+    }
+    return true;
+}
+
+void SettingsDialog::updateBuildHints()
+{
+    if (buildCrossHint_ == nullptr) {
+        return;
+    }
+    buildJobs_->setEnabled(buildParallel_->isChecked());
+    const bool launcher = buildLauncherEnabled_->isChecked();
+    buildLauncherPath_->setEnabled(launcher);
+    if (!launcher) {
+        buildLauncherHint_->setText(
+            tr("Off: every compile runs the compiler directly."));
+    } else if (buildLauncherPath_->text().trimmed().isEmpty()) {
+        buildLauncherHint_->setText(
+            tr("No program set: whichever of ccache and sccache is found first "
+               "when the build starts."));
+    } else {
+        buildLauncherHint_->setText(
+            tr("Configure adds -DCMAKE_C_COMPILER_LAUNCHER and its C++ twin "
+               "for %1.")
+                .arg(QDir::toNativeSeparators(
+                    buildLauncherPath_->text().trimmed())));
+    }
+    const bool cross = buildCrossEnabled_->isChecked();
+    for (QLineEdit* edit :
+         {buildCrossName_, buildCrossSystemName_, buildCrossProcessor_,
+          buildCrossCCompiler_, buildCrossCxxCompiler_, buildCrossSysroot_,
+          buildCrossToolchainFile_}) {
+        edit->setEnabled(cross);
+    }
+    if (!cross) {
+        buildCrossHint_->setText(
+            tr("Host build: the configure step is not given a toolchain file."));
+        return;
+    }
+    const QString file = buildCrossToolchainFile_->text().trimmed();
+    if (file.isEmpty()) {
+        buildCrossHint_->setText(
+            tr("No toolchain file yet: press Generate so the configure step "
+               "gets one, otherwise the host compiler is used."));
+        return;
+    }
+    buildCrossHint_->setText(
+        tr("Configure adds -DCMAKE_TOOLCHAIN_FILE=%1")
+            .arg(QDir::toNativeSeparators(file)));
 }
 
 // ---------------------------------------------------------------------------
@@ -2880,6 +3307,7 @@ void SettingsDialog::loadPreferencesPage(const Settings::Preferences& prefs)
     largeFileParse_->setValue(prefs.largeFile.parseDisabledAboveMB);
     singleFileOutputDir_->setText(prefs.singleFileOutputDirectory);
     loadDebugSymbols(prefs.debugSymbols);
+    loadBuildPage(prefs.build);
     // clangd / clang-format preferences are edited on the plugins' pages.
     clangdEnabledByDefault_ = nullptr;
     clangdCompletion_ = nullptr;
@@ -2967,6 +3395,7 @@ void SettingsDialog::commitPreferencesPage(Settings::Preferences* prefs)
     prefs->singleFileOutputDirectory =
         singleFileOutputDir_->text().trimmed();
     commitDebugSymbols(&prefs->debugSymbols);
+    commitBuildPage(&prefs->build);
     // The C/C++ preference fields keep their loaded values: the plugins own
     // the controls and write them through their own settings documents.
     // globalStyle / defaultStyleContent keep their loaded values: the C/C++

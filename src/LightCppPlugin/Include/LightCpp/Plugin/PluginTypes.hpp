@@ -69,6 +69,15 @@ struct BuildRequest {
     /// Selected build target (for example one executable of a multi-target
     /// CMake project). Empty means the backend's default target (all).
     QString target;
+    /// How many compiler processes the build tool may run at once; 0 leaves
+    /// the decision to the tool (the IDE's "Build in parallel" switch is off
+    /// or the user picked "one per CPU core" and the backend passes nothing).
+    int parallelJobs = 0;
+    /// Cache variables the IDE's Build page adds to the configure step: the
+    /// compiler options, the cross toolchain file and the compiler launcher.
+    /// A backend with a configure step forwards them; one without ignores
+    /// them, because there is nothing to reconfigure.
+    QStringList configureArgs;
 };
 
 /// One error/warning a build produced, as a plugin reports it.

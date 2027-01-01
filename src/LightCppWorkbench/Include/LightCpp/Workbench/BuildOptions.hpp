@@ -45,8 +45,12 @@ struct CompileOptions {
     /// MSVC spelling (`/D`, `/I`, `/LIBPATH:`, `/std:`).
     [[nodiscard]] QStringList toMsvcArguments() const;
     /// CMake cache variables that express the same thing, for a configure
-    /// step rather than a compiler invocation.
-    [[nodiscard]] QStringList toCMakeArguments() const;
+    /// step rather than a compiler invocation: the defines, include paths and
+    /// extra flags go into `CMAKE_C_FLAGS` **and** `CMAKE_CXX_FLAGS` (a
+    /// define that only the C flags carry is missing from every C++ file),
+    /// the library paths and libraries into `CMAKE_EXE_LINKER_FLAGS`. `msvc`
+    /// selects the `/D`, `/I`, `/LIBPATH:` and `.lib` spellings.
+    [[nodiscard]] QStringList toCMakeArguments(bool msvc = false) const;
 };
 
 /// Recover the four lists from a compiler command line (the `command` member
@@ -186,6 +190,12 @@ struct LauncherEnvironment {
 /// A build log's file name: `<stem>-<timestamp>.log`, safe on every platform.
 [[nodiscard]] QString buildLogFileName(const QString& stem,
                                        const QString& timestamp);
+
+/// Write `text` to `path`, creating the parent directory. Returns false and
+/// fills `error` when the file cannot be written — the caller reports that in
+/// the Build Log rather than losing the log silently.
+[[nodiscard]] bool writeBuildLog(const QString& path, const QString& text,
+                                 QString* error = nullptr);
 
 /// The command line a compile_commands.json entry holds for `filePath`,
 /// matched by basename (the entry's `file` is absolute and so is the editor's

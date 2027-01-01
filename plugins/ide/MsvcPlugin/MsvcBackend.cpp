@@ -481,7 +481,11 @@ private:
             // the banner predicted.
             QStringLiteral("/p:SolutionDir=%1\\")
                 .arg(hasSolution_ ? solutionDir_ : msvcProject_.projectDir),
-            QStringLiteral("/m"),
+            // /m is MSBuild's own parallel switch; a job count from the IDE
+            // narrows it to what the user asked for.
+            request.parallelJobs > 0
+                ? QStringLiteral("/m:%1").arg(request.parallelJobs)
+                : QStringLiteral("/m"),
             QStringLiteral("/nologo"),
             QStringLiteral("/v:m"),
         };

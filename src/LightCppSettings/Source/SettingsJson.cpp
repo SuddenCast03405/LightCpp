@@ -409,6 +409,41 @@ QJsonObject toJson(const Preferences& prefs)
     QJsonObject build;
     build.insert(QStringLiteral("singleFileOutputDirectory"),
                  prefs.singleFileOutputDirectory);
+    QJsonObject compileOptions;
+    compileOptions.insert(QStringLiteral("defines"),
+                          fromStringList(prefs.build.defines));
+    compileOptions.insert(QStringLiteral("includePaths"),
+                          fromStringList(prefs.build.includePaths));
+    compileOptions.insert(QStringLiteral("libraries"),
+                          fromStringList(prefs.build.libraries));
+    compileOptions.insert(QStringLiteral("libraryPaths"),
+                          fromStringList(prefs.build.libraryPaths));
+    compileOptions.insert(QStringLiteral("flags"),
+                          fromStringList(prefs.build.compileFlags));
+    build.insert(QStringLiteral("compileOptions"), compileOptions);
+    QJsonObject parallel;
+    parallel.insert(QStringLiteral("enabled"), prefs.build.parallelBuild);
+    parallel.insert(QStringLiteral("jobs"), prefs.build.parallelJobs);
+    build.insert(QStringLiteral("parallel"), parallel);
+    QJsonObject cache;
+    cache.insert(QStringLiteral("enabled"), prefs.build.launcherEnabled);
+    cache.insert(QStringLiteral("program"), prefs.build.launcherPath);
+    build.insert(QStringLiteral("cache"), cache);
+    QJsonObject cross;
+    cross.insert(QStringLiteral("enabled"), prefs.build.cross.enabled);
+    cross.insert(QStringLiteral("name"), prefs.build.cross.name);
+    cross.insert(QStringLiteral("systemName"), prefs.build.cross.systemName);
+    cross.insert(QStringLiteral("systemVersion"), prefs.build.cross.systemVersion);
+    cross.insert(QStringLiteral("processor"), prefs.build.cross.processor);
+    cross.insert(QStringLiteral("cCompiler"), prefs.build.cross.cCompiler);
+    cross.insert(QStringLiteral("cxxCompiler"), prefs.build.cross.cxxCompiler);
+    cross.insert(QStringLiteral("sysroot"), prefs.build.cross.sysroot);
+    cross.insert(QStringLiteral("toolchainFile"), prefs.build.cross.toolchainFile);
+    build.insert(QStringLiteral("cross"), cross);
+    QJsonObject log;
+    log.insert(QStringLiteral("save"), prefs.build.saveBuildLog);
+    log.insert(QStringLiteral("directory"), prefs.build.buildLogDirectory);
+    build.insert(QStringLiteral("log"), log);
     object.insert(QStringLiteral("build"), build);
 
     QJsonObject run;
@@ -731,8 +766,52 @@ void fromJson(const QJsonObject& object, Preferences& out)
 
     const QJsonValue buildValue = object.value(QLatin1String("build"));
     if (buildValue.isObject()) {
-        readString(buildValue.toObject(), "singleFileOutputDirectory",
+        const QJsonObject build = buildValue.toObject();
+        readString(build, "singleFileOutputDirectory",
                    out.singleFileOutputDirectory);
+        const QJsonValue compileOptionsValue =
+            build.value(QLatin1String("compileOptions"));
+        if (compileOptionsValue.isObject()) {
+            const QJsonObject compileOptions = compileOptionsValue.toObject();
+            readStringList(compileOptions, "defines", out.build.defines);
+            readStringList(compileOptions, "includePaths",
+                           out.build.includePaths);
+            readStringList(compileOptions, "libraries", out.build.libraries);
+            readStringList(compileOptions, "libraryPaths",
+                           out.build.libraryPaths);
+            readStringList(compileOptions, "flags", out.build.compileFlags);
+        }
+        const QJsonValue parallelValue = build.value(QLatin1String("parallel"));
+        if (parallelValue.isObject()) {
+            const QJsonObject parallel = parallelValue.toObject();
+            readBool(parallel, "enabled", out.build.parallelBuild);
+            readInt(parallel, "jobs", out.build.parallelJobs);
+        }
+        const QJsonValue cacheValue = build.value(QLatin1String("cache"));
+        if (cacheValue.isObject()) {
+            const QJsonObject cache = cacheValue.toObject();
+            readBool(cache, "enabled", out.build.launcherEnabled);
+            readString(cache, "program", out.build.launcherPath);
+        }
+        const QJsonValue crossValue = build.value(QLatin1String("cross"));
+        if (crossValue.isObject()) {
+            const QJsonObject cross = crossValue.toObject();
+            readBool(cross, "enabled", out.build.cross.enabled);
+            readString(cross, "name", out.build.cross.name);
+            readString(cross, "systemName", out.build.cross.systemName);
+            readString(cross, "systemVersion", out.build.cross.systemVersion);
+            readString(cross, "processor", out.build.cross.processor);
+            readString(cross, "cCompiler", out.build.cross.cCompiler);
+            readString(cross, "cxxCompiler", out.build.cross.cxxCompiler);
+            readString(cross, "sysroot", out.build.cross.sysroot);
+            readString(cross, "toolchainFile", out.build.cross.toolchainFile);
+        }
+        const QJsonValue logValue = build.value(QLatin1String("log"));
+        if (logValue.isObject()) {
+            const QJsonObject log = logValue.toObject();
+            readBool(log, "save", out.build.saveBuildLog);
+            readString(log, "directory", out.build.buildLogDirectory);
+        }
     }
 
     const QJsonValue runValue = object.value(QLatin1String("run"));

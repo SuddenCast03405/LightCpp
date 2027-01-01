@@ -26,6 +26,8 @@
 
 #include <QDir>
 #include <QFile>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -1192,6 +1194,60 @@ TEST(CrossCompile, TheToolchainFileIsWrittenAndRefusesAnInvalidSetup)
     EXPECT_FALSE(badError.isEmpty());
 }
 
+TEST(CrossCompile, TheGeneratedFileConfiguresARealCMakeProject)
+{
+    // The toolchain file is only worth writing if CMake accepts it: configure a
+    // throwaway project with it and check that the file, not the host default,
+    // decided the compilers and the target system.
+    const QString cmake = QStandardPaths::findExecutable(QStringLiteral("cmake"));
+    const QString cCompiler = QStandardPaths::findExecutable(QStringLiteral("cc"));
+    const QString cxxCompiler = QStandardPaths::findExecutable(QStringLiteral("c++"));
+    if (cmake.isEmpty() || cCompiler.isEmpty() || cxxCompiler.isEmpty()) {
+        GTEST_SKIP() << "cmake, cc or c++ is not installed";
+    }
+    QTemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    QFile project(QDir(directory.path()).filePath(QStringLiteral("CMakeLists.txt")));
+    ASSERT_TRUE(project.open(QIODevice::WriteOnly));
+    project.write("cmake_minimum_required(VERSION 3.20)\n"
+                  "project(tiny C CXX)\n");
+    project.close();
+
+    Build::CrossToolchain toolchain;
+    toolchain.name = QStringLiteral("host-as-cross");
+    toolchain.systemName = QStringLiteral("Linux");
+    toolchain.processor = QStringLiteral("aarch64");
+    toolchain.cCompiler = cCompiler;
+    toolchain.cxxCompiler = cxxCompiler;
+    const QString toolchainFile =
+        QDir(directory.path()).filePath(QStringLiteral("cfg/toolchain.cmake"));
+    QString error;
+    ASSERT_TRUE(Build::writeToolchainFile(toolchainFile, toolchain, &error))
+        << error.toStdString();
+
+    QProcess process;
+    process.setWorkingDirectory(directory.path());
+    process.start(cmake, {QStringLiteral("-S"), directory.path(),
+                          QStringLiteral("-B"),
+                          QDir(directory.path()).filePath(QStringLiteral("build")),
+                          QStringLiteral("-DCMAKE_TOOLCHAIN_FILE=%1").arg(toolchainFile)});
+    ASSERT_TRUE(process.waitForFinished(120000));
+    const QString output = QString::fromUtf8(process.readAll());
+    ASSERT_EQ(process.exitStatus(), QProcess::NormalExit) << output.toStdString();
+    ASSERT_EQ(process.exitCode(), 0) << output.toStdString();
+
+    QFile cache(QDir(directory.path())
+                    .filePath(QStringLiteral("build/CMakeCache.txt")));
+    ASSERT_TRUE(cache.open(QIODevice::ReadOnly)) << output.toStdString();
+    const QString cacheText = QString::fromUtf8(cache.readAll());
+    EXPECT_TRUE(cacheText.contains(QStringLiteral("CMAKE_CXX_COMPILER:")))
+        << cacheText.toStdString();
+    // A toolchain file that names the target system is what puts CMake into
+    // cross mode; a file without it configures a host build and the compiler
+    // launcher never sees a cross toolchain.
+    EXPECT_TRUE(cacheText.contains(QStringLiteral("CMAKE_CROSSCOMPILING")));
+}
+
 TEST(BuildTargets, HelpOutputIsParsedWithoutTheGeneratorsOwnTargets)
 {
     const QString help =
@@ -1221,6 +1277,75 @@ TEST(BuildTargets, ALogFileNameIsSafeOnEveryPlatform)
     EXPECT_FALSE(name.contains(QLatin1Char('/')));
     EXPECT_FALSE(name.contains(QLatin1Char(':')));
     EXPECT_TRUE(name.endsWith(QLatin1String(".log")));
+}
+
+TEST(CompileOptions, TheCMakeFormFeedsBothLanguagesAndTheLinker)
+{
+    Build::CompileOptions options;
+    options.defines = {QStringLiteral("FOO=1")};
+    options.includePaths = {QStringLiteral("/opt/inc")};
+    options.libraryPaths = {QStringLiteral("/opt/lib")};
+    options.libraries = {QStringLiteral("fmt"),
+                         QStringLiteral("/opt/vendor/libz.a")};
+    options.flags = {QStringLiteral("-Wall")};
+    options.cppStandard = QStringLiteral("c++20");
+
+    const QStringList gnu = options.toCMakeArguments();
+    // A define in CMAKE_C_FLAGS alone is missing from every C++ file.
+    EXPECT_TRUE(gnu.contains(QStringLiteral("-DCMAKE_C_FLAGS=-DFOO=1 -I/opt/inc -Wall")));
+    EXPECT_TRUE(gnu.contains(QStringLiteral("-DCMAKE_CXX_FLAGS=-DFOO=1 -I/opt/inc -Wall")));
+    EXPECT_TRUE(gnu.contains(
+        QStringLiteral("-DCMAKE_EXE_LINKER_FLAGS=-L/opt/lib -lfmt /opt/vendor/libz.a")));
+    EXPECT_TRUE(gnu.contains(QStringLiteral("-DCMAKE_CXX_STANDARD=20")));
+    // The standards are cache variables of their own, not flags.
+    EXPECT_FALSE(gnu.contains(QStringLiteral("-DCMAKE_C_FLAGS=-std=c++20")));
+
+    const QStringList msvc = options.toCMakeArguments(true);
+    EXPECT_TRUE(msvc.contains(QStringLiteral("-DCMAKE_CXX_FLAGS=/DFOO=1 /I/opt/inc -Wall")));
+    EXPECT_TRUE(msvc.contains(
+        QStringLiteral("-DCMAKE_EXE_LINKER_FLAGS=/LIBPATH:/opt/lib fmt.lib /opt/vendor/libz.a")));
+
+    // Nothing configured -> nothing added.
+    EXPECT_TRUE(Build::CompileOptions{}.toCMakeArguments().isEmpty());
+}
+
+TEST(BuildLog, TheWrittenTextIsReadBackAndDirectoriesAreCreated)
+{
+    QTemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    const QString path =
+        QDir(directory.path()).filePath(QStringLiteral("logs/deep/build-1.log"));
+    const auto contents = [&path] {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            return QString();
+        }
+        return QString::fromUtf8(file.readAll());
+    };
+    QString error;
+    ASSERT_TRUE(Build::writeBuildLog(path, QStringLiteral("line one\nline two"),
+                                     &error))
+        << error.toStdString();
+    EXPECT_EQ(contents(), QStringLiteral("line one\nline two"));
+
+    // Rewriting replaces the previous content instead of appending to it.
+    ASSERT_TRUE(Build::writeBuildLog(path, QStringLiteral("second"), &error));
+    EXPECT_EQ(contents(), QStringLiteral("second"));
+}
+
+TEST(BuildLog, AnUnwritablePathIsReportedInsteadOfThrownAway)
+{
+    QTemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    // A file where the parent directory has to be: mkpath cannot succeed.
+    const QString blocker = QDir(directory.path()).filePath(QStringLiteral("blocker"));
+    QFile file(blocker);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.close();
+    const QString path = QDir(blocker).filePath(QStringLiteral("build.log"));
+    QString error;
+    EXPECT_FALSE(Build::writeBuildLog(path, QStringLiteral("x"), &error));
+    EXPECT_FALSE(error.isEmpty());
 }
 
 TEST(CompileCommands, TheEntryForAFileIsFoundByAbsolutePathOrBasename)

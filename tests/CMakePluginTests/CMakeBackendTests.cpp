@@ -304,6 +304,53 @@ TEST(CMakeBackend, ForwardsExtraCmakeAndNinjaArgsAndHonorsGenerator)
               (QStringList{QStringLiteral("-k"), QStringLiteral("0")}));
 }
 
+TEST(CMakeBackend, BuildPageOptionsReachConfigureAndParallelReachesTheBuild)
+{
+    const QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString root = makeProject(dir);
+
+    writeFile(QDir(QDir(root).filePath(QStringLiteral("build")))
+                  .filePath(QStringLiteral("Debug/CMakeCache.txt")),
+              QByteArray("CMAKE_PROJECT_NAME:STATIC=hello\n"));
+
+    LightCpp::Plugin::CMakeProjectPlugin plugin;
+    LightCpp::Plugin::ProjectSummary summary;
+    QString error;
+    ASSERT_TRUE(plugin.openProject(QDir(root).filePath(QStringLiteral("CMakeLists.txt")),
+                                   &summary, &error));
+
+    LightCpp::Plugin::BuildRequest r = request(QStringLiteral("Debug"));
+    r.configureArgs = {QStringLiteral("-DCMAKE_TOOLCHAIN_FILE=/tmp/tc.cmake"),
+                       QStringLiteral("-DCMAKE_CXX_FLAGS=-DFOO=1")};
+    r.parallelJobs = 6;
+    const auto cfgSteps = plugin.configureSteps(r);
+    ASSERT_EQ(cfgSteps.size(), 1);
+    EXPECT_TRUE(cfgSteps.first().arguments.contains(
+        QStringLiteral("-DCMAKE_TOOLCHAIN_FILE=/tmp/tc.cmake")))
+        << cfgSteps.first().arguments.join(QLatin1Char(' ')).toStdString();
+    EXPECT_TRUE(cfgSteps.first().arguments.contains(
+        QStringLiteral("-DCMAKE_CXX_FLAGS=-DFOO=1")));
+
+    const auto bldSteps = plugin.buildSteps(r);
+    ASSERT_EQ(bldSteps.size(), 1);
+    const QStringList& args = bldSteps.first().arguments;
+    const qsizetype parallel = args.indexOf(QStringLiteral("--parallel"));
+    ASSERT_GE(parallel, 0) << args.join(QLatin1Char(' ')).toStdString();
+    ASSERT_LT(parallel + 1, args.size());
+    EXPECT_EQ(args.at(parallel + 1), QStringLiteral("6"));
+    // --parallel is a `cmake --build` option: it must not end up behind "--",
+    // where the generator would read it as its own argument.
+    const qsizetype dashDash = args.indexOf(QStringLiteral("--"));
+    EXPECT_TRUE(dashDash < 0 || parallel < dashDash);
+
+    // A request that asks for nothing adds nothing.
+    LightCpp::Plugin::BuildRequest plain = request(QStringLiteral("Debug"));
+    const auto plainSteps = plugin.buildSteps(plain);
+    ASSERT_EQ(plainSteps.size(), 1);
+    EXPECT_FALSE(plainSteps.first().arguments.contains(QStringLiteral("--parallel")));
+}
+
 TEST(CMakeBackend, OutputPathIsReadFromTheBuildTree)
 {
     const QTemporaryDir dir;

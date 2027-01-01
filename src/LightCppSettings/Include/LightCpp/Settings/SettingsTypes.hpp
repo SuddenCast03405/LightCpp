@@ -294,6 +294,75 @@ private:
     }
 };
 
+/// A cross build's toolchain, as the Build page edits it.
+///
+/// CMake expresses cross-compilation in a toolchain file and nowhere else:
+/// the cache variables alone are read after the compiler has already been
+/// detected, so a missing CMAKE_SYSTEM_NAME silently produces host binaries
+/// that look like a successful cross build. The IDE therefore stores the
+/// fields, generates the file, and remembers where it was written.
+///
+/// This mirrors LightCpp::Workbench::Build::CrossToolchain but lives here so
+/// the settings library stays independent of the workbench library; the
+/// conversion is the app's job.
+struct CrossBuildSettings {
+    bool enabled = false;
+    QString name;           ///< display name, e.g. "aarch64-linux-gnu"
+    QString systemName;     ///< CMAKE_SYSTEM_NAME, e.g. "Linux"
+    QString systemVersion;  ///< CMAKE_SYSTEM_VERSION, optional
+    QString processor;      ///< CMAKE_SYSTEM_PROCESSOR, e.g. "aarch64"
+    QString cCompiler;      ///< absolute path or a name on PATH
+    QString cxxCompiler;
+    QString sysroot;
+    /// Where the generated toolchain file was written. The configure step
+    /// passes this as -DCMAKE_TOOLCHAIN_FILE; empty means "not generated
+    /// yet", which is a host build whatever `enabled` says.
+    QString toolchainFile;
+};
+
+/// The Build page's settings: what the IDE adds to the configure and build
+/// commands on top of the kit's own toolchain.
+///
+/// Everything here is a setting a GUI has to *construct* rather than pass
+/// through — the compiler options a CMake project would otherwise only get
+/// from a hand-edited CMakeLists.txt, the cross toolchain file, the compiler
+/// launcher (ccache/sccache), the build's parallelism, and where the build
+/// log is written. The spellings live in LightCpp::Workbench::Build (the
+/// CompileOptions and CrossToolchain helpers) so they are testable without a
+/// widget; this struct only carries the user's choices.
+struct BuildService {
+    /// Compiler options applied at configure time as CMake cache variables.
+    /// Empty lists change nothing.
+    QStringList defines;       ///< `NAME` or `NAME=VALUE`, without -D
+    QStringList includePaths;  ///< directories, without -I
+    QStringList libraries;     ///< `fmt` or /path/to/libfmt.a, without -l
+    QStringList libraryPaths;  ///< directories, without -L
+    QStringList compileFlags;  ///< everything else, verbatim
+
+    /// build.exec.parallel — pass an explicit job count to the build tool.
+    /// `parallelJobs == 0` means "one job per hardware thread", which is what
+    /// the build tools would pick anyway; turning this off passes nothing at
+    /// all and leaves the tool's own default in charge.
+    bool parallelBuild = true;
+    int parallelJobs = 0;
+
+    /// build.advanced.cache — route the compiler through ccache/sccache.
+    /// `launcherPath` is the executable the Build page detected or the user
+    /// chose; empty means "look for ccache, then sccache, at build time".
+    bool launcherEnabled = false;
+    QString launcherPath;
+
+    /// build.toolchain.cross — the cross toolchain file to configure with.
+    CrossBuildSettings cross;
+
+    /// build.diagnostics.log — write every project build's output to
+    /// `<directory>/<project>-<operation>-<timestamp>.log`. An empty
+    /// directory means the project folder (the App layer does not know where a
+    /// plugin put its build tree).
+    bool saveBuildLog = false;
+    QString buildLogDirectory;
+};
+
 /// Two host-native shells every configuration starts with (deletable
 /// copies in the user's list; the function returns fresh values each call).
 inline QList<RunTerminal> defaultRunTerminals()
@@ -420,6 +489,10 @@ struct Preferences {
     /// behaviour: next to the source file. A relative path is resolved
     /// against the directory of the source file.
     QString singleFileOutputDirectory;
+
+    /// The Build page's settings (compiler options, parallelism, compiler
+    /// launcher, cross toolchain, build log).
+    BuildService build;
 
     ClangdService clangd;
     ClangFormatService clangFormat;

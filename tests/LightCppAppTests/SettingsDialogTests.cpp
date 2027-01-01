@@ -22,10 +22,10 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
-#include <QLabel>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QWheelEvent>
@@ -422,6 +422,112 @@ TEST(SettingsDialogTest, DebuggerPageEditsOneBackendAtATimeAndSavesIt)
         gdb.value(QStringLiteral("environment")).toArray().at(0).toString(),
         QStringLiteral("A=1"));
     EXPECT_FALSE(gdb.value(QStringLiteral("prettyPrinting")).toBool(true));
+}
+
+TEST(SettingsDialogTest, BuildPageShowsAndSavesTheBuildServiceSettings)
+{
+    QTemporaryDir base;
+    ASSERT_TRUE(base.isValid());
+
+    Settings::Preferences prefs;
+    prefs.build.defines = {QStringLiteral("FOO=1")};
+    prefs.build.includePaths = {QStringLiteral("/opt/inc")};
+    prefs.build.libraries = {QStringLiteral("fmt")};
+    prefs.build.compileFlags = {QStringLiteral("-Wall")};
+    prefs.build.parallelBuild = false;
+    prefs.build.parallelJobs = 6;
+    prefs.build.launcherEnabled = true;
+    prefs.build.launcherPath = QStringLiteral("/usr/bin/ccache");
+    prefs.build.cross.enabled = false;
+    prefs.build.saveBuildLog = true;
+    prefs.build.buildLogDirectory = QStringLiteral("/tmp/logs");
+    writeJson(QDir(base.path()).filePath(QStringLiteral("preferences.json")),
+              Settings::toJson(prefs));
+
+    LightCpp::App::SettingsDialog dialog;
+    dialog.setBaseDirectory(base.path());
+    dialog.selectPageByTitle(QStringLiteral("Build"));
+    dialog.show();
+    QApplication::processEvents();
+
+    auto* defines =
+        dialog.findChild<QPlainTextEdit*>(QStringLiteral("build.defines"));
+    auto* includes =
+        dialog.findChild<QPlainTextEdit*>(QStringLiteral("build.includePaths"));
+    auto* jobs = dialog.findChild<QSpinBox*>(QStringLiteral("build.parallel.jobs"));
+    auto* parallel =
+        dialog.findChild<QCheckBox*>(QStringLiteral("build.parallel.enabled"));
+    auto* launcher =
+        dialog.findChild<QLineEdit*>(QStringLiteral("build.cache.program"));
+    auto* cross = dialog.findChild<QCheckBox*>(
+        QStringLiteral("build.cross.enabled"));
+    auto* toolchainFile = dialog.findChild<QLineEdit*>(
+        QStringLiteral("build.cross.toolchainFile"));
+    auto* saveLog =
+        dialog.findChild<QCheckBox*>(QStringLiteral("build.log.save"));
+    ASSERT_NE(defines, nullptr);
+    ASSERT_NE(includes, nullptr);
+    ASSERT_NE(jobs, nullptr);
+    ASSERT_NE(parallel, nullptr);
+    ASSERT_NE(launcher, nullptr);
+    ASSERT_NE(cross, nullptr);
+    ASSERT_NE(toolchainFile, nullptr);
+    ASSERT_NE(saveLog, nullptr);
+
+    // The page opens on what the settings hold.
+    EXPECT_EQ(defines->toPlainText(), QStringLiteral("FOO=1"));
+    EXPECT_EQ(includes->toPlainText(), QStringLiteral("/opt/inc"));
+    EXPECT_EQ(jobs->value(), 6);
+    EXPECT_FALSE(parallel->isChecked());
+    EXPECT_EQ(launcher->text(), QStringLiteral("/usr/bin/ccache"));
+    EXPECT_FALSE(cross->isChecked());
+    EXPECT_TRUE(saveLog->isChecked());
+
+    // The cross fields stay read-only until a cross build is asked for: a
+    // toolchain file on a host build is exactly the confusion to avoid.
+    EXPECT_FALSE(toolchainFile->isEnabled());
+
+    defines->setPlainText(QStringLiteral("FOO=1\nBAR=2"));
+    jobs->setValue(3);
+    parallel->setChecked(true);
+    saveLog->setChecked(false);
+
+    QString error;
+    ASSERT_TRUE(dialog.saveScope(LightCpp::App::SettingsDialog::Scope::Base,
+                                 &error))
+        << error.toStdString();
+
+    QFile saved(QDir(base.path()).filePath(QStringLiteral("preferences.json")));
+    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
+    const QJsonObject build = QJsonDocument::fromJson(saved.readAll())
+                                  .object()
+                                  .value(QStringLiteral("build"))
+                                  .toObject();
+    const QJsonArray savedDefines = build.value(QStringLiteral("compileOptions"))
+                                        .toObject()
+                                        .value(QStringLiteral("defines"))
+                                        .toArray();
+    ASSERT_EQ(savedDefines.size(), 2);
+    EXPECT_EQ(savedDefines.at(1).toString(), QStringLiteral("BAR=2"));
+    EXPECT_EQ(build.value(QStringLiteral("parallel"))
+                  .toObject()
+                  .value(QStringLiteral("jobs"))
+                  .toInt(),
+              3);
+    EXPECT_TRUE(build.value(QStringLiteral("parallel"))
+                    .toObject()
+                    .value(QStringLiteral("enabled"))
+                    .toBool());
+    EXPECT_FALSE(build.value(QStringLiteral("log"))
+                     .toObject()
+                     .value(QStringLiteral("save"))
+                     .toBool(true));
+    // Untouched fields keep their loaded values.
+    EXPECT_EQ(build.value(QStringLiteral("cache"))
+                  .toObject()
+                  .value(QStringLiteral("program"))
+                  .toString(),
+              QStringLiteral("/usr/bin/ccache"));
 }
 
 TEST(SettingsDialogTest, CdbHasNoPrettyPrintingCheckbox)

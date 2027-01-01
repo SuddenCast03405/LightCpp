@@ -91,12 +91,15 @@ QStringList CompileOptions::toMsvcArguments() const
     return arguments;
 }
 
-QStringList CompileOptions::toCMakeArguments() const
+QStringList CompileOptions::toCMakeArguments(bool msvc) const
 {
     QStringList arguments;
     if (!cStandard.isEmpty()) {
-        arguments << QStringLiteral("-DCMAKE_C_STANDARD=")
-                         + QString(cStandard).remove(QStringLiteral("c"));
+        QString value = cStandard;
+        value.remove(QStringLiteral("c"));
+        if (!value.isEmpty()) {
+            arguments << QStringLiteral("-DCMAKE_C_STANDARD=") + value;
+        }
     }
     if (!cppStandard.isEmpty()) {
         QString value = cppStandard;
@@ -105,25 +108,47 @@ QStringList CompileOptions::toCMakeArguments() const
             arguments << QStringLiteral("-DCMAKE_CXX_STANDARD=") + value;
         }
     }
-    if (!defines.isEmpty()) {
-        // A CMake list is semicolon-separated and its values may contain
-        // spaces, so each define is quoted for the cache.
-        QStringList values;
-        for (const QString& define : defines) {
-            values << shellQuote(define);
+    // One space-joined string per language: every token is quoted only when it
+    // has to be, because a define with a space (`MESSAGE="hello world"`) is
+    // otherwise split in two on its way to the compiler.
+    QStringList compileFlags;
+    for (const QString& define : defines) {
+        compileFlags << shellQuote(msvc ? QStringLiteral("/D") + define
+                                        : QStringLiteral("-D") + define);
+    }
+    for (const QString& path : includePaths) {
+        compileFlags << shellQuote(msvc ? QStringLiteral("/I") + path
+                                        : QStringLiteral("-I") + path);
+    }
+    for (const QString& flag : flags) {
+        compileFlags << shellQuote(flag);
+    }
+    if (!compileFlags.isEmpty()) {
+        const QString value = compileFlags.join(QLatin1Char(' '));
+        arguments << QStringLiteral("-DCMAKE_C_FLAGS=") + value;
+        arguments << QStringLiteral("-DCMAKE_CXX_FLAGS=") + value;
+    }
+    // A library path is a *linker* search directory, not the find_library()
+    // hint CMAKE_LIBRARY_PATH is: putting it there looks configured and then
+    // fails to link.
+    QStringList linkFlags;
+    for (const QString& path : libraryPaths) {
+        linkFlags << shellQuote(msvc ? QStringLiteral("/LIBPATH:") + path
+                                     : QStringLiteral("-L") + path);
+    }
+    for (const QString& library : libraries) {
+        // A path to a .a/.lib is passed through: -lfoo cannot express it.
+        if (library.contains(QLatin1Char('/'))
+            || library.contains(QLatin1Char('\\'))) {
+            linkFlags << shellQuote(library);
+        } else {
+            linkFlags << (msvc ? library + QStringLiteral(".lib")
+                               : QStringLiteral("-l") + library);
         }
-        arguments << QStringLiteral("-DCMAKE_C_FLAGS=") + values.join(QLatin1Char(' '));
     }
-    if (!includePaths.isEmpty()) {
-        arguments << QStringLiteral("-DCMAKE_INCLUDE_PATH=")
-                         + includePaths.join(QLatin1Char(';'));
-    }
-    if (!libraryPaths.isEmpty()) {
-        arguments << QStringLiteral("-DCMAKE_LIBRARY_PATH=")
-                         + libraryPaths.join(QLatin1Char(';'));
-    }
-    if (!flags.isEmpty()) {
-        arguments << QStringLiteral("-DCMAKE_CXX_FLAGS=") + flags.join(QLatin1Char(' '));
+    if (!linkFlags.isEmpty()) {
+        arguments << QStringLiteral("-DCMAKE_EXE_LINKER_FLAGS=")
+                         + linkFlags.join(QLatin1Char(' '));
     }
     return arguments;
 }
@@ -744,6 +769,32 @@ QString buildLogFileName(const QString& stem, const QString& timestamp)
         return name + QStringLiteral(".log");
     }
     return name + QLatin1Char('-') + stamp + QStringLiteral(".log");
+}
+
+bool writeBuildLog(const QString& path, const QString& text, QString* error)
+{
+    const QFileInfo info(path);
+    if (!info.absoluteDir().exists() && !QDir().mkpath(info.absolutePath())) {
+        if (error != nullptr) {
+            *error = QStringLiteral("cannot create %1").arg(info.absolutePath());
+        }
+        return false;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        if (error != nullptr) {
+            *error = file.errorString();
+        }
+        return false;
+    }
+    const QByteArray bytes = text.toUtf8();
+    if (file.write(bytes) != bytes.size()) {
+        if (error != nullptr) {
+            *error = file.errorString();
+        }
+        return false;
+    }
+    return true;
 }
 
 // ---------------------------------------------------------------------------
