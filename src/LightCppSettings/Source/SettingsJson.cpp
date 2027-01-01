@@ -425,6 +425,32 @@ QJsonObject toJson(const Preferences& prefs)
     run.insert(QStringLiteral("terminals"), terminals);
     object.insert(QStringLiteral("run"), run);
 
+    QJsonObject symbols;
+    symbols.insert(QStringLiteral("showEnumerators"),
+                   prefs.debugSymbols.showEnumerators);
+    symbols.insert(QStringLiteral("dynamicType"), prefs.debugSymbols.dynamicType);
+    QJsonArray mappings;
+    for (const SourceMapping& mapping : prefs.debugSymbols.sourceMappings) {
+        mappings.append(QJsonObject{
+            {QStringLiteral("from"), mapping.from},
+            {QStringLiteral("to"), mapping.to},
+        });
+    }
+    symbols.insert(QStringLiteral("sourceMappings"), mappings);
+    symbols.insert(QStringLiteral("symbolFiles"),
+                   fromStringList(prefs.debugSymbols.symbolFiles));
+    QJsonArray natvis;
+    for (const NatvisFile& file : prefs.debugSymbols.natvisFiles) {
+        natvis.append(QJsonObject{
+            {QStringLiteral("path"), file.path},
+            {QStringLiteral("origin"), file.origin},
+        });
+    }
+    symbols.insert(QStringLiteral("natvisFiles"), natvis);
+    QJsonObject debug;
+    debug.insert(QStringLiteral("symbols"), symbols);
+    object.insert(QStringLiteral("debug"), debug);
+
     QJsonArray disabled;
     for (const QString& path : prefs.disabledPlugins) {
         disabled.append(path);
@@ -733,6 +759,62 @@ void fromJson(const QJsonObject& object, Preferences& out)
                     if (!parsed.id.isEmpty() && !parsed.name.isEmpty()) {
                         out.terminals.append(parsed);
                     }
+                }
+            }
+        }
+    }
+
+    const QJsonValue debugValue = object.value(QLatin1String("debug"));
+    if (debugValue.isObject()) {
+        const QJsonValue symbolsValue =
+            debugValue.toObject().value(QLatin1String("symbols"));
+        if (symbolsValue.isObject()) {
+            const QJsonObject symbols = symbolsValue.toObject();
+            readBool(symbols, "showEnumerators",
+                     out.debugSymbols.showEnumerators);
+            readBool(symbols, "dynamicType", out.debugSymbols.dynamicType);
+            // Present-but-empty is honoured for the three lists, the same way
+            // run.terminals is: deleting every entry must not resurrect one.
+            const QJsonValue mappingsValue =
+                symbols.value(QLatin1String("sourceMappings"));
+            if (mappingsValue.isArray()) {
+                out.debugSymbols.sourceMappings.clear();
+                for (const QJsonValue& item : mappingsValue.toArray()) {
+                    if (!item.isObject()) {
+                        continue;
+                    }
+                    const QJsonObject entry = item.toObject();
+                    SourceMapping mapping;
+                    readString(entry, "from", mapping.from);
+                    readString(entry, "to", mapping.to);
+                    if (mapping.from.trimmed().isEmpty()
+                        || mapping.to.trimmed().isEmpty()) {
+                        continue;  // half a rule maps nothing
+                    }
+                    out.debugSymbols.sourceMappings.append(mapping);
+                }
+            }
+            readStringList(symbols, "symbolFiles",
+                           out.debugSymbols.symbolFiles);
+            const QJsonValue natvisValue =
+                symbols.value(QLatin1String("natvisFiles"));
+            if (natvisValue.isArray()) {
+                out.debugSymbols.natvisFiles.clear();
+                for (const QJsonValue& item : natvisValue.toArray()) {
+                    if (!item.isObject()) {
+                        continue;
+                    }
+                    const QJsonObject entry = item.toObject();
+                    NatvisFile file;
+                    readString(entry, "path", file.path);
+                    readString(entry, "origin", file.origin);
+                    if (file.path.trimmed().isEmpty()) {
+                        continue;
+                    }
+                    if (file.origin.isEmpty()) {
+                        file.origin = QStringLiteral("user");
+                    }
+                    out.debugSymbols.natvisFiles.append(file);
                 }
             }
         }

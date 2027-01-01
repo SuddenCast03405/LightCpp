@@ -323,6 +323,45 @@ inline QList<RunTerminal> defaultRunTerminals()
 #endif
 }
 
+/// One `sourceMappings[]` entry of the debugger's symbol layer: the path the
+/// debug info spells (a build server's `/build/src`) to the path on this
+/// machine (`C:/proj/src`).
+struct SourceMapping {
+    QString from;
+    QString to;
+};
+
+/// One `natvisFiles[]` entry. The origin is kept next to the path because it
+/// *is* the precedence order: a user's visualiser wins over the project's,
+/// which wins over the toolchain's.
+struct NatvisFile {
+    QString path;
+    /// "toolchain" | "public" | "private" | "project" | "user".
+    QString origin = QStringLiteral("user");
+};
+
+/// debug.symbols — how a debug session is told to print variables readably
+/// (lightcpp.1.md §五): enumerators by name, the real type of polymorphic
+/// objects, where sources and symbols really live, and which visualisers to
+/// load. Pretty-printing and the symbol search paths are per backend and live
+/// in DebuggerService (the Debugger's own page).
+///
+/// These are the *user's* switches, kept away from the per-backend command
+/// spelling: the debugger's console syntax lives in LightCppWorkbench's
+/// symbol layer (`DebugSymbols.hpp`), and this document only says what to
+/// ask for.
+struct DebugSymbols {
+    /// Print `Color::Red` rather than `1`.
+    bool showEnumerators = true;
+    /// Resolve the real type of a polymorphic object instead of its static
+    /// type.
+    bool dynamicType = true;
+    QList<SourceMapping> sourceMappings;
+    /// Extra binaries whose symbols are loaded into the session.
+    QStringList symbolFiles;
+    QList<NatvisFile> natvisFiles;
+};
+
 struct Preferences {
     FontSpec toolbarFont;
     FontSpec editorFont;
@@ -406,6 +445,11 @@ struct Preferences {
     /// fixed options outside it; every entry here can be edited, added or
     /// removed. Seeded with the host's two native shells on first run.
     QList<RunTerminal> terminals = defaultRunTerminals();
+
+    /// debug.symbols — the debugger's symbol layer: readable values, real
+    /// source paths, extra symbols and visualisers. Applied when a session
+    /// starts (a running session keeps the options it started with).
+    DebugSymbols debugSymbols;
 
     /// Plugins the user disabled, as paths relative to the plugins
     /// directory ("hello.dll", "lua/timer.lua"). Skipped at load time; a

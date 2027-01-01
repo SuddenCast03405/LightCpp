@@ -432,6 +432,80 @@ TEST(SettingsJson, AutoSaveReadsAndRoundTrips)
     EXPECT_EQ(back.autoSaveSeconds, 45);
 }
 
+TEST(SettingsJson, DebugSymbolsReadAndRoundTrip)
+{
+    // Absent -> the symbol layer on, with nothing to rewrite or load.
+    Preferences prefs;
+    fromJson(examplePreferencesJson(), prefs);
+    EXPECT_TRUE(prefs.debugSymbols.showEnumerators);
+    EXPECT_TRUE(prefs.debugSymbols.dynamicType);
+    EXPECT_TRUE(prefs.debugSymbols.sourceMappings.isEmpty());
+    EXPECT_TRUE(prefs.debugSymbols.natvisFiles.isEmpty());
+
+    QJsonObject document = examplePreferencesJson();
+    document.insert(
+        "debug",
+        QJsonObject{{"symbols",
+                     QJsonObject{
+                         {"showEnumerators", true},
+                         {"dynamicType", false},
+                         {"sourceMappings",
+                          QJsonArray{QJsonObject{{"from", "/build/src"},
+                                                 {"to", "C:/proj/src"}},
+                                     // Half a rule maps nothing: skipped.
+                                     QJsonObject{{"from", "/only-from"}}}},
+                         {"symbolFiles", QJsonArray{"C:/proj/a.pdb"}},
+                         {"natvisFiles",
+                          QJsonArray{QJsonObject{{"path", "C:/proj/a.natvis"},
+                                                 {"origin", "project"}}}}}}});
+    Preferences parsed;
+    fromJson(document, parsed);
+    EXPECT_FALSE(parsed.debugSymbols.dynamicType);
+    ASSERT_EQ(parsed.debugSymbols.sourceMappings.size(), 1);
+    EXPECT_EQ(parsed.debugSymbols.sourceMappings.first().from, "/build/src");
+    EXPECT_EQ(parsed.debugSymbols.sourceMappings.first().to, "C:/proj/src");
+    EXPECT_EQ(parsed.debugSymbols.symbolFiles,
+              QStringList{QStringLiteral("C:/proj/a.pdb")});
+    ASSERT_EQ(parsed.debugSymbols.natvisFiles.size(), 1);
+    EXPECT_EQ(parsed.debugSymbols.natvisFiles.first().path, "C:/proj/a.natvis");
+    EXPECT_EQ(parsed.debugSymbols.natvisFiles.first().origin, "project");
+
+    // Round trip: everything survives toJson -> fromJson.
+    Preferences back;
+    fromJson(toJson(parsed), back);
+    EXPECT_FALSE(back.debugSymbols.dynamicType);
+    ASSERT_EQ(back.debugSymbols.sourceMappings.size(), 1);
+    ASSERT_EQ(back.debugSymbols.natvisFiles.size(), 1);
+    EXPECT_EQ(back.debugSymbols.natvisFiles.first().origin, "project");
+
+    // An emptied list stays empty: deleting every mapping must not read back
+    // as "the key was never there" and come back as a default.
+    QJsonObject emptied = document;
+    QJsonObject debug = emptied.value("debug").toObject();
+    QJsonObject symbols = debug.value("symbols").toObject();
+    symbols.insert("sourceMappings", QJsonArray{});
+    debug.insert("symbols", symbols);
+    emptied.insert("debug", debug);
+    Preferences none;
+    fromJson(emptied, none);
+    EXPECT_TRUE(none.debugSymbols.sourceMappings.isEmpty());
+
+    // A natvis entry with no origin is the user's own; an empty path is
+    // nothing to load.
+    QJsonObject loose = document;
+    QJsonObject looseDebug = loose.value("debug").toObject();
+    QJsonObject looseSymbols = looseDebug.value("symbols").toObject();
+    looseSymbols.insert("natvisFiles",
+                        QJsonArray{QJsonObject{{"path", "b.natvis"}},
+                                   QJsonObject{{"path", QString()}}});
+    looseDebug.insert("symbols", looseSymbols);
+    loose.insert("debug", looseDebug);
+    Preferences looseParsed;
+    fromJson(loose, looseParsed);
+    ASSERT_EQ(looseParsed.debugSymbols.natvisFiles.size(), 1);
+    EXPECT_EQ(looseParsed.debugSymbols.natvisFiles.first().origin, "user");
+}
+
 TEST(SettingsJson, ExampleToolchainAndDefaultsParse)
 {
     Toolchain toolchain;

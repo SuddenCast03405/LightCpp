@@ -324,9 +324,15 @@ private slots:
     /// when no plugin recognises it (the controller then uses its defaults).
     [[nodiscard]] QStringList
     debuggerLaunchArguments(const QString& program) const;
-    /// Push the Debugger settings page's block for the controller's current
-    /// backend into the controller (extra arguments, environment, symbols).
+    /// Push the settings a session starts with into the controller: the
+    /// Debugger page's block for the current backend (arguments, environment,
+    /// pretty-printing, symbol search paths) plus the global `debug.symbols`
+    /// document (source mappings, natvis, extra symbol files, display
+    /// switches).
     void applyDebuggerUserSettings();
+    /// Write the symbol batch the next session will start with to the debug
+    /// output, so a setting that did nothing is visible before the run.
+    void reportSymbolLayer();
     /// Tell the controller which wire protocol the profile speaks and hand it
     /// the plugin's framing adapter (nullptr keeps the built-in DAP framing).
     void applyDebuggerProtocol(const QString& profileId);

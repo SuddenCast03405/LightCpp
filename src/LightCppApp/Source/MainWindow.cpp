@@ -14390,6 +14390,7 @@ void MainWindow::onStartDebugging()
     // After the protocol: a DAP adapter must not inherit gdb's arguments, and
     // the settings block is keyed by the final backend.
     applyDebuggerUserSettings();
+    reportSymbolLayer();
     inspector_->setDialect(
         pluginManager_ != nullptr && !profileId.isEmpty()
             ? pluginManager_->debuggerDialectFor(profileId)
@@ -14535,7 +14536,10 @@ void MainWindow::onAttachDebugging()
     debugger_->setDebuggerPath(path);
     debugger_->setLaunchArguments(debuggerLaunchArguments(path));
     applyDebuggerProtocol(profileId);
+    // Same settings as a fresh start: attaching to a core is exactly the case
+    // where the build machine's source paths differ from this one's.
     applyDebuggerUserSettings();
+    reportSymbolLayer();
     inspector_->setDialect(pluginManager_->debuggerDialectFor(profileId));
     inspector_->setCurrentThread(0);
     inspector_->setCurrentFrame(-1);
@@ -14737,10 +14741,27 @@ void MainWindow::applyDebuggerUserSettings()
     if (debugger_ == nullptr || settings_ == nullptr) {
         return;
     }
-    // preferences() returns a copy; passing the member of that temporary to a
-    // const reference parameter keeps it alive for the duration of the call.
-    LightCpp::App::Debug::applyDebuggerSettings(
-        settings_->preferences().debugger, *debugger_);
+    // preferences() returns a copy; the two calls below both read from it, so
+    // keep it in a local rather than making two temporaries.
+    const LightCpp::Settings::Preferences prefs = settings_->preferences();
+    // Per backend first: the Debugger page's arguments, environment,
+    // pretty-printing flag and symbol search paths.
+    LightCpp::App::Debug::applyDebuggerSettings(prefs.debugger, *debugger_);
+    // Then the global document, which owns what that block does not: source
+    // mappings, natvis files, extra symbol files and the display switches.
+    debugger_->setSymbolSettings(LightCpp::App::mergeSymbolSettings(
+        debugger_->symbolSettings(), prefs.debugSymbols));
+}
+
+void MainWindow::reportSymbolLayer()
+{
+    if (debugger_ == nullptr || outputPanel_ == nullptr) {
+        return;
+    }
+    outputPanel_->appendDebugOutput(
+        tr("Symbol layer: %1")
+            .arg(LightCpp::Workbench::Debug::describe(
+                debugger_->symbolSettings())));
 }
 
 void MainWindow::applyDebuggerProtocol(const QString& profileId)
@@ -15913,6 +15934,11 @@ void MainWindow::applyPreferences()
 
     // --- tool paths --------------------------------------------------------
     git_->setToolPath(resolvedGitPath());
+
+    // --- debugger: the symbol layer ----------------------------------------
+    // A live session keeps the commands it started with; the controller gets
+    // the new ones now so the next start does not wait for it.
+    applyDebuggerUserSettings();
 
     // --- shortcuts ----------------------------------------------------------
     // An empty setting means "no shortcut" for clangd's toggle (it had none

@@ -36,6 +36,7 @@
 #include <memory>
 
 #include "LightCpp/Plugin/Debugger.hpp"
+#include "LightCpp/Settings/SettingsTypes.hpp"
 #include "LightCpp/Workbench/DebugSymbols.hpp"
 
 class QTcpSocket;
@@ -108,20 +109,6 @@ public:
         return environment_;
     }
 
-    /// The symbol-layer switches (pretty printing, extra symbol directories)
-    /// applied at the start of a console session. Ignored by DAP sessions,
-    /// whose adapter owns its own presentation.
-    void setSymbolSettings(
-        const LightCpp::Workbench::Debug::SymbolSettings& settings)
-    {
-        symbolSettings_ = settings;
-    }
-    [[nodiscard]] const LightCpp::Workbench::Debug::SymbolSettings&
-    symbolSettings() const
-    {
-        return symbolSettings_;
-    }
-
     /// "gdb" / "lldb" / "cdb" / "dap", or empty when the path names no known
     /// backend. This is the key the Debugger settings page stores settings
     /// under.
@@ -143,6 +130,29 @@ public:
     /// profile id, e.g. "debugpy" / "delve" / "vscode-js").
     void setDapAdapterId(const QString& adapterId) { dapAdapterId_ = adapterId; }
     [[nodiscard]] const QString& dapAdapterId() const { return dapAdapterId_; }
+
+    /// How a new session should print values: pretty-printing, path
+    /// rewriting, symbol search paths, extra symbol files and natvis.
+    ///
+    /// The commands themselves are the symbol layer's business
+    /// (LightCppWorkbench's DebugSymbols); this controller only decides where
+    /// they go in the start batch — after the backend's own prologue and
+    /// before the first breakpoint and the run/resume, because a display
+    /// switch applied after the target stopped would leave the tree the user
+    /// is looking at in raw form.
+    ///
+    /// A live session keeps the settings it started with; DAP sessions
+    /// ignore them, as the adapter owns its own display options.
+    void setSymbolSettings(
+        const LightCpp::Workbench::Debug::SymbolSettings& settings)
+    {
+        symbolSettings_ = settings;
+    }
+    [[nodiscard]] const LightCpp::Workbench::Debug::SymbolSettings&
+    symbolSettings() const
+    {
+        return symbolSettings_;
+    }
 
     /// Static launch/attach fields the adapter needs (`type`, `mode`, ...).
     /// startDap() merges these under the caller's arguments.
@@ -334,8 +344,9 @@ private:
     // Breakpoints are not here: they are the three free functions below, so a
     // test can check the dialect without a debugger to talk to.
     QStringList startCommands(const QList<DebugBreakpoint>& breakpoints) const;
-    /// The symbol layer's startup batch (source maps, symbol paths, pretty
-    /// printing) for the current backend. Empty for DAP.
+    /// The symbol layer's commands for the session backend, in the order they
+    /// must be written. Empty for DAP (no console) and for a backend with no
+    /// equivalent of a setting — the log then shows nothing was attempted.
     [[nodiscard]] QStringList symbolStartupCommands() const;
     /// Shared tail of start()/startAttached(): process setup, launch, the
     /// initial command batch. `commands` replaces startCommands() entirely.
@@ -461,5 +472,30 @@ private:
 [[nodiscard]] QStringList removeBreakpointCommands(
     DebuggerController::Backend backend, const DebugBreakpoint& target,
     const QList<DebugBreakpoint>& stillArmed);
+
+// --- symbol layer ----------------------------------------------------------
+
+/// The symbol layer's dialect for `backend`. `Dap` maps to `Unknown`: its
+/// adapter formats values itself, so there is no console to write to.
+[[nodiscard]] LightCpp::Workbench::Debug::Backend
+symbolBackend(DebuggerController::Backend backend);
+
+/// Translate the `debug.symbols` preferences into the symbol layer's own
+/// shape. The natvis list is not copied as written: the search order is
+/// applied here, because "later files win" is the rule the user is relying on
+/// when the same type is visualised twice.
+[[nodiscard]] LightCpp::Workbench::Debug::SymbolSettings symbolSettingsFrom(
+    const LightCpp::Settings::DebugSymbols& settings);
+
+/// The settings a session actually starts with: `backendBlock` (the per-backend
+/// block behind the Debugger page — pretty-printing, symbol search paths) plus
+/// the global `debug.symbols` preferences, which own the disjoint rest (source
+/// mappings, natvis, extra symbol files, the two display switches).
+///
+/// The two documents must not overlap: a switch with two owners has no answer
+/// to "which one did the session use".
+[[nodiscard]] LightCpp::Workbench::Debug::SymbolSettings mergeSymbolSettings(
+    const LightCpp::Workbench::Debug::SymbolSettings& backendBlock,
+    const LightCpp::Settings::DebugSymbols& preferences);
 
 }  // namespace LightCpp::App

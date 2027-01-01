@@ -12,6 +12,7 @@
 #include "LightCpp/App/Translation.hpp"
 
 #include "LightCpp/App/Debug/DebuggerSettings.hpp"
+#include "LightCpp/App/DebuggerController.hpp"
 #include "LightCpp/App/KitToolchainOptions.hpp"
 #include "LightCpp/App/LegacyLanguageService.hpp"
 #include "LightCpp/App/PluginSettingsPage.hpp"
@@ -20,6 +21,7 @@
 #include "LightCpp/Settings/SettingsJson.hpp"
 #include "LightCpp/Settings/SettingsStore.hpp"
 #include "LightCpp/Settings/ToolchainScanner.hpp"
+#include "LightCpp/Workbench/DebugSymbols.hpp"
 
 #include <QAbstractItemView>
 #include <QCheckBox>
@@ -1259,6 +1261,190 @@ QWidget* SettingsDialog::buildPreferencesSection(QWidget* parent)
     outputDirRow->addWidget(outputDirBrowse);
     buildForm->addRow(tr("Single-file output folder"), outputDirRow);
     column->addWidget(build);
+
+    // --- debug symbols ------------------------------------------------------
+    // These switches are what the debugger is told before the target starts
+    // (see DebuggerController::startCommands): a setting turned off here is a
+    // command not sent, and a backend with no equivalent simply gets nothing.
+    auto* symbols = new QGroupBox(tr("Debug symbols"), this);
+    symbols->setObjectName(QStringLiteral("settings.debugSymbols"));
+    symbols->setToolTip(
+        tr("Applied when a debug session starts; a running session keeps the "
+           "options it started with.\n"
+           "Pretty-printing and the symbol search paths are per backend: they "
+           "live on the Debugger page."));
+    auto* symbolsForm = new QFormLayout(symbols);
+
+    debugShowEnumerators_ = makeCheck(
+        QStringLiteral("prefs.debug.showEnumerators"),
+        tr("Show enumerators by name"));
+    debugShowEnumerators_->setToolTip(
+        tr("Print Color::Red instead of 1. gdb and lldb print the name "
+           "whenever the value's type is known; this switch tunes the "
+           "formatter that decides how it is spelled (cdb: natvis)."));
+    symbolsForm->addRow(QString(), debugShowEnumerators_);
+
+    debugDynamicType_ = makeCheck(
+        QStringLiteral("prefs.debug.dynamicType"),
+        tr("Resolve the real type of polymorphic objects"));
+    debugDynamicType_->setToolTip(
+        tr("Show the members of the derived object behind a base-class "
+           "pointer instead of only the base class's own members."));
+    symbolsForm->addRow(QString(), debugDynamicType_);
+
+    auto* mappingsRow = new QHBoxLayout;
+    debugSourceMappings_ = new QTableWidget(0, 2, this);
+    debugSourceMappings_->setObjectName(QStringLiteral("prefs.debug.sourceMappings"));
+    debugSourceMappings_->setHorizontalHeaderLabels(
+        {tr("Path in the debug info"), tr("Path on this machine")});
+    debugSourceMappings_->horizontalHeader()->setSectionResizeMode(
+        0, QHeaderView::Stretch);
+    debugSourceMappings_->horizontalHeader()->setSectionResizeMode(
+        1, QHeaderView::Stretch);
+    debugSourceMappings_->verticalHeader()->setVisible(false);
+    debugSourceMappings_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    debugSourceMappings_->setSelectionMode(QAbstractItemView::SingleSelection);
+    debugSourceMappings_->setMinimumHeight(96);
+    debugSourceMappings_->setToolTip(
+        tr("Rewrite the source paths a binary was built with to the paths on "
+           "this machine. A binary built on a build server (or a core dump "
+           "from another machine) otherwise opens files that do not exist "
+           "here. Both halves are required."));
+    connect(debugSourceMappings_, &QTableWidget::itemChanged, this,
+            [this](QTableWidgetItem*) {
+                if (debugSymbolsLoaded_) {
+                    markDirty();
+                    refreshDebugSymbolSummary();
+                }
+            });
+    mappingsRow->addWidget(debugSourceMappings_, 1);
+    auto* mappingButtons = new QVBoxLayout;
+    auto* addMapping = new QPushButton(tr("Add"), this);
+    addMapping->setObjectName(QStringLiteral("prefs.debug.sourceMappings.add"));
+    connect(addMapping, &QPushButton::clicked, this, [this] {
+        const int row = debugSourceMappings_->rowCount();
+        debugSourceMappings_->insertRow(row);
+        debugSourceMappings_->setItem(row, 0, new QTableWidgetItem(QString()));
+        debugSourceMappings_->setItem(row, 1, new QTableWidgetItem(QString()));
+        if (debugSymbolsLoaded_) {
+            markDirty();
+            refreshDebugSymbolSummary();
+        }
+        debugSourceMappings_->editItem(debugSourceMappings_->item(row, 0));
+    });
+    auto* removeMapping = new QPushButton(tr("Remove"), this);
+    removeMapping->setObjectName(
+        QStringLiteral("prefs.debug.sourceMappings.remove"));
+    removeMapping->setToolTip(tr("Delete the selected mapping"));
+    connect(removeMapping, &QPushButton::clicked, this, [this] {
+        const int row = debugSourceMappings_->currentRow();
+        if (row < 0) {
+            return;
+        }
+        // removeRow() emits no itemChanged: the removal has to mark the
+        // layer itself or Apply would skip it and the row would come back.
+        debugSourceMappings_->removeRow(row);
+        if (debugSymbolsLoaded_) {
+            debugSourceMappings_->setCurrentCell(-1, -1);
+            markDirty();
+            refreshDebugSymbolSummary();
+        }
+    });
+    mappingButtons->addWidget(addMapping);
+    mappingButtons->addWidget(removeMapping);
+    mappingButtons->addStretch(1);
+    mappingsRow->addLayout(mappingButtons);
+    symbolsForm->addRow(tr("Source path mapping"), mappingsRow);
+
+    auto* natvisRow = new QHBoxLayout;
+    debugNatvis_ = new QTableWidget(0, 2, this);
+    debugNatvis_->setObjectName(QStringLiteral("prefs.debug.natvis"));
+    debugNatvis_->setHorizontalHeaderLabels({tr("File"), tr("Origin")});
+    debugNatvis_->horizontalHeader()->setSectionResizeMode(0,
+                                                          QHeaderView::Stretch);
+    debugNatvis_->verticalHeader()->setVisible(false);
+    debugNatvis_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    debugNatvis_->setSelectionMode(QAbstractItemView::SingleSelection);
+    debugNatvis_->setMinimumHeight(96);
+    debugNatvis_->setToolTip(
+        tr("Visualiser files for cdb (Visual Studio's .natvis format): how a "
+           "type is shown in the variable tree. The origin is the precedence "
+           "order — a user file beats a project file, which beats the "
+           "toolchain's. Later files win."));
+    connect(debugNatvis_, &QTableWidget::itemChanged, this,
+            [this](QTableWidgetItem*) {
+                if (debugSymbolsLoaded_) {
+                    markDirty();
+                    refreshDebugSymbolSummary();
+                }
+            });
+    natvisRow->addWidget(debugNatvis_, 1);
+    auto* natvisButtons = new QVBoxLayout;
+    auto* addNatvis = new QPushButton(tr("Add"), this);
+    addNatvis->setObjectName(QStringLiteral("prefs.debug.natvis.add"));
+    connect(addNatvis, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(
+            this, tr("Choose a natvis file"), QString(),
+            tr("Natvis files (*.natvis);;All files (*)"));
+        if (path.isEmpty()) {
+            return;
+        }
+        const int row = debugNatvis_->rowCount();
+        debugNatvis_->insertRow(row);
+        debugNatvis_->setItem(row, 0, new QTableWidgetItem(path));
+        auto* origin = new QComboBox(debugNatvis_);
+        for (const char* name :
+             {"toolchain", "public", "private", "project", "user"}) {
+            origin->addItem(QLatin1String(name));
+        }
+        origin->setCurrentText(QStringLiteral("user"));
+        connect(origin, &QComboBox::currentTextChanged, this,
+                [this](const QString&) {
+                    if (debugSymbolsLoaded_) {
+                        markDirty();
+                        refreshDebugSymbolSummary();
+                    }
+                });
+        debugNatvis_->setCellWidget(row, 1, origin);
+        if (debugSymbolsLoaded_) {
+            markDirty();
+            refreshDebugSymbolSummary();
+        }
+    });
+    auto* removeNatvis = new QPushButton(tr("Remove"), this);
+    removeNatvis->setObjectName(QStringLiteral("prefs.debug.natvis.remove"));
+    removeNatvis->setToolTip(tr("Delete the selected visualiser file"));
+    connect(removeNatvis, &QPushButton::clicked, this, [this] {
+        const int row = debugNatvis_->currentRow();
+        if (row < 0) {
+            return;
+        }
+        debugNatvis_->removeRow(row);
+        if (debugSymbolsLoaded_) {
+            debugNatvis_->setCurrentCell(-1, -1);
+            markDirty();
+            refreshDebugSymbolSummary();
+        }
+    });
+    natvisButtons->addWidget(addNatvis);
+    natvisButtons->addWidget(removeNatvis);
+    natvisButtons->addStretch(1);
+    natvisRow->addLayout(natvisButtons);
+    symbolsForm->addRow(tr("Natvis visualisers"), natvisRow);
+
+    debugSymbolFiles_ = makeTextEdit(
+        QStringLiteral("prefs.debug.symbolFiles"), 56);
+    debugSymbolFiles_->setToolTip(
+        tr("One binary per line whose symbols are loaded into the session "
+           "(gdb: add-symbol-file, lldb: target symbols add, cdb: reload)."));
+    symbolsForm->addRow(tr("Extra symbol files"), debugSymbolFiles_);
+
+    debugSymbolSummary_ = new QLabel(this);
+    debugSymbolSummary_->setObjectName(QStringLiteral("prefs.debug.summary"));
+    debugSymbolSummary_->setWordWrap(true);
+    debugSymbolSummary_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    symbolsForm->addRow(QString(), debugSymbolSummary_);
+    column->addWidget(symbols);
 
     // --- language services --------------------------------------------------------------
     // The clangd / clang-format controls are owned by the C/C++ plugins now.
@@ -2693,6 +2879,7 @@ void SettingsDialog::loadPreferencesPage(const Settings::Preferences& prefs)
     largeFileIndex_->setValue(prefs.largeFile.indexDisabledAboveMB);
     largeFileParse_->setValue(prefs.largeFile.parseDisabledAboveMB);
     singleFileOutputDir_->setText(prefs.singleFileOutputDirectory);
+    loadDebugSymbols(prefs.debugSymbols);
     // clangd / clang-format preferences are edited on the plugins' pages.
     clangdEnabledByDefault_ = nullptr;
     clangdCompletion_ = nullptr;
@@ -2779,6 +2966,7 @@ void SettingsDialog::commitPreferencesPage(Settings::Preferences* prefs)
     prefs->largeFile.parseDisabledAboveMB = largeFileParse_->value();
     prefs->singleFileOutputDirectory =
         singleFileOutputDir_->text().trimmed();
+    commitDebugSymbols(&prefs->debugSymbols);
     // The C/C++ preference fields keep their loaded values: the plugins own
     // the controls and write them through their own settings documents.
     // globalStyle / defaultStyleContent keep their loaded values: the C/C++
@@ -2851,6 +3039,136 @@ void SettingsDialog::updateDebuggerHints()
            "before the program path; symbol paths are set before the program "
            "is loaded.")
             .arg(debuggerBackend_->currentText()));
+}
+
+// ---------------------------------------------------------------------------
+// Debug symbols
+// ---------------------------------------------------------------------------
+
+void SettingsDialog::loadDebugSymbols(const Settings::DebugSymbols& symbols)
+{
+    debugSymbolsLoaded_ = false;  // filling is not an edit
+    debugShowEnumerators_->setChecked(symbols.showEnumerators);
+    debugDynamicType_->setChecked(symbols.dynamicType);
+
+    debugSourceMappings_->setRowCount(0);
+    for (const Settings::SourceMapping& mapping : symbols.sourceMappings) {
+        const int row = debugSourceMappings_->rowCount();
+        debugSourceMappings_->insertRow(row);
+        debugSourceMappings_->setItem(row, 0,
+                                      new QTableWidgetItem(mapping.from));
+        debugSourceMappings_->setItem(row, 1,
+                                      new QTableWidgetItem(mapping.to));
+    }
+
+    debugNatvis_->setRowCount(0);
+    for (const Settings::NatvisFile& file : symbols.natvisFiles) {
+        const int row = debugNatvis_->rowCount();
+        debugNatvis_->insertRow(row);
+        debugNatvis_->setItem(row, 0, new QTableWidgetItem(file.path));
+        auto* origin = new QComboBox(debugNatvis_);
+        for (const char* name :
+             {"toolchain", "public", "private", "project", "user"}) {
+            origin->addItem(QLatin1String(name));
+        }
+        // An origin from a hand-edited file that is not one of the five is
+        // shown as "user": that is what natvisOriginFromName() reads it as,
+        // so the table must not pretend otherwise.
+        const QString declared = file.origin.trimmed().toLower();
+        if (origin->findText(declared) < 0) {
+            origin->setCurrentText(QStringLiteral("user"));
+        } else {
+            origin->setCurrentText(declared);
+        }
+        connect(origin, &QComboBox::currentTextChanged, this,
+                [this](const QString&) {
+                    if (debugSymbolsLoaded_) {
+                        markDirty();
+                        refreshDebugSymbolSummary();
+                    }
+                });
+        debugNatvis_->setCellWidget(row, 1, origin);
+    }
+
+    debugSymbolFiles_->setPlainText(symbols.symbolFiles.join(QLatin1Char('\n')));
+    debugSymbolsLoaded_ = true;
+    refreshDebugSymbolSummary();
+}
+
+void SettingsDialog::commitDebugSymbols(Settings::DebugSymbols* symbols)
+{
+    symbols->showEnumerators = debugShowEnumerators_->isChecked();
+    symbols->dynamicType = debugDynamicType_->isChecked();
+
+    symbols->sourceMappings.clear();
+    for (int row = 0; row < debugSourceMappings_->rowCount(); ++row) {
+        const QTableWidgetItem* fromItem = debugSourceMappings_->item(row, 0);
+        const QTableWidgetItem* toItem = debugSourceMappings_->item(row, 1);
+        if (fromItem == nullptr || toItem == nullptr) {
+            continue;
+        }
+        Settings::SourceMapping mapping;
+        mapping.from = fromItem->text().trimmed();
+        mapping.to = toItem->text().trimmed();
+        if (mapping.from.isEmpty() || mapping.to.isEmpty()) {
+            continue;  // half a rule maps nothing; the symbol layer agrees
+        }
+        symbols->sourceMappings.append(mapping);
+    }
+
+    symbols->symbolFiles = linesOf(debugSymbolFiles_);
+
+    symbols->natvisFiles.clear();
+    for (int row = 0; row < debugNatvis_->rowCount(); ++row) {
+        const QTableWidgetItem* pathItem = debugNatvis_->item(row, 0);
+        if (pathItem == nullptr || pathItem->text().trimmed().isEmpty()) {
+            continue;
+        }
+        Settings::NatvisFile file;
+        file.path = pathItem->text().trimmed();
+        if (const auto* origin =
+                qobject_cast<QComboBox*>(debugNatvis_->cellWidget(row, 1))) {
+            file.origin = origin->currentText();
+        }
+        symbols->natvisFiles.append(file);
+    }
+}
+
+void SettingsDialog::refreshDebugSymbolSummary()
+{
+    if (debugSymbolSummary_ == nullptr) {
+        return;
+    }
+    Settings::DebugSymbols current;
+    commitDebugSymbols(&current);
+    const LightCpp::Workbench::Debug::SymbolSettings settings =
+        symbolSettingsFrom(current);
+    QStringList lines;
+    lines << LightCpp::Workbench::Debug::describe(settings);
+    // A type two files both visualise: the later one wins, and that is the
+    // one question a natvis user asks after their file seems ignored. The
+    // types come from reading the files here, because a malformed natvis is
+    // the debugger's problem, not a reason for the list to stay silent.
+    QList<LightCpp::Workbench::Debug::NatvisCandidate> candidates;
+    for (const Settings::NatvisFile& file : current.natvisFiles) {
+        LightCpp::Workbench::Debug::NatvisCandidate candidate;
+        candidate.path = file.path;
+        candidate.origin =
+            LightCpp::Workbench::Debug::natvisOriginFromName(file.origin);
+        QFile natvisFile(file.path);
+        if (natvisFile.open(QIODevice::ReadOnly)) {
+            candidate.types = LightCpp::Workbench::Debug::natvisTypesIn(
+                QString::fromUtf8(natvisFile.readAll()));
+        }
+        candidates.append(candidate);
+    }
+    for (const auto& conflict :
+         LightCpp::Workbench::Debug::natvisConflicts(candidates)) {
+        lines << tr("%1 is defined by %2 visualiser files; the last one wins.")
+                     .arg(conflict.first)
+                     .arg(conflict.second.size());
+    }
+    debugSymbolSummary_->setText(lines.join(QLatin1Char('\n')));
 }
 
 void SettingsDialog::rebuildRunTerminalCombo()
