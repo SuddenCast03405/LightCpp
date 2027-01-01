@@ -8,6 +8,7 @@
 #include "lightcpp/fs.h"
 #include "test_framework.h"
 
+#include "../../plugins/kernel/AsmPlugin/AsmSpec.h"
 #include "../../plugins/kernel/CssPlugin/CssSpec.h"
 #include "../../plugins/kernel/GoPlugin/GoSpec.h"
 #include "../../plugins/kernel/HtmlPlugin/HtmlSpec.h"
@@ -283,6 +284,77 @@ LIGHTC_TEST(java_spec_project_and_commands) {
     CHECK_TRUE(has(launch.arguments, "Main"));
     CHECK_TRUE(valueAfter(launch.arguments, "-cp") != nullptr);
     CHECK_TRUE(lspArguments().empty());
+}
+
+LIGHTC_TEST(asm_spec_architectures_and_commands) {
+    using namespace lightcpp::assembly;
+
+    // 架构别名归一与目标三元组解析。
+    CHECK_EQ(architectureName(architectureFromName("AMD64")), std::string("x86_64"));
+    CHECK_EQ(architectureName(architectureFromName("aarch64")), std::string("arm64"));
+    CHECK_EQ(architectureName(architectureFromName("armv7-a")), std::string("arm"));
+    CHECK_EQ(architectureName(architectureFromName("i686")), std::string("x86"));
+    CHECK_EQ(architectureName(architectureFromName("mips")), std::string("unknown"));
+    CHECK_TRUE(architectureFromTriple("x86_64-w64-mingw32") == Architecture::x86_64);
+    CHECK_TRUE(architectureFromTriple("aarch64-linux-gnu") == Architecture::arm64);
+    CHECK_TRUE(architectureFromTriple("mips-linux-gnu") == Architecture::unknown);
+    CHECK_TRUE(isSupported(Architecture::x86));
+    CHECK_TRUE(isSupported(Architecture::arm));
+    CHECK_FALSE(isSupported(Architecture::unknown));
+    const Architecture host = hostArchitecture();
+    CHECK_TRUE(host == Architecture::unknown || isSupported(host));
+
+    // 项目识别：.asm 优先，同时记录 .s / .S。
+    const std::string dir = makeSpecDir("asm", {{"boot.asm", "mov eax, 1\n"},
+                                                {"crt0.s", "nop\n"}});
+    const ProjectInfo info = detectProject(dir);
+    CHECK_TRUE(info.isAsmProject);
+    CHECK_TRUE(info.hasMasmSources);
+    CHECK_TRUE(info.hasGnuSources);
+    CHECK_EQ(info.file, fs::join(dir, "boot.asm"));
+    CHECK_TRUE(isMasmFile("boot.asm"));
+    CHECK_FALSE(isMasmFile("crt0.s"));
+    CHECK_EQ(objectFile(fs::join("src", "boot.s"), false), fs::join("src", "boot.o"));
+    CHECK_EQ(objectFile("boot.asm", true), std::string("boot.obj"));
+
+    // GNU 驱动：-c + -o；32 位额外加 -m32。
+    const AssemblePlan gcc = planCompile("gcc", Architecture::x86_64, "boot.s", "", "");
+    CHECK_TRUE(gcc.supported);
+    CHECK_TRUE(gcc.reason.empty());
+    CHECK_EQ(gcc.command.program, std::string("gcc"));
+    CHECK_TRUE(has(gcc.command.arguments, "-c"));
+    const std::string* gccOutput = valueAfter(gcc.command.arguments, "-o");
+    CHECK_TRUE(gccOutput != nullptr && *gccOutput == "boot.o");
+    CHECK_FALSE(has(gcc.command.arguments, "-m32"));
+
+    const AssemblePlan gcc32 =
+        planCompile("gcc", Architecture::x86, "boot.s", "out/boot.o", "");
+    CHECK_TRUE(has(gcc32.command.arguments, "-m32"));
+    const std::string* gcc32Output = valueAfter(gcc32.command.arguments, "-o");
+    CHECK_TRUE(gcc32Output != nullptr && *gcc32Output == "out/boot.o");
+
+    // MSVC：x86_64 -> ml64，Arm -> armasm64，目标文件扩展名为 .obj。
+    const AssemblePlan msvc = planCompile("msvc", Architecture::x86_64, "boot.asm", "", "");
+    CHECK_EQ(msvc.command.program, std::string("ml64"));
+    CHECK_TRUE(has(msvc.command.arguments, "/c"));
+    CHECK_TRUE(has(msvc.command.arguments, "/Foboot.obj"));
+    const AssemblePlan armMsvc = planCompile("msvc", Architecture::arm64, "boot.asm", "", "");
+    CHECK_EQ(armMsvc.command.program, std::string("armasm64"));
+    const std::string* armOutput = valueAfter(armMsvc.command.arguments, "-o");
+    CHECK_TRUE(armOutput != nullptr && *armOutput == "boot.obj");
+
+    // NASM 只支持 x86 系；额外参数追加在末尾。
+    const AssemblePlan nasm = planCompile("nasm", Architecture::x86_64, "boot.asm", "", "-g");
+    CHECK_EQ(nasm.command.program, std::string("nasm"));
+    CHECK_TRUE(has(nasm.command.arguments, "elf64"));
+    CHECK_EQ(nasm.command.arguments.back(), std::string("-g"));
+    CHECK_FALSE(planCompile("nasm", Architecture::arm, "boot.s", "", "").supported);
+
+    // 非 x86 / Arm 架构必须拒绝，并给出原因。
+    const AssemblePlan unsupported = planCompile("gcc", Architecture::unknown, "boot.s", "", "");
+    CHECK_FALSE(unsupported.supported);
+    CHECK_FALSE(unsupported.reason.empty());
+    CHECK_TRUE(unsupported.command.program.empty());
 }
 
 LIGHTC_TEST(css_spec_project_and_commands) {

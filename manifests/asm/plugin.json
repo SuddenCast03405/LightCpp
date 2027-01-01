@@ -7,7 +7,10 @@
   "publisher": "lightcpp",
   "kind": "plugin",
   "layer": "language",
-  "description": "为 x86 系与 Arm 系汇编提供高亮与编译支持；其他架构不在支持范围内。",
+  "description": "为 x86 系与 Arm 系汇编提供高亮与目标文件产出；运行期探测宿主架构，其他架构不在支持范围内。",
+  "dependencies": {
+    "build-core": "^0.2.0"
+  },
   "capabilitySets": [
     "lang.asm"
   ],
@@ -18,6 +21,9 @@
     "languages": [
       {
         "id": "asm",
+        "aliases": [
+          "Assembly"
+        ],
         "extensions": [
           ".asm",
           ".s",
@@ -31,9 +37,109 @@
         ]
       }
     ],
+    "syntaxHighlighters": [
+      {
+        "id": "asm",
+        "language": "asm",
+        "patterns": [
+          "*.asm",
+          "*.s",
+          "*.S"
+        ],
+        "implementation": "AsmPlugin"
+      }
+    ],
+    "buildSystems": [
+      {
+        "id": "asm",
+        "label": "Assembly",
+        "buildTool": "gcc"
+      }
+    ],
+    "compilers": [
+      {
+        "id": "gas",
+        "label": "GNU as (gcc driver)",
+        "kind": "assembler"
+      },
+      {
+        "id": "clang-asm",
+        "label": "LLVM integrated assembler (clang)",
+        "kind": "assembler"
+      },
+      {
+        "id": "nasm",
+        "label": "NASM",
+        "kind": "assembler"
+      },
+      {
+        "id": "msvc-ml",
+        "label": "MSVC ML / ML64 / armasm64",
+        "kind": "assembler"
+      }
+    ],
+    "diagnosticsParsers": [
+      {
+        "id": "asm",
+        "language": "asm",
+        "grammars": [
+          "gas",
+          "nasm",
+          "masm"
+        ],
+        "implementation": "AsmPlugin"
+      }
+    ],
+    "commands": [
+      {
+        "id": "asm.compile",
+        "title": "汇编: 编译为目标文件"
+      },
+      {
+        "id": "asm.architecture",
+        "title": "汇编: 查看宿主架构"
+      }
+    ],
+    "settings": [
+      {
+        "key": "lightcpp.asm.toolchain",
+        "type": "string",
+        "default": "auto",
+        "description": "汇编工具链：auto / gcc / clang / nasm / msvc"
+      },
+      {
+        "key": "lightcpp.asm.assemblerPath",
+        "type": "string",
+        "default": "",
+        "description": "汇编器可执行文件；空 = 按工具链从 PATH 解析"
+      },
+      {
+        "key": "lightcpp.asm.objectDirectory",
+        "type": "string",
+        "default": "",
+        "description": "目标文件输出目录；空 = 与源文件同目录"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "pattern": "*.asm",
+        "language": "asm"
+      },
+      {
+        "pattern": "*.s",
+        "language": "asm"
+      },
+      {
+        "pattern": "*.S",
+        "language": "asm"
+      }
+    ],
     "limitations": "非 x86 / Arm 架构不提供汇编高亮与编译"
   },
   "tags": [
-    "optional"
+    "language",
+    "asm",
+    "x86",
+    "arm"
   ]
 }

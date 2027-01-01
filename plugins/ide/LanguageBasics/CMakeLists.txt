@@ -42,6 +42,7 @@ function(lightcpp_add_simple_language target source metadata)
     endif()
 endfunction()
 
+lightcpp_add_simple_language(AsmLanguagePlugin asm.cpp metadata-asm.json)
 lightcpp_add_simple_language(JsonLanguagePlugin json.cpp metadata-json.json)
 lightcpp_add_simple_language(YamlLanguagePlugin yaml.cpp metadata-yaml.json)
 lightcpp_add_simple_language(CssLanguagePlugin css.cpp metadata-css.json)

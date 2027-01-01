@@ -22,7 +22,7 @@ add_subdirectory(MesonPlugin)
 add_subdirectory(NinjaPlugin)
 
 # 语言层插件。
-foreach(_language IN ITEMS CssPlugin GoPlugin HtmlPlugin IniPlugin JavaPlugin
+foreach(_language IN ITEMS AsmPlugin CssPlugin GoPlugin HtmlPlugin IniPlugin JavaPlugin
                           JavascriptPlugin JsonPlugin PythonPlugin RustPlugin
                           TypescriptPlugin YamlPlugin ZigPlugin)
     add_subdirectory(${_language})

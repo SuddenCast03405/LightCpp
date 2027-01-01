@@ -1,0 +1,9 @@
+{
+    "id": "lang-asm",
+    "name": "Assembly",
+    "version": "1.0.0",
+    "publisher": "LightCpp",
+    "description": "Assembly language: claims .asm/.s/.S files, reports the asm languageId and highlights x86 / Arm mnemonics on supported hosts.",
+    "dependencies": [],
+    "capabilities": ["lang-asm"]
+}

@@ -18,6 +18,7 @@ target_sources(lightcpp_tests PRIVATE
     ${LIGHTC_PLUGINS_DIR}/ClangCorePlugin/ClangCoreSpec.cpp
     ${LIGHTC_PLUGINS_DIR}/GdbPlugin/GdbBreakpoints.cpp
     ${LIGHTC_PLUGINS_DIR}/TestCorePlugin/TestCoreSpec.cpp
+    ${LIGHTC_PLUGINS_DIR}/AsmPlugin/AsmSpec.cpp
     ${LIGHTC_PLUGINS_DIR}/CssPlugin/CssSpec.cpp
     ${LIGHTC_PLUGINS_DIR}/GoPlugin/GoSpec.cpp
     ${LIGHTC_PLUGINS_DIR}/HtmlPlugin/HtmlSpec.cpp
@@ -36,6 +37,7 @@ target_include_directories(lightcpp_tests PRIVATE
     ${LIGHTC_PLUGINS_DIR}/ClangCorePlugin
     ${LIGHTC_PLUGINS_DIR}/GdbPlugin
     ${LIGHTC_PLUGINS_DIR}/TestCorePlugin
+    ${LIGHTC_PLUGINS_DIR}/AsmPlugin
     ${LIGHTC_PLUGINS_DIR}/CssPlugin
     ${LIGHTC_PLUGINS_DIR}/GoPlugin
     ${LIGHTC_PLUGINS_DIR}/HtmlPlugin

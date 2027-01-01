@@ -51,6 +51,7 @@ foreach(plugin_target IN ITEMS
         # ShellExtensionTests asserts the C++ highlighter and CMake creator.
         CppBasePlugin
         # The document languages the shell must open and highlight.
+        AsmLanguagePlugin
         JsonLanguagePlugin
         YamlLanguagePlugin
         CssLanguagePlugin
