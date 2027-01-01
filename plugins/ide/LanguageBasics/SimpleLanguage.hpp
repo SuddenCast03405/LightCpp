@@ -14,6 +14,8 @@
 #include "LightCpp/Plugin/LanguageSupport.hpp"
 #include "LightCpp/Plugin/Plugin.hpp"
 #include "LightCpp/Plugin/PluginSettings.hpp"
+#include "ToolDiagnostics.hpp"
+#include "ToolFormatter.hpp"
 
 #include <QObject>
 #include <QString>
@@ -54,14 +56,29 @@ struct LanguageDescriptor {
     /// metadata `id`, e.g. "lang-json"). Empty means the plugin declares no
     /// settings page.
     QString settingsId;
+    /// External formatters, in the order the IDE should try them. Empty means
+    /// this plugin contributes no formatting command — the language is then
+    /// formatted by its language server or not at all.
+    QList<LightCpp::Plugins::Support::FormatterSpec> formatters;
+    /// Build-tool grammars. Empty means every build-log line stays plain
+    /// output, which is the case for the languages whose problems only arrive
+    /// over LSP.
+    QList<LightCpp::Plugins::Support::DiagnosticGrammar> diagnostics;
 };
 
 class SimpleLanguage : public QObject,
                        public LightCpp::Plugin::Plugin,
                        public LightCpp::Plugin::SyntaxHighlighterProvider,
                        public LightCpp::Plugin::LanguageServerProvider,
+                       public LightCpp::Plugin::DocumentFormatter,
+                       public LightCpp::Plugin::DiagnosticsParser,
                        public LightCpp::Plugin::SettingsSchemaProvider {
     Q_OBJECT
+    // Formatting and diagnostics are implemented here but not declared as
+    // this class's interfaces: a language that has neither (Lua, XML, CMake,
+    // INI, ...) must not register as a formatter the host can never run. Each
+    // plugin that does have them lists them in its own Q_INTERFACES, and Qt's
+    // interface cast is then answered by that class.
     Q_INTERFACES(LightCpp::Plugin::Plugin
                  LightCpp::Plugin::SyntaxHighlighterProvider
                  LightCpp::Plugin::LanguageServerProvider
@@ -101,6 +118,21 @@ public:
     LightCpp::Plugin::LanguageServerLaunch
     launch(const LightCpp::Plugin::LanguageServerContext& context) const override;
 
+    // --- DocumentFormatter ------------------------------------------------
+    bool isAvailable(const LightCpp::Plugin::FormatOptions& options)
+        const override;
+    LightCpp::Plugin::FormatCommand commandForBuffer(
+        const QString& filePath,
+        const LightCpp::Plugin::FormatOptions& options) const override;
+    LightCpp::Plugin::FormatCommand commandForFile(
+        const QString& filePath,
+        const LightCpp::Plugin::FormatOptions& options) const override;
+    bool supportsFormatOnSave() const override;
+
+    // --- DiagnosticsParser ------------------------------------------------
+    bool parseLine(const QString& line,
+                   LightCpp::Plugin::PluginDiagnostic* out) const override;
+
     // --- SettingsSchemaProvider -------------------------------------------
     /// The page only offers what this plugin really starts: the language
     /// server and its extra arguments. Empty when the plugin has no server.
@@ -113,6 +145,8 @@ private:
     }
 
     LanguageDescriptor descriptor_;
+    LightCpp::Plugins::Support::ToolFormatter formatter_;
+    LightCpp::Plugins::Support::ToolDiagnosticsParser diagnostics_;
     LightCpp::Plugin::IdeServices* services_ = nullptr;
 };
 

@@ -205,6 +205,47 @@ QString missingFormatterMessage()
         "make sure clang-format is on PATH.");
 }
 
+/// The path a formatter is looked up for when the buffer has no file name.
+/// "Probe" because it is never opened: formatterFor() routes by file pattern,
+/// and every C/C++ name resolves to the same provider. It is also what Format
+/// Folder and Format Project use, both of which stay C/C++ only.
+const QString kCppFormatterProbe = QStringLiteral("x.cpp");
+
+/// The path that chooses a formatter for `editor`.
+QString formatterProbePath(const CodeEditor* editor)
+{
+    if (editor != nullptr && !editor->filePath().isEmpty()) {
+        return editor->filePath();
+    }
+    return kCppFormatterProbe;
+}
+
+/// What to tell the user when Format Document has no tool for the buffer.
+/// A language plugin names its own language, because the sentence that fits
+/// clang-format ("install the Clang Core plugin") says nothing useful about
+/// gofmt or prettier.
+QString formatterUnavailableMessage(
+    const QString& filePath,
+    const LightCpp::Plugin::DocumentFormatter* provider)
+{
+    if (provider != nullptr
+        && provider->languageId() != QLatin1String("cpp")) {
+        return QCoreApplication::translate(
+                   "MainWindow",
+                   "No %1 formatter is available. Install the tool it runs and "
+                   "make sure it is on PATH, or set its path on that "
+                   "language's settings page.")
+            .arg(provider->languageId());
+    }
+    if (!filePath.isEmpty() && provider == nullptr) {
+        return QCoreApplication::translate(
+            "MainWindow",
+            "No formatter plugin claims this file. Install the language plugin "
+            "that provides one, or format the file with its own tool.");
+    }
+    return missingFormatterMessage();
+}
+
 /// How long the editor stays idle before the new text is pushed to the
 /// language server (ms). 300ms keeps up with fast typing without spamming
 /// clangd on every keystroke.
@@ -2407,6 +2448,10 @@ void MainWindow::loadPlugins()
     // Same reason: the Tests panel lists the adapters that just loaded, and
     // restores the setup the user last used.
     configureTestExplorer();
+    // Format Document is greyed out for a language with no formatter plugin,
+    // so its state is only knowable now: the applyPreferences() during
+    // construction ran before anything was registered.
+    updateFormatActions();
 }
 
 QWidget* MainWindow::createGitPanel()
@@ -8642,10 +8687,11 @@ bool MainWindow::saveEditorToDisk(CodeEditor* ed)
         diagnosticsByFile_.insert(newLint, diagnosticsByFile_.take(oldLint));
         rebuildProblems();
     }
-    // languageService.clangFormat.formatOnSave: the buffer is formatted
-    // after the write. The answer is asynchronous, so the formatted text
-    // lands as a modification the user saves like any other edit.
-    if (formatOnSave_ && clangFormatEnabled_ && usesLanguageServer(newLint)) {
+    // formatOnSave: the buffer is formatted after the write, by whichever
+    // plugin formatter claims it. The answer is asynchronous, so the
+    // formatted text lands as a modification the user saves like any other
+    // edit.
+    if (formatOnSaveAppliesTo(newLint)) {
         onFormatDocument();
     }
     // Save-as can change the extension, and therefore the plugin that owns
@@ -9149,6 +9195,7 @@ void MainWindow::updateEditActions()
     // Paste also needs something on the clipboard.
     actPaste_->setEnabled(hasEditor
                           && !QGuiApplication::clipboard()->text().isEmpty());
+    updateFormatActions();
     updateNavigationActions();
     updateGitDiffActionsState();
 }
@@ -10731,7 +10778,7 @@ void MainWindow::onFormatDocument()
     if (tryFormatWithLanguageServer(ed)) {
         return;
     }
-    formatWithClangFormat(ed);
+    formatWithTool(ed);
 }
 
 bool MainWindow::tryFormatWithLanguageServer(CodeEditor* ed)
@@ -10740,8 +10787,9 @@ bool MainWindow::tryFormatWithLanguageServer(CodeEditor* ed)
         return false;
     }
     const QString path = ed->lintPath();
-    // The server formats documents it has been told about; didOpen happens
-    // for C/C++ buffers only, so anything else goes to clang-format.
+    // The server formats documents it has been told about. A language whose
+    // plugin registers no server (or whose file sits outside the open
+    // project) goes to the standalone tool instead.
     if (!usesLanguageServer(path)) {
         return false;
     }
@@ -10779,8 +10827,8 @@ void MainWindow::onLspFormattingReady(
         // correct in the first case, so prefer the tool over guessing — but
         // only when it exists, otherwise the user gets a "not found" error
         // for a file that was in fact formatted.
-        if (formattingAvailable()) {
-            formatWithClangFormat(ed);
+        if (formattingAvailable(formatterProbePath(ed))) {
+            formatWithTool(ed);
         } else {
             statusBar()->showMessage(
                 tr("%1 was already formatted").arg(tabTitleFor(ed)), 4000);
@@ -10798,7 +10846,7 @@ void MainWindow::onLspFormattingReady(
     statusBar()->showMessage(tr("Formatted %1").arg(tabTitleFor(ed)), 4000);
 }
 
-void MainWindow::formatWithClangFormat(CodeEditor* ed)
+void MainWindow::formatWithTool(CodeEditor* ed)
 {
     if (formatter_ == nullptr) {
         formatter_ = new LightCpp::App::CodeFormatter(this);
@@ -10807,9 +10855,16 @@ void MainWindow::formatWithClangFormat(CodeEditor* ed)
         connect(formatter_, &LightCpp::App::CodeFormatter::failed, this,
                 &MainWindow::onFormatFailed);
     }
-    applyFormatterProvider();
-    if (!formattingAvailable()) {
-        const QString message = missingFormatterMessage();
+    // Per request, not once: the provider is chosen by the buffer's own
+    // pattern, and two tabs may well belong to two different languages.
+    const QString path = formatterProbePath(ed);
+    applyFormatterProviders(path);
+    if (!formattingAvailable(path)) {
+        const auto* provider = pluginManager_ != nullptr
+                                   ? pluginManager_->formatterFor(path)
+                                   : nullptr;
+        const QString message = formatterUnavailableMessage(ed->filePath(),
+                                                            provider);
         outputPanel_->showChannel(OutputPanel::ChannelBuild);
         outputPanel_->appendBuildOutput(message);
         statusBar()->showMessage(message, 6000);
@@ -10817,7 +10872,7 @@ void MainWindow::formatWithClangFormat(CodeEditor* ed)
     }
 
     // The buffer's own file names the style search; an untitled buffer has
-    // none, and clang-format then falls back to the default style, which is
+    // none, and the formatter then falls back to its own default, which is
     // what it would do anyway for a file that does not exist yet.
     const QTextCursor sel = ed->textCursor();
     if (sel.hasSelection()) {
@@ -10894,8 +10949,10 @@ void MainWindow::formatFolder(const QString& dir)
             tr("Format folder: %1 is not a directory.").arg(dir));
         return;
     }
-    applyFormatterProvider();
-    if (!formattingAvailable()) {
+    // Folder formatting stays C/C++: a directory holds files of many
+    // languages and BatchFormatter runs a single provider over all of them.
+    applyFormatterProviders(kCppFormatterProbe);
+    if (!formattingAvailable(kCppFormatterProbe)) {
         const QString message = missingFormatterMessage();
         outputPanel_->appendBuildOutput(message);
         statusBar()->showMessage(message, 6000);
@@ -10951,10 +11008,10 @@ void MainWindow::formatFolder(const QString& dir)
                 this, &MainWindow::onBatchProgress);
         connect(batchFormatter_, &LightCpp::App::BatchFormatter::finished,
                 this, &MainWindow::onBatchFinished);
-        // The object did not exist when applyFormatterProvider() ran at the
+        // The object did not exist when applyFormatterProviders() ran at the
         // top of this function, so it has no plugin yet. Without this call the
         // batch would start with a null provider and fail every file.
-        applyFormatterProvider();
+        applyFormatterProviders(kCppFormatterProbe);
     }
 
     batchFormattedPaths_.clear();
@@ -15407,46 +15464,93 @@ void MainWindow::loadSettings()
     }
 }
 
-void MainWindow::applyFormatterProvider()
+void MainWindow::applyFormatterProviders(const QString& filePath)
 {
-    // "x.cpp" is a probe, not a file: formatterFor() routes by file pattern,
-    // and every C/C++ name resolves to the same provider.
     auto* provider = pluginManager_ != nullptr
-                         ? pluginManager_->formatterFor(QStringLiteral("x.cpp"))
+                         ? pluginManager_->formatterFor(filePath)
                          : nullptr;
-    LightCpp::Plugin::FormatOptions options;
-    if (settings_ != nullptr) {
-        options.toolPath = settings_->clangFormatPath();
-    }
-    options.fallbackStyle = clangFormatFallbackStyle_;
     // Both objects may not exist yet (Format is created on first use); the
     // callers create them before calling this, and the null checks keep the
     // early applyPreferences() during construction harmless.
     if (formatter_ != nullptr) {
         formatter_->setCommandProvider(provider);
-        formatter_->setFormatOptions(options);
+        formatter_->setFormatOptions(formatterOptionsFor(provider));
     }
     if (batchFormatter_ != nullptr) {
-        batchFormatter_->setCommandProvider(provider);
-        batchFormatter_->setFormatOptions(options);
+        // Folder and project formatting run one provider over a whole tree,
+        // so they keep the C/C++ one regardless of the active tab.
+        auto* batchProvider =
+            pluginManager_ != nullptr
+                ? pluginManager_->formatterFor(kCppFormatterProbe)
+                : nullptr;
+        batchFormatter_->setCommandProvider(batchProvider);
+        batchFormatter_->setFormatOptions(formatterOptionsFor(batchProvider));
     }
 }
 
-bool MainWindow::formattingAvailable() const
+LightCpp::Plugin::FormatOptions MainWindow::formatterOptionsFor(
+    const LightCpp::Plugin::DocumentFormatter* provider) const
 {
-    if (pluginManager_ == nullptr) {
-        return false;
-    }
-    auto* provider = pluginManager_->formatterFor(QStringLiteral("x.cpp"));
-    if (provider == nullptr) {
-        return false;
-    }
     LightCpp::Plugin::FormatOptions options;
+    // The clang-format path and style are clang-core's settings. A language
+    // plugin resolves its own executable (its settings page owns that key), so
+    // handing it clang-format's path would make it run the wrong tool.
+    if (provider == nullptr || provider->languageId() != QLatin1String("cpp")) {
+        return options;
+    }
     if (settings_ != nullptr) {
         options.toolPath = settings_->clangFormatPath();
     }
     options.fallbackStyle = clangFormatFallbackStyle_;
-    return provider->isAvailable(options);
+    return options;
+}
+
+bool MainWindow::formattingAvailable(const QString& filePath) const
+{
+    if (pluginManager_ == nullptr || filePath.isEmpty()) {
+        return false;
+    }
+    auto* provider = pluginManager_->formatterFor(filePath);
+    if (provider == nullptr) {
+        return false;
+    }
+    return provider->isAvailable(formatterOptionsFor(provider));
+}
+
+bool MainWindow::formattingEnabledFor(const QString& filePath) const
+{
+    if (pluginManager_ == nullptr || filePath.isEmpty()) {
+        return false;
+    }
+    auto* provider = pluginManager_->formatterFor(filePath);
+    if (provider == nullptr) {
+        return false;
+    }
+    // The clang-format switch is clang-core's own setting, so it speaks for
+    // C/C++ only: switching it off must not disable gofmt for a Go buffer.
+    if (provider->languageId() == QLatin1String("cpp")) {
+        return clangFormatEnabled_;
+    }
+    return true;
+}
+
+bool MainWindow::formatOnSaveAppliesTo(const QString& filePath) const
+{
+    if (!formatOnSave_ || !formattingEnabledFor(filePath)) {
+        return false;
+    }
+    auto* provider = pluginManager_->formatterFor(filePath);
+    return provider != nullptr && provider->supportsFormatOnSave();
+}
+
+void MainWindow::updateFormatActions()
+{
+    if (actFormat_ == nullptr) {
+        return;
+    }
+    const CodeEditor* ed = currentEditor();
+    actFormat_->setEnabled(ed != nullptr
+                           && formattingEnabledFor(formatterProbePath(ed)));
 }
 
 void MainWindow::configureTestExplorer()
@@ -15922,7 +16026,9 @@ void MainWindow::applyPreferences()
     clangFormatEnabled_ = prefs.clangFormat.enabled;
     formatOnSave_ = prefs.clangFormat.formatOnSave;
     clangFormatFallbackStyle_ = resolvedClangFormatFallbackStyle();
-    actFormat_->setEnabled(clangFormatEnabled_);
+    // Format Document follows the active buffer's language, so its enabled
+    // state does too; Format Folder/Project stay C/C++ and keep the switch.
+    updateFormatActions();
     actFormatFolder_->setEnabled(clangFormatEnabled_);
     // Closing the project disables this action; applyPreferences() must not
     // turn it back on while no project is open, or clicking it formats an
@@ -15930,7 +16036,7 @@ void MainWindow::applyPreferences()
     actFormatProject_->setEnabled(clangFormatEnabled_
                                   && projectKind_ != ProjectKind::None
                                   && projectSupportsCppFormatting());
-    applyFormatterProvider();
+    applyFormatterProviders(formatterProbePath(currentEditor()));
 
     // --- tool paths --------------------------------------------------------
     git_->setToolPath(resolvedGitPath());

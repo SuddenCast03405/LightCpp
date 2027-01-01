@@ -1,5 +1,7 @@
 // Java 语言插件：认领 .java，主语言 lang-java，附带基础语法高亮。
 
+#include "LanguageDiagnostics.hpp"
+#include "LanguageFormatting.hpp"
 #include "SimpleHighlighter.hpp"
 #include "SimpleLanguage.hpp"
 
@@ -71,6 +73,10 @@ LanguageDescriptor javaDescriptor()
         -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, javaHighlightRules());
     };
+    d.formatters = LightCpp::Plugins::Support::basicsFormatterSpecs(
+        QStringLiteral("java"));
+    d.diagnostics = LightCpp::Plugins::Support::basicsDiagnosticGrammars(
+        QStringLiteral("java"));
     return d;
 }
 
@@ -85,6 +91,8 @@ class JavaLanguagePlugin final : public SimpleLanguage {
     Q_INTERFACES(LightCpp::Plugin::Plugin
                      LightCpp::Plugin::SyntaxHighlighterProvider
                      LightCpp::Plugin::LanguageServerProvider
+                     LightCpp::Plugin::DocumentFormatter
+                     LightCpp::Plugin::DiagnosticsParser
                      LightCpp::Plugin::SettingsSchemaProvider)
 public:
     JavaLanguagePlugin() : SimpleLanguage(javaDescriptor()) {}

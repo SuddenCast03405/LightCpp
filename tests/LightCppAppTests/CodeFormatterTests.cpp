@@ -16,10 +16,13 @@
 // copy of its flags. What this suite still owns is the process state machine:
 // superseding, timeouts, and what happens with no plugin at all.
 #include "ClangFormatFormatter.hpp"
+#include "LanguageFormatting.hpp"
 #include "LightCpp/Plugin/LanguageSupport.hpp"
+#include "ToolFormatter.hpp"
 
 #include <gtest/gtest.h>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 
 #include <QApplication>
@@ -28,6 +31,8 @@
 #include <QList>
 #include <QObject>
 #include <QProcess>
+#include <QStandardPaths>
+#include <QtGlobal>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -299,6 +304,90 @@ TEST(CodeFormatter, ForwardsRangeAndDiscoversConfig)
     EXPECT_TRUE(stub.usedRange);
     EXPECT_EQ(stub.lastRange.startLine, 2);
     EXPECT_EQ(stub.lastRange.endLine, 5);
+}
+
+// ---------------------------------------------------------------------------
+// The shared ToolFormatter, run through the real process
+// ---------------------------------------------------------------------------
+
+TEST(CodeFormatterTool, ThePluginCommandLineRoundTripsTheBuffer)
+{
+    // The other tests in this file drive clang-core's formatter. This one
+    // covers the half the language plugins add: the command a plugin declares
+    // in Support/LanguageFormatting.hpp is what CodeFormatter actually runs,
+    // with the buffer on stdin and the formatted text read back from stdout.
+    // A two-line sh script stands in for the tool, so no gofmt, rustfmt or
+    // prettier has to be installed.
+    //
+    // Only the shell's own builtins appear in the script, so it does not
+    // depend on coreutils being installed next to it.
+    // Windows cannot start a script as a process: QProcess needs a shell to
+    // interpret it, and the tool a language plugin declares is always a real
+    // executable. The command-table half is still covered by
+    // LanguageToolsTests everywhere; the process half runs on Linux and macOS.
+#ifdef Q_OS_WIN
+    const QString blocker = QStringLiteral("a shell script is not a process "
+                                          "on Windows");
+#else
+    const QString blocker =
+        QStandardPaths::findExecutable(QStringLiteral("sh")).isEmpty()
+            ? QStringLiteral("no sh on this machine")
+            : QString();
+#endif
+    if (!blocker.isEmpty()) {
+        GTEST_SKIP() << blocker.toStdString();
+    }
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString script = dir.filePath(QStringLiteral("fakefmt"));
+    {
+        QFile file(script);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        // Appends a "!" to every line: a visible, reversible change that
+        // proves the text went through the child process and came back.
+        file.write("while IFS= read -r line; do printf '%s!\\n' \"$line\"; done\n");
+    }
+    ASSERT_TRUE(QFileInfo(script).exists());
+
+    // The declaration a plugin makes for a tool that reads stdin and writes
+    // stdout: the executable plus the arguments that put it in that mode.
+    LightCpp::Plugins::Support::FormatterTool tool;
+    tool.executable = QStringLiteral("sh");
+    tool.bufferArguments = {script};
+    tool.fileArguments = {script};
+    LightCpp::Plugins::Support::FormatterSpec spec;
+    spec.id = QStringLiteral("fakefmt");
+    spec.filePatterns = {QStringLiteral("*.go")};
+    spec.tools = {tool};
+    const LightCpp::Plugins::Support::ToolFormatter provider(
+        QStringLiteral("go"), {spec});
+    ASSERT_TRUE(provider.isAvailable(FormatOptions{}));
+
+    CodeFormatter formatter;
+    formatter.setCommandProvider(&provider);
+    QString answer;
+    QString failure;
+    QEventLoop loop;
+    const QMetaObject::Connection onFormatted = QObject::connect(
+        &formatter, &CodeFormatter::formatted, &loop,
+        [&answer, &loop](int, const QString& text) {
+            answer = text;
+            loop.quit();
+        });
+    const QMetaObject::Connection onFailed = QObject::connect(
+        &formatter, &CodeFormatter::failed, &loop,
+        [&failure, &loop](int, const QString& message) {
+            failure = message;
+            loop.quit();
+        });
+    formatter.format(QStringLiteral("hello\n"), QStringLiteral("/p/a.go"));
+    QTimer::singleShot(kAnswerTimeoutMs, &loop, &QEventLoop::quit);
+    loop.exec();
+    QObject::disconnect(onFormatted);
+    QObject::disconnect(onFailed);
+
+    EXPECT_TRUE(failure.isEmpty()) << failure.toStdString();
+    EXPECT_EQ(answer, QStringLiteral("hello!\n"));
 }
 
 int main(int argc, char** argv)

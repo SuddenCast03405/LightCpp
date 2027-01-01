@@ -1,5 +1,7 @@
 // JSON 语言插件：认领 .json / .jsonc，主语言 lang-json，附带基础语法高亮。
 
+#include "LanguageDiagnostics.hpp"
+#include "LanguageFormatting.hpp"
 #include "SimpleHighlighter.hpp"
 #include "SimpleLanguage.hpp"
 
@@ -48,6 +50,10 @@ LanguageDescriptor jsonDescriptor()
         -> QSyntaxHighlighter* {
         return new SimpleHighlighter(document, jsonHighlightRules());
     };
+    d.formatters = LightCpp::Plugins::Support::basicsFormatterSpecs(
+        QStringLiteral("json"));
+    d.diagnostics = LightCpp::Plugins::Support::basicsDiagnosticGrammars(
+        QStringLiteral("json"));
     return d;
 }
 
@@ -62,6 +68,8 @@ class JsonLanguagePlugin final : public SimpleLanguage {
     Q_INTERFACES(LightCpp::Plugin::Plugin
                      LightCpp::Plugin::SyntaxHighlighterProvider
                      LightCpp::Plugin::LanguageServerProvider
+                     LightCpp::Plugin::DocumentFormatter
+                     LightCpp::Plugin::DiagnosticsParser
                      LightCpp::Plugin::SettingsSchemaProvider)
 public:
     JsonLanguagePlugin() : SimpleLanguage(jsonDescriptor()) {}
